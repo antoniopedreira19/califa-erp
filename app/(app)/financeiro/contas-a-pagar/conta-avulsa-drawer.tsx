@@ -1005,7 +1005,12 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
           </div>
           <div className="flex justify-between font-semibold">
             <span>Título paga</span>
-            <span className="font-mono tabular-nums text-emerald-800">{brl(liquido)}</span>
+            {/* Sem o valor da conta ainda, o líquido não existe: traço, não negativo. */}
+            {valor != null && valor > 0 ? (
+              <span className="font-mono tabular-nums text-emerald-800">{brl(liquido)}</span>
+            ) : (
+              <span className="font-normal text-muted-foreground">—</span>
+            )}
           </div>
         </div>
       </div>
