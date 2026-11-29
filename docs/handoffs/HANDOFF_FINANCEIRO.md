@@ -9416,3 +9416,11 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Formulário:** campo **Equipe** logo abaixo do Descritivo do Job, opcional, com o "+ Adicionar pessoas" e a chave "Envia PP" de cada produtor. Grava na mesma transação do job (`criar_job_de_pagamentos(p_equipe)`).
 - **Página do job no Financeiro:** o botão Equipe do job de pagamentos ao lado dos selos do cabeçalho; o financeiro vê e muda a equipe e a chave também em jobs já abertos.
 
+## ⚠️ Nota de 2026-11-23 — o lançamento avulso em pop-up, com documentos e retenção (decisão 285)
+
+- **Formulário** (`conta-avulsa-drawer.tsx`, mesmo componente para criar e editar): pop-up centralizado como o Faturar; regional obrigatória (uma regional ou TD pela `empresas_rateios_regionais`, em `lib/financeiro/rateio-da-regional.ts`; "Rateio antigo (manter)" na edição); documentos com tipo e leitura pela IA (`useAnexosEmEdicao` com o bucket `contas-avulsas`); a seção de retenção só aparece com "+ A NF tem retenção". O contexto (tomadores, TD, anexos e retenções gravados) vem de `contextoDoLancamentoAvulso`.
+- **Banco** (migration `20261123990001`): colunas da NF em `contas_avulsas_anexos`, `notas_fiscais_fornecedor.registrada_na_avulsa_id`, `contas_avulsas_retencoes`, `salvar_documentos_da_conta_avulsa` (criar e editar chamam depois do insert/update), `_soltar_notas_da_conta_avulsa` + gatilho na exclusão; `notas_fiscais_do_fornecedor`, `_conferir_partes_da_nota` e `_desfazer_registro_das_notas` veem o avulso.
+- **Baixa:** `BaixaTituloDialog` abre com a retenção do lançamento pela chave `avulso-<id>-n` (`contaAvulsaDaChave` + `lerRetencaoDoLancamentoAvulso`), em Títulos a Pagar e na Conciliação. `darBaixaAvulsa` (página do avulso) recusa o avulso com retenção.
+- **Notas Fiscais › Tomadas:** origem AV; o PDF abre pelo bucket da tabela (`BUCKET_DA_TABELA`).
+- **Fiscal:** `apuracao-fatos.ts` traz a nota só de avulso com `avulsa: true, sem_credito: true` e os pagamentos das baixas `avulsa_baixa`; `apuracao.ts` pula o crédito e o custo dela.
+- Conferido no Sandbox: AV-00011 (TD, NF 9278, retenção 6,15%, baixa abrindo com líquido R$ 1.877,00) e AV-00012 (SP, NF 9279, excluído: nota solta). A leitura pela IA só roda na Vercel.

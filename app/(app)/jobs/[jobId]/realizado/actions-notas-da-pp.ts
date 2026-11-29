@@ -37,7 +37,7 @@ export interface NotaExistente {
   /** Os documentos não cancelados que a nota cobre (sem o que está sendo
    *  editado): as PPs, os pedidos de desembolso (decisão 264) e as
    *  prestações da verba enviadas ou aprovadas (decisão 269). */
-  pps: Array<{ id: string; codigo: string; valor_na_pp: number | null; status: string; tipo: "pp" | "desembolso" | "prestacao" }>;
+  pps: Array<{ id: string; codigo: string; valor_na_pp: number | null; status: string; tipo: "pp" | "desembolso" | "prestacao" | "avulsa" }>;
 }
 
 const entrada = z.object({
@@ -90,7 +90,14 @@ export async function buscarNotasDoFornecedor(
         valor_na_pp: p.valor_na_pp === null ? null : Number(p.valor_na_pp),
         status: p.status,
         // Decisão 269: a NF da prestação da verba entra no cadastro no envio.
-        tipo: p.tipo === "desembolso" ? ("desembolso" as const) : p.tipo === "prestacao" ? ("prestacao" as const) : ("pp" as const),
+        tipo:
+          p.tipo === "desembolso"
+            ? ("desembolso" as const)
+            : p.tipo === "prestacao"
+              ? ("prestacao" as const)
+              : p.tipo === "avulsa"
+                ? ("avulsa" as const)
+                : ("pp" as const),
       })),
     })),
   };

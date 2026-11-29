@@ -14,7 +14,10 @@
  */
 
 import * as React from "react";
-import { lerRetencaoDaAprovacao } from "@/app/(app)/financeiro/contas-a-pagar/actions-retencao-da-aprovacao";
+import {
+  lerRetencaoDaAprovacao,
+  lerRetencaoDoLancamentoAvulso,
+} from "@/app/(app)/financeiro/contas-a-pagar/actions-retencao-da-aprovacao";
 import {
   textoDaRetencaoDaAprovacao,
   type RetencaoDaAprovacao,
@@ -42,31 +45,39 @@ export interface RetencaoDaAprovacaoNaBaixa {
 /**
  * `parcelaId` nulo = não há o que buscar (título que não é parcela de PP,
  * ou cuja retenção não se aplica): fica tudo como antes.
+ *
+ * Decisão 285: `contaAvulsaId` — o título do lançamento avulso abre com as
+ * retenções decididas no lançamento, do mesmo jeito.
  */
-export function useRetencaoDaAprovacao(parcelaId: string | null): RetencaoDaAprovacaoNaBaixa {
+export function useRetencaoDaAprovacao(
+  parcelaId: string | null,
+  contaAvulsaId: string | null = null,
+): RetencaoDaAprovacaoNaBaixa {
+  const doAvulso = !parcelaId && contaAvulsaId ? contaAvulsaId : null;
+  const alvo = parcelaId ?? doAvulso;
   const [resultado, setResultado] = React.useState<Resultado | null>(null);
 
   React.useEffect(() => {
-    if (!parcelaId) return;
+    if (!alvo) return;
     let vivo = true;
-    lerRetencaoDaAprovacao(parcelaId)
+    (doAvulso ? lerRetencaoDoLancamentoAvulso(alvo) : lerRetencaoDaAprovacao(alvo))
       .then((res) => {
         if (!vivo) return;
         setResultado(
-          res.ok ? { parcelaId, ok: true, retencao: res.retencao } : { parcelaId, ok: false },
+          res.ok ? { parcelaId: alvo, ok: true, retencao: res.retencao } : { parcelaId: alvo, ok: false },
         );
       })
       .catch(() => {
-        if (vivo) setResultado({ parcelaId, ok: false });
+        if (vivo) setResultado({ parcelaId: alvo, ok: false });
       });
     return () => {
       vivo = false;
     };
-  }, [parcelaId]);
+  }, [alvo, doAvulso]);
 
-  if (!parcelaId) return { retencao: null, buscando: false, ajuda: null };
+  if (!alvo) return { retencao: null, buscando: false, ajuda: null };
   // Ainda não voltou — ou o que voltou é de outra parcela.
-  if (!resultado || resultado.parcelaId !== parcelaId) {
+  if (!resultado || resultado.parcelaId !== alvo) {
     return { retencao: null, buscando: true, ajuda: null };
   }
   if (!resultado.ok) return { retencao: null, buscando: false, ajuda: ERRO_DA_BUSCA };

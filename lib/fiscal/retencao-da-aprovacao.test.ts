@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import {
   diaEmSaoPaulo,
   montarRetencaoDaAprovacao,
+  contaAvulsaDaChave,
   parcelaDePPDaChave,
   textoDaRetencaoDaAprovacao,
 } from "./retencao-da-aprovacao";
@@ -89,5 +90,28 @@ test("o texto da ajuda leva a data da aprovação", () => {
   assert.equal(
     textoDaRetencaoDaAprovacao({ data: "2026-10-20", aliquotas: { IRRF: 1.5 }, remessa: { liquido: 7508 } }).replace(/\u00a0/g, " "),
     "Retenção da aprovação, descontada na remessa: o banco pagou R$ 7.508,00 · a baixa repete esse líquido",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Decisão 285: o lançamento avulso
+// ---------------------------------------------------------------------------
+
+test("a conta avulsa sai da chave do avulso e da recorrência; a PP não", () => {
+  assert.equal(contaAvulsaDaChave(`avulso-${PARCELA}-0`), PARCELA);
+  assert.equal(contaAvulsaDaChave(`recorrencia-${PARCELA}-2`), PARCELA);
+  assert.equal(contaAvulsaDaChave(`avulso-${PARCELA.toUpperCase()}-1`), PARCELA);
+  assert.equal(contaAvulsaDaChave(`pp-${PARCELA}-0`), null);
+  assert.equal(contaAvulsaDaChave(`desembolso-${PARCELA}-0`), null);
+  assert.equal(contaAvulsaDaChave(`avulso-${PARCELA}`), null);
+  assert.equal(contaAvulsaDaChave(""), null);
+});
+
+test("a ajuda da chave diz que a retenção veio do lançamento do avulso", () => {
+  const r = { data: "2026-11-23", aliquotas: { IRRF: 1.5 }, remessa: null, origem: { tipo: "avulsa" as const, codigo: "AV-00544" } };
+  assert.equal(textoDaRetencaoDaAprovacao(r), "Retenções informadas no lançamento do AV-00544 (23/11/2026) · editáveis");
+  assert.equal(
+    textoDaRetencaoDaAprovacao({ ...r, data: null, origem: { tipo: "avulsa", codigo: null } }),
+    "Retenções informadas no lançamento avulso · editáveis",
   );
 });

@@ -370,6 +370,7 @@ export type AuditAction =
   | "conta_avulsa.anexo_removido"
   | "conta_avulsa.conta_lancada"
   | "conta_avulsa.rateio_alterado"
+  | "conta_avulsa.documentos_salvos"
   | "conta_recorrente.rateio_alterado"
   // Fatura de cartão (28/08/2026): fechar transforma os itens em
   // lançamentos; pagar é a transferência banco -> cartão.

@@ -4783,6 +4783,27 @@ export interface ContaAvulsaAnexo {
   arquivo_mimetype: string;
   created_by: string | null;
   created_at: string;
+  /** Que documento é o arquivo (28/08/2026). */
+  documento_tipo: DocumentoTipo | null;
+  documento_numero: string | null;
+  /** Decisão 285: na NF, os dados dela e a ligação com o cadastro de notas. */
+  nf_data_emissao: string | null;
+  nf_valor: number | null;
+  nf_tomador_estabelecimento_id: string | null;
+  /** A parte da NF nesta conta quando ela cobre outro documento; nula = a nota inteira. */
+  nf_valor_na_conta: number | null;
+  nota_fiscal_id: string | null;
+}
+
+/** Decisão 285: uma retenção na fonte decidida no lançamento avulso. */
+export interface ContaAvulsaRetencao {
+  id: string;
+  tenant_id: string;
+  conta_avulsa_id: string;
+  imposto: ImpostoRetido;
+  aliquota: number;
+  criado_por: string;
+  created_at: string;
 }
 
 export interface ContaAvulsaHistorico {
@@ -6203,6 +6224,8 @@ export interface NotaFiscalFornecedor {
   registrada_na_pp_id: string | null;
   /** Decisão 264: o desembolso cuja aprovação registrou a nota. */
   registrada_no_desembolso_id: string | null;
+  /** Decisão 285: o lançamento avulso que registrou a nota (nasce aprovado). */
+  registrada_na_avulsa_id: string | null;
   iss_retido_aliquota: number | null;
   credito_pis_cofins_retirado: boolean;
   credito_pis_cofins_motivo: string | null;
@@ -6656,6 +6679,18 @@ export interface DadosLidosDoDocumento {
    *  casado com o cadastro de CNPJs (null = não achou ou não diz). */
   tomador_estabelecimento_id: string | null;
   confianca_baixa: boolean;
+  /** Decisão 285: na NF, as retenções na fonte que ela destaca (vazio fora
+   *  da NF ou sem retenção). O lançamento avulso abre a retenção com elas.
+   *  Opcional: os testes e a leitura da PP não precisam dela. */
+  retencoes?: RetencaoLidaDaNf[];
+}
+
+/** Uma retenção que a NF destaca, como a leitura a devolve (alíquota em %,
+ *  quando a nota a mostra; o valor em reais). */
+export interface RetencaoLidaDaNf {
+  imposto: ImpostoRetido;
+  aliquota: number | null;
+  valor: number;
 }
 
 /** O que a IA extrai da NF, já validado. Null = não identificado com

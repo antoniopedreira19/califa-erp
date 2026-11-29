@@ -10,7 +10,7 @@
  * nele. Sem tipo lido, a leitura conta como falha: escolhe-se à mão, como
  * antes.
  */
-import type { CampoLidoPelaIA, DadosLidosDoDocumento, DocumentoTipo } from "@/lib/types";
+import type { CampoLidoPelaIA, DadosLidosDoDocumento, DocumentoTipo, RetencaoLidaDaNf } from "@/lib/types";
 import { documentoTemCnpj } from "@/lib/fiscal/cnpj-da-pp";
 
 /** A leitura de um anexo: começa logo que o PDF sobe. `campos` são os que
@@ -20,6 +20,9 @@ export interface LeituraDoAnexo {
   campos: CampoLidoPelaIA[];
   /** A IA marcou dúvida (documento borrado, cortado, tipo incerto). */
   duvida?: boolean;
+  /** Decisão 285: na NF, as retenções que ela destaca (o lançamento avulso
+   *  abre a retenção com elas; a PP não usa). */
+  retencoes?: RetencaoLidaDaNf[];
 }
 
 /** O que a leitura precisa do anexo em edição (o resto passa intacto). */
@@ -66,7 +69,19 @@ export function aplicarLeitura<A extends AnexoQueRecebeLeitura>(
     nf.tomador = d.tomador_estabelecimento_id;
     campos.push("tomador");
   }
-  return { ...a, tipo, numero, nf, leitura: { estado: "lido", campos, duvida: d.confianca_baixa } };
+  return {
+    ...a,
+    tipo,
+    numero,
+    nf,
+    leitura: {
+      estado: "lido",
+      campos,
+      duvida: d.confianca_baixa,
+      // Decisão 285: só na NF que destaca retenção.
+      ...(ehNf && d.retencoes?.length ? { retencoes: d.retencoes } : {}),
+    },
+  };
 }
 
 /** O selo sai do campo que alguém mexeu. */

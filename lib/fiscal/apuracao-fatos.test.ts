@@ -248,3 +248,89 @@ test("a nota avulsa se divide pelas regionais do rateio dela; sem rateio, fica s
   );
 });
 
+// ---------------------------------------------------------------------------
+// Decisão 285: a NF do lançamento avulso
+// ---------------------------------------------------------------------------
+
+const avulsa = (id: string, codigo: string, regional: string | null = "rj") => ({
+  id,
+  codigo,
+  descricao: `Consultoria ${codigo}`,
+  empresa_id: "emp",
+  regional_id: regional,
+  empresa: { nome_fantasia: "California", razao_social: null },
+  regional: regional ? { nome: regional.toUpperCase() } : null,
+});
+
+const montarComAvulsas = (notasFornecedor: NotaDoBanco[], pagamentosAvulsos: NonNullable<Entrada["pagamentosAvulsos"]>, pagamentos: Entrada["pagamentos"] = []) =>
+  montarFatos({
+    cadastro: CADASTRO,
+    notas: [],
+    jobs: [],
+    recebimentos: [],
+    notasFornecedor,
+    mutuos: [],
+    pagamentos,
+    pagamentosAvulsos,
+    aprovacoes: [],
+  }).fatos.notasFornecedor;
+
+test("a nota só do avulso entra pela retenção: ISS da nota, retido das baixas e sem crédito", () => {
+  const [n] = montarComAvulsas(
+    [
+      nota({
+        id: "n9",
+        iss_retido_aliquota: "2.0000",
+        anexos: [],
+        avulsas: [{ created_at: "2026-11-23T10:00:00Z", conta: avulsa("av1", "AV-00544") }],
+      }),
+    ],
+    [
+      {
+        id: "l1",
+        valor: "7038.75",
+        data_movimento: "2026-12-05",
+        conta_avulsa_id: "av1",
+        retencoes: [
+          { imposto: "IRRF", valor: "112.50" },
+          { imposto: "PIS", valor: "48.75" },
+          { imposto: "COFINS", valor: "225.00" },
+          { imposto: "CSLL", valor: "75.00" },
+        ],
+      },
+    ],
+  );
+  assert.equal(n.avulsa, true);
+  assert.equal(n.pp, "AV-00544");
+  assert.equal(n.sem_credito, true);
+  assert.deepEqual(n.aliquotas_aprovacao, { ISS: 2 });
+  assert.equal(n.job.codigo, "AV-00544");
+  assert.equal(n.job.regional_nome, "RJ");
+  assert.equal(n.pagamentos.length, 1);
+  assert.equal(n.pagamentos[0].bruto, 7500);
+  assert.equal(n.pagamentos[0].pp, "AV-00544");
+  assert.deepEqual(n.pagamentos[0].retido, { IRRF: 112.5, PIS: 48.75, COFINS: 225, CSLL: 75 });
+});
+
+test("a nota de PP que um avulso também usa leva as baixas do avulso, e continua da PP", () => {
+  const [n] = montarComAvulsas(
+    [
+      nota({
+        id: "n10",
+        anexos: [{ created_at: "2026-10-05T10:00:00Z", pp: pp("a", "PP-00139", "aprovada") }],
+        avulsas: [{ created_at: "2026-11-01T10:00:00Z", conta: avulsa("av2", "AV-00600", null) }],
+      }),
+    ],
+    [{ id: "l2", valor: "1000.00", data_movimento: "2026-11-10", conta_avulsa_id: "av2", retencoes: [{ imposto: "IRRF", valor: "15.00" }] }],
+  );
+  assert.equal(n.avulsa, undefined);
+  assert.equal(n.pp, "PP-00139");
+  assert.deepEqual(
+    n.pagamentos.map((p) => [p.id, p.pp, p.bruto]),
+    [["l2", "AV-00600", 1015]],
+  );
+});
+
+test("sem avulso nem PP que conte, a nota fica fora (como antes)", () => {
+  assert.equal(montarComAvulsas([nota({ id: "n11", anexos: [], avulsas: [] })], []).length, 0);
+});

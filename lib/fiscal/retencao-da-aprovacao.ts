@@ -32,6 +32,9 @@ export interface RetencaoDaAprovacao {
    * ser o que o banco pagou (o banco de dados confere). `null` fora disso.
    */
   remessa: { liquido: number } | null;
+  /** Decisão 285: de onde vem a retenção — a aprovação da PP (padrão) ou o
+   *  lançamento avulso, com o código dele. */
+  origem?: { tipo: "avulsa"; codigo: string | null };
 }
 
 /**
@@ -45,6 +48,19 @@ const CHAVE_DE_PARCELA_DE_PP =
 
 export function parcelaDePPDaChave(chave: string): string | null {
   const m = CHAVE_DE_PARCELA_DE_PP.exec(chave);
+  return m ? m[1].toLowerCase() : null;
+}
+
+/**
+ * Decisão 285: a conta avulsa de um título a pagar, pela mesma chave da
+ * baixa. O título do avulso (origem "avulso") e o da recorrência
+ * ("recorrencia") são linhas de `contas_avulsas`; o id é o da conta.
+ */
+const CHAVE_DE_CONTA_AVULSA =
+  /^(?:avulso|recorrencia)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d+$/i;
+
+export function contaAvulsaDaChave(chave: string): string | null {
+  const m = CHAVE_DE_CONTA_AVULSA.exec(chave);
   return m ? m[1].toLowerCase() : null;
 }
 
@@ -82,6 +98,10 @@ export function montarRetencaoDaAprovacao(
 export function textoDaRetencaoDaAprovacao(r: RetencaoDaAprovacao): string {
   if (r.remessa)
     return `Retenção da aprovação, descontada na remessa: o banco pagou ${formatBRL(r.remessa.liquido)} · a baixa repete esse líquido`;
+  if (r.origem?.tipo === "avulsa") {
+    const de = r.origem.codigo ? `no lançamento do ${r.origem.codigo}` : "no lançamento avulso";
+    return r.data ? `Retenções informadas ${de} (${dataBr(r.data)}) · editáveis` : `Retenções informadas ${de} · editáveis`;
+  }
   return r.data
     ? `Retenções informadas na aprovação da PP (${dataBr(r.data)}) · editáveis`
     : "Retenções informadas na aprovação da PP · editáveis";

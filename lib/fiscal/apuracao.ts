@@ -146,6 +146,9 @@ export interface NotaFornecedorFiscal {
   sem_credito: boolean;
   motivo_sem_credito: string | null;
   pagamentos: PagamentoDeFornecedor[];
+  /** Decisão 285: a nota que só o lançamento avulso traz — entra na
+   *  retenção (ISS e federais) e fica fora do crédito, sem linha na memória. */
+  avulsa?: boolean;
 }
 
 export interface FatosFiscais {
@@ -1025,6 +1028,7 @@ function guiaPisCofins(
     // Créditos: custos com NF de fornecedor emitida no mês, pelo valor cheio.
     let creditoCheio = 0;
     for (const nf of ctx.fatos.notasFornecedor) {
+      if (nf.avulsa) continue;
       if (ctx.pjDoEstab(nf.tomador_estabelecimento_id) !== pj || mesDe(nf.emissao) !== comp || dia(nf.emissao) > ctx.asOf) continue;
       const s = ctx.credito(nf);
       const j = nf.job;
@@ -1199,8 +1203,10 @@ function guiasIrpjCsll(ctx: Contexto, pj: string, t: string, ajuste: AjusteDaBas
       cofins += (n.valor * c.aliquota_cofins) / 100;
       pesos.push(...pesosDaNota(n, n.valor));
     }
+    // Decisão 285: a nota só do avulso entra na Apuração pela retenção; o
+    // custo e o crédito daqui seguem só os de job, como antes.
     const custos = ctx.fatos.notasFornecedor.filter(
-      (nf) => ctx.pjDoEstab(nf.tomador_estabelecimento_id) === pj && dentro(nf.emissao) && dia(nf.emissao) <= ctx.asOf,
+      (nf) => !nf.avulsa && ctx.pjDoEstab(nf.tomador_estabelecimento_id) === pj && dentro(nf.emissao) && dia(nf.emissao) <= ctx.asOf,
     );
     let custo = 0;
     let creditos = 0;

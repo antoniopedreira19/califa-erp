@@ -99,7 +99,7 @@ import {
   BUSCANDO_RETENCAO_DA_APROVACAO,
   useRetencaoDaAprovacao,
 } from "@/components/financeiro/retencao-da-aprovacao";
-import { parcelaDePPDaChave, type RetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
+import { contaAvulsaDaChave, parcelaDePPDaChave, type RetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
 import { NoFiscalDoPagamento, useFiscalDaParcela } from "@/components/financeiro/no-fiscal";
 import type { CartaoOption } from "@/components/financeiro/forma-pagamento-field";
 import {
@@ -354,10 +354,11 @@ function FormularioDaBaixa({
   // (data) · editáveis". Buscadas ao abrir, pela parcela da `chave`; só com
   // a retenção liberada (não na que foi para remessa). Sem alíquota
   // gravada, a baixa abre como antes.
+  const retencaoDoAlvoLiberada = alvo.retencao.mostra && alvo.retencao.motivo === null;
   const aprovacao = useRetencaoDaAprovacao(
-    alvo.retencao.mostra && alvo.retencao.motivo === null
-      ? parcelaDePPDaChave(alvo.chave)
-      : null,
+    retencaoDoAlvoLiberada ? parcelaDePPDaChave(alvo.chave) : null,
+    // Decisão 285: o lançamento avulso abre com a retenção decidida nele.
+    retencaoDoAlvoLiberada ? contaAvulsaDaChave(alvo.chave) : null,
   );
   // A retenção que o motor sugeriu pela linha do banco (só para título sem
   // retenção na aprovação: as duas nunca chegam juntas).

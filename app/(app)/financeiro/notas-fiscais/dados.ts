@@ -456,12 +456,14 @@ export type SituacaoDaTomada = "registrada" | "em_avaliacao" | "sem_pp";
 export type SituacaoDoPagamento = "paga" | "parcial" | "a_pagar" | "sem_pagamento";
 
 /** De onde vem o documento que usa a nota. */
-export type OrigemDoDocumento = "pp" | "desembolso" | "prestacao";
-export const ORIGENS_DO_DOCUMENTO: OrigemDoDocumento[] = ["pp", "desembolso", "prestacao"];
+/** Decisão 285: o lançamento avulso também traz a NF. */
+export type OrigemDoDocumento = "pp" | "desembolso" | "prestacao" | "avulsa";
+export const ORIGENS_DO_DOCUMENTO: OrigemDoDocumento[] = ["pp", "desembolso", "prestacao", "avulsa"];
 export const ROTULO_DA_ORIGEM: Record<OrigemDoDocumento, string> = {
   pp: "PP",
   desembolso: "Desembolso",
   prestacao: "Prestação da verba",
+  avulsa: "Avulso",
 };
 
 /** Um documento que usa a nota, de qualquer origem. */
@@ -502,7 +504,7 @@ export interface AlteracaoDoRegistro {
   tipo: "alteracao" | "confirmacao";
 }
 
-export type TabelaDoAnexo = "pedidos_compra_anexos" | "desembolsos_anexos" | "pp_verba_prestacoes_anexos";
+export type TabelaDoAnexo = "pedidos_compra_anexos" | "desembolsos_anexos" | "pp_verba_prestacoes_anexos" | "contas_avulsas_anexos";
 
 /** Quantas notas uma chamada da leitura ampliada lê (a tela chama de novo até acabar). */
 export const NOTAS_POR_LEITURA = 4;
@@ -580,12 +582,12 @@ const ROTULO_DES: Record<string, [string, DocumentoDaNota["cor"]]> = {
 };
 
 export async function carregarTomadas(supabase: Supabase, tenantId: string): Promise<DadosDasTomadas> {
-  const [notasRes, estabRes, ppAnx, desAnx, preAnx, alteracoesRes] = await Promise.all([
+  const [notasRes, estabRes, ppAnx, desAnx, preAnx, alteracoesRes, avAnx] = await Promise.all([
     todasAsLinhas<Linha>((de, ate) =>
       supabase
         .from("notas_fiscais_fornecedor")
         .select(
-          `id, numero, data_emissao, valor, tomador_estabelecimento_id, registrada_em, registrada_na_pp_id, registrada_no_desembolso_id,
+          `id, numero, data_emissao, valor, tomador_estabelecimento_id, registrada_em, registrada_na_pp_id, registrada_no_desembolso_id, registrada_na_avulsa_id,
            iss_retido_aliquota, credito_pis_cofins_retirado, credito_pis_cofins_motivo,
            leitura_em, leitura_modelo, leitura_pdf, leitura_divergencias, leitura_so_imagem, leitura_discordancias, cnae, codigo_servico, descricao_servico, municipio_prestacao, competencia, codigo_verificacao, retencoes,
            fornecedor:fornecedores(id, nome, razao_social, cpf_cnpj, regime_tributario, cnae)`,
@@ -646,6 +648,19 @@ export async function carregarTomadas(supabase: Supabase, tenantId: string): Pro
         .order("id")
         .range(de, ate),
     ),
+    // Decisão 285: a NF do lançamento avulso, pelo próprio título.
+    todasAsLinhas<Linha>((de, ate) =>
+      supabase
+        .from("contas_avulsas_anexos")
+        .select(
+          `id, nota_fiscal_id, nf_valor_na_conta, arquivo_nome_original,
+           conta:contas_avulsas(id, codigo, status, valor, descricao, data_pagamento, data_prevista_pagamento)`,
+        )
+        .eq("tenant_id", tenantId)
+        .not("nota_fiscal_id", "is", null)
+        .order("id")
+        .range(de, ate),
+    ),
   ]);
   for (const [nome, r] of [
     ["notas", notasRes],
@@ -653,6 +668,7 @@ export async function carregarTomadas(supabase: Supabase, tenantId: string): Pro
     ["desembolsos", desAnx],
     ["prestacoes", preAnx],
     ["alteracoes", alteracoesRes],
+    ["avulsas", avAnx],
   ] as const)
     if (r.error) console.error(`[nf.tomadas.${nome}]`, r.error.message);
 
@@ -768,6 +784,32 @@ export async function carregarTomadas(supabase: Supabase, tenantId: string): Pro
     });
   }
 
+  // Decisão 285: o avulso nasce aprovado; paga quando baixado.
+  for (const a of avAnx.data as Linha[]) {
+    const c = a.conta;
+    if (!c) continue;
+    const paga = c.status === "baixada";
+    const parte = Number(a.nf_valor_na_conta ?? c.valor);
+    add(a.nota_fiscal_id, {
+      origem: "avulsa",
+      id: c.id,
+      ppId: null,
+      codigo: c.codigo ?? "Avulso",
+      descricao: c.descricao ?? "",
+      job: null,
+      status: c.status,
+      rotuloStatus: paga ? "Pago" : "Aprovado",
+      cor: paga ? "verde" : "azul",
+      vale: true,
+      parte,
+      pago: paga ? parte : 0,
+      aPagar: paga ? 0 : parte,
+      proximo: paga ? null : String(c.data_pagamento ?? c.data_prevista_pagamento ?? "") || null,
+      anexo: { tabela: "contas_avulsas_anexos", id: a.id, nome: a.arquivo_nome_original },
+      cnpjDaPP: null,
+    });
+  }
+
   const notas: NotaTomada[] = [];
   for (const n of notasRes.data as Linha[]) {
     const documentos = (docs.get(n.id) ?? []).sort(
@@ -788,13 +830,16 @@ export async function carregarTomadas(supabase: Supabase, tenantId: string): Pro
     const registradaEm: string | null = n.registrada_em ?? null;
     const pp = n.registrada_na_pp_id ? documentos.find((d) => d.id === n.registrada_na_pp_id)?.codigo ?? null : null;
     const des = n.registrada_no_desembolso_id ? documentos.find((d) => d.id === n.registrada_no_desembolso_id)?.codigo ?? null : null;
+    const av = n.registrada_na_avulsa_id ? documentos.find((d) => d.id === n.registrada_na_avulsa_id)?.codigo ?? null : null;
     const onde = !registradaEm
       ? null
       : pp
         ? `na aprovação da ${pp}`
         : des
           ? `na aprovação do ${des}`
-          : documentos[0]?.origem === "prestacao"
+          : av
+            ? `no lançamento do ${av}`
+            : documentos[0]?.origem === "prestacao"
             ? "na aprovação da prestação"
             : null;
     // A leitura de outra versão do esquema não conta: a nota volta a ser lida.
@@ -849,7 +894,7 @@ export async function carregarTomadas(supabase: Supabase, tenantId: string): Pro
     });
   }
 
-  return { notas, erro: Boolean(notasRes.error || ppAnx.error || desAnx.error || preAnx.error || alteracoesRes.error) };
+  return { notas, erro: Boolean(notasRes.error || ppAnx.error || desAnx.error || preAnx.error || alteracoesRes.error || avAnx.error) };
 }
 
 const brl = (v: unknown) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
