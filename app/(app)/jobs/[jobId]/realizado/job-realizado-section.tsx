@@ -163,6 +163,7 @@ import { PlanilhaMidiaDoJob } from "./planilha-midia-do-job";
 import { VeiculosDoMes, type BvDoVeiculo } from "./veiculos-do-mes";
 import {
   alvoDoRepasse,
+  contaMidiaDe,
   decomposicaoDoRepasse,
   linhaComRepasse,
   fechamentoDosItens,
@@ -2009,8 +2010,23 @@ function PlanilhaDoJob({
     if (!midia) return null;
     const l = midia.linhas.find((x) => x.id === itemId);
     // Decisão 287 (decisão 7 do Tiago): o B das plataformas também tem a
-    // PP do repasse, no valor da nota da plataforma (a verba inteira).
+    // PP do repasse.
     if (!l || !linhaComRepasse(l.tipo_custo, l.conta_midia)) return null;
+    const grupo = grupos.find((g) => g.id === l.grupo_id);
+    const mes = grupo?.mes_id ? meses.find((m) => m.id === grupo.mes_id)?.mes : undefined;
+    const servico = [
+      `Veiculação${mes ? ` de ${nomeDoMesMidia(mes).toLowerCase()}` : ""}`,
+      grupo?.nome,
+      l.praca,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    // No B o valor é negociado com o veículo e não se destrincha na nota:
+    // a PP nasce sem valor e sem trava (Tiago, 30/11/2026). Vêm só o
+    // veículo e o serviço.
+    if (contaMidiaDe(l.conta_midia) !== null) {
+      return { fornecedorId: l.fornecedor_id ?? null, servico, unitario: null, quantidade: null, dm: null };
+    }
     const realizado = realizadosMap.get(itemId);
     const pps = realizado ? (ppsPorItemId.get(realizado.id) ?? []) : [];
     const falta = faltaParaFecharOOrcado(
@@ -2024,15 +2040,6 @@ function PlanilhaDoJob({
       primeira ? Number(l.quantidade_orcada ?? 0) : 1,
       primeira ? Number(l.dias_meses_orcado ?? 0) : 1,
     );
-    const grupo = grupos.find((g) => g.id === l.grupo_id);
-    const mes = grupo?.mes_id ? meses.find((m) => m.id === grupo.mes_id)?.mes : undefined;
-    const servico = [
-      `Veiculação${mes ? ` de ${nomeDoMesMidia(mes).toLowerCase()}` : ""}`,
-      grupo?.nome,
-      l.praca,
-    ]
-      .filter(Boolean)
-      .join(" · ");
     return { fornecedorId: l.fornecedor_id ?? null, servico, ...partes };
   }
 

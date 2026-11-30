@@ -2602,6 +2602,17 @@ export async function cancelarAprovacaoVersao(
     };
   }
 
+  // Decisão 287 (revisão de 30/11/2026): o orçamento de Mídia On de antes
+  // da escolha da planilha que volta a não ter aprovação segue a regra dos
+  // novos — planilha tradicional, planejado = orçado. A função não mexe em
+  // nada fora desse caso.
+  const { error: errAdocao } = await supabase.rpc("adotar_planilha_tradicional_da_midia", {
+    p_orcamento_id: versao.orcamento_id,
+  });
+  if (errAdocao) {
+    console.error("[orcamento.cancelarAprovacao.planilha_tradicional]", errAdocao.message);
+  }
+
   await logAuditEvent({
     acao: "versao_orcamento.aprovacao_cancelada",
     tenantId: session.activeTenant.id,

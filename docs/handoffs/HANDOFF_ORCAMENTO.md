@@ -6121,10 +6121,18 @@ motivo ficava no fim da janela, depois do Descritivo.
 
 - **Campo Planilha** no formulário do orçamento (só no serviço Mídia, depois de Serviço e Categoria): "Planilha de mídia" ou "Planilha tradicional", sem padrão e obrigatório. Grava `orcamentos.planilha_midia`; o modelo vem de `modeloEfetivoDaPlanilha` / `modelo_efetivo_da_planilha` (nulo = a categoria decide, como antes). Na de mídia, Início e Fim viram obrigatórios.
 - **Trocar:** no "Editar", enquanto não houver versão aprovada nem job; com itens, o pop-up "Trocar a planilha?" ("Sim, trocar e apagar os itens") e a RPC `trocar_planilha_da_midia` apagam itens, agrupamentos e meses de todas as versões (auditoria `orcamento.planilha_trocada`). Depois, "Com versão aprovada, a planilha não muda.".
-- **Tradicional na mídia:** planejado = orçado travado, como no Interno (`midiaTradicional` em `PlanilhaVersao`/`itens-table`, ramo novo de `planejado_espelha_orcado`); tipos A · Direto, A · Repasse, B e D. Só nos orçamentos novos.
+- **Tradicional na mídia:** planejado = orçado travado, como no Interno (`midiaTradicional` em `PlanilhaVersao`/`itens-table`, ramo novo de `planejado_espelha_orcado`); tipos A · Direto, A · Repasse, B e D. Nos orçamentos de antes, só nos sem versão aprovada e sem job vivo (revisão abaixo).
 - **Planilha de mídia na Mídia On:** o "Novo meio" lista Digital · Portais, Plataformas e Programática (`meiosDaCategoria`); a Mídia Off segue com os de antes. Plataformas e programática usam a `SecaoDigital` (verba, % retido, veiculado, honorários, imposto, total; CPM, impressões, CTR e cliques só informam). A configuração da versão ganhou "Comissão do digital" (sobre a nota da plataforma ou sobre o veiculado, `versoes_orcamento.comissao_digital_base`).
 - **% retido:** a linha herda do cadastro do veículo ao ganhar o veículo e pode ajustar. Com a comissão sobre o veiculado, linha sem % trava a aprovação (`linhasSemRetido` em `bloqueioAprovacaoVersao`).
 - **Totais:** linhas "Plataformas · B (pela California)" e "Impostos do digital (por fora)"; o faturamento previsto soma as notas das plataformas em B e o imposto do digital.
-- **Banco:** migrations `20261129960001`, `20261129960002` e `20261129960003`.
+- **Banco:** migrations `20261129960001`, `20261129960002`, `20261129960003` e `20261130960001`.
 - **Conferido no Sandbox:** "ZZ Teste Mídia On digital (287)" (A e B com 12,15%, Comitê, job TET-1009/26) e "ZZ Teste Mídia Off tradicional (287)" (espelho, tipos e troca para a planilha de mídia). Números na decisão 287.
 - **Fica de fora:** exportação e importação da planilha de mídia seguem desligadas.
+
+## ⚠️ Nota de 2026-11-30 (2) — orçamentos de Mídia On de antes, sem aprovação, seguem a regra dos novos (revisão da 287)
+
+- **Antes:** o orçamento de Mídia On sem a planilha gravada ficava com o planejado livre, e o "Editar" recusava passá-lo para a Mídia Off.
+- **Agora:** os sem versão aprovada e sem job vivo passaram à tradicional, com o planejado = orçado (`adotar_planilha_tradicional_da_midia`, migration `20261130960001`): 5 orçamentos e 6 linhas na produção, todas com o planejado em R$ 0,00 antes. Daí em diante seguem a regra dos novos, inclusive a troca e a passagem para a Mídia Off.
+- **"Cancelar aprovação"** (`cancelarAprovacaoVersao`) chama a mesma função: o orçamento de antes que volta a não ter aprovação passa à tradicional na hora.
+- O aprovado ou com job continua com o planejado livre, e a passagem para a Mídia Off é recusada ("já foi aprovado: ele não passa para a Mídia Off. Crie um orçamento novo.").
+- **Conferido no Sandbox:** Mídia On nova na tradicional, Mídia On → Mídia Off → Mídia On com 2 itens sem pop-up; troca recusada pelo servidor depois da aprovação e com job.

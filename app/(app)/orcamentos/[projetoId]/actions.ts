@@ -974,9 +974,11 @@ export async function atualizarOrcamento(
       planilhaGravar = "midia";
       modeloNovo = "midia_off";
     }
-    // A tradicional de antes (Mídia On) indo para a Mídia Off cai na recusa
-    // de sempre, mais abaixo: gravar "tradicional" nela travaria o
-    // planejado só das linhas editadas dali em diante.
+    // A tradicional de antes (Mídia On) sem aprovação já ganhou a planilha
+    // gravada (migration 20261130960001 e o "Cancelar aprovação"). A que
+    // sobra é a aprovada (job devolvido), e ela cai na recusa mais abaixo:
+    // gravar "tradicional" nela travaria o planejado só das linhas editadas
+    // dali em diante.
   } else if (atual.planilha_midia !== null) {
     // Saiu do serviço Mídia: vale a categoria.
     planilhaGravar = null;
@@ -1051,7 +1053,7 @@ export async function atualizarOrcamento(
   // apaga os itens; fora dela, segue a recusa.
   if (!trocaDaPlanilha && (modeloNovo === "midia_off") !== (modeloAtual === "midia_off")) {
     const msg = deMidia
-      ? "Este orçamento de Mídia On é de antes da escolha da planilha: na Mídia Off ele só entra trocando para a planilha de mídia (os itens são apagados) ou num orçamento novo."
+      ? "Este orçamento de Mídia On é de antes da escolha da planilha e já foi aprovado: ele não passa para a Mídia Off. Crie um orçamento novo."
       : modeloAtual === "midia_off"
         ? "A planilha de mídia não se converte na de outra categoria. Para mudar, crie um orçamento novo."
         : "A planilha de mídia não recebe as linhas de outra categoria. Crie um orçamento novo de Mídia.";
