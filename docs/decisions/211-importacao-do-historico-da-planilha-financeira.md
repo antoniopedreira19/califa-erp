@@ -2122,3 +2122,18 @@ perto de zero quando tudo entrar.
   baixada em 29/10, R$ 38.094,39 com ISS de R$ 761,89, ligada às duas linhas;
   ajuste da California Santander −R$ 24.452,75. Antes de ligar uma NF com
   retenção, conferir a carga das linhas de imposto.
+- **Pagamento por fatura, não PP a PP (30/11/2026, Tiago: "Sim, aplicar"):**
+  quando o financeiro não acha a correspondência, a planilha acha: a observação
+  das linhas traz o número das faturas e a descrição avisa quando o valor foi
+  ajustado ao boleto. Quatro faturas de locação do BOC-1003 (6806, 6807, 6825 e
+  6824, R$ 19.309,14) = dez parcelas de oito PPs (251, 252, 259, 262, 264, 726,
+  727, 728) no centavo; o banco pagou R$ 19.323,43 (os R$ 14,29 a mais são juros,
+  anotados na planilha). Baixadas por dia, na conta e data do banco, e ligadas às
+  linhas da planilha do mesmo dia (soma igual): 02/10 R$ 7.261,09 (PP-252 e
+  R$ 1.261,09 da PP-728, baixa parcial — a duplicata não segue a divisão das
+  PPs) e 28/10 R$ 10.821,14 (o resto da 728, 251, 259, 262, a 1ª parcela da 264
+  e as 726 e 727, com juros de R$ 9,76, R$ 1,77 e R$ 2,76 na própria baixa).
+  PPs 259, 726 e 727 aprovadas com o login do Tiago (boleto fora do cadastro,
+  data 28/10). A baixa da 1ª parcela da PP-264 lançada pelo financeiro em 05/10
+  sem banco foi cancelada (com motivo) e refeita em 28/10. Avulso fica só para o
+  pagamento sem PP nenhuma. Ajuste da California Santander −R$ 7.612,12.
