@@ -21,10 +21,11 @@ export default async function EditarVeiculoPage({ params }: { params: { id: stri
 
   const { data, error } = await supabase
     .from("veiculos_midia")
-    .select("fornecedor:fornecedores!inner(*)")
+    // Decisão 287: e o % retido pela plataforma digital.
+    .select("percentual_retido, fornecedor:fornecedores!inner(*)")
     .eq("fornecedor_id", params.id)
     .eq("tenant_id", session.activeTenant.id)
-    .maybeSingle<{ fornecedor: Fornecedor }>();
+    .maybeSingle<{ percentual_retido: number | string | null; fornecedor: Fornecedor }>();
 
   if (error) console.error("[cadastros.veiculos.detalhe]", error.message);
   const fornecedor = data?.fornecedor;
@@ -45,7 +46,10 @@ export default async function EditarVeiculoPage({ params }: { params: { id: stri
         </div>
       </div>
 
-      <VeiculoForm fornecedor={fornecedor} />
+      <VeiculoForm
+        fornecedor={fornecedor}
+        retido={data?.percentual_retido === null || data?.percentual_retido === undefined ? null : Number(data.percentual_retido) / 100}
+      />
     </div>
   );
 }

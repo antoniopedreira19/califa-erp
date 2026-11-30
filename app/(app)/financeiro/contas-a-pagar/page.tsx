@@ -153,6 +153,7 @@ export default async function PedidosCompraFinanceiroPage({
     remessasItensRes,
     ultimasRetencoesRes,
     retencoesDaAprovacaoRes,
+    retencoesDoAvulsoRes,
     faturasNaBaixa,
     faturamentoDosJobs,
     ppsDeOutrasEmpresasRes,
@@ -406,6 +407,11 @@ export default async function PedidosCompraFinanceiroPage({
       .from("pedidos_compra_retencoes")
       .select("pedido_compra_id, imposto, aliquota")
       .eq("tenant_id", session.activeTenant.id),
+    // Decisão 286: a do lançamento avulso (com o ajuste sem NF). Tabela pequena.
+    supabase
+      .from("contas_avulsas_retencoes")
+      .select("conta_avulsa_id, imposto, aliquota")
+      .eq("tenant_id", session.activeTenant.id),
     // As faturas recentes dos cartões, para o campo Fatura da baixa no
     // cartão (decisão 197).
     carregarFaturasNaBaixa(supabase, session.activeTenant.id, hojeEmSaoPauloIso()),
@@ -466,6 +472,7 @@ export default async function PedidosCompraFinanceiroPage({
   if (remessasItensRes.error) console.error("[financeiro.remessas_itens]", remessasItensRes.error.message);
   if (ultimasRetencoesRes.error) console.error("[financeiro.ultimas_retencoes]", ultimasRetencoesRes.error.message);
   if (retencoesDaAprovacaoRes.error) console.error("[financeiro.retencoes_da_aprovacao]", retencoesDaAprovacaoRes.error.message);
+  if (retencoesDoAvulsoRes.error) console.error("[financeiro.retencoes_do_avulso]", retencoesDoAvulsoRes.error.message);
   if (recorrentesRes.erro) console.error("[financeiro.recorrentes.list]", recorrentesRes.erro);
   if (cartoesRes.error) console.error("[financeiro.cartoes.list]", cartoesRes.error.message);
   if (desembolsosTitulosRes.error) console.error("[financeiro.desembolsos_titulos.list]", desembolsosTitulosRes.error.message);
@@ -943,6 +950,7 @@ export default async function PedidosCompraFinanceiroPage({
     colaboradores: cnabColaboradoresRes,
     pps: rows,
     retencoesDaAprovacao: retencoesDaAprovacaoRes.data,
+    retencoesDoAvulso: retencoesDoAvulsoRes.data,
     aPagar: cnabAPagarRes.data,
     extrasPorTitulo: extrasPorTituloCnab,
     nomesDeEmpresa: nomesDeEmpresaCnab,

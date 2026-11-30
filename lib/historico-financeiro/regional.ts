@@ -31,8 +31,34 @@ import { CONTAS_PROPRIAS, TEXTO_DA_REGRA, aplicar, type Regra } from "./dre";
 
 export type EmpresaDoRegional = "Agência California" | "CCH";
 
-/** Um projeto proprietário: o nome na tela e a parte de cada regional nele. */
-export type ProjetoProprietario = { rotulo: string; divisao: Readonly<Record<string, number>> };
+/**
+ * Um projeto proprietário: o nome na tela e a parte de cada regional nele. A
+ * `divisao` vale para todo trimestre, menos os de `porTrimestre` ("2026-3"), em
+ * que o Fechamento dividiu de outro jeito: no histórico, a planilha é a
+ * referência (Tiago, 29/11/2026: "precisaremos estar sempre acertando com a
+ * planilha, utilizando ela como referência").
+ */
+export type ProjetoProprietario = {
+  rotulo: string;
+  divisao: Readonly<Record<string, number>>;
+  porTrimestre?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+};
+
+/** A divisão do projeto num trimestre: a própria do trimestre, se o Fechamento dividiu diferente, ou a de sempre. */
+export function divisaoDoProjeto(projeto: ProjetoProprietario, ano: number, trimestre: number): Readonly<Record<string, number>> {
+  return projeto.porTrimestre?.[`${ano}-${trimestre}`] ?? projeto.divisao;
+}
+
+/** A divisão em palavras: "Doca 100%; no 3T 2026, Agency 100%". */
+function textoDaDivisao(projeto: ProjetoProprietario): string {
+  const emPalavras = (d: Readonly<Record<string, number>>) =>
+    Object.entries(d).map(([r, parte]) => `${r} ${Math.round(parte * 100)}%`).join(" e ");
+  const excecoes = Object.entries(projeto.porTrimestre ?? {}).map(([chave, d]) => {
+    const [ano, tri] = chave.split("-");
+    return `no ${tri}T ${ano}, ${emPalavras(d)}`;
+  });
+  return [emPalavras(projeto.divisao), ...excecoes].join("; ");
+}
 
 /**
  * As empresas com rateio, a sigla do Tipo e as regionais na ordem das abas
@@ -45,7 +71,9 @@ export type ProjetoProprietario = { rotulo: string; divisao: Readonly<Record<str
  * Os projetos proprietários, pelo texto da coluna REGIONAL do job, com a
  * divisão das fórmulas do Fechamento: "DRE Califa Regional", linhas 300 a 303
  * (a soma dos jobs "COPA" ÷ 2, no NE e no SP), e "DRE CMH Regional", linhas
- * 250 a 253 (os jobs "CMH", na Doca).
+ * 250 a 253 (os jobs "CMH", na Doca). No 3T 2026, a linha 252 da DRE CMH
+ * Regional põe o custo dos projetos da CCH na Agency (a célula da Doca tem 0
+ * digitado), e o sistema segue o Fechamento (DIV-018).
  */
 export const EMPRESAS_DO_REGIONAL: readonly {
   empresa: EmpresaDoRegional;
@@ -69,7 +97,7 @@ export const EMPRESAS_DO_REGIONAL: readonly {
     regionais: ["Agency", "Doca", "Urbia"],
     codigos: { AGE: "Agency", DOC: "Doca", URB: "Urbia" },
     codigosDoLancamento: { NE: "Doca", SP: "Agency" },
-    projetos: { CMH: { rotulo: "Projetos da CCH", divisao: { Doca: 1 } } },
+    projetos: { CMH: { rotulo: "Projetos da CCH", divisao: { Doca: 1 }, porTrimestre: { "2026-3": { Agency: 1 } } } },
   },
 ];
 
@@ -127,7 +155,7 @@ export function partesDoJob(texto: string | null): { codigo: string; parte: numb
 export function descricaoDosProjetos(empresa: EmpresaDoRegional): string {
   const { projetos } = EMPRESAS_DO_REGIONAL.find((e) => e.empresa === empresa)!;
   return Object.values(projetos)
-    .map((p) => `${p.rotulo} (${Object.entries(p.divisao).map(([r, parte]) => `${r} ${Math.round(parte * 100)}%`).join(" e ")})`)
+    .map((p) => `${p.rotulo} (${textoDaDivisao(p)})`)
     .join("; ");
 }
 
@@ -319,7 +347,7 @@ export function montarRegional(
   const comLancamento = new Set([
     ...daSigla.flatMap((a) => {
       const projeto = projetoDe(a);
-      if (projeto) return Object.keys(projeto.divisao);
+      if (projeto) return Object.keys(divisaoDoProjeto(projeto, ano, a.trimestre));
       const r = daEmpresa(a);
       return r ? [r] : [];
     }),
@@ -360,9 +388,9 @@ export function montarRegional(
       else destino.semRegional += v;
     }
   };
-  /** Um valor de projeto pela divisão dele. */
-  const alocarNoProjeto = (destino: Exatos, projeto: ProjetoProprietario, v: number) => {
-    for (const [regional, parte] of Object.entries(projeto.divisao)) {
+  /** Um valor de projeto pela divisão dele no trimestre. */
+  const alocarNoProjeto = (destino: Exatos, projeto: ProjetoProprietario, t: number, v: number) => {
+    for (const [regional, parte] of Object.entries(divisaoDoProjeto(projeto, ano, t))) {
       const i = colunas.indexOf(regional);
       if (i >= 0) destino.regionais[i] += v * parte;
       else destino.semRegional += v * parte;
@@ -382,7 +410,7 @@ export function montarRegional(
     for (const a of doTrimestre) {
       if (a.grupo !== "REC") continue;
       const projeto = projetoDe(a);
-      if (projeto) alocarNoProjeto(faturamento.projetos, projeto, a.credito - a.debito);
+      if (projeto) alocarNoProjeto(faturamento.projetos, projeto, t, a.credito - a.debito);
       else alocar(faturamento.operacao, a, "REC", a.credito - a.debito, "tudo");
     }
     const somaDe = (e: Exatos) => e.regionais.reduce((s, f) => s + f, 0) + e.semRegional;
@@ -428,9 +456,9 @@ export function montarRegional(
       for (const a of daSigla) {
         const projeto = projetoDe(a);
         if (!projeto || !doPeriodo(a)) continue;
-        if (item.parte === "faturamento" && a.grupo === "REC") alocarNoProjeto(valor, projeto, a.credito - a.debito);
-        else if (item.parte === "imposto" && a.grupo === "REC") alocarNoProjeto(valor, projeto, -a.teorico);
-        else if (item.parte === "custo" && a.grupo === "CO") alocarNoProjeto(valor, projeto, a.credito - a.debito);
+        if (item.parte === "faturamento" && a.grupo === "REC") alocarNoProjeto(valor, projeto, a.trimestre, a.credito - a.debito);
+        else if (item.parte === "imposto" && a.grupo === "REC") alocarNoProjeto(valor, projeto, a.trimestre, -a.teorico);
+        else if (item.parte === "custo" && a.grupo === "CO") alocarNoProjeto(valor, projeto, a.trimestre, a.credito - a.debito);
       }
     } else {
       continue;
@@ -508,9 +536,7 @@ export function montarRegional(
 function origemDaLinha(item: ItemDoModelo, sigla: string, projetos: Readonly<Record<string, ProjetoProprietario>>): string {
   const tipo = (grupos: readonly string[]) => `Tipo ${grupos.map((g) => [sigla, g].filter(Boolean).join(" ")).join(" e ")}`;
   const marcas = Object.keys(projetos).map((m) => `"${m}"`).join(" ou ");
-  const divisao = Object.values(projetos)
-    .map((p) => Object.entries(p.divisao).map(([r, parte]) => `${r} ${Math.round(parte * 100)}%`).join(" e "))
-    .join("; ");
+  const divisao = Object.values(projetos).map(textoDaDivisao).join("; ");
   const dosProjetos = `jobs com ${marcas} na coluna REGIONAL das abas Res. Jobs`;
   if (item.tipo === "teorico") {
     return `${tipo(["REC"])} × a alíquota do job (Imp Real % das abas Res. Jobs) · com a divisão do faturamento, sem os projetos proprietários`;

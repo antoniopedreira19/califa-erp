@@ -42,6 +42,7 @@ import {
   situacaoDaVerba,
   verbaPendenteNoEncerramento,
   BV_SITUACAO_EM_ABERTO,
+  modeloDoOrcamentoEmbutido,
 } from "@/lib/types";
 import { midiaPendenteNoEncerramento, midiaSystemDoJob } from "@/lib/calculos/midia-system";
 import type {
@@ -95,16 +96,19 @@ import {
   realizadoDaLinhaMidia,
   parametrosDaVersao,
   infoDoRealizado,
+  linhaComRepasse,
   listaDoQueFalta,
   nomeDaLinhaDoJob,
   situacaoDoRepasse,
   type InfoDoRealizado,
+  type ItemDaMidia,
   ultimaVeiculacaoDaCampanha,
   veiculosNoMes,
   type ParametrosMidia,
   type VeiculoNoMes,
 } from "@/lib/calculos/midia-off";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
+import { categoriaDaMidia, type CategoriaDaMidia } from "@/lib/midia/meios";
 import type { VersaoOrcamentoItem } from "@/lib/types";
 import { SELECT_PARAMETROS_DO_JOB, comParametrosDoJob } from "@/lib/data/parametros-do-job";
 import { lerDocumentosDaMidia } from "@/lib/data/midia-do-job";
@@ -117,7 +121,9 @@ import type { DocumentoDaMidia } from "@/lib/midia/documentos";
 export interface MidiaDoDetalhe {
   params: ParametrosMidia;
   linhas: VersaoOrcamentoItem[];
-  veiculos: { id: string; nome: string; meios: string[] }[];
+  veiculos: { id: string; nome: string; meios: string[]; retido: number | null }[];
+  /** Decisão 287: Mídia On ou Mídia Off (a categoria do orçamento). */
+  categoria: CategoriaDaMidia;
   /** Os veículos de cada mês (decisão 274), pela chave `YYYY-MM-01`: as
    *  linhas, AP, PI e NF do veículo, a PP do repasse e o que falta para o
    *  envio do mês. Vazio quando a leitura dos documentos falhou — e aí
@@ -131,7 +137,7 @@ export interface MidiaDoDetalhe {
    *  planejado inicial (as linhas da versão aprovada) e o registro. */
   realizado: {
     info: Record<string, InfoDoRealizado>;
-    iniciais: Array<{ tipo_custo: string; total_orcado: number }>;
+    iniciais: ItemDaMidia[];
     registros: RegistroDoRealizado[];
     /** Quando cada linha de extensão nasceu (AP e PI de antes não a
      *  cobrem). */
@@ -181,7 +187,7 @@ export async function carregarDetalheDoJob(
     supabase
       .from("jobs")
       .select(
-        "id, tenant_id, empresa_id, codigo, nome, produto, cidade, de_pagamentos, data_inicio_prevista, data_fim_prevista, data_evento, data_prevista_faturamento, recebimento_previsto_por_mes, observacoes, responsavel_id, produtor_id, produtor_envia_pp, produtor_envia_pp_por, produtor_envia_pp_em, valor_total, faturamento_previsto, faturamento_save_previsto, valor_job_abertura, faturamento_previsto_abertura, abertura_em_revisao, abertura_revisao_desde, abertura_revisao_errata_id, midia_system, midia_system_liberado_em, midia_system_liberado_por, status, encerrado_em, encerrado_por, finalizado_em, faturamento_enviado_em, motivo_rejeicao, devolvido_em, enviado_abertura_por, enviado_abertura_em, codigo_reservado, projeto_id, orcamento_id, versao_orcamento_aprovada_id, regional_id, categoria_id, servico_id, competencia_trimestre, competencia_ano, custo_previsto_total, nome_financeiro, data_abertura_financeiro, aberto_por, created_at, updated_at, responsavel:profiles!responsavel_id(id, nome), produtor:profiles!produtor_id(id, nome), encerrado_por_perfil:profiles!encerrado_por(nome), enviado_abertura_perfil:profiles!enviado_abertura_por(nome), regional:regionais(id, nome), categoria:categorias_dominio!categoria_id(id, nome), servico:categorias_dominio!servico_id(id, nome), orcamento:orcamentos(id, codigo, nome, projeto_id, servico:categorias_dominio!servico_id(id, nome, investimento_interno), categoria:categorias_dominio!categoria_id(nome, modelo_planilha)), versao:versoes_orcamento!versao_orcamento_aprovada_id(id, numero_versao, nome, moeda, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, cambio_cotacao, cambio_venda, cambio_data, percentual_veiculo, base_honorarios), cliente_id, cliente:clientes!jobs_cliente_id_fkey(id, nome_fantasia, cnpj), projeto:projetos(id, codigo, nome, data_inicio_prevista, data_fim_prevista), " +
+        "id, tenant_id, empresa_id, codigo, nome, produto, cidade, de_pagamentos, data_inicio_prevista, data_fim_prevista, data_evento, data_prevista_faturamento, recebimento_previsto_por_mes, observacoes, responsavel_id, produtor_id, produtor_envia_pp, produtor_envia_pp_por, produtor_envia_pp_em, valor_total, faturamento_previsto, faturamento_save_previsto, valor_job_abertura, faturamento_previsto_abertura, abertura_em_revisao, abertura_revisao_desde, abertura_revisao_errata_id, midia_system, midia_system_liberado_em, midia_system_liberado_por, status, encerrado_em, encerrado_por, finalizado_em, faturamento_enviado_em, motivo_rejeicao, devolvido_em, enviado_abertura_por, enviado_abertura_em, codigo_reservado, projeto_id, orcamento_id, versao_orcamento_aprovada_id, regional_id, categoria_id, servico_id, competencia_trimestre, competencia_ano, custo_previsto_total, nome_financeiro, data_abertura_financeiro, aberto_por, created_at, updated_at, responsavel:profiles!responsavel_id(id, nome), produtor:profiles!produtor_id(id, nome), encerrado_por_perfil:profiles!encerrado_por(nome), enviado_abertura_perfil:profiles!enviado_abertura_por(nome), regional:regionais(id, nome), categoria:categorias_dominio!categoria_id(id, nome), servico:categorias_dominio!servico_id(id, nome), orcamento:orcamentos(id, codigo, nome, projeto_id, planilha_midia, servico:categorias_dominio!servico_id(id, nome, investimento_interno), categoria:categorias_dominio!categoria_id(nome, modelo_planilha)), versao:versoes_orcamento!versao_orcamento_aprovada_id(id, numero_versao, nome, moeda, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, cambio_cotacao, cambio_venda, cambio_data, percentual_veiculo, base_honorarios, comissao_digital_base), cliente_id, cliente:clientes!jobs_cliente_id_fkey(id, nome_fantasia, cnpj), projeto:projetos(id, codigo, nome, data_inicio_prevista, data_fim_prevista), " +
           // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
           SELECT_PARAMETROS_DO_JOB,
       )
@@ -208,9 +214,9 @@ export async function carregarDetalheDoJob(
   const versaoAprovadaId = raw.versao_orcamento_aprovada_id as string;
   // Mídia Off (decisão 167): a planilha do job é a de mídia, e ela precisa
   // do meio de cada agrupamento (na versão) e do nome de cada veículo.
-  const ehMidiaOff =
-    (raw.orcamento as { categoria?: { modelo_planilha?: string } } | null)?.categoria
-      ?.modelo_planilha === "midia_off";
+  // Decisão 287: o modelo efetivo do orçamento (a planilha escolhida no
+  // serviço Mídia e, sem ela, a da categoria).
+  const ehMidiaOff = modeloDoOrcamentoEmbutido(raw.orcamento as any) === "midia_off";
 
   const [
     gruposRes,
@@ -540,7 +546,7 @@ export async function carregarDetalheDoJob(
     ehMidiaOff
       ? supabase
           .from("versoes_orcamento_itens")
-          .select("id, tipo_custo, valor_unitario_orcado, quantidade_orcada, dias_meses_orcado, total_orcado, insercoes_por_dia, data_inicio, data_fim")
+          .select("id, tipo_custo, valor_unitario_orcado, quantidade_orcada, dias_meses_orcado, total_orcado, insercoes_por_dia, data_inicio, data_fim, conta_midia, percentual_retido")
           .eq("versao_orcamento_id", raw.versao_orcamento_aprovada_id)
           .eq("tenant_id", session.activeTenant.id)
       : Promise.resolve({ data: [], error: null }),
@@ -738,6 +744,9 @@ export async function carregarDetalheDoJob(
     // Desde 15/10/2026 (volta atrás da decisão 151) o resultado planejado é
     // o de hoje: a linha que vira save sai do planejado como sai do orçado.
     save_depois_da_abertura: false,
+    // Decisão 287: a conta e o % retido da linha digital.
+    conta_midia: it.conta_midia ?? null,
+    percentual_retido: it.percentual_retido === null || it.percentual_retido === undefined ? null : Number(it.percentual_retido),
     // `null` preservado de propósito: significa "ainda não congelado", e
     // é o que manda a conta calcular a dedução a partir do BV vigente.
     em_save: it.em_save === true,
@@ -1211,11 +1220,7 @@ export async function carregarDetalheDoJob(
   // originou, nunca da do job (decisão 072): a do job classifica para o
   // financeiro, e mexer nela não pode mover um `valor_job_abertura` que
   // está congelado.
-  const planilha = configDaPlanilha(
-    (raw.orcamento as { categoria?: { modelo_planilha?: string } } | null)
-      ?.categoria?.modelo_planilha as CategoriaModeloPlanilha | undefined,
-    versaoAprovada,
-  );
+  const planilha = configDaPlanilha(modeloDoOrcamentoEmbutido(raw.orcamento as any), versaoAprovada);
   // Mídia Off (decisão 167): a conta é a da mídia — `calcularTotaisVersao`
   // somaria honorários e imposto POR CIMA do negociado.
   const paramsMidia: ParametrosMidia | null =
@@ -1378,6 +1383,7 @@ export async function carregarDetalheDoJob(
             Number(realizadosMap.get(it.id)?.total_realizado ?? 0),
             paramsMidia,
             jobJaAberto,
+            it.conta_midia,
           ),
         0,
       )
@@ -1988,9 +1994,11 @@ export async function carregarDetalheDoJob(
             tipo: it.tipo_custo as string,
             negociado: Number(it.total_orcado ?? 0),
             meio: meioDoGrupo.get(it._grupo) ?? null,
+            conta: (it.conta_midia as string | null) ?? null,
             extensaoEm: it.midia_extensao_id ? (it.created_at as string) : null,
+            // Decisão 287: o B das plataformas também tem PP do repasse.
             repasse:
-              it.tipo_custo === "AR"
+              linhaComRepasse(it.tipo_custo as string, it.conta_midia as string | null)
                 ? situacaoDoRepasse(r ? (ppsPorItemId.get(r.id) ?? []) : [], r?.pps_concluidas_em != null)
                 : null,
           };
@@ -2028,7 +2036,7 @@ export async function carregarDetalheDoJob(
       for (const l of a.linhas ?? []) encerradaEm.set(l.job_item_orcado_id, String(a.data).slice(0, 10));
     }
     const info: Record<string, InfoDoRealizado> = {};
-    const iniciais: Array<{ tipo_custo: string; total_orcado: number }> = [];
+    const iniciais: ItemDaMidia[] = [];
     const extensaoEm: Record<string, string> = {};
     for (const l of linhasDoJob) {
       if (l.midia_extensao_id) {
@@ -2038,7 +2046,12 @@ export async function carregarDetalheDoJob(
       }
       const ini = l.item_versao_id ? inicialDe.get(l.item_versao_id) : null;
       const inicial = ini ?? l;
-      iniciais.push({ tipo_custo: inicial.tipo_custo, total_orcado: Number(inicial.total_orcado ?? 0) });
+      iniciais.push({
+        tipo_custo: inicial.tipo_custo,
+        total_orcado: Number(inicial.total_orcado ?? 0),
+        conta_midia: inicial.conta_midia ?? null,
+        percentual_retido: inicial.percentual_retido ?? null,
+      });
       info[l.id] = infoDoRealizado(l, inicial, encerradaEm.get(l.id) ?? null, p);
     }
     const dataBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -2114,6 +2127,10 @@ export async function carregarDetalheDoJob(
             percentual_desconto:
               it.percentual_desconto === null ? null : Number(it.percentual_desconto),
             detalhe: it.detalhe ?? null,
+            conta_midia: it.conta_midia ?? null,
+            percentual_retido: it.percentual_retido === null || it.percentual_retido === undefined ? null : Number(it.percentual_retido),
+            cpm: it.cpm === null || it.cpm === undefined ? null : Number(it.cpm),
+            ctr: it.ctr === null || it.ctr === undefined ? null : Number(it.ctr),
             created_at: it.created_at,
             updated_at: it.updated_at,
           }),
@@ -2122,10 +2139,13 @@ export async function carregarDetalheDoJob(
           ...new Map(
             (veiculosRes.data ?? [])
               .filter((v) => v.veiculo)
-              .map((v) => [v.fornecedor_id, { id: v.fornecedor_id, nome: v.veiculo!.nome, meios: [] }]),
+              .map((v) => [v.fornecedor_id, { id: v.fornecedor_id, nome: v.veiculo!.nome, meios: [], retido: null }]),
           ).values(),
         ],
         veiculosPorMes: veiculosPorMesDaMidia,
+        categoria: categoriaDaMidia(
+          (raw.orcamento as { categoria?: { modelo_planilha?: string } } | null)?.categoria?.modelo_planilha,
+        ),
         documentosFalharam: documentosDaMidia === undefined,
         realizado: realizadoMidia!,
         faltaPorMes: Object.fromEntries(
@@ -2200,6 +2220,10 @@ export async function carregarDetalheDoJob(
         ?.servico?.investimento_interno === true,
     // Decisão 266: o job de pagamentos (do Interno, só o "não fatura").
     pagamentos: (raw as { de_pagamentos?: boolean }).de_pagamentos === true,
+    // Decisão 287: a planilha tradicional da mídia — o planejado acompanha o
+    // orçado (como no Interno) e os tipos são A, A · Repasse, B e D.
+    midiaTradicional:
+      (raw.orcamento as { planilha_midia?: string | null } | null)?.planilha_midia === "tradicional",
     portaisDoCliente,
     jobsDoProjeto,
     apresentacoesDoProjeto,

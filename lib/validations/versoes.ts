@@ -120,6 +120,10 @@ export function bloqueioAprovacaoVersao(input: {
    *  a versão só aprova com todas preenchidas. `null` fora da Mídia Off, e
    *  é ele que troca "item" por "linha" nas frases. */
   linhasSemVeiculo: number | null;
+  /** Decisão 287: na planilha de mídia, com a comissão do digital sobre o
+   *  veiculado, quantas linhas digitais estão sem o % retido pela
+   *  plataforma. `null` fora da planilha de mídia. */
+  linhasSemRetido: number | null;
 }): string | null {
   const midia = input.linhasSemVeiculo !== null;
   // Serviço × categoria (revisão da decisão 149, 07/10/2026): o orçamento
@@ -180,6 +184,10 @@ export function bloqueioAprovacaoVersao(input: {
   if (input.linhasSemVeiculo !== null && input.linhasSemVeiculo > 0) {
     const n = input.linhasSemVeiculo;
     return `${n === 1 ? "1 linha está" : `${n} linhas estão`} sem veículo. Escolha o veículo de todas as linhas antes de aprovar a versão.`;
+  }
+  if (input.linhasSemRetido !== null && input.linhasSemRetido > 0) {
+    const n = input.linhasSemRetido;
+    return `${n === 1 ? "1 linha está" : `${n} linhas estão`} sem o % retido pela plataforma. Preencha o % de todas as linhas antes de aprovar a versão.`;
   }
   return null;
 }

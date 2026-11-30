@@ -32,6 +32,7 @@ import { carregarColaboradoresPagamento } from "@/lib/financeiro/colaboradores-p
 import { aplicarForaDoCadastroNaRemessa } from "@/lib/cnab/fora-do-cadastro";
 import { lerPagamentoForaDoCadastro } from "@/lib/data/foto-pagamento-da-pp";
 import { aliquotasDaParcela, retencoesPelaAprovacao } from "@/lib/financeiro/baixa-em-lote";
+import { aliquotasDosAvulsos } from "./titulos-da-remessa";
 import { montarRetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
 import type { PagamentoForaDoCadastroDaPP, RetencaoDaBaixa } from "@/lib/types";
 import {
@@ -501,14 +502,26 @@ async function resolverOrigem(
     if (!dest) return { ok: false, message: "Sem destinatário identificável." };
     const falta = await faltaDoDocumento(supabase, "conta_avulsa_id", data.id, Number(data.valor));
     if (falta <= 0.004) return { ok: false, message: "Título já baixado." };
+    // Decisão 286: a retenção do lançamento (com o ajuste sem NF), sobre o
+    // que falta, como a da aprovação da PP. Sem baixa antes: a parcial já
+    // reteve na primeira.
+    const { data: rets } = await supabase
+      .from("contas_avulsas_retencoes")
+      .select("conta_avulsa_id, imposto, aliquota")
+      .eq("conta_avulsa_id", data.id)
+      .eq("tenant_id", tenantId);
+    const baixadoAntes = falta < Number(data.valor) - 0.004;
+    const daRetencao = baixadoAntes
+      ? { retencoes: [], retido: 0, liquido: falta }
+      : retencoesPelaAprovacao(falta, aliquotasDosAvulsos(rets ?? []).get(data.id) ?? null);
     return {
       ok: true,
       data: {
         origemTipo: item.origemTipo,
         origemId: data.id,
-        valor: falta,
-        retido: 0,
-        retencoes: [],
+        valor: daRetencao.liquido,
+        retido: daRetencao.retido,
+        retencoes: daRetencao.retencoes,
         descricao: data.descricao,
         destinatarioId: dest.id,
         destinatarioTipo: dest.tipo,

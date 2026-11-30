@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { FileText, Layers, Plus } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { pode } from "@/lib/permissoes";
@@ -78,7 +79,7 @@ export default async function ProjetoDetailPage({
         // a ter DUAS FKs para `categorias_dominio` (categoria e servico), e
         // sem desambiguar o PostgREST recusa o embed e devolve zero linhas.
         "id, codigo, nome, status, arquivado_em, versao_aprovada_id, produtor_id, data_inicio_prevista, data_fim_prevista, created_at, " +
-          "categoria:categorias_dominio!categoria_id(nome, modelo_planilha), " +
+          "planilha_midia, categoria:categorias_dominio!categoria_id(nome, modelo_planilha), " +
           "servico:categorias_dominio!servico_id(nome), " +
           // Cliente e marca são do orçamento (decisão 215): o cabeçalho do
           // projeto mostra os de todos os orçamentos.
@@ -204,7 +205,7 @@ export default async function ProjetoDetailPage({
   const modeloPorOrcamento = new Map<string, CategoriaModeloPlanilha>(
     orcamentosBrutos.map((o) => [
       o.id as string,
-      (o.categoria?.modelo_planilha ?? "nacional") as CategoriaModeloPlanilha,
+      (modeloEfetivoDaPlanilha(o.planilha_midia, o.categoria?.modelo_planilha) ?? "nacional") as CategoriaModeloPlanilha,
     ]),
   );
 
@@ -263,7 +264,7 @@ export default async function ProjetoDetailPage({
         // orçamento internacional — e contradiria a tela da versão em
         // ~R$ 93 mil no exemplo da planilha modelo (decisão 072).
         .select(
-          "id, orcamento_id, numero_versao, percentual_honorarios, percentual_imposto, created_at, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios",
+          "id, orcamento_id, numero_versao, percentual_honorarios, percentual_imposto, created_at, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios, comissao_digital_base",
         )
         .in("orcamento_id", orcamentoIds)
         .eq("tenant_id", session.activeTenant.id),
@@ -321,12 +322,17 @@ export default async function ProjetoDetailPage({
     if (versaoAlvoIds.length > 0) {
       const { data: itens, error: itensErr } = await supabase
         .from("versoes_orcamento_itens")
-        .select("versao_orcamento_id, tipo_custo, total_orcado, em_save, save_consumido")
+        // Decisão 287: e a conta e o % retido das linhas digitais.
+        .select("versao_orcamento_id, tipo_custo, total_orcado, em_save, save_consumido, conta_midia, percentual_retido")
         .in("versao_orcamento_id", versaoAlvoIds)
         .eq("tenant_id", session.activeTenant.id);
       if (itensErr) console.error("[projeto.itens]", itensErr.message);
 
-      const itensPorVersao = new Map<string, ItemParaTotais[]>();
+      // Decisão 287: a conta e o % retido seguem junto, para a mídia.
+      const itensPorVersao = new Map<
+        string,
+        Array<ItemParaTotais & { conta_midia: string | null; percentual_retido: number | string | null }>
+      >();
       for (const it of ((itens ?? []) as any[])) {
         const atuais = itensPorVersao.get(it.versao_orcamento_id) ?? [];
         atuais.push({
@@ -334,6 +340,8 @@ export default async function ProjetoDetailPage({
           total_orcado: Number(it.total_orcado ?? 0),
           em_save: it.em_save === true,
           save_consumido: Number(it.save_consumido ?? 0),
+          conta_midia: it.conta_midia ?? null,
+          percentual_retido: it.percentual_retido ?? null,
         });
         itensPorVersao.set(it.versao_orcamento_id, atuais);
       }

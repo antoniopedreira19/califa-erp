@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { Receipt } from "lucide-react";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireSession } from "@/lib/auth/session";
+import { pode } from "@/lib/permissoes";
 import { createClient } from "@/lib/supabase/server";
 import { Suspense } from "react";
 import { ContasReceberTabs } from "./tabs";
@@ -264,7 +266,7 @@ export default async function ContasReceberPage({
       // da versão aprovada — o job internacional recebe pelo câmbio fechado.
       .select(
         "id, codigo, nome, nome_financeiro, status, empresa_id, regional_id, cliente_id, faturamento_previsto, faturamento_save_previsto, " +
-          "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+          "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
           "versao:versoes_orcamento!versao_orcamento_aprovada_id(moeda_estrangeira, cambio_compra)",
       )
       .eq("tenant_id", tenantId)
@@ -786,12 +788,12 @@ export default async function ContasReceberPage({
     cliente_id: string | null;
     faturamento_previsto: string | number | null;
     faturamento_save_previsto: string | number | null;
-    orcamento: { categoria: { modelo_planilha: string } | null } | null;
+    orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: string } | null } | null;
     versao: { moeda_estrangeira: string | null; cambio_compra: string | number | null } | null;
   };
   const jobsDaLista = (jobsDoFaturarRes.data ?? []) as unknown as JobDaLista[];
   const ehMensal = (j: JobDaLista) =>
-    j.orcamento?.categoria?.modelo_planilha === "mensal" || j.orcamento?.categoria?.modelo_planilha === "midia_off";
+    modeloDoOrcamentoEmbutido(j.orcamento) === "mensal" || modeloDoOrcamentoEmbutido(j.orcamento) === "midia_off";
 
   const aFaturarNoEnvio = new Map<string, number>();
   for (const r of pendentes) {
@@ -928,12 +930,12 @@ export default async function ContasReceberPage({
   const cambioPorJob: Record<string, CambioDoJob> = {};
   for (const j of (jobsDoFaturarRes.data ?? []) as unknown as Array<{
     id: string;
-    orcamento: { categoria: { modelo_planilha: string } | null } | null;
+    orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: string } | null } | null;
     versao: { moeda_estrangeira: string | null; cambio_compra: string | number | null } | null;
   }>) {
     const moeda = j.versao?.moeda_estrangeira?.trim() ?? "";
     const cotacao = Number(j.versao?.cambio_compra ?? 0);
-    if (j.orcamento?.categoria?.modelo_planilha === "internacional" && moeda && cotacao > 0) {
+    if (modeloDoOrcamentoEmbutido(j.orcamento) === "internacional" && moeda && cotacao > 0) {
       cambioPorJob[j.id] = { moeda, cotacaoDaVersao: cotacao };
     }
   }
@@ -1001,6 +1003,7 @@ export default async function ContasReceberPage({
             jobs={jobsDoFaturar}
             cnpjsPorCliente={cnpjsPorCliente}
             honorariosPorCliente={honorariosPorCliente}
+            podeEditarPlanilha={pode(session.activeRole, "jobs.editar_orcado_financeiro")}
             ultimasRetencoes={mapearUltimasRetencoes(ultimasRetencoesRes.data)}
           />
         }

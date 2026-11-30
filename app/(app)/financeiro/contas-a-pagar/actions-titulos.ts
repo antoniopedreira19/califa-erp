@@ -800,6 +800,10 @@ export async function darBaixaTitulo(input: unknown): Promise<ResultBaixa> {
     };
   }
   const d = parsed.data;
+  // Decisão 286: o ajuste sem NF (não destrinchado) é só do lançamento avulso.
+  if (d.origem !== "avulso" && d.retencoes.some((r) => r.imposto === "NAO_DESTRINCHADO")) {
+    return { ok: false, message: "O ajuste sem NF só vale no lançamento avulso." };
+  }
 
   const gate = await checarGateFinanceiro(
     d.origem === "pp"

@@ -1269,7 +1269,7 @@ export function ResumoDasNfs({ valores, valorPP }: { valores: number[]; valorPP:
 // Os anexos em edição: os já salvos e os que sobem agora
 // ---------------------------------------------------------------------------
 
-const BUCKET = "pedidos-compra";
+const BUCKET = "pedidos-compra" as const;
 
 function nomeSeguro(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
@@ -1499,6 +1499,8 @@ export function useAnexosEmEdicao(
   prefixo: string | null,
   tomadorPadrao: string | null,
   tomadoresParaLeitura?: TomadorDaNf[],
+  /** Decisão 285: o lançamento avulso guarda os arquivos no bucket dele. */
+  bucket: "pedidos-compra" | "contas-avulsas" = BUCKET,
 ) {
   const supabase = React.useMemo(() => createClient(), []);
   const [anexos, setAnexos] = React.useState<AnexoEmEdicao[]>([]);
@@ -1519,6 +1521,7 @@ export function useAnexosEmEdicao(
       anexo_path: n.path,
       mimetype: n.mime,
       tomadores: tomadores.map((t) => ({ id: t.id, cnpj: t.cnpj })),
+      bucket,
     }).catch(() => ({ ok: false as const }));
     setAnexos((prev) =>
       prev.map((p) => {
@@ -1582,7 +1585,7 @@ export function useAnexosEmEdicao(
         .filter((n) => n.status === "uploading")
         .map(async (n) => {
           const { error } = await supabase.storage
-            .from(BUCKET)
+            .from(bucket)
             .upload(n.path, n.file!, { contentType: n.file!.type, upsert: false });
           setAnexos((prev) =>
             prev.map((p) =>
@@ -1600,7 +1603,7 @@ export function useAnexosEmEdicao(
     setAnexos((prev) => prev.filter((p) => p.id !== id));
     // O que acabou de subir sai do bucket já; o gravado, só ao salvar.
     if (!alvo.salvo && alvo.status === "ok") {
-      await supabase.storage.from(BUCKET).remove([alvo.path]);
+      await supabase.storage.from(bucket).remove([alvo.path]);
     }
   }
 

@@ -58,6 +58,12 @@ const final4 = (s: string | null | undefined) => (s ? `••••${s.replace(/
 export type ResultadoDaAcao = { ok: true; mensagem?: string } | { ok: false; message: string };
 
 export interface PropsDaFila {
+  /** Decisão 286: o avulso lançado pela linha do banco entra nela, já
+   *  escolhido (o candidato `t:<chave do título>`), quando chega do servidor. */
+  noAcerto?: { linhaId: string; candidatoId: string } | null;
+  onNoAcertoFeito?: () => void;
+  /** Decisão 286: o "Editar" da retenção do avulso na linha, antes de conciliar. */
+  onEditarAvulso?: (contaAvulsaId: string, r: ResultadoDaLinha) => void;
   banco: DadosDaAbaBanco;
   conciliacao: ConciliacaoDaConta;
   secoes: SecoesDoBanco;

@@ -313,9 +313,11 @@ interface Props {
 export interface SugestaoDaPP {
   fornecedorId: string | null;
   servico: string;
-  unitario: number;
-  quantidade: number;
-  dm: number;
+  /** Nulos: o valor vem vazio — a PP do B das plataformas (decisão 287),
+   *  negociada com o veículo, nasce sem valor. */
+  unitario: number | null;
+  quantidade: number | null;
+  dm: number | null;
 }
 
 /** O teto do servidor (decisão 077, pergunta 7a): 1 a 6 nos botões e
@@ -968,10 +970,12 @@ export function GerarPPDrawer({
     if (sugestao) {
       setFornecedorId(sugestao.fornecedorId ?? "");
       setServico(sugestao.servico);
-      setUnitario(formatUnitario(sugestao.unitario));
-      setQuantidade(formatFator(sugestao.quantidade));
-      setDm(formatFator(sugestao.dm));
-      setUltimaPP(true);
+      if (sugestao.unitario !== null && sugestao.quantidade !== null && sugestao.dm !== null) {
+        setUnitario(formatUnitario(sugestao.unitario));
+        setQuantidade(formatFator(sugestao.quantidade));
+        setDm(formatFator(sugestao.dm));
+        setUltimaPP(true);
+      }
     }
 
     // Reserva pp_id + upload_prefix

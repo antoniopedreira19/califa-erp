@@ -242,6 +242,7 @@ export function PlanilhaMensal({
         internacional={planilha.internacional}
         moedaEstrangeira={planilha.moedaEstrangeira}
         interno={interno}
+        midiaTradicional={false}
         linhasEmExcecao={[]}
         mes={{ id: d.mes.id, nome: nomeDoMes(d.mes.mes) }}
         semTotais={opcoes.semTotais}

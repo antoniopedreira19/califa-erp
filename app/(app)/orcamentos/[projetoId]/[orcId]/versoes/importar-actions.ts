@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { checarPermissao } from "@/lib/permissoes-server";
@@ -222,7 +223,7 @@ async function verificarOrcamento(
     .from("orcamentos")
     // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`.
     .select(
-      "id, status, projeto_id, data_inicio_prevista, data_fim_prevista, categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno)",
+      "id, status, projeto_id, data_inicio_prevista, data_fim_prevista, planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno)",
     )
     .eq("id", orcamentoId)
     .eq("tenant_id", tenantId)
@@ -232,6 +233,7 @@ async function verificarOrcamento(
       projeto_id: string;
       data_inicio_prevista: string | null;
       data_fim_prevista: string | null;
+      planilha_midia: string | null;
       categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
       servico: { investimento_interno: boolean } | null;
     }>();
@@ -247,7 +249,7 @@ async function verificarOrcamento(
   }
   // Mídia Off (decisão 147): a importação de planilha dela fica para depois
   // do desenho. A tela já desliga o botão; esta é a regra.
-  if (orc.categoria?.modelo_planilha === "midia_off") {
+  if (modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) === "midia_off") {
     return {
       ok: false,
       message: "A importação de planilha da Mídia Off ainda não está disponível.",
@@ -256,7 +258,7 @@ async function verificarOrcamento(
   return {
     ok: true,
     projeto_id: orc.projeto_id,
-    modelo: orc.categoria?.modelo_planilha ?? "nacional",
+    modelo: modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) ?? "nacional",
     periodo: { inicio: orc.data_inicio_prevista, fim: orc.data_fim_prevista },
     interno: orc.servico?.investimento_interno === true,
   };

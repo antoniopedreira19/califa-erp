@@ -275,7 +275,7 @@ async function montarAlteracao(
   const { data: job, error: jobErr } = await supabase
     .from("jobs")
     .select(
-      "id, status, data_abertura_financeiro, versao_orcamento_aprovada_id, orcamento:orcamentos(servico:categorias_dominio!servico_id(investimento_interno), categoria:categorias_dominio!categoria_id(modelo_planilha))",
+      "id, status, data_abertura_financeiro, versao_orcamento_aprovada_id, orcamento:orcamentos(planilha_midia, servico:categorias_dominio!servico_id(investimento_interno), categoria:categorias_dominio!categoria_id(modelo_planilha))",
     )
     .eq("id", jobId)
     .eq("tenant_id", tenantId)
@@ -287,12 +287,15 @@ async function montarAlteracao(
   const naAbertura = job.status === "aguardando_abertura";
   const orcamento = (job as {
     orcamento?: {
+      planilha_midia?: string | null;
       servico?: { investimento_interno?: boolean } | null;
       categoria?: { modelo_planilha?: string } | null;
     } | null;
   }).orcamento;
-  // Serviço Interno (decisão 105): o banco faz o planejado seguir o orçado.
-  const interno = orcamento?.servico?.investimento_interno === true;
+  // Serviço Interno (decisão 105) e planilha tradicional da mídia (decisão
+  // 287): o banco faz o planejado seguir o orçado.
+  const interno =
+    orcamento?.servico?.investimento_interno === true || orcamento?.planilha_midia === "tradicional";
   if (
     !naAbertura &&
     (!job.data_abertura_financeiro ||

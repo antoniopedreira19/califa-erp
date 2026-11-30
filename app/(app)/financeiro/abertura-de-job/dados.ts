@@ -3,6 +3,7 @@ import {
   calcularTotaisVersao,
   tipoGeraDesembolso,
 } from "@/lib/calculos/versao-totais";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import { configDaPlanilha } from "@/app/(app)/_planilha/modelo-planilha";
 import {
   foraDoPadrao,
@@ -109,6 +110,10 @@ export interface JobNaFila {
    *  financeiro escolher precisa usar o mesmo modelo; a lista da tela já
    *  vem filtrada por ele, e a server action recusa o resto. */
   modelo_planilha_orcamento: CategoriaModeloPlanilha;
+  /** Decisão 287: o modelo EFETIVO do orçamento — a planilha escolhida no
+   *  serviço Mídia e, sem ela, a da categoria. É ele que decide a conta (a
+   *  da mídia, os meses); o de cima segue para o filtro de categorias. */
+  modelo_efetivo_orcamento: CategoriaModeloPlanilha;
   /**
    * Serviço do job (categorias_dominio, escopo 'projeto'). Na fila vem do
    * orçamento de origem (`orcamentos.servico_id`); no job já aberto vem
@@ -385,7 +390,7 @@ const SELECT_JOB_FILA =
   "produtor:profiles!produtor_id(nome), " +
   // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`
   // desde 02/09/2026 (categoria e servico).
-  "orcamento:orcamentos(nome, categoria_id, servico_id, " +
+  "orcamento:orcamentos(nome, categoria_id, servico_id, planilha_midia, " +
   "categoria:categorias_dominio!categoria_id(nome, modelo_planilha), " +
   "servico:categorias_dominio!servico_id(nome, investimento_interno)), " +
   // A exceção no fechamento da versão aprovada (decisão 206).
@@ -513,6 +518,7 @@ function montarJobNaFila(
       (j.orcamento?.categoria?.modelo_planilha as
         | CategoriaModeloPlanilha
         | undefined) ?? "nacional",
+    modelo_efetivo_orcamento: modeloDoOrcamentoEmbutido(j.orcamento),
     servico_id: j.servico_id ?? j.orcamento?.servico_id ?? null,
     servico_nome: j.servico_id
       ? (j.servico?.nome ?? null)

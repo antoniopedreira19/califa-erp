@@ -34,8 +34,10 @@ import {
 import {
   FILTRO_SEM_CANCELADO_ANTES_DA_ABERTURA,
   ORCAMENTO_STATUS_MANUAIS_ANTIGOS,
+  modeloEfetivoDaPlanilha,
   type CategoriaModeloPlanilha,
   type OrcamentoStatus,
+  type PlanilhaDaMidia,
 } from "@/lib/types";
 
 export type ActionResult =
@@ -105,7 +107,7 @@ async function conferirServicoECategoria(
   servicoId: string,
   categoriaId: string,
 ): Promise<
-  | { ok: true; modelo: CategoriaModeloPlanilha; interno: boolean }
+  | { ok: true; modelo: CategoriaModeloPlanilha; interno: boolean; midia: boolean }
   | { ok: false; message: string; fieldErrors?: Record<string, string[]> }
 > {
   const [catRes, servRes] = await Promise.all([
@@ -156,8 +158,50 @@ async function conferirServicoECategoria(
     ok: true,
     modelo: categoria.modelo_planilha,
     interno: servRes.data.investimento_interno,
+    midia: ehServicoDeMidia(categorias, servicoId),
   };
 }
+
+/** O serviço Mídia (decisão 287) é o que tem uma categoria exclusiva na
+ *  planilha de mídia (a Mídia Off): é nele que o orçamento escolhe a
+ *  planilha. A mesma régua do formulário. */
+function ehServicoDeMidia(
+  categorias: ReadonlyArray<Pick<CategoriaParaServico, "servico_exclusivo_id" | "modelo_planilha">>,
+  servicoId: string | null,
+): boolean {
+  return (
+    servicoId !== null &&
+    categorias.some((c) => c.servico_exclusivo_id === servicoId && c.modelo_planilha === "midia_off")
+  );
+}
+
+async function servicoTemPlanilhaDeMidia(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  servicoId: string | null,
+): Promise<boolean> {
+  if (!servicoId) return false;
+  const { data } = await supabase
+    .from("categorias_dominio")
+    .select("servico_exclusivo_id, modelo_planilha")
+    .eq("tenant_id", tenantId)
+    .eq("escopo", "orcamento")
+    .eq("servico_exclusivo_id", servicoId)
+    .returns<Pick<CategoriaParaServico, "servico_exclusivo_id" | "modelo_planilha">[]>();
+  return ehServicoDeMidia(data ?? [], servicoId);
+}
+
+/** A planilha escolhida no formulário (decisão 287), ou `null`. */
+function planilhaDoForm(formData: FormData): PlanilhaDaMidia | null {
+  const v = formData.get("planilha")?.toString();
+  return v === "midia" || v === "tradicional" ? v : null;
+}
+
+const ESCOLHA_A_PLANILHA = {
+  ok: false as const,
+  message: "Verifique os campos destacados.",
+  fieldErrors: { planilha: ["Escolha a planilha."] },
+};
 
 /**
  * O orçamento já preenchido que passa para o serviço Interno (decisão 105,
@@ -531,26 +575,31 @@ async function criarOrcamentoComV1(
     parsed.data.categoria_id,
   );
   if (!par.ok) return par;
-  if (opcoes.soNaTelaNovoOrcamento?.includes(par.modelo)) {
+  // Decisão 287: no serviço Mídia a planilha é escolhida (sem padrão), e o
+  // modelo sai dela, não da categoria.
+  const planilha = par.midia ? planilhaDoForm(formData) : null;
+  if (par.midia && !planilha) return ESCOLHA_A_PLANILHA;
+  const modelo = modeloEfetivoDaPlanilha(planilha, par.modelo);
+  if (opcoes.soNaTelaNovoOrcamento?.includes(modelo)) {
     return {
       ok: false,
       message:
-        par.modelo === "midia_off"
-          ? "O orçamento de Mídia Off nasce na tela “Novo orçamento”, com a planilha por meio e mês."
+        modelo === "midia_off"
+          ? "O orçamento na planilha de mídia nasce na tela “Novo orçamento”, com a planilha por meio e mês."
           : "O orçamento de Fee e de Always On nasce na tela “Novo orçamento”, com os meses do período.",
     };
   }
   // Fee e Always On: o período é obrigatório e cabe num trimestre — é dele
   // que os meses da v1 nascem (decisão 078).
-  if (par.modelo === "mensal") {
+  if (modelo === "mensal") {
     const recusa = recusaDoPeriodoMensal(
       parsed.data.data_inicio_prevista,
       parsed.data.data_fim_prevista,
     );
     if (recusa) return recusa;
   }
-  // Mídia Off: o período é obrigatório, e os meses da v1 nascem dele.
-  if (par.modelo === "midia_off") {
+  // Planilha de mídia: o período é obrigatório, e os meses da v1 nascem dele.
+  if (modelo === "midia_off") {
     const recusa = recusaDoPeriodoDaCampanha(
       parsed.data.data_inicio_prevista,
       parsed.data.data_fim_prevista,
@@ -594,6 +643,7 @@ async function criarOrcamentoComV1(
       ...rest,
       codigo,
       ...(opcoes.chave ? { chave_rascunho: opcoes.chave } : {}),
+      planilha_midia: planilha,
       projeto_id: projetoId,
       tenant_id: session.activeTenant.id,
       created_by: session.profile.id,
@@ -623,6 +673,7 @@ async function criarOrcamentoComV1(
       projeto_id: projetoId,
       cliente_id: parsed.data.cliente_id,
       produto_id: parsed.data.produto_id,
+      ...(planilha ? { planilha_midia: planilha } : {}),
     },
   });
 
@@ -791,7 +842,7 @@ export async function atualizarOrcamento(
   const { data: atual } = await supabase
     .from("orcamentos")
     .select(
-      "status, arquivado_em, servico_id, categoria_id, produtor_id, data_inicio_prevista, data_fim_prevista, cliente_id, produto_id, " +
+      "status, arquivado_em, servico_id, categoria_id, produtor_id, data_inicio_prevista, data_fim_prevista, cliente_id, produto_id, planilha_midia, " +
         // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`.
         "categoria:categorias_dominio!categoria_id(modelo_planilha), " +
         "servico:categorias_dominio!servico_id(investimento_interno)",
@@ -809,6 +860,7 @@ export async function atualizarOrcamento(
       data_fim_prevista: string | null;
       cliente_id: string | null;
       produto_id: string | null;
+      planilha_midia: PlanilhaDaMidia | null;
       categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
       servico: { investimento_interno: boolean } | null;
     }>();
@@ -870,8 +922,12 @@ export async function atualizarOrcamento(
   // O par serviço × categoria só é conferido quando muda: os orçamentos
   // antigos com serviço Fee e categoria nacional ficam como estão
   // (decisão do Tiago, 14/09/2026).
-  const modeloAtual: CategoriaModeloPlanilha =
-    atual.categoria?.modelo_planilha ?? "nacional";
+  // Decisão 287: o modelo de hoje é o efetivo — a planilha escolhida no
+  // serviço Mídia e, sem ela, a da categoria.
+  const modeloAtual: CategoriaModeloPlanilha = modeloEfetivoDaPlanilha(
+    atual.planilha_midia,
+    atual.categoria?.modelo_planilha,
+  );
   let modeloNovo = modeloAtual;
   const eraInterno = atual.servico?.investimento_interno === true;
   let ficaInterno = eraInterno;
@@ -888,6 +944,44 @@ export async function atualizarOrcamento(
     if (!par.ok) return par;
     modeloNovo = par.modelo;
     ficaInterno = par.interno;
+  }
+
+  // Decisão 287: no serviço Mídia, a planilha vem do formulário e decide o
+  // modelo. A planilha de hoje é a gravada ou, no orçamento de antes dela,
+  // a que a categoria dá.
+  const deMidia = await servicoTemPlanilhaDeMidia(
+    supabase,
+    session.activeTenant.id,
+    parsed.data.servico_id,
+  );
+  const planilhaPedida = deMidia ? planilhaDoForm(formData) : null;
+  if (deMidia && !planilhaPedida) return ESCOLHA_A_PLANILHA;
+  // `undefined`: a coluna fica como está.
+  let planilhaGravar: PlanilhaDaMidia | null | undefined = undefined;
+  let trocaDaPlanilha = false;
+  if (deMidia && planilhaPedida) {
+    const planilhaDeHoje: PlanilhaDaMidia = modeloAtual === "midia_off" ? "midia" : "tradicional";
+    if (planilhaPedida !== planilhaDeHoje) {
+      // Trocar a planilha (decisão 4 do Tiago): só sem versão aprovada e
+      // sem job; apaga os itens de todas as versões. A RPC grava a coluna.
+      trocaDaPlanilha = true;
+      modeloNovo = modeloEfetivoDaPlanilha(planilhaPedida, null);
+    } else if (atual.planilha_midia !== null || modeloNovo === modeloAtual) {
+      modeloNovo = modeloAtual;
+    } else if (planilhaPedida === "midia") {
+      // Orçamento de antes que vai da Mídia Off para a Mídia On na planilha
+      // de mídia: a planilha passa a ser gravada e o modelo fica.
+      planilhaGravar = "midia";
+      modeloNovo = "midia_off";
+    }
+    // A tradicional de antes (Mídia On) sem aprovação já ganhou a planilha
+    // gravada (migration 20261130960001 e o "Cancelar aprovação"). A que
+    // sobra é a aprovada (job devolvido), e ela cai na recusa mais abaixo:
+    // gravar "tradicional" nela travaria o planejado só das linhas editadas
+    // dali em diante.
+  } else if (atual.planilha_midia !== null) {
+    // Saiu do serviço Mídia: vale a categoria.
+    planilhaGravar = null;
   }
 
   // Job devolvido (decisão 128): o que muda o valor do job e o faturamento
@@ -953,23 +1047,41 @@ export async function atualizarOrcamento(
     if (recusa) return recusa;
   }
 
-  // Mídia Off (decisão 147): a planilha dela não se converte na de outra
-  // categoria, nem o contrário — meio, grade e período não têm para onde
-  // ir. Quem precisa trocar cria um orçamento novo.
-  if ((modeloNovo === "midia_off") !== (modeloAtual === "midia_off")) {
-    const msg =
-      modeloAtual === "midia_off"
-        ? "A planilha de Mídia Off não se converte na de outra categoria. Para mudar, crie um orçamento novo."
-        : "A planilha de Mídia Off não recebe as linhas de outra categoria. Crie um orçamento novo de Mídia Off.";
+  // Mídia Off (decisão 147): a planilha de mídia não se converte na de
+  // outra categoria, nem o contrário — meio, grade e período não têm para
+  // onde ir. No serviço Mídia, a troca é a da planilha (decisão 287), que
+  // apaga os itens; fora dela, segue a recusa.
+  if (!trocaDaPlanilha && (modeloNovo === "midia_off") !== (modeloAtual === "midia_off")) {
+    const msg = deMidia
+      ? "Este orçamento de Mídia On é de antes da escolha da planilha e já foi aprovado: ele não passa para a Mídia Off. Crie um orçamento novo."
+      : modeloAtual === "midia_off"
+        ? "A planilha de mídia não se converte na de outra categoria. Para mudar, crie um orçamento novo."
+        : "A planilha de mídia não recebe as linhas de outra categoria. Crie um orçamento novo de Mídia.";
     return { ok: false, message: msg, fieldErrors: { categoria_id: [msg] } };
   }
+
+  // A troca da planilha (decisão 287): só sem versão aprovada e sem job, e
+  // com itens só depois do "Sim" da tela.
+  let itensApagados = 0;
+  if (trocaDaPlanilha) {
+    if (devolvido) {
+      const msg = "Com versão aprovada, a planilha não muda.";
+      return { ok: false, message: msg, fieldErrors: { planilha: [msg] } };
+    }
+    itensApagados = await contarItensDoOrcamento(supabase, session.activeTenant.id, orcId);
+    if (itensApagados > 0 && formData.get("confirmar_troca_planilha") !== "1") {
+      return { ok: false, message: "Confirme a troca da planilha antes de salvar." };
+    }
+  }
+
   // Os meses da campanha acompanham o período: os que entram nascem
-  // vazios; os que saem só saem sem linhas.
+  // vazios; os que saem só saem sem linhas. Na troca para a planilha de
+  // mídia, a RPC cria os meses do período novo.
   let mesesDaCampanha: SincroniaDeMeses | null = null;
   if (modeloNovo === "midia_off") {
     const recusa = recusaDoPeriodoDaCampanha(inicio, fim);
     if (recusa) return recusa;
-    if (inicio !== atual.data_inicio_prevista || fim !== atual.data_fim_prevista) {
+    if (!trocaDaPlanilha && (inicio !== atual.data_inicio_prevista || fim !== atual.data_fim_prevista)) {
       const sincronia = await conferirMesesDaCampanha(
         supabase,
         session.activeTenant.id,
@@ -1016,7 +1128,10 @@ export async function atualizarOrcamento(
   }
 
   const { codigo, ...rest } = parsed.data;
-  const base = codigo ? { ...rest, codigo } : rest;
+  const base = {
+    ...(codigo ? { ...rest, codigo } : rest),
+    ...(planilhaGravar !== undefined ? { planilha_midia: planilhaGravar } : {}),
+  };
   // Na troca de modelo serviço e categoria são gravados pela RPC, junto
   // com a estrutura das versões — gravá-los antes deixaria o orçamento com
   // a categoria nova e a planilha velha se a RPC falhasse, e a trava do par
@@ -1072,6 +1187,36 @@ export async function atualizarOrcamento(
         para: modeloNovo,
         categoria_de: atual.categoria_id,
         categoria_para: parsed.data.categoria_id,
+      },
+    });
+  }
+
+  if (trocaDaPlanilha && planilhaPedida) {
+    const { error: trocaErr } = await supabase.rpc("trocar_planilha_da_midia", {
+      p_orcamento_id: orcId,
+      p_planilha: planilhaPedida,
+      p_meses: planilhaPedida === "midia" ? mesesDoPeriodo({ inicio: inicio!, fim: fim! }) : [],
+    });
+    if (trocaErr) {
+      console.error("[orcamentos.atualizar.troca_planilha]", trocaErr.message);
+      revalidatePath(`/orcamentos/${projetoId}/${orcId}`);
+      const daRegra = /planilha não muda|já tem job|meses do período/.test(trocaErr.message);
+      return {
+        ok: false,
+        message: daRegra
+          ? `Os demais campos foram salvos, mas a planilha não foi trocada: ${trocaErr.message}`
+          : "Os demais campos foram salvos, mas a troca da planilha não foi feita. Tente de novo.",
+      };
+    }
+    await logAuditEvent({
+      acao: "orcamento.planilha_trocada",
+      tenantId: session.activeTenant.id,
+      entidadeTipo: "orcamento",
+      entidadeId: orcId,
+      metadata: {
+        de: modeloAtual === "midia_off" ? "midia" : "tradicional",
+        para: planilhaPedida,
+        itens_apagados: itensApagados,
       },
     });
   }
@@ -1653,4 +1798,27 @@ async function levarVersoesAoPadraoInternacional(
     mudadas.push({ id: v.id, numero: v.numero_versao, de, para });
   }
   return { ok: true, versoes: mudadas };
+}
+
+/** Quantos itens o orçamento tem, somando todas as versões — o que a troca
+ *  da planilha apaga (decisão 287). */
+async function contarItensDoOrcamento(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  orcamentoId: string,
+): Promise<number> {
+  const { data: versoes } = await supabase
+    .from("versoes_orcamento")
+    .select("id")
+    .eq("orcamento_id", orcamentoId)
+    .eq("tenant_id", tenantId)
+    .returns<{ id: string }[]>();
+  const ids = (versoes ?? []).map((v) => v.id);
+  if (ids.length === 0) return 0;
+  const { count } = await supabase
+    .from("versoes_orcamento_itens")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .in("versao_orcamento_id", ids);
+  return count ?? 0;
 }

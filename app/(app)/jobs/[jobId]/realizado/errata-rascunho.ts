@@ -165,6 +165,9 @@ export interface RascunhoErrata {
   /** Job de serviço Interno (decisão 105): tipo sempre F · Interno e o
    *  planejado igual ao orçado — a tabela não abre nenhum dos dois. */
   interno: boolean;
+  /** Decisão 287: job da planilha tradicional da mídia — o planejado
+   *  acompanha o orçado e o tipo é A, A · Repasse, B ou D. */
+  midiaTradicional: boolean;
   /** Job de pagamentos (decisão 266): do Interno ele herda só o "não
    *  fatura" (tipo F · Interno, sem save). O planejado NÃO acompanha o
    *  orçado, o orçado fica em zero, e linha nova, linha vermelha e a
@@ -263,10 +266,14 @@ export function useRascunhoErrata(
   gruposSalvos: VersaoOrcamentoGrupo[],
   /** Job de pagamentos (decisão 266): planejado livre e sem errata. */
   pagamentos: boolean,
+  /** Decisão 287: a planilha tradicional da mídia — o planejado acompanha
+   *  o orçado, como no Interno, e a linha nova nasce A · Direto. */
+  midiaTradicional: boolean,
 ): RascunhoErrata {
   // No Interno o planejado acompanha o orçado (decisão 105); no job de
-  // pagamentos, não (decisão 266), embora ele siga o Interno no resto.
-  const planejadoAcompanha = interno && !pagamentos;
+  // pagamentos, não (decisão 266), embora ele siga o Interno no resto. Na
+  // tradicional da mídia, também acompanha (decisão 287).
+  const planejadoAcompanha = (interno && !pagamentos) || midiaTradicional;
   const [ativo, setAtivo] = React.useState(false);
   const [edicoes, setEdicoes] = React.useState<Record<string, EdicaoLinha>>({});
   const [novas, setNovas] = React.useState<LinhaNovaRascunho[]>([]);
@@ -547,11 +554,11 @@ export function useRascunhoErrata(
         planUnitario: "0",
         planQuantidade: vermelha ? "0" : "1",
         planDiasMeses: vermelha ? "0" : "1",
-        tipo: interno ? "FI" : "B",
+        tipo: interno ? "FI" : midiaTradicional ? "A" : "B",
       },
     ]);
     return chave;
-  }, [fotografar, interno]);
+  }, [fotografar, interno, midiaTradicional]);
 
   const remover = React.useCallback((chave: string) => {
     fotografar(null);
@@ -601,7 +608,10 @@ export function useRascunhoErrata(
    *  é o da abertura. `null` só na linha vermelha, que nem mostra número. */
   const travaDoPlanejado = React.useCallback(
     (chave: string): string | null => {
-      if (planejadoAcompanha) return "No serviço Interno o planejado é igual ao orçado.";
+      if (planejadoAcompanha)
+        return midiaTradicional
+          ? "Na planilha tradicional da mídia o planejado é igual ao orçado."
+          : "No serviço Interno o planejado é igual ao orçado.";
       if (canceladas.includes(chave)) return "Linha cancelada nesta errata: o orçado e o planejado vão a zero.";
       const nova = novas.find((n) => n.chave === chave);
       if (nova) return null;
@@ -612,7 +622,7 @@ export function useRascunhoErrata(
       if (salvo.cancelada_em) return "Linha cancelada por errata não se corrige.";
       return null;
     },
-    [novas, salvosPorId, planejadoAcompanha, canceladas],
+    [novas, salvosPorId, planejadoAcompanha, midiaTradicional, canceladas],
   );
 
   const planejadoLiberado = React.useCallback(
@@ -739,6 +749,8 @@ export function useRascunhoErrata(
         // Linha criada por errata não existia na abertura (decisão 151).
         orcado_abertura: 0,
         save_depois_da_abertura: false,
+        conta_midia: null,
+        percentual_retido: null,
       };
     });
 
@@ -1123,6 +1135,7 @@ export function useRascunhoErrata(
   return {
     ativo,
     interno,
+    midiaTradicional,
     pagamentos,
     ligar,
     descartar,

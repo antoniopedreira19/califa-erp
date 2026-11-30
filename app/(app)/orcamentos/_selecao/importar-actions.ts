@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { checarPermissao } from "@/lib/permissoes-server";
@@ -103,6 +104,7 @@ interface OrcamentoRow {
   /** Decisão 118: arquivado é só leitura e não recebe versão. */
   arquivado_em: string | null;
   versao_aprovada_id: string | null;
+  planilha_midia: string | null;
   categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
 }
 
@@ -244,7 +246,7 @@ async function analisar(
           .from("orcamentos")
           // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`.
           .select(
-            "id, nome, status, arquivado_em, versao_aprovada_id, categoria:categorias_dominio!categoria_id(modelo_planilha)",
+            "id, nome, status, arquivado_em, versao_aprovada_id, planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)",
           )
           .eq("projeto_id", projetoId)
           .eq("tenant_id", tenantId)
@@ -419,7 +421,7 @@ async function analisar(
 
     // Planilha de um modelo não entra em orçamento de outro (decisão do
     // Tiago, 14/09/2026): as colunas e a cadeia não são as mesmas.
-    const modeloDoOrcamento = orcamento.categoria?.modelo_planilha ?? "nacional";
+    const modeloDoOrcamento = modeloEfetivoDaPlanilha(orcamento.planilha_midia, orcamento.categoria?.modelo_planilha) ?? "nacional";
     if (modeloDoOrcamento !== leitura.modelo) {
       return recusar(
         modeloDoOrcamento === "midia_off"
@@ -654,7 +656,7 @@ export async function confirmarImportacaoProjeto(
     // 2) Mensal (decisão 078): os meses da vigente vão antes dos grupos, e
     //    cada grupo aponta para o mês da versão nova, casado pela data.
     const mesIdPorData = new Map<string, string>();
-    if (orcamento.categoria?.modelo_planilha === "mensal") {
+    if (modeloEfetivoDaPlanilha(orcamento.planilha_midia, orcamento.categoria?.modelo_planilha) === "mensal") {
       const copiados = await copiarMesesEntreVersoes(supabase, {
         tenantId,
         origemId: vigente.id,

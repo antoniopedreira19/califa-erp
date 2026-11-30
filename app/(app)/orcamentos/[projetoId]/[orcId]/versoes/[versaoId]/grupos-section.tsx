@@ -73,6 +73,8 @@ interface Props {
   moedaEstrangeira: MoedaEstrangeira | null;
   /** Orçamento de serviço Interno (decisão 105) — ver `ItensTable`. */
   interno: boolean;
+  /** Decisão 287: a tradicional da mídia — ver `ItensTable`. */
+  midiaTradicional: boolean;
   /** Rótulo do pé da tabela. Ausente ⇒ "Total do orçamento"; no modelo
    *  mensal é o do mês ("Total de outubro"). */
   rotuloTotal?: string;
@@ -98,6 +100,7 @@ export function GruposSection({
   faixaDoSave,
   moedaEstrangeira,
   interno,
+  midiaTradicional,
   rotuloTotal,
 }: Props) {
   const historico = useHistoricoDoOrcamento();
@@ -213,6 +216,7 @@ export function GruposSection({
         moeda={moeda}
         moedaEstrangeira={moedaEstrangeira}
         interno={interno}
+        midiaTradicional={midiaTradicional}
         percentualImposto={percentualImposto}
         visao={visao}
         readOnly={readOnly}

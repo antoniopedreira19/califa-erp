@@ -163,7 +163,9 @@ import { PlanilhaMidiaDoJob } from "./planilha-midia-do-job";
 import { VeiculosDoMes, type BvDoVeiculo } from "./veiculos-do-mes";
 import {
   alvoDoRepasse,
+  contaMidiaDe,
   decomposicaoDoRepasse,
+  linhaComRepasse,
   fechamentoDosItens,
   nomeDoMesMidia,
   notaDoVeiculo,
@@ -386,6 +388,10 @@ interface Props {
    *  planejado, e o save não existe — nem coluna, nem pedido. Obrigatória:
    *  prop opcional esconde a fronteira em que o campo some. */
   interno: boolean;
+  /** Decisão 287: o job da planilha tradicional da mídia — o planejado
+   *  acompanha o orçado (como no Interno) e os tipos são A, A · Repasse, B
+   *  e D. Obrigatória pelo mesmo motivo de `interno`. */
+  midiaTradicional: boolean;
   /** Job de pagamentos (decisão 266): o planejado não acompanha o orçado,
    *  o orçado fica em zero e linha nova, linha vermelha e planejado entram
    *  no "Salvar", sem errata. Não há versão aprovada para ver nem "Editar
@@ -399,6 +405,18 @@ interface Props {
    *  produção e onde ninguém edita. Obrigatória pelo mesmo motivo de
    *  `interno`. */
   edicaoDoFinanceiro: EdicaoDoFinanceiro | null;
+  /** Decisão 288: a alteração do financeiro foi gravada — a planilha aberta
+   *  pelo Faturamento avisa quem a abriu. `seguir`: a pessoa escolheu
+   *  "Confirmar e faturar". */
+  onAlteracaoGravada?: (seguir: boolean) => void;
+  /** Decisão 288: a planilha aberta pelo Faturamento — o pop-up de
+   *  confirmação ganha o "Confirmar e faturar"; `so`: aberta de dentro do
+   *  Faturar, é o único botão. */
+  seguirParaFaturamento?: { so: boolean };
+  /** Decisão 288: o "Ajustar na linha mais rentável" põe este R$ unitário na
+   *  linha (`jobs_itens_orcado.id`) do rascunho do "Editar planilha" — que
+   *  liga se estiver desligado. `pedido` muda a cada clique. */
+  ajusteNoRascunho?: { linhaId: string; unitario: number; pedido: number } | null;
   /** Decisão 259: os pagamentos atrasados do job fechado — a liberação do
    *  financeiro e o que ela permite na planilha. Nulo fora da página do job
    *  (abertura). */
@@ -702,9 +720,13 @@ function PlanilhaDoJob({
   hrefPlanilha,
   faturamentoMensal = SEM_FATURAMENTO_MENSAL,
   interno,
+  midiaTradicional,
   pagamentos,
   confirmarSaidaParaOrcamento,
   edicaoDoFinanceiro,
+  onAlteracaoGravada,
+  seguirParaFaturamento,
+  ajusteNoRascunho = null,
   pagamentosAtrasados = null,
   parametrosDoJob,
   aberturaDoJob,
@@ -752,7 +774,10 @@ function PlanilhaDoJob({
     !modoFinanceiro && liberacaoAberta !== null && pagamentosAtrasados?.podeCriarLinha === true;
   const modoAtrasado = podeAbrirAtrasado && atrasadoAtivo;
   const planejadoNaFila = modoFinanceiro && job.status === "aguardando_abertura";
-  const rascunho = useRascunhoErrata(itens, interno, grupos, pagamentos);
+  const rascunho = useRascunhoErrata(itens, interno, grupos, pagamentos, midiaTradicional);
+  // Interno (decisão 105) e tradicional da mídia (decisão 287): o planejado
+  // acompanha o orçado — o banco grava assim.
+  const planejadoEspelha = (interno && !pagamentos) || midiaTradicional;
   const errata = React.useMemo(
     () =>
       modoFinanceiro && !planejadoNaFila
@@ -762,12 +787,12 @@ function PlanilhaDoJob({
             // No Interno o planejado acompanha o orçado (decisão 105): vale o
             // texto do rascunho, que diz isso.
             motivoPlanejadoTravado: (chave: string) =>
-              interno && !pagamentos
+              planejadoEspelha
                 ? rascunho.motivoPlanejadoTravado(chave)
                 : MOTIVO_PLANEJADO_DO_FINANCEIRO,
           }
         : rascunho,
-    [modoFinanceiro, planejadoNaFila, rascunho, interno, pagamentos],
+    [modoFinanceiro, planejadoNaFila, rascunho, planejadoEspelha],
   );
 
   // Os parâmetros do job abrem junto com o "Editar planilha" (revisão de
@@ -1027,7 +1052,7 @@ function PlanilhaDoJob({
         tipo_custo: l.tipoCustoPara,
         // Só com o job na fila e fora do Interno, em que o banco faz o
         // planejado seguir o orçado (revisão de 14/10/2026).
-        ...(planejadoNaFila && !interno
+        ...(planejadoNaFila && !interno && !midiaTradicional
           ? {
               valor_unitario_planejado: l.planUnitarioPara,
               quantidade_planejada: l.planQuantidadePara,
@@ -1146,6 +1171,7 @@ function PlanilhaDoJob({
   async function confirmarEdicaoDoFinanceiro(
     motivo: string,
     recebimentosNovos: Array<{ mes: string | null; data_prevista: string }>,
+    seguir = false,
   ) {
     setSalvando(true);
     setErroErrata(null);
@@ -1183,6 +1209,7 @@ function PlanilhaDoJob({
     setConfirmando(false);
     errata.descartar();
     router.refresh();
+    onAlteracaoGravada?.(seguir);
   }
 
   async function confirmarErrata(descricao: string) {
@@ -1440,6 +1467,25 @@ function PlanilhaDoJob({
       ? "Todos os meses do job já têm nota emitida: o orçado não muda mais pelo financeiro."
       : null);
   const podeEditarOrcado = modoFinanceiro && motivoEdicaoTravada === null;
+
+  // Decisão 288: o ajuste ao valor a faturar entra no rascunho do "Editar
+  // planilha", como se a pessoa digitasse o R$ unitário na linha. Liga a
+  // edição primeiro (os campos do rascunho nascem no `ligar`) e põe o valor
+  // no render seguinte. Cada pedido entra uma vez só.
+  const ajusteAplicado = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (!ajusteNoRascunho || ajusteAplicado.current === ajusteNoRascunho.pedido) return;
+    if (!modoFinanceiro || pagamentos || motivoEdicaoTravada !== null) return;
+    if (!errata.ativo) {
+      setOrcadoVisivel(true);
+      errata.ligar();
+      return;
+    }
+    ajusteAplicado.current = ajusteNoRascunho.pedido;
+    errata.editarCampo(ajusteNoRascunho.linhaId, "unitario", paraEdicao(ajusteNoRascunho.unitario));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ajusteNoRascunho, errata.ativo]);
+
   /** O mês que fecha para quem edita nesta tela: na errata, o mês enviado;
    *  na edição do financeiro, o mês com nota. */
   const mesTravado = (mesId: string) =>
@@ -1963,20 +2009,9 @@ function PlanilhaDoJob({
   function sugestaoDaPPDoRepasse(itemId: string): SugestaoDaPP | null {
     if (!midia) return null;
     const l = midia.linhas.find((x) => x.id === itemId);
-    if (!l || l.tipo_custo !== "AR") return null;
-    const realizado = realizadosMap.get(itemId);
-    const pps = realizado ? (ppsPorItemId.get(realizado.id) ?? []) : [];
-    const falta = faltaParaFecharOOrcado(
-      somaDasPPsNaoCanceladas(pps),
-      alvoDoRepasse(l.total_orcado, midia.params),
-    );
-    if (falta <= 0) return null;
-    const primeira = pps.length === 0;
-    const partes = decomposicaoDoRepasse(
-      falta,
-      primeira ? Number(l.quantidade_orcada ?? 0) : 1,
-      primeira ? Number(l.dias_meses_orcado ?? 0) : 1,
-    );
+    // Decisão 287 (decisão 7 do Tiago): o B das plataformas também tem a
+    // PP do repasse.
+    if (!l || !linhaComRepasse(l.tipo_custo, l.conta_midia)) return null;
     const grupo = grupos.find((g) => g.id === l.grupo_id);
     const mes = grupo?.mes_id ? meses.find((m) => m.id === grupo.mes_id)?.mes : undefined;
     const servico = [
@@ -1986,6 +2021,25 @@ function PlanilhaDoJob({
     ]
       .filter(Boolean)
       .join(" · ");
+    // No B o valor é negociado com o veículo e não se destrincha na nota:
+    // a PP nasce sem valor e sem trava (Tiago, 30/11/2026). Vêm só o
+    // veículo e o serviço.
+    if (contaMidiaDe(l.conta_midia) !== null) {
+      return { fornecedorId: l.fornecedor_id ?? null, servico, unitario: null, quantidade: null, dm: null };
+    }
+    const realizado = realizadosMap.get(itemId);
+    const pps = realizado ? (ppsPorItemId.get(realizado.id) ?? []) : [];
+    const falta = faltaParaFecharOOrcado(
+      somaDasPPsNaoCanceladas(pps),
+      alvoDoRepasse(l.total_orcado, midia.params, l.conta_midia),
+    );
+    if (falta <= 0) return null;
+    const primeira = pps.length === 0;
+    const partes = decomposicaoDoRepasse(
+      falta,
+      primeira ? Number(l.quantidade_orcada ?? 0) : 1,
+      primeira ? Number(l.dias_meses_orcado ?? 0) : 1,
+    );
     return { fornecedorId: l.fornecedor_id ?? null, servico, ...partes };
   }
 
@@ -2054,6 +2108,8 @@ function PlanilhaDoJob({
       itens={itens.map((i) => ({
         tipo_custo: i.tipo_custo,
         total_orcado: Number(i.total_orcado ?? 0),
+        conta_midia: i.conta_midia,
+        percentual_retido: i.percentual_retido,
         em_save: i.em_save,
         save_consumido: Number(i.save_consumido ?? 0),
       }))}
@@ -2092,7 +2148,8 @@ function PlanilhaDoJob({
           notaPlanejada={(v) =>
             v.linhaIds.reduce((s, id) => {
               const plan = midia.realizado.info[id]?.contaPlanejada;
-              return s + (plan ? notaDoVeiculo(plan.totalNegociado, midia.params) : 0);
+              const conta = midia.linhas.find((x) => x.id === id)?.conta_midia ?? null;
+              return s + (plan ? notaDoVeiculo(plan.totalNegociado, midia.params, conta) : 0);
             }, 0)
           }
           podeAnexar={podeAnexarDocumentosDaMidia}
@@ -2138,12 +2195,21 @@ function PlanilhaDoJob({
           insercoes_por_dia: (l.insercoes_por_dia as Record<string, number> | null) ?? null,
           data_inicio: l.data_inicio ?? null,
           data_fim: l.data_fim ?? null,
+          conta_midia: l.conta_midia,
+          percentual_retido: l.percentual_retido,
         },
       ];
     });
-    const fecharMidia = (ls: Array<{ tipo: string; total_orcado: number }>) =>
+    const fecharMidia = (
+      ls: Array<{ tipo: string; total_orcado: number; conta_midia: string | null; percentual_retido: number | null }>,
+    ) =>
       fechamentoDosItens(
-        ls.map((l) => ({ tipo_custo: l.tipo, total_orcado: l.total_orcado })),
+        ls.map((l) => ({
+          tipo_custo: l.tipo,
+          total_orcado: l.total_orcado,
+          conta_midia: l.conta_midia,
+          percentual_retido: l.percentual_retido,
+        })),
         midia.params,
       );
     const mesesEnviadosMidia = faturamentoMensal
@@ -2908,11 +2974,11 @@ function PlanilhaDoJob({
         recebimentoSemPrevisao={emRevisao ? [] : acompanhamDoFinanceiro.semPrevisao}
         parametros={camposDosParametros}
         revisao={emRevisao ? registroDaRevisao.current : null}
-        planejadoAcompanha={interno && !pagamentos}
-        naAbertura={job.status === "aguardando_abertura"}
+        planejadoAcompanha={planejadoEspelha}
         salvando={salvando}
         erro={erroErrata}
         onConfirmar={confirmarEdicaoDoFinanceiro}
+        seguir={emRevisao ? undefined : seguirParaFaturamento}
       />
 
       {/* A alteração entrou e a revisão da abertura não (opção C): raro —

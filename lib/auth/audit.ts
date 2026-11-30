@@ -67,6 +67,7 @@ export type AuditAction =
   // Troca de categoria que entra ou sai do modelo mensal: muda a estrutura
   // de todas as versões, e saindo apaga os meses depois do primeiro.
   | "orcamento.modelo_planilha_trocado"
+  | "orcamento.planilha_trocada"
   // Mídia Off (decisão 147). Trocar o meio apaga as linhas dele em todos
   // os meses; remover o meio de um mês apaga as linhas do mês. O metadata
   // guarda quantas — é o único rastro delas.
@@ -370,6 +371,7 @@ export type AuditAction =
   | "conta_avulsa.anexo_removido"
   | "conta_avulsa.conta_lancada"
   | "conta_avulsa.rateio_alterado"
+  | "conta_avulsa.documentos_salvos"
   | "conta_recorrente.rateio_alterado"
   // Fatura de cartão (28/08/2026): fechar transforma os itens em
   // lançamentos; pagar é a transferência banco -> cartão.

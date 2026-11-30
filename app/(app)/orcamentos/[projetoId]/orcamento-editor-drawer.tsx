@@ -34,6 +34,11 @@ interface Props {
   /** Modelo que o orçamento usa hoje: é contra ele que o formulário pede a
    *  confirmação da troca de planilha (decisão 078). */
   modeloPlanilhaAtual: CategoriaModeloPlanilha;
+  /** Decisão 287: os itens da planilha (todas as versões) e se ela já
+   *  travou (versão aprovada ou job) — ver `OrcamentoForm`. Obrigatórios:
+   *  prop opcional esquecida some em silêncio (CLAUDE.md). */
+  itensNaPlanilha: number;
+  planilhaTravada: boolean;
   /** Serviço do job — escopo `projeto` de `categorias_dominio`,
    *  lista distinta das categorias acima (decisão 037). */
   servicos: Pick<CategoriaDominio, "id" | "nome" | "investimento_interno">[];
@@ -65,6 +70,8 @@ export function OrcamentoEditorDrawer({
   orcamento,
   categorias,
   modeloPlanilhaAtual,
+  itensNaPlanilha,
+  planilhaTravada,
   servicos,
   regionaisDoProjeto,
   cidadesIniciais,
@@ -158,6 +165,8 @@ export function OrcamentoEditorDrawer({
               orcamento={orcamento}
               categorias={categorias}
               modeloPlanilhaAtual={modeloPlanilhaAtual}
+              itensNaPlanilha={itensNaPlanilha}
+              planilhaTravada={planilhaTravada}
               servicos={servicos}
               regionaisDoProjeto={regionaisDoProjeto}
               cidadesIniciais={cidadesIniciais}

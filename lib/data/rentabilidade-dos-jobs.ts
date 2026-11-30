@@ -82,6 +82,10 @@ type LinhaDoOrcado = {
   save_consumido: number | string | null;
   total_planejado: number | string | null;
   planejado_antes_save: PlanejadoAntesDoSave | null;
+  /** Decisão 287: a conta da linha digital e o % retido (vêm em
+   *  `SELECT_ITENS_DOS_ESPELHOS`). */
+  conta_midia: string | null;
+  percentual_retido: number | string | null;
 };
 
 type RealizadoDoItem = {
@@ -233,7 +237,16 @@ export async function rentabilidadeDosJobs(
       if (base.midia) {
         const midia = base.midia;
         custoRealizado = linhasDoJob.reduce(
-          (s, l) => s + realizadoDaLinhaMidia(l.tipo_custo, l.total_orcado, realizadoPorLinha.get(l.id)?.valor ?? 0, midia, true),
+          (s, l) =>
+            s +
+            realizadoDaLinhaMidia(
+              l.tipo_custo,
+              l.total_orcado,
+              realizadoPorLinha.get(l.id)?.valor ?? 0,
+              midia,
+              true,
+              l.conta_midia,
+            ),
           0,
         );
         custoProjetado = Math.max(entrada.custoPlanejado, custoRealizado);

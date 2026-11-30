@@ -4,7 +4,8 @@
  * cargas ativas por Tipo e regional — o faturamento e o custo operacional
  * divididos pelas partes do job, com o imposto teórico —, e devolve a tabela
  * de rateio de todos os anos. A regra de cada linha fica em
- * `lib/historico-financeiro/regional.ts`.
+ * `lib/historico-financeiro/regional.ts`. Com `previsoes`, soma também as
+ * previsões da planilha que ainda não aconteceram, como a DRE (decisão 232).
  */
 import type { createClient } from "@/lib/supabase/server";
 import {
@@ -40,11 +41,17 @@ type Resposta = {
 };
 
 /** As somas do ano, ou `null` quando a leitura falha. */
-export async function carregarSomasDoRegional(supabase: Supabase, tenantId: string, ano: number): Promise<SomasDoRegional | null> {
+export async function carregarSomasDoRegional(
+  supabase: Supabase,
+  tenantId: string,
+  ano: number,
+  previsoes: boolean,
+): Promise<SomasDoRegional | null> {
   const { data, error } = await supabase.rpc("historico_regional", {
     p_tenant_id: tenantId,
     p_ano: ano,
     p_prefixos: [...PREFIXOS_DO_REGIONAL],
+    p_previsoes: previsoes,
   });
   if (error) {
     console.error("[relatorios.regional-historico]", error.message);

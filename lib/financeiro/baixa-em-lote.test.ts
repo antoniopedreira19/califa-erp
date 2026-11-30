@@ -39,8 +39,12 @@ const SUB_01 = U(5);
 const TIPO_07 = U(6);
 const SUB_07 = U(7);
 
-/** As alíquotas lidas no servidor: a PP do caso base, aprovada sem retenção. */
-const SEM_RETENCAO = new Map<string, AliquotasDaAprovacao | null>([[U(10), null]]);
+/** As alíquotas lidas no servidor: a PP do caso base, aprovada sem retenção,
+ *  e (decisão 286) o avulso do caso base, lançado sem retenção. */
+const SEM_RETENCAO = new Map<string, AliquotasDaAprovacao | null>([
+  [U(10), null],
+  [U(11), null],
+]);
 
 /** As retenções padrão da aprovação da PP com NF (regime normal). */
 const PADRAO: AliquotasDaAprovacao = { PIS: 0.65, COFINS: 3, CSLL: 1, IRRF: 1.5 };
@@ -418,7 +422,7 @@ test("as alíquotas que a remessa descontou saem do que o item guardou", () => {
 
 test("PP sem retenção na aprovação: valor cheio, retenções vazias", () => {
   const d = validadoPorOrigem(entrada());
-  const m = montarChamadas(d, new Map([[U(10), null]]));
+  const m = montarChamadas(d, SEM_RETENCAO);
   assert.ok(m.ok);
   if (!m.ok) return;
   assert.deepEqual(deTitulo(m.chamadas[0]).retencoes, []);
@@ -434,7 +438,7 @@ test("parcela de PP sem a leitura das retenções barra o lote inteiro", () => {
   assert.match(m.mensagem, /Nenhuma baixa foi feita/);
 });
 
-test("avulso, recorrência e recebimento não retêm no lote, mesmo com alíquota no mapa", () => {
+test("o avulso retém pela retenção do lançamento (decisão 286); o recebimento não retém no lote", () => {
   const d = validadoPorOrigem(entrada());
   const m = montarChamadas(
     d,
@@ -446,7 +450,10 @@ test("avulso, recorrência e recebimento não retêm no lote, mesmo com alíquot
   );
   assert.ok(m.ok);
   if (!m.ok) return;
-  assert.deepEqual(deTitulo(m.chamadas[1]).retencoes, []);
+  assert.deepEqual(
+    deTitulo(m.chamadas[1]).retencoes.map((r) => r.imposto),
+    ["PIS", "COFINS", "CSLL", "IRRF"],
+  );
   assert.deepEqual(deTitulo(m.chamadas[2]).retencoes, []);
   assert.deepEqual(deTitulo(m.chamadas[3]).retencoes, []);
 });
@@ -674,4 +681,54 @@ test("seleção: a origem do primeiro marcado desliga as outras", () => {
   const nada = selecaoPorOrigem([], new Set());
   assert.equal(nada.cabecalho.disponivel, false);
   assert.equal(nada.cabecalho.motivo, null);
+});
+
+// ---------------------------------------------------------------------------
+// Decisão 286: o avulso com a retenção do lançamento e o ajuste sem NF
+// ---------------------------------------------------------------------------
+
+const AVULSO = {
+  chave: `pagar|avulso|${U(30)}`,
+  rotulo: "Consultoria",
+  alvo: { modulo: "pagar" as const, origem: "avulso" as const, id: U(30) },
+  aberto: 7500,
+  centro: { tipoId: TIPO_07, subtipoId: SUB_07 },
+};
+
+test("avulso com a retenção do lançamento: o lote paga o líquido, como a PP", () => {
+  const e = entrada();
+  e.itens = [AVULSO];
+  const d = baixaEmLoteSchema.parse(e);
+  const m = montarChamadas(d, new Map([[U(30), PADRAO]]));
+  assert.ok(m.ok);
+  if (!m.ok) return;
+  const c = m.chamadas[0];
+  assert.equal(c.acao, "pagar");
+  if (c.acao !== "pagar") return;
+  assert.equal(c.entrada.valor_baixa, 7500);
+  assert.deepEqual(
+    c.entrada.retencoes.map((r) => [r.imposto, r.valor]),
+    [
+      ["PIS", 48.75],
+      ["COFINS", 225],
+      ["CSLL", 75],
+      ["IRRF", 112.5],
+    ],
+  );
+});
+
+test("avulso sem a leitura das alíquotas barra o lote (não paga o bruto às cegas)", () => {
+  const e = entrada();
+  e.itens = [AVULSO];
+  const d = baixaEmLoteSchema.parse(e);
+  const m = montarChamadas(d, new Map());
+  assert.equal(m.ok, false);
+});
+
+test("ajuste sem NF: entra pelo valor, sem alíquota, e o líquido bate", () => {
+  // R$ 407,50 de R$ 5.000,00 = 8,15%.
+  const r = retencoesPelaAprovacao(5000, { NAO_DESTRINCHADO: 8.15 });
+  assert.deepEqual(r.retencoes, [{ imposto: "NAO_DESTRINCHADO", aliquota: null, valor: 407.5 }]);
+  assert.equal(r.retido, 407.5);
+  assert.equal(r.liquido, 4592.5);
 });

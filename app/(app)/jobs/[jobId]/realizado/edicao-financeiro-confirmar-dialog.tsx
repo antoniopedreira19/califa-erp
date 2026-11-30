@@ -23,6 +23,11 @@
  * pop-up, e com o job aberto ele é aberto pelo rodapé da aba Abertura do
  * Job (opção C): mostra como ficam as previsões que a revisão grava junto,
  * e nada acompanha sozinho — só o envio ainda sem nota.
+ * Desde 30/11/2026 (decisão 288) o pop-up não explica: cada tópico fica só
+ * com o título e os números (Tiago: "eles são autoexplicativos"), e o
+ * quadro "A alteração vale na hora" virou uma linha ao lado dos botões.
+ * Aberto pelo Faturamento do Contas a Receber, ganha o "Confirmar e
+ * faturar", que grava e segue para o formulário da nota.
  */
 
 import * as React from "react";
@@ -31,6 +36,7 @@ import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
+  FileCheck2,
   FilePenLine,
   Send,
   Wallet,
@@ -51,7 +57,6 @@ import {
   planejadoMudou,
   type LinhaAlteradaPeloFinanceiro,
 } from "@/lib/calculos/alteracao-financeiro";
-import { tipoGeraDesembolso } from "@/lib/calculos/versao-totais";
 import { tipoCustoLabel } from "@/lib/types";
 import type { EdicaoRegistroAberturaInput } from "@/lib/validations/abertura-financeiro";
 
@@ -107,9 +112,6 @@ interface Props {
   /** Serviço Interno (decisão 105): o planejado é igual ao orçado e anda
    *  junto. Nos outros, o planejado não muda. */
   planejadoAcompanha: boolean;
-  /** Job ainda na fila da abertura (decisão 115): não há previsão gravada
-   *  nem envio, e quem acompanha é o formulário da abertura. */
-  naAbertura: boolean;
   /** Os parâmetros do job que mudam junto (decisão 224). `[]` sem
    *  mudança. */
   parametros: Array<{ rotulo: string; de: string; para: string }>;
@@ -121,7 +123,12 @@ interface Props {
   onConfirmar: (
     motivo: string,
     recebimentosNovos: Array<{ mes: string | null; data_prevista: string }>,
+    /** Decisão 288: "Confirmar e faturar" — grava e segue para o Faturar. */
+    seguir?: boolean,
   ) => void;
+  /** Decisão 288: aberto pelo Faturamento — o botão "Confirmar e faturar";
+   *  `so`: aberto de dentro do Faturar, é o único. */
+  seguir?: { so: boolean };
 }
 
 function corDoDelta(delta: number): string {
@@ -220,12 +227,12 @@ export function EdicaoFinanceiroConfirmarDialog({
   recebimento,
   recebimentoSemPrevisao,
   planejadoAcompanha,
-  naAbertura,
   parametros,
   revisao,
   salvando,
   erro,
   onConfirmar,
+  seguir,
 }: Props) {
   const [motivo, setMotivo] = React.useState("");
   // A data de cada faturamento que nasce, pela chave do mês ("" = o job).
@@ -240,6 +247,8 @@ export function EdicaoFinanceiroConfirmarDialog({
   }, [open]);
 
   const chaveDe = (r: RecebimentoSemPrevisao) => r.mes ?? "";
+  const recebimentosNovos = () =>
+    recebimentoSemPrevisao.map((r) => ({ mes: r.mes, data_prevista: datas[chaveDe(r)] ?? "" }));
   const faltaData = recebimentoSemPrevisao.some((r) => !datas[chaveDe(r)]);
   const podeConfirmar =
     motivo.trim().length >= 5 &&
@@ -247,12 +256,8 @@ export function EdicaoFinanceiroConfirmarDialog({
     (mudancas.length > 0 || parametros.length > 0) &&
     !faltaData;
 
-  // A troca de tipo (08/10/2026) mexe no que a planilha mostra além do
-  // orçado: o realizado de A e D é o próprio orçado, e o dos tipos com PP é
-  // a soma das PPs; e o custo previsto é o planejado dos tipos com PP.
-  const trocaDeCalha = mudancas.some(
-    (m) => tipoGeraDesembolso(m.tipoCustoDe) !== tipoGeraDesembolso(m.tipoCustoPara),
-  );
+  // O custo previsto é o planejado dos tipos com PP: a troca de tipo
+  // (08/10/2026) também o mexe.
   const deltaCusto = deltaDoCustoPrevisto(mudancas);
   // O planejado só muda com o job na fila (14/10/2026); no Interno ele
   // segue o orçado e o texto de lá já diz isso.
@@ -377,34 +382,6 @@ export function EdicaoFinanceiroConfirmarDialog({
 
           {revisao && <PrevisoesDaRevisao registro={revisao} moeda={moeda} />}
 
-          {/* Com a revisão, o pop-up não explica: o rodapé que o abriu já
-              disse tudo (Tiago, 30/10/2026: "Desnecessário"). */}
-          <div
-            className={cn(
-              "flex items-start gap-2.5 rounded-xl border border-border bg-muted/30 px-3.5 py-3",
-              revisao && "hidden",
-            )}
-          >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-california-red" />
-            <div className="space-y-1">
-              <p className="text-[12.5px] font-semibold text-foreground">
-                A alteração vale na hora, sem aprovação
-              </p>
-              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                {naAbertura
-                  ? "Não passa pela produção. A planilha, os Totais e o formulário da aba Abertura do Job mudam assim que você confirmar, e a previsão de recebimento que você já preencheu acompanha, com as mesmas datas; "
-                  : "Não passa pela produção e não devolve o job ao mural de abertura. A planilha, os Totais e o cabeçalho do job mudam assim que você confirmar; "}
-                {planejadoAcompanha
-                  ? "no serviço Interno o planejado acompanha o orçado, e o realizado fica como está."
-                  : mudaPlanejado
-                    ? "o planejado das linhas alteradas passa a ser o novo, e o realizado fica como está."
-                    : trocaDeCalha && !naAbertura
-                      ? "o planejado fica como está, e o realizado da linha que troca de tipo passa a seguir o tipo novo: em A e D é o orçado; nos tipos com PP, a soma das PPs."
-                      : "o planejado e o realizado ficam como estão."}
-              </p>
-            </div>
-          </div>
-
           {!revisao && Math.round(deltaCusto * 100) !== 0 && (
             <div className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/30 px-3.5 py-3">
               <Wallet className="mt-0.5 h-4 w-4 flex-none text-california-red" />
@@ -412,11 +389,6 @@ export function EdicaoFinanceiroConfirmarDialog({
                 <p className="text-[12.5px] font-semibold text-foreground">
                   O custo previsto muda {comSinal(deltaCusto, moeda)}, e a curva
                   de desembolso não acompanha
-                </p>
-                <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                  {naAbertura
-                    ? "O custo previsto é o planejado das linhas com PP. Ajuste o cronograma de desembolsos na aba Abertura do Job antes de abrir o job: a abertura confere a soma contra o custo previsto."
-                    : "O custo previsto é o planejado das linhas com PP. Para a curva nova, ajuste as datas no Editar registro, na aba Abertura do Job, que confere a soma contra o custo previsto."}
                 </p>
               </div>
             </div>
@@ -430,12 +402,6 @@ export function EdicaoFinanceiroConfirmarDialog({
                   O envio para faturamento acompanha
                 </p>
                 <Parcelas linhas={envio} moeda={moeda} />
-                <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                  O job já foi enviado e nenhuma nota saiu: o valor enviado e
-                  as parcelas passam a ser os novos, com as mesmas datas. A
-                  primeira nota emitida, mesmo que de uma parcela só, trava a
-                  edição — e o encerramento do job também.
-                </p>
               </div>
             </div>
           )}
@@ -448,12 +414,6 @@ export function EdicaoFinanceiroConfirmarDialog({
                   A previsão de recebimento acompanha
                 </p>
                 <Parcelas linhas={recebimento} moeda={moeda} />
-                <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                  Cada parcela na mesma proporção, com as mesmas datas; os
-                  recolhimentos de impostos previstos acompanham do mesmo
-                  jeito. Para mudar data ou dividir em outras parcelas, use o
-                  Editar registro, na aba Abertura do Job.
-                </p>
               </div>
             </div>
           )}
@@ -499,13 +459,6 @@ export function EdicaoFinanceiroConfirmarDialog({
                     );
                   })}
                 </div>
-                <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                  {recebimentoSemPrevisao.length === 1 && recebimentoSemPrevisao[0].mes === null
-                    ? "Não há parcela de recebimento para acompanhar a alteração: o job ganha uma, com esta data e o valor que entra."
-                    : "Não há parcela de recebimento nesses meses para acompanhar a alteração: cada um ganha uma, com a data informada e o valor que entra."}{" "}
-                  Para dividir em outras parcelas, use o Editar registro, na aba
-                  Abertura do Job.
-                </p>
               </div>
             </div>
           )}
@@ -531,12 +484,6 @@ export function EdicaoFinanceiroConfirmarDialog({
               autoFocus
               placeholder="Ex.: Valor do item corrigido conforme o pedido de compra do cliente."
             />
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
-              Vai para Alterações do Financeiro, na aba Informações do Job, e
-              para o fio da Comunicação — com o seu nome, data e hora. O
-              orçado aprovado da versão não muda: a alteração fica registrada
-              sobre ele.
-            </p>
           </div>
 
           {erro && (
@@ -549,7 +496,15 @@ export function EdicaoFinanceiroConfirmarDialog({
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex items-center justify-end gap-2 pt-1">
+            {/* Com a revisão, o rodapé que abriu o pop-up já disse como grava
+                (Tiago, 30/10/2026: "Desnecessário"). */}
+            {!revisao && (
+              <span className="mr-auto inline-flex items-center gap-1.5 text-[12px] font-semibold text-foreground">
+                <CheckCircle2 className="h-3.5 w-3.5 flex-none text-california-red" />
+                Vale na hora, sem aprovação
+              </span>
+            )}
             <button
               type="button"
               onClick={() => onOpenChange(false)}
@@ -558,27 +513,36 @@ export function EdicaoFinanceiroConfirmarDialog({
             >
               Voltar
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                onConfirmar(
-                  motivo.trim(),
-                  recebimentoSemPrevisao.map((r) => ({
-                    mes: r.mes,
-                    data_prevista: datas[chaveDe(r)] ?? "",
-                  })),
-                )
-              }
-              disabled={!podeConfirmar}
-              className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <FilePenLine className="h-3.5 w-3.5" />
-              {salvando
-                ? "Gravando…"
-                : revisao
-                  ? "Registrar alteração e revisão"
-                  : "Confirmar alteração"}
-            </button>
+            {!seguir?.so && (
+              <button
+                type="button"
+                onClick={() => onConfirmar(motivo.trim(), recebimentosNovos())}
+                disabled={!podeConfirmar}
+                className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <FilePenLine className="h-3.5 w-3.5" />
+                {salvando
+                  ? "Gravando…"
+                  : revisao
+                    ? "Registrar alteração e revisão"
+                    : seguir
+                      ? "Confirmar"
+                      : "Confirmar alteração"}
+              </button>
+            )}
+            {/* Decisão 288: pelo Faturamento, grava e segue para o Faturar. */}
+            {seguir && (
+              <button
+                type="button"
+                title="Grava a alteração e segue para o formulário de faturamento"
+                onClick={() => onConfirmar(motivo.trim(), recebimentosNovos(), true)}
+                disabled={!podeConfirmar}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <FileCheck2 className="h-3.5 w-3.5" />
+                {salvando ? "Gravando…" : "Confirmar e faturar"}
+              </button>
+            )}
           </div>
         </div>
       </DialogContent>

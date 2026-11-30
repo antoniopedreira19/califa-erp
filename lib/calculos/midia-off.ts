@@ -29,6 +29,22 @@
  * Sem banco e sem React: a tela, o servidor e os testes usam a mesma
  * função. Na linha gravada, o ORÇADO é o negociado: `valor_unitario_orcado`
  * é o unitário negociado e `total_orcado` é o total negociado.
+ *
+ * Decisão 287 (Tiago, 26 a 29/11/2026): os meios DIGITAIS da Mídia On —
+ * "Digital · Plataformas" e "Digital · Programática" — não são 80/20. A
+ * linha carrega a conta dela (`conta_midia`, mantida pelo banco a partir do
+ * meio) e, nela:
+ *
+ *   nota da plataforma = a verba, inteira (o "negociado" da linha)
+ *   veiculado          = nota × (1 − % retido pela plataforma)
+ *   honorários         = % × nota, ou % × veiculado (`comissaoDigital`)
+ *   imposto (por fora) = gross-up b/(1 − t) − b: b = honorários no tipo A,
+ *                        nota + honorários no B, zero na programática
+ *   total da linha     = nota + honorários + imposto
+ *
+ * No fechamento, o imposto do digital soma ao valor do job (é por fora), o
+ * B das plataformas é faturado pela California (a nota vai à PP do
+ * repasse) e o custo planejado é a nota inteira.
  */
 
 import type {
@@ -48,6 +64,17 @@ export interface ParametrosMidia {
   base: BaseHonorariosMidia;
   /** A parte do negociado que fica com o veículo, em %. */
   veiculo: number;
+  /** Decisão 287: a base dos honorários nos meios digitais. */
+  comissaoDigital: BaseComissaoDigital;
+}
+
+/** Decisão 287: a conta da linha digital — a das plataformas (tipo A ou B,
+ *  imposto por fora) ou a da programática (sem imposto). Nulo = o 80/20. */
+export type ContaMidia = "plataforma" | "programatica";
+export type BaseComissaoDigital = "nota" | "veiculado";
+
+export function contaMidiaDe(v: string | null | undefined): ContaMidia | null {
+  return v === "plataforma" || v === "programatica" ? v : null;
 }
 
 /** Os parâmetros gravados na versão. */
@@ -56,12 +83,16 @@ export function parametrosDaVersao(v: {
   percentual_imposto: number | string;
   base_honorarios: BaseHonorariosMidia | string | null;
   percentual_veiculo: number | string | null;
+  /** Decisão 287. Quem lê a versão pede a coluna no select; sem ela vale a
+   *  nota, o padrão. */
+  comissao_digital_base?: string | null;
 }): ParametrosMidia {
   return {
     honorarios: Number(v.percentual_honorarios ?? 0),
     imposto: Number(v.percentual_imposto ?? 0),
     base: v.base_honorarios === "liquido" ? "liquido" : "negociado",
     veiculo: Number(v.percentual_veiculo ?? 80),
+    comissaoDigital: v.comissao_digital_base === "veiculado" ? "veiculado" : "nota",
   };
 }
 
@@ -71,8 +102,17 @@ export interface LinhaMidia {
   /** O grupo do banco: um meio num mês. */
   grupoId: string;
   forma: FormaDeCompraMidia;
-  /** A · Direto ou A · Repasse. */
-  tipo: "A" | "AR";
+  /** A · Direto ou A · Repasse; nas plataformas digitais, A ou B
+   *  (decisão 287). */
+  tipo: "A" | "AR" | "B";
+  /** Decisão 287: a conta da linha digital; nulo = 80/20. */
+  conta: ContaMidia | null;
+  /** Decisão 287: o % retido pela plataforma (fração: 0,1215 = 12,15%);
+   *  nulo = sem %. Só pesa com a comissão sobre o veiculado. */
+  retido: number | null;
+  /** Decisão 287: CPM (R$) e CTR (fração) — só informam. */
+  cpm: number | null;
+  ctr: number | null;
   praca: string;
   /** O fornecedor que é o veículo. `null` = linha sem veículo (rascunho). */
   veiculoId: string | null;
@@ -120,6 +160,10 @@ export function linhaDoItem(
     | "valor_unitario_tabela"
     | "percentual_desconto"
     | "valor_unitario_orcado"
+    | "conta_midia"
+    | "percentual_retido"
+    | "cpm"
+    | "ctr"
   >,
   forma: FormaDeCompraMidia,
 ): LinhaMidia {
@@ -132,7 +176,11 @@ export function linhaDoItem(
     id: it.id,
     grupoId: it.grupo_id,
     forma,
-    tipo: it.tipo_custo === "AR" ? "AR" : "A",
+    tipo: it.tipo_custo === "AR" ? "AR" : it.tipo_custo === "B" ? "B" : "A",
+    conta: contaMidiaDe(it.conta_midia),
+    retido: it.percentual_retido === null || it.percentual_retido === undefined ? null : Number(it.percentual_retido) / 100,
+    cpm: it.cpm === null || it.cpm === undefined ? null : Number(it.cpm),
+    ctr: it.ctr === null || it.ctr === undefined ? null : Number(it.ctr) / 100,
     praca: it.praca ?? "",
     veiculoId: it.fornecedor_id ?? null,
     descricao: it.item ?? "",
@@ -153,7 +201,7 @@ export function linhaDoItem(
 
 /** O tipo de custo gravado para o tipo da linha. */
 export function tipoCustoDaLinha(tipo: LinhaMidia["tipo"]): TipoCusto {
-  return tipo === "AR" ? "AR" : "A";
+  return tipo === "AR" ? "AR" : tipo === "B" ? "B" : "A";
 }
 
 export function quantidadeDaLinha(l: Pick<LinhaMidia, "forma" | "dias" | "qtde" | "periodos">): number {
@@ -172,6 +220,14 @@ export interface ContaDaLinha {
   /** Os honorários (a "nota da agência" dos PMs). */
   notaAgencia: number;
   total: number;
+  /** Decisão 287 (zero fora do digital): o veiculado (a nota menos o %
+   *  retido; no 80/20, a nota do veículo), os honorários e o imposto por
+   *  fora do digital, e a nota das plataformas em B (faturada pela
+   *  California). */
+  veiculado: number;
+  honorariosDigital: number;
+  impostoDigital: number;
+  faturadoB: number;
 }
 
 export const CONTA_ZERO: ContaDaLinha = {
@@ -181,7 +237,59 @@ export const CONTA_ZERO: ContaDaLinha = {
   notaVeiculo: 0,
   notaAgencia: 0,
   total: 0,
+  veiculado: 0,
+  honorariosDigital: 0,
+  impostoDigital: 0,
+  faturadoB: 0,
 };
+
+/**
+ * Decisão 287: a conta de uma linha digital a partir da nota da plataforma
+ * (a verba). `retido` em fração; nulo com a comissão sobre o veiculado =
+ * sem %: os honorários saem sobre a nota até alguém preencher, e a versão
+ * não aprova (`bloqueioAprovacaoVersao`).
+ */
+export function contaDigital(
+  nota: number,
+  conta: ContaMidia,
+  tipo: string,
+  retido: number | null,
+  p: ParametrosMidia,
+): Pick<
+  ContaDaLinha,
+  "totalNegociado" | "notaVeiculo" | "notaAgencia" | "total" | "veiculado" | "honorariosDigital" | "impostoDigital" | "faturadoB"
+> {
+  const veiculado = retido === null ? nota : nota * (1 - retido);
+  const base = p.comissaoDigital === "veiculado" ? veiculado : nota;
+  const honorarios = base * (p.honorarios / 100);
+  const t = Math.min(0.9999, Math.max(0, p.imposto / 100));
+  const tipoB = conta === "plataforma" && tipo === "B";
+  const baseImposto = conta === "programatica" ? 0 : tipoB ? nota + honorarios : honorarios;
+  const imposto = baseImposto > 0 ? baseImposto / (1 - t) - baseImposto : 0;
+  return {
+    totalNegociado: nota,
+    notaVeiculo: nota,
+    notaAgencia: honorarios,
+    total: nota + honorarios + imposto,
+    veiculado,
+    honorariosDigital: honorarios,
+    impostoDigital: imposto,
+    faturadoB: tipoB ? nota : 0,
+  };
+}
+
+/** Decisão 287: a linha digital está sem o % retido com a comissão sobre o
+ *  veiculado — trava a aprovação, como a linha sem veículo. */
+export function linhaSemRetido(
+  l: { conta_midia?: string | null; percentual_retido?: number | string | null },
+  p: Pick<ParametrosMidia, "comissaoDigital">,
+): boolean {
+  return (
+    p.comissaoDigital === "veiculado" &&
+    contaMidiaDe(l.conta_midia) !== null &&
+    (l.percentual_retido === null || l.percentual_retido === undefined)
+  );
+}
 
 /** A conta de uma linha a partir do total negociado. É a mesma regra de
  *  `contaDaLinha`, para quem só tem o `total_orcado` gravado. */
@@ -195,12 +303,46 @@ export function contaDoNegociado(
   return { totalNegociado, notaVeiculo, notaAgencia, total: notaVeiculo + notaAgencia };
 }
 
+/** A conta de uma linha gravada pelo total: o 80/20 ou a do digital. */
+export function contaDoItem(
+  it: {
+    tipo_custo: string;
+    total_orcado: number | string | null;
+    conta_midia?: string | null;
+    percentual_retido?: number | string | null;
+  },
+  p: ParametrosMidia,
+): Omit<ContaDaLinha, "quantidade" | "totalTabela"> {
+  const n = Number(it.total_orcado ?? 0);
+  const conta = contaMidiaDe(it.conta_midia);
+  if (conta) {
+    const retido =
+      it.percentual_retido === null || it.percentual_retido === undefined ? null : Number(it.percentual_retido) / 100;
+    return contaDigital(n, conta, it.tipo_custo, retido, p);
+  }
+  const c = contaDoNegociado(n, p);
+  return { ...c, veiculado: c.notaVeiculo, honorariosDigital: 0, impostoDigital: 0, faturadoB: 0 };
+}
+
 export function contaDaLinha(l: LinhaMidia, p: ParametrosMidia): ContaDaLinha {
   const quantidade = quantidadeDaLinha(l);
+  const negociado = l.unitNegociado * quantidade;
+  if (l.conta) {
+    return {
+      quantidade,
+      totalTabela: l.unitTabela * quantidade,
+      ...contaDigital(negociado, l.conta, l.tipo, l.retido, p),
+    };
+  }
+  const c = contaDoNegociado(negociado, p);
   return {
     quantidade,
     totalTabela: l.unitTabela * quantidade,
-    ...contaDoNegociado(l.unitNegociado * quantidade, p),
+    ...c,
+    veiculado: c.notaVeiculo,
+    honorariosDigital: 0,
+    impostoDigital: 0,
+    faturadoB: 0,
   };
 }
 
@@ -213,6 +355,10 @@ export function somar(contas: ContaDaLinha[]): ContaDaLinha {
       notaVeiculo: a.notaVeiculo + c.notaVeiculo,
       notaAgencia: a.notaAgencia + c.notaAgencia,
       total: a.total + c.total,
+      veiculado: a.veiculado + c.veiculado,
+      honorariosDigital: a.honorariosDigital + c.honorariosDigital,
+      impostoDigital: a.impostoDigital + c.impostoDigital,
+      faturadoB: a.faturadoB + c.faturadoB,
     }),
     CONTA_ZERO,
   );
@@ -267,9 +413,17 @@ export interface FechamentoMidia {
   /** Notas dos veículos que passam pela California (A · Repasse). */
   veiculosRepasse: number;
   honorarios: number;
-  /** Sai de dentro dos honorários: não soma ao valor do job. */
+  /** Sai de dentro dos honorários: não soma ao valor do job. No digital
+   *  (decisão 287), o imposto é por fora e soma — está aqui junto. */
   imposto: number;
-  /** O que a California emite: honorários + veículos em A · Repasse. */
+  /** Decisão 287: o imposto por fora do digital (parte de `imposto`), a
+   *  nota das plataformas em B (faturada pela California) e os honorários
+   *  do digital (parte de `honorarios`). Zero sem digital. */
+  impostoDigital: number;
+  faturadoB: number;
+  honorariosDigital: number;
+  /** O que a California emite: honorários + veículos em A · Repasse; no
+   *  digital, mais o imposto por fora e a nota das plataformas em B. */
   faturamentoPrevisto: number;
   valorJob: number;
   /** As notas dos veículos: na mídia, o planejado é o orçado. */
@@ -311,18 +465,23 @@ function fechamentoDe(
   porMeio: FechamentoMidia["porMeio"],
 ): FechamentoMidia {
   const honorarios = geral.notaAgencia;
-  const imposto = honorarios * (p.imposto / 100);
+  // O imposto do 80/20 sai de dentro dos honorários; o do digital é por
+  // fora, já somado ao total da linha (decisão 287).
+  const imposto = (honorarios - geral.honorariosDigital) * (p.imposto / 100) + geral.impostoDigital;
   const valorJob = geral.total;
   const custoPlanejado = geral.notaVeiculo;
   const resultadoOperacional = valorJob - imposto - custoPlanejado;
   return {
     porMeio,
     geral,
-    veiculosDireto: geral.notaVeiculo - veiculosRepasse,
+    veiculosDireto: geral.notaVeiculo - veiculosRepasse - geral.faturadoB,
     veiculosRepasse,
     honorarios,
     imposto,
-    faturamentoPrevisto: honorarios + veiculosRepasse,
+    impostoDigital: geral.impostoDigital,
+    faturadoB: geral.faturadoB,
+    honorariosDigital: geral.honorariosDigital,
+    faturamentoPrevisto: honorarios + veiculosRepasse + geral.faturadoB + geral.impostoDigital,
     valorJob,
     custoPlanejado,
     resultadoOperacional,
@@ -333,23 +492,34 @@ function fechamentoDe(
 /**
  * O fechamento de uma versão de Mídia Off a partir do que está GRAVADO —
  * para quem não monta a planilha (a régua, a aba da versão, a abertura, a
- * visão agregada). Lê só `total_orcado` e `tipo_custo`: o total negociado
- * gravado já é unitário × quantidade × períodos.
+ * visão agregada). Lê `total_orcado` e `tipo_custo` (o total negociado
+ * gravado já é unitário × quantidade × períodos) e, no digital (decisão
+ * 287), `conta_midia` e `percentual_retido` — quem lê as linhas tem de
+ * pedir os dois no select, senão a linha digital entra como 80/20.
  */
 export function fechamentoDosItens(
-  itens: ReadonlyArray<{ tipo_custo: string; total_orcado: number | string | null }>,
+  itens: ReadonlyArray<ItemDaMidia>,
   p: ParametrosMidia,
 ): FechamentoMidia {
-  let negociado = 0;
-  let negociadoRepasse = 0;
+  let geral: ContaDaLinha = CONTA_ZERO;
+  let veiculosRepasse = 0;
   for (const it of itens) {
-    const n = Number(it.total_orcado ?? 0);
-    negociado += n;
-    if (it.tipo_custo === "AR") negociadoRepasse += n;
+    const c = contaDoItem(it, p);
+    geral = somar([geral, { ...c, quantidade: 0, totalTabela: 0 }]);
+    if (it.tipo_custo === "AR" && !contaMidiaDe(it.conta_midia)) veiculosRepasse += c.notaVeiculo;
   }
-  const c = contaDoNegociado(negociado, p);
-  const geral: ContaDaLinha = { ...CONTA_ZERO, ...c };
-  return fechamentoDe(geral, contaDoNegociado(negociadoRepasse, p).notaVeiculo, p, []);
+  return fechamentoDe(geral, veiculosRepasse, p, []);
+}
+
+/** Uma linha gravada, como o fechamento a lê. */
+export interface ItemDaMidia {
+  tipo_custo: string;
+  total_orcado: number | string | null;
+  /** Decisão 287: obrigatórios no tipo — quem monta a linha à mão e
+   *  esquece a conta faria a linha digital fechar como 80/20 em silêncio
+   *  (CLAUDE.md). Nulos fora do digital. */
+  conta_midia: string | null;
+  percentual_retido: number | string | null;
 }
 
 // ---- Calendário -----------------------------------------------------------
@@ -399,17 +569,32 @@ export function limitesDoMes(mes: string): { inicio: string; fim: string } {
  * recebe a parte dele.
  */
 export function desembolsoDaMidia(
-  itens: ReadonlyArray<{ tipo_custo: string; total_orcado: number | string | null }>,
+  itens: ReadonlyArray<ItemDaMidia>,
   p: ParametrosMidia,
 ): number {
-  const negociadoRepasse = itens
-    .filter((i) => i.tipo_custo === "AR")
-    .reduce((s, i) => s + Number(i.total_orcado ?? 0), 0);
-  return Math.round(contaDoNegociado(negociadoRepasse, p).notaVeiculo * 100) / 100;
+  // A nota do A · Repasse e, nas plataformas (decisão 287), a do B — que a
+  // California paga pela PP do repasse.
+  const total = itens
+    .filter((i) => linhaComRepasse(i.tipo_custo, i.conta_midia))
+    .reduce((s, i) => s + notaDoVeiculo(i.total_orcado, p, i.conta_midia), 0);
+  return Math.round(total * 100) / 100;
 }
 
-/** A nota do veículo de uma linha: o custo PLANEJADO dela na mídia. */
-export function notaDoVeiculo(negociado: number | string | null, p: ParametrosMidia): number {
+/** Decisão 287: a linha tem PP do repasse — o A · Repasse dos meios 80/20
+ *  e o B das plataformas digitais. O A · Direto não. */
+export function linhaComRepasse(tipo: string, conta: string | null | undefined): boolean {
+  const c = contaMidiaDe(conta);
+  return c ? c === "plataforma" && tipo === "B" : tipo === "AR";
+}
+
+/** A nota do veículo de uma linha: o custo PLANEJADO dela na mídia. No
+ *  digital (decisão 287), a verba inteira. */
+export function notaDoVeiculo(
+  negociado: number | string | null,
+  p: ParametrosMidia,
+  conta: string | null = null,
+): number {
+  if (contaMidiaDe(conta)) return Math.round(Number(negociado ?? 0) * 100) / 100;
   return Math.round(contaDoNegociado(Number(negociado ?? 0), p).notaVeiculo * 100) / 100;
 }
 
@@ -428,10 +613,13 @@ export function planejadoDaLinhaMidia(
     valor_unitario_orcado: number | string | null;
     quantidade_orcada: number | string | null;
     dias_meses_orcado: number | string | null;
+    /** Decisão 287: no digital o planejado é a verba inteira. */
+    conta_midia: string | null;
   },
   p: ParametrosMidia,
 ): { valor_unitario_planejado: number; quantidade_planejada: number; dias_meses_planejado: number } {
-  const unitario = (Number(l.valor_unitario_orcado ?? 0) * p.veiculo) / 100;
+  const parte = contaMidiaDe(l.conta_midia) ? 100 : p.veiculo;
+  const unitario = (Number(l.valor_unitario_orcado ?? 0) * parte) / 100;
   return {
     valor_unitario_planejado: Math.round(unitario * 1e6) / 1e6,
     quantidade_planejada: Number(l.quantidade_orcada ?? 0),
@@ -450,8 +638,10 @@ export function planejadoDaLinhaMidia(
 export function alvoDoRepasse(
   totalOrcado: number | string | null,
   midia: ParametrosMidia | null,
+  /** Decisão 287: no B das plataformas, a PP do repasse é a nota inteira. */
+  conta: string | null = null,
 ): number {
-  return midia ? notaDoVeiculo(totalOrcado, midia) : Number(totalOrcado ?? 0);
+  return midia ? notaDoVeiculo(totalOrcado, midia, conta) : Number(totalOrcado ?? 0);
 }
 
 // ---- Entrega 4 (decisão 274): os veículos de cada mês ----------------------
@@ -505,11 +695,14 @@ export function faltaDoVeiculoNoMes(v: {
    *  veículo no mês, e não a cobre (Tiago, 23/11/2026). */
   apAntesDaExtensao?: boolean;
   piAntesDaExtensao?: boolean;
+  /** Decisão 287 (decisão 6 do Tiago): a plataforma digital (plataformas e
+   *  programática) só pede a NF — sem AP nem PI. */
+  soNF: boolean;
 }): string[] {
   if (!(v.nota > 0.004)) return [];
   const falta: string[] = [];
-  if (!v.temAP) falta.push(v.apAntesDaExtensao ? "AP da extensão" : "AP");
-  if (!v.temPI) falta.push(v.piAntesDaExtensao ? "PI da extensão" : "PI");
+  if (!v.soNF && !v.temAP) falta.push(v.apAntesDaExtensao ? "AP da extensão" : "AP");
+  if (!v.soNF && !v.temPI) falta.push(v.piAntesDaExtensao ? "PI da extensão" : "PI");
   if (v.temDireto && !v.temNF) falta.push("NF");
   if (v.repasse === "a_gerar") falta.push("PP do repasse");
   else if (v.repasse === "a_enviar") falta.push("envio da PP do repasse");
@@ -524,7 +717,9 @@ export interface LinhaDoVeiculoNoMes {
   tipo: string;
   negociado: number;
   meio: string | null;
-  /** Só no A · Repasse. */
+  /** Decisão 287: a conta da linha digital (nulo = 80/20). */
+  conta: string | null;
+  /** Só no A · Repasse (e no B das plataformas, decisão 287). */
   repasse: SituacaoDoRepasse | null;
   /** Decisão 275: quando a linha nasceu de uma extensão; `null` fora dela. */
   extensaoEm?: string | null;
@@ -542,7 +737,11 @@ export interface VeiculoNoMes<D> extends DocumentosDoVeiculo<D> {
   /** `YYYY-MM-01`. */
   mes: string;
   meios: string[];
-  tipos: Array<"A" | "AR">;
+  /** "B" só nas plataformas digitais (decisão 287): a NF vem na PP do
+   *  repasse, como no A · Repasse. */
+  tipos: Array<"A" | "AR" | "B">;
+  /** Decisão 287: só a NF (plataforma digital, sem AP nem PI). */
+  soNF: boolean;
   /** As linhas do veículo no mês, na ordem da planilha. A primeira é a
    *  âncora do BV do veículo no mês (o BV mora numa linha do job). */
   linhaIds: string[];
@@ -581,14 +780,23 @@ export function veiculosNoMes<D extends { fornecedorId: string; mes: string; tip
   return [...porVeiculo.entries()].map(([veiculoId, ls]) => {
     const doc = (tipo: string) =>
       documentos.find((d) => d.fornecedorId === veiculoId && d.mes.slice(0, 10) === m10 && d.tipo === tipo) ?? null;
-    const tipos = [...new Set(ls.map((l) => (l.tipo === "AR" ? "AR" : "A") as "A" | "AR"))];
+    const tipos = [
+      ...new Set(
+        ls.map((l) => (linhaComRepasse(l.tipo, l.conta) ? (contaMidiaDe(l.conta) ? "B" : "AR") : "A") as "A" | "AR" | "B"),
+      ),
+    ];
+    const soNF = ls.every((l) => contaMidiaDe(l.conta) !== null);
     const negociado = Math.round(ls.reduce((s, l) => s + l.negociado, 0) * 100) / 100;
-    const nota = Math.round(ls.reduce((s, l) => s + notaDoVeiculo(l.negociado, p), 0) * 100) / 100;
+    const nota = Math.round(ls.reduce((s, l) => s + notaDoVeiculo(l.negociado, p, l.conta), 0) * 100) / 100;
     const notaDireto =
       Math.round(
-        ls.filter((l) => l.tipo !== "AR").reduce((s, l) => s + notaDoVeiculo(l.negociado, p), 0) * 100,
+        ls
+          .filter((l) => !linhaComRepasse(l.tipo, l.conta))
+          .reduce((s, l) => s + notaDoVeiculo(l.negociado, p, l.conta), 0) * 100,
       ) / 100;
-    const repasse = piorRepasse(ls.filter((l) => l.tipo === "AR").map((l) => l.repasse ?? "a_gerar"));
+    const repasse = piorRepasse(
+      ls.filter((l) => linhaComRepasse(l.tipo, l.conta)).map((l) => l.repasse ?? "a_gerar"),
+    );
     const ap = doc("ap");
     const pi = doc("pi");
     const nf = doc("nf");
@@ -601,6 +809,7 @@ export function veiculosNoMes<D extends { fornecedorId: string; mes: string; tip
       mes: m10,
       meios: [...new Set(ls.map((l) => l.meio ?? "").filter(Boolean))],
       tipos,
+      soNF,
       linhaIds: ls.map((l) => l.id),
       negociado,
       nota,
@@ -614,6 +823,7 @@ export function veiculosNoMes<D extends { fornecedorId: string; mes: string; tip
       piAntesDaExtensao: pi !== null && !vale(pi),
       falta: faltaDoVeiculoNoMes({
         nota,
+        soNF,
         temDireto: tipos.includes("A"),
         repasse,
         temAP: vale(ap),
@@ -694,9 +904,11 @@ export function realizadoDaLinhaMidia(
   somaDasPPs: number,
   p: ParametrosMidia,
   jobAberto: boolean,
+  /** Decisão 287: a conta da linha digital (nulo = 80/20). */
+  conta: string | null = null,
 ): number {
   if (!jobAberto) return 0;
-  return tipo === "AR" ? somaDasPPs : notaDoVeiculo(negociado, p);
+  return linhaComRepasse(tipo, conta) ? somaDasPPs : notaDoVeiculo(negociado, p, conta);
 }
 
 /**
@@ -790,6 +1002,11 @@ export interface LinhaDaVeiculacao {
   insercoes_por_dia: Record<string, number | string> | null;
   data_inicio: string | null;
   data_fim: string | null;
+  /** Decisão 287: a conta da linha digital, para a conta planejada. Quem
+   *  não tem (o corte e a extensão) não precisa. */
+  tipo_custo?: string;
+  conta_midia?: string | null;
+  percentual_retido?: number | string | null;
 }
 
 /** O que a linha grava no corte: os campos que mudam. */
@@ -985,7 +1202,15 @@ export function infoDoRealizado(
       contaPlanejada: null,
     };
   }
-  const plan = contaDoNegociado(Number(inicial.total_orcado ?? 0), p);
+  const plan = contaDoItem(
+    {
+      tipo_custo: inicial.tipo_custo ?? "A",
+      total_orcado: inicial.total_orcado,
+      conta_midia: inicial.conta_midia ?? null,
+      percentual_retido: inicial.percentual_retido ?? null,
+    },
+    p,
+  );
   const contaPlanejada = { totalNegociado: plan.totalNegociado, total: plan.total };
   const totalAtual = Number(atual.total_orcado ?? 0);
   const mudouValor = Math.abs(totalAtual - Number(inicial.total_orcado ?? 0)) >= 0.005;

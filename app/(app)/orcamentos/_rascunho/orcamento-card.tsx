@@ -73,6 +73,9 @@ interface Props {
   /** Orçamento de serviço Interno (decisão 105): a planilha trava o tipo em
    *  F · Interno e o planejado no orçado. Obrigatório. */
   interno: boolean;
+  /** Decisão 287: a planilha tradicional da mídia — planejado igual ao
+   *  orçado e tipos A, A · Repasse, B e D. Obrigatório. */
+  midiaTradicional: boolean;
   /** Bruto ou Líquido (− BV). O estado mora no editor: a chave vale para
    *  a página inteira, e aqui há vários orçamentos na mesma tela. */
   visao: VisaoBv;
@@ -156,6 +159,7 @@ export function JobRascunhoCard({
   onEditarParametros,
   modeloPlanilha,
   interno,
+  midiaTradicional,
 }: Props) {
   const [askRemover, setAskRemover] = React.useState(false);
   const totais = totaisDoJob(job, parametros, modeloPlanilha);
@@ -422,6 +426,7 @@ export function JobRascunhoCard({
                             moeda={parametros.moeda}
                             moedaEstrangeira={null}
                             interno={interno}
+                            midiaTradicional={midiaTradicional}
                             percentualImposto={parametros.percentual_imposto}
                             visao={visao}
                             readOnly={readOnly}
@@ -558,6 +563,7 @@ export function JobRascunhoCard({
                     // TypeScript avisar quando o internacional chegar aqui.
                     moedaEstrangeira={null}
                     interno={interno}
+                    midiaTradicional={midiaTradicional}
                     percentualImposto={parametros.percentual_imposto}
                     visao={visao}
                     readOnly={readOnly}

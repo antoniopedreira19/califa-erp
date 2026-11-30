@@ -15,6 +15,9 @@ import assert from "node:assert/strict";
 import {
   nomeDaLinhaDoJob,
   alvoDoRepasse,
+  linhaComRepasse,
+  linhaSemRetido,
+  parametrosDaVersao,
   cortarLinha,
   diasEntre,
   infoDoRealizado,
@@ -49,8 +52,8 @@ import {
 } from "./midia-off";
 import { erroDoPeriodoDaCampanha } from "./meses-trimestre";
 
-const P20: ParametrosMidia = { honorarios: 20, imposto: 19.53, base: "negociado", veiculo: 80 };
-const P13_LIQ: ParametrosMidia = { honorarios: 13, imposto: 19.53, base: "liquido", veiculo: 80 };
+const P20: ParametrosMidia = { honorarios: 20, imposto: 19.53, base: "negociado", veiculo: 80, comissaoDigital: "nota" as const };
+const P13_LIQ: ParametrosMidia = { honorarios: 13, imposto: 19.53, base: "liquido", veiculo: 80, comissaoDigital: "nota" as const };
 
 function linha(parcial: Partial<LinhaMidia>): LinhaMidia {
   return {
@@ -73,6 +76,10 @@ function linha(parcial: Partial<LinhaMidia>): LinhaMidia {
     unitTabela: 0,
     desconto: 0,
     unitNegociado: 0,
+    conta: null,
+    retido: null,
+    cpm: null,
+    ctr: null,
     ...parcial,
   };
 }
@@ -147,7 +154,7 @@ test("o fechamento pelo gravado (total negociado) é o mesmo da planilha", () =>
   for (const p of [P20, P13_LIQ]) {
     const daPlanilha = fechar([], linhas, () => "x", p);
     const doGravado = fechamentoDosItens(
-      linhas.map((l) => ({ tipo_custo: l.tipo, total_orcado: l.unitNegociado * quantidadeDaLinha(l) })),
+      linhas.map((l) => ({ tipo_custo: l.tipo, total_orcado: l.unitNegociado * quantidadeDaLinha(l), conta_midia: null, percentual_retido: null })),
       p,
     );
     perto(doGravado.valorJob, daPlanilha.valorJob);
@@ -181,6 +188,10 @@ test("do item gravado: desconto em %, inserções do jsonb, A · Repasse", () =>
       valor_unitario_tabela: 1000,
       percentual_desconto: 60,
       valor_unitario_orcado: 400,
+      conta_midia: null,
+      percentual_retido: null,
+      cpm: null,
+      ctr: null,
     },
     "grade",
   );
@@ -248,11 +259,11 @@ test("o mês libera no dia seguinte à última veiculação", () => {
 
 test("desembolso: só a nota dos veículos em A · Repasse", () => {
   const itens = [
-    { tipo_custo: "A", total_orcado: 2000 },
-    { tipo_custo: "AR", total_orcado: 20000 },
+    { tipo_custo: "A", total_orcado: 2000, conta_midia: null, percentual_retido: null },
+    { tipo_custo: "AR", total_orcado: 20000, conta_midia: null, percentual_retido: null },
   ];
   assert.equal(desembolsoDaMidia(itens, P20), 16000);
-  assert.equal(desembolsoDaMidia([{ tipo_custo: "A", total_orcado: 2000 }], P20), 0);
+  assert.equal(desembolsoDaMidia([{ tipo_custo: "A", total_orcado: 2000, conta_midia: null, percentual_retido: null }], P20), 0);
 });
 
 test("realizado da linha: nota do veículo no A · Direto, PPs no A · Repasse", () => {
@@ -266,11 +277,11 @@ test("realizado da linha: nota do veículo no A · Direto, PPs no A · Repasse",
 });
 
 test("os campos planos do job pela conta da mídia", () => {
-  const p: ParametrosMidia = { honorarios: 12, imposto: 19.53, base: "negociado", veiculo: 80 };
+  const p: ParametrosMidia = { honorarios: 12, imposto: 19.53, base: "negociado", veiculo: 80, comissaoDigital: "nota" as const };
   const f = fechamentoDosItens(
     [
-      { tipo_custo: "A", total_orcado: 2000 },
-      { tipo_custo: "A", total_orcado: 5000 },
+      { tipo_custo: "A", total_orcado: 2000, conta_midia: null, percentual_retido: null },
+      { tipo_custo: "A", total_orcado: 5000, conta_midia: null, percentual_retido: null },
     ],
     p,
   );
@@ -300,13 +311,13 @@ test("os campos planos do job pela conta da mídia", () => {
 
 test("planejado da linha do job: a parte do veículo no unitário", () => {
   const p = planejadoDaLinhaMidia(
-    { valor_unitario_orcado: 2500, quantidade_orcada: 4, dias_meses_orcado: 2 },
+    { valor_unitario_orcado: 2500, quantidade_orcada: 4, dias_meses_orcado: 2, conta_midia: null },
     P20,
   );
   assert.deepEqual(p, { valor_unitario_planejado: 2000, quantidade_planejada: 4, dias_meses_planejado: 2 });
   // Seis casas: 80% de 1.234,56 não pode virar centavo a mais.
   const q = planejadoDaLinhaMidia(
-    { valor_unitario_orcado: 1234.56, quantidade_orcada: 3, dias_meses_orcado: 1 },
+    { valor_unitario_orcado: 1234.56, quantidade_orcada: 3, dias_meses_orcado: 1, conta_midia: null },
     P20,
   );
   assert.equal(q.valor_unitario_planejado, 987.648);
@@ -346,7 +357,7 @@ test("situação da PP do repasse: gerar, enviar, fechar, enviada e paga", () =>
 });
 
 test("o que falta ao veículo no mês: AP, PI, a NF do Direto e a PP do Repasse", () => {
-  const base = { nota: 1000, temDireto: true, repasse: null, temAP: false, temPI: false, temNF: false };
+  const base = { nota: 1000, temDireto: true, repasse: null, temAP: false, temPI: false, temNF: false, soNF: false };
   assert.deepEqual(faltaDoVeiculoNoMes(base), ["AP", "PI", "NF"]);
   assert.deepEqual(faltaDoVeiculoNoMes({ ...base, temAP: true, temPI: true, temNF: true }), []);
   assert.deepEqual(
@@ -360,10 +371,10 @@ test("o que falta ao veículo no mês: AP, PI, a NF do Direto e a PP do Repasse"
 
 test("veículos do mês: agrupa as linhas pelo veículo, com os documentos dele", () => {
   const linhas = [
-    { id: "l1", fornecedorId: "v1", tipo: "A", negociado: 1000, meio: "TV Fechada", repasse: null },
-    { id: "l2", fornecedorId: "v1", tipo: "AR", negociado: 500, meio: "Rádio", repasse: "enviada" as const },
-    { id: "l3", fornecedorId: "v2", tipo: "AR", negociado: 2000, meio: "OOH", repasse: "a_gerar" as const },
-    { id: "l4", fornecedorId: null, tipo: "A", negociado: 300, meio: "OOH", repasse: null },
+    { id: "l1", fornecedorId: "v1", tipo: "A", negociado: 1000, meio: "TV Fechada", conta: null, repasse: null },
+    { id: "l2", fornecedorId: "v1", tipo: "AR", negociado: 500, meio: "Rádio", conta: null, repasse: "enviada" as const },
+    { id: "l3", fornecedorId: "v2", tipo: "AR", negociado: 2000, meio: "OOH", conta: null, repasse: "a_gerar" as const },
+    { id: "l4", fornecedorId: null, tipo: "A", negociado: 300, meio: "OOH", conta: null, repasse: null },
   ];
   const docs = [
     { fornecedorId: "v1", mes: "2026-12-01", tipo: "ap" },
@@ -445,7 +456,7 @@ test("linha da extensão: no unitário da linha de origem", () => {
 });
 
 test("o que mudou na linha: encerrada, cancelada, extensão e igual", () => {
-  const P = { honorarios: 13, imposto: 19.53, base: "liquido" as const, veiculo: 80 };
+  const P = { honorarios: 13, imposto: 19.53, base: "liquido" as const, veiculo: 80, comissaoDigital: "nota" as const };
   const corte = cortarLinha(OUTDOOR, "2026-12-01", "2026-12-15")!;
   const atual = { ...OUTDOOR, ...corte, total_orcado: corte.total };
   const info = infoDoRealizado(atual, OUTDOOR, "2026-12-15", P);
@@ -469,8 +480,8 @@ test("o que mudou na linha: encerrada, cancelada, extensão e igual", () => {
 
 test("AP e PI de antes da extensão não a cobrem", () => {
   const linhas = [
-    { id: "l1", fornecedorId: "v1", tipo: "A", negociado: 1000, meio: "OOH", repasse: null },
-    { id: "x1", fornecedorId: "v1", tipo: "A", negociado: 500, meio: "OOH", repasse: null, extensaoEm: "2026-12-10T10:00:00Z" },
+    { id: "l1", fornecedorId: "v1", tipo: "A", negociado: 1000, meio: "OOH", conta: null, repasse: null },
+    { id: "x1", fornecedorId: "v1", tipo: "A", negociado: 500, meio: "OOH", conta: null, repasse: null, extensaoEm: "2026-12-10T10:00:00Z" },
   ];
   const docs = [
     { fornecedorId: "v1", mes: "2026-12-01", tipo: "ap", criadoEm: "2026-12-01T10:00:00Z" },
@@ -496,4 +507,107 @@ test("decomposicaoDoRepasse: D/M fracionado da extensão não passa da nota (3 c
   assert.deepEqual(decomposicaoDoRepasse(7741.94, 4, 15 / 31), { unitario: 7741.94, quantidade: 1, dm: 1 });
   // Meio mês que fecha em 3 casas segue decomposto.
   assert.deepEqual(decomposicaoDoRepasse(4000, 4, 0.5), { unitario: 2000, quantidade: 4, dm: 0.5 });
+});
+
+// ---- Decisão 287: os meios digitais da Mídia On -----------------------------
+
+const P13: ParametrosMidia = { honorarios: 13, imposto: 19.53, base: "negociado", veiculo: 80, comissaoDigital: "nota" };
+const centavos = (n: number) => Math.round(n * 100) / 100;
+
+test("plataforma A: verba inteira + honorários + imposto só sobre os honorários (plano de referência: 17.570,00)", () => {
+  const c = contaDaLinha(
+    linha({ forma: "periodo", conta: "plataforma", tipo: "A", qtde: 1, periodos: 1, unitNegociado: 15126.33 }),
+    P13,
+  );
+  assert.equal(centavos(c.notaVeiculo), 15126.33);
+  assert.equal(centavos(c.notaAgencia), 1966.42);
+  assert.equal(centavos(c.impostoDigital), 477.25);
+  assert.equal(centavos(c.total), 17570.0);
+  assert.equal(c.faturadoB, 0);
+});
+
+test("plataforma B: imposto sobre verba + honorários, e a nota faturada pela California (7.021,25)", () => {
+  const c = contaDaLinha(
+    linha({ forma: "periodo", conta: "plataforma", tipo: "B", qtde: 1, periodos: 1, unitNegociado: 5000 }),
+    P13,
+  );
+  assert.equal(centavos(c.notaAgencia), 650);
+  assert.equal(centavos(c.impostoDigital), 1371.25);
+  assert.equal(centavos(c.total), 7021.25);
+  assert.equal(c.faturadoB, 5000);
+});
+
+test("programática: honorários por fora, sem imposto", () => {
+  const c = contaDaLinha(
+    linha({ forma: "periodo", conta: "programatica", tipo: "A", qtde: 1, periodos: 1, unitNegociado: 20000 }),
+    P13,
+  );
+  assert.equal(c.impostoDigital, 0);
+  assert.equal(c.total, 22600);
+});
+
+test("comissão sobre o veiculado: o % retido sai da base dos honorários", () => {
+  const p = { ...P13, comissaoDigital: "veiculado" as const };
+  const c = contaDaLinha(
+    linha({ forma: "periodo", conta: "plataforma", tipo: "A", qtde: 1, periodos: 1, unitNegociado: 10000, retido: 0.1215 }),
+    p,
+  );
+  assert.equal(centavos(c.veiculado), 8785);
+  assert.equal(centavos(c.notaAgencia), 1142.05);
+  // A nota (o custo) continua a verba inteira.
+  assert.equal(c.notaVeiculo, 10000);
+  // Sem % retido: trava a aprovação só com a comissão sobre o veiculado.
+  assert.equal(linhaSemRetido({ conta_midia: "plataforma", percentual_retido: null }, p), true);
+  assert.equal(linhaSemRetido({ conta_midia: "plataforma", percentual_retido: null }, P13), false);
+  assert.equal(linhaSemRetido({ conta_midia: null, percentual_retido: null }, p), false);
+});
+
+test("fechamento com digital: imposto por fora soma ao valor do job; B faturado; A·Direto da plataforma fora do faturamento", () => {
+  const itens = [
+    { tipo_custo: "A", total_orcado: 10000, conta_midia: null, percentual_retido: null },
+    { tipo_custo: "A", total_orcado: 15126.33, conta_midia: "plataforma", percentual_retido: null },
+    { tipo_custo: "B", total_orcado: 5000, conta_midia: "plataforma", percentual_retido: null },
+  ];
+  const f = fechamentoDosItens(itens, P13);
+  // 80/20: 8.000 + 1.300; plataforma A: 17.570,00; B: 7.021,25.
+  assert.equal(centavos(f.valorJob), centavos(9300 + 17570 + 7021.25));
+  assert.equal(centavos(f.impostoDigital), centavos(477.25 + 1371.25));
+  assert.equal(centavos(f.imposto), centavos(1300 * 0.1953 + 477.25 + 1371.25));
+  assert.equal(f.faturadoB, 5000);
+  // Faturamento: honorários (todos) + B + imposto do digital.
+  assert.equal(centavos(f.faturamentoPrevisto), centavos(1300 + 1966.42 + 650 + 5000 + 477.25 + 1371.25));
+  // Custo: as notas — 8.000 do 80/20 e as verbas inteiras.
+  assert.equal(centavos(f.custoPlanejado), centavos(8000 + 15126.33 + 5000));
+  // Desembolso: só o B das plataformas (não há A · Repasse aqui).
+  assert.equal(desembolsoDaMidia(itens, P13), 5000);
+});
+
+test("B das plataformas tem PP do repasse no valor da nota; A não; A · Repasse segue o 80/20", () => {
+  assert.equal(linhaComRepasse("B", "plataforma"), true);
+  assert.equal(linhaComRepasse("A", "plataforma"), false);
+  assert.equal(linhaComRepasse("AR", null), true);
+  assert.equal(linhaComRepasse("B", null), false);
+  assert.equal(alvoDoRepasse(5000, P13, "plataforma"), 5000);
+  assert.equal(alvoDoRepasse(5000, P13, null), 4000);
+  assert.equal(realizadoDaLinhaMidia("A", 15126.33, 0, P13, true, "plataforma"), 15126.33);
+  assert.equal(realizadoDaLinhaMidia("B", 5000, 3000, P13, true, "plataforma"), 3000);
+});
+
+test("digital no mês: só a NF da plataforma trava; o B vem pela PP do repasse", () => {
+  const linhas = [
+    { id: "m", fornecedorId: "meta", tipo: "A", negociado: 15126.33, meio: "Digital · Plataformas", conta: "plataforma", repasse: null },
+    { id: "g", fornecedorId: "google", tipo: "B", negociado: 5000, meio: "Digital · Plataformas", conta: "plataforma", repasse: "a_gerar" as const },
+  ];
+  const [meta, google] = veiculosNoMes("2026-12-01", linhas, [], P13);
+  assert.equal(meta.soNF, true);
+  assert.equal(meta.nota, 15126.33);
+  assert.deepEqual(meta.falta, ["NF"]);
+  assert.deepEqual(google.tipos, ["B"]);
+  assert.deepEqual(google.falta, ["PP do repasse"]);
+});
+
+test("os parâmetros da versão leem a base da comissão do digital", () => {
+  const v = { percentual_honorarios: 13, percentual_imposto: 19.53, base_honorarios: "negociado", percentual_veiculo: 80 };
+  assert.equal(parametrosDaVersao(v).comissaoDigital, "nota");
+  assert.equal(parametrosDaVersao({ ...v, comissao_digital_base: "veiculado" }).comissaoDigital, "veiculado");
 });

@@ -39,7 +39,15 @@ export interface GrupoComMes {
   mes_id: string | null;
 }
 
-export type ItemComGrupo = ItemParaTotais & { grupo_id: string };
+/** Decisão 287: a conta e o % retido da linha digital vão junto — o mês da
+ *  planilha de mídia fecha por eles. Quem lê as linhas de um job ou versão
+ *  de mídia pede os dois no select (sem eles a linha digital fecha como
+ *  80/20); nas outras planilhas não pesam. */
+export type ItemComGrupo = ItemParaTotais & {
+  grupo_id: string;
+  conta_midia?: string | null;
+  percentual_retido?: number | string | null;
+};
 
 export interface FaturamentoDoMes {
   mesId: string;
@@ -76,7 +84,16 @@ export function faturamentoPorMes(
         return {
           mesId: m.id,
           mes: m.mes,
-          faturamento: centavos(fechamentoDosItens(itensDoMes, midia).faturamentoPrevisto),
+          faturamento: centavos(
+            fechamentoDosItens(
+              itensDoMes.map((it) => ({
+                ...it,
+                conta_midia: it.conta_midia ?? null,
+                percentual_retido: it.percentual_retido ?? null,
+              })),
+              midia,
+            ).faturamentoPrevisto,
+          ),
           // A Mídia Off não tem save (decisão 147).
           save: 0,
           qtdItens: itensDoMes.length,

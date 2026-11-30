@@ -14,6 +14,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import {
   faturamentoPorMes,
   type FaturamentoDoMes,
@@ -56,7 +57,8 @@ export async function lerFaturamentoPorMesDoJob(
       .returns<{ id: string; mes_id: string | null }[]>(),
     supabase
       .from("jobs_itens_orcado")
-      .select("id, grupo_id, tipo_custo, total_orcado, em_save, save_consumido")
+      // Decisão 287: e a conta e o % retido das linhas digitais.
+      .select("id, grupo_id, tipo_custo, total_orcado, em_save, save_consumido, conta_midia, percentual_retido")
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId),
     pedidosParaFinanceiroDoJob(supabase, tenantId, jobId).catch((e: Error) => {
@@ -111,9 +113,9 @@ export async function lerFaturamentoMensalPeloJob(
     .from("jobs")
     .select(
       "id, versao_orcamento_aprovada_id, " +
-        "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_veiculo, base_honorarios), " +
+        "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_veiculo, base_honorarios, comissao_digital_base), " +
         // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`.
-        "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+        "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
         // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
         SELECT_PARAMETROS_DO_JOB,
     )
@@ -128,15 +130,16 @@ export async function lerFaturamentoMensalPeloJob(
         percentual_imposto: number | string | null;
         percentual_veiculo: number | string | null;
         base_honorarios: string | null;
+        comissao_digital_base?: string | null;
       } | null;
-      orcamento: { categoria: { modelo_planilha: string } | null } | null;
+      orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: string } | null } | null;
     }>();
   if (error || !job) {
     if (error) console.error("[faturamento-mensal.job]", error.message);
     return null;
   }
   job.versao = comParametrosDoJob(job.versao, job.parametros);
-  const modelo = job.orcamento?.categoria?.modelo_planilha;
+  const modelo = modeloDoOrcamentoEmbutido(job.orcamento);
   if (modelo !== "mensal" && modelo !== "midia_off") {
     return { mensal: false, meses: null };
   }
@@ -157,6 +160,7 @@ export async function lerFaturamentoMensalPeloJob(
             percentual_imposto: job.versao.percentual_imposto ?? 0,
             base_honorarios: job.versao.base_honorarios,
             percentual_veiculo: job.versao.percentual_veiculo,
+            comissao_digital_base: job.versao.comissao_digital_base ?? null,
           })
         : null,
   });

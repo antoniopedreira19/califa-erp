@@ -31,7 +31,7 @@ export async function carregarDadosDaRemessa(): Promise<Resultado> {
   const supabase = createClient();
   const tenantId = session.activeTenant.id;
 
-  const [contasRes, fornecedoresRes, colaboradores, ppsRes, retencoesRes, aPagarRes] = await Promise.all([
+  const [contasRes, fornecedoresRes, colaboradores, ppsRes, retencoesRes, retencoesDoAvulsoRes, aPagarRes] = await Promise.all([
     supabase
       .from("contas_bancarias")
       .select("*")
@@ -66,6 +66,8 @@ export async function carregarDadosDaRemessa(): Promise<Resultado> {
         .range(de, ate),
     ),
     supabase.from("pedidos_compra_retencoes").select("pedido_compra_id, imposto, aliquota").eq("tenant_id", tenantId),
+    // Decisão 286: a retenção do lançamento avulso.
+    supabase.from("contas_avulsas_retencoes").select("conta_avulsa_id, imposto, aliquota").eq("tenant_id", tenantId),
     // Página a página (decisão 255, 15/11/2026): o título depois do
     // milésimo sumiria da remessa sem aviso. `origem_tipo` + `origem_id` é
     // a chave.
@@ -85,6 +87,7 @@ export async function carregarDadosDaRemessa(): Promise<Resultado> {
     ["fornecedores", fornecedoresRes],
     ["pps", ppsRes],
     ["retencoes", retencoesRes],
+    ["retencoes_do_avulso", retencoesDoAvulsoRes],
     ["a_pagar", aPagarRes],
   ] as const) {
     if (res.error) {
@@ -99,6 +102,7 @@ export async function carregarDadosDaRemessa(): Promise<Resultado> {
     colaboradores,
     pps: mapearPPsDoFinanceiro(ppsRes.data, fornecedoresRes.data),
     retencoesDaAprovacao: retencoesRes.data,
+    retencoesDoAvulso: retencoesDoAvulsoRes.data,
     aPagar: aPagarRes.data,
   });
   return {

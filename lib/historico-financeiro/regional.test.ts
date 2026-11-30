@@ -290,9 +290,31 @@ test("os projetos da CCH vão para a Doca, e sem projeto no período o bloco nã
   assert.equal(daRegional(outro, "REC", "Doca"), 10);
 });
 
+test("no 3T 2026 os projetos da CCH vão para a Agency, como o Fechamento; nos outros trimestres, a Doca", () => {
+  const somas = [
+    g("CO", 1, "Agency", 0, 50, { sigla: "CMH", regionalDoJob: "CMH" }),
+    g("CO", 3, "Doca", 0, 70, { sigla: "CMH", regionalDoJob: "CMH" }),
+    g("REC", 3, "Doca", 20, 0, { sigla: "CMH", regionalDoJob: "CMH", teorico: 4 }),
+  ];
+  const r3 = montarRegional("CCH", 2026, 3, somas, [], []);
+  assert.deepEqual(r3.colunas, ["Agency", "Doca"]);
+  assert.deepEqual(linha(r3, "PCO").regionais, [-70, 0]);
+  assert.deepEqual(linha(r3, "PREC").regionais, [20, 0]);
+  assert.deepEqual(linha(r3, "PIMP").regionais, [-4, 0]);
+  const r1 = montarRegional("CCH", 2026, 1, somas, [], []);
+  assert.deepEqual(linha(r1, "PCO").regionais, [0, -50]);
+  // No ano, cada trimestre com a sua divisão.
+  const ano = montarRegional("CCH", 2026, null, somas, [], []);
+  assert.deepEqual(linha(ano, "PCO").regionais, [-70, -50]);
+  // Em outro ano, o 3T segue a divisão de sempre.
+  const r2025 = montarRegional("CCH", 2025, 3, somas, [], []);
+  assert.deepEqual(r2025.colunas, ["Doca"]);
+  assert.deepEqual(linha(r2025, "PCO").regionais, [-70]);
+});
+
 test("a descrição dos projetos de cada empresa", () => {
   assert.equal(descricaoDosProjetos("Agência California"), "Copa (NE 50% e SP 50%)");
-  assert.equal(descricaoDosProjetos("CCH"), "Projetos da CCH (Doca 100%)");
+  assert.equal(descricaoDosProjetos("CCH"), "Projetos da CCH (Doca 100%; no 3T 2026, Agency 100%)");
 });
 
 test("o imposto teórico e o benefício, com os dos projetos, fecham o imposto pago no centavo", () => {

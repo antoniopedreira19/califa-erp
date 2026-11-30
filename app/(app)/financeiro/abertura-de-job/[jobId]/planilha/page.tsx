@@ -222,6 +222,9 @@ export default async function PlanilhaDaAberturaPage({
     // A conferência é da abertura: o orçado de hoje É o da abertura.
     orcado_abertura: null,
     save_depois_da_abertura: false,
+    // Decisão 287: a conta e o % retido da linha digital.
+    conta_midia: it.conta_midia ?? null,
+    percentual_retido: it.percentual_retido === null || it.percentual_retido === undefined ? null : Number(it.percentual_retido),
     bv_liquido_planejado:
       it.bv_liquido_planejado === null || it.bv_liquido_planejado === undefined
         ? null

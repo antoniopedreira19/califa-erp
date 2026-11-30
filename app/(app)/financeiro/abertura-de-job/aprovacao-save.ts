@@ -14,6 +14,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ItemDaMidia } from "@/lib/calculos/midia-off";
 import {
   espelhosDe,
   lerBaseDosEspelhos,
@@ -188,7 +189,8 @@ export async function custoPrevistoDoFinanceiro(
   const [itensRes, pedidosRes, midiaDoJob] = await Promise.all([
     supabase
       .from("jobs_itens_orcado")
-      .select("id, tipo_custo, total_planejado, planejado_antes_save, total_orcado")
+      // Decisão 287: e a conta e o % retido das linhas digitais.
+      .select("id, tipo_custo, total_planejado, planejado_antes_save, total_orcado, conta_midia, percentual_retido")
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId),
     pedidosParaFinanceiroDoJob(supabase, tenantId, jobId).then(
@@ -207,7 +209,7 @@ export async function custoPrevistoDoFinanceiro(
     return {
       ok: true,
       custo: desembolsoDaMidia(
-        itensRes.data as { tipo_custo: string; total_orcado: number | string | null }[],
+        itensRes.data as ItemDaMidia[],
         midiaDoJob.midia,
       ),
     };

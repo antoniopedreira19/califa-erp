@@ -6945,3 +6945,17 @@ locação). Regra completa na decisão 284.
 - **Enum do banco conferido pelo MCP:** `nota_fiscal, recibo, fatura,
   apolice, boleto, guia, contrato, outro, cupom_fiscal, orcamento`.
 
+## ⚠️ Nota de 2026-11-30 — o job da planilha escolhida: digital e tradicional (decisão 287)
+
+- **Linhas do job** copiam `conta_midia`, `percentual_retido`, `cpm` e `ctr` (gatilho `item_conta_da_midia` também em `jobs_itens_orcado`); o planejado da linha digital é a verba inteira.
+- **Veículos do mês:** nas plataformas e na programática só a NF trava o envio; AP e PI mostram "Não se aplica" (`soNF`). O tipo aparece como "B · Bi-tributação".
+- **PP do repasse:** a linha B das plataformas gera a PP do repasse (`linhaComRepasse`); a A não gera PP. A trava "a soma das PPs fecha a nota" segue só no A · Repasse. Revisão de 30/11: a PP do B nasce sem valor (nota abaixo). O aviso do encerramento passou a "linha com a PP do repasse por fechar".
+- **Tradicional na mídia:** errata, edição do financeiro e fila da abertura tratam a linha como no Interno (planejado = orçado).
+- **Parâmetros do job:** `vw_parametros_do_job.comissao_digital_base`.
+- **Conferido no Sandbox (TET-1009/26):** AP/PI "Não se aplica", "Vem pela PP do repasse: falta gerar", "Gerar PP" só na linha B, com R$ 5.000,00 e o fornecedor da linha.
+
+## ⚠️ Nota de 2026-11-30 (2) — a PP do B das plataformas nasce sem valor (revisão da 287)
+
+- **Antes:** a PP nova da linha B das plataformas vinha com o valor da nota da plataforma.
+- **Agora:** vem só com o veículo e o serviço; valor e "última PP" em branco (`sugestaoDaPPDoRepasse` devolve o valor nulo e `SugestaoDaPP` aceita nulo em `gerar-pp-drawer.tsx`). No B, o valor é negociado com o veículo e não se destrincha na nota; não há trava (Tiago, 30/11).
+- **Conferido no Sandbox (TET-1009/26):** PP-00961 gerada com R$ 4.500 contra a nota de 5.000; o resultado realizado foi a R$ 2.081,30. Na tradicional (TET-1010/26), errata e edição do financeiro gravaram o planejado igual ao orçado; no digital de outubro (TET-1011/26), o mês foi enviado só com a NF.

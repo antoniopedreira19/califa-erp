@@ -76,6 +76,7 @@ import { midiaSystemDoJob, situacaoMidiaDaPP } from "@/lib/calculos/midia-system
 import { SeloMidiaSystem } from "@/app/(app)/jobs/_midia-system/midia-system";
 import type { PPSemNfNaAuditoria } from "../../abertura-de-job/[jobId]/campo-midia-system";
 import { parametrosGravadosDe } from "@/lib/data/parametros-do-job";
+import { edicaoDoFinanceiroDoJob, edicaoDosParametrosDoJob, jobTemNotaEmitida } from "./edicao-do-financeiro";
 import { carregarEquipeDoJobDePagamentos } from "@/lib/data/equipe-do-job-de-pagamentos";
 import { BotaoEquipeDoJobDePagamentos } from "@/app/(app)/jobs/_equipe/equipe-do-job-de-pagamentos";
 
@@ -350,67 +351,16 @@ export default async function JobNoFinanceiroPage({
   const situacao = faturamentoDoJob.situacao;
 
   // ---- "Editar orçado" (decisão 115) ----
-  // Administrador e financeiro, do job aberto até a primeira nota — mesmo
-  // parcial — ou o encerramento, o que vier antes (Tiago, 28/09/2026). O
-  // encerrado e o finalizado mostram o botão travado, com o motivo. No
-  // mensal a trava da nota é por mês: só o mês com nota fica de fora, e o
-  // botão só trava quando todos os meses têm nota (a seção decide).
-  const jobEncerrado = job.status === "encerrado" || job.status === "finalizado";
-  const envioUnico = detalhe.faturamentoEnvioUnico;
-  const temNotaEmitida =
-    situacao === "faturado" ||
-    situacao === "parcial" ||
-    situacao === "inadimplente" ||
-    situacao === "recebido" ||
-    (envioUnico?.faturado ?? 0) > 0.004;
-  // Decisão 279: trava DURA do orçado agora só pra envio da produção que
-  // virou NF. A nota do Novo faturamento (`envioUnico.peloFinanceiro !== null`)
-  // deixou de ser trava dura — vira trava POR VALOR no servidor
-  // (actions-alteracao-financeiro.ts): a edição grava desde que o valor do
-  // job não caia abaixo do já emitido em NF. Assim o padrão do cliente que
-  // deposita conforme precisa (NF parcial a cada depósito, trimestre fecha
-  // depois) segue ajustável enquanto o trimestre está aberto. `temNotaEmitida`
-  // continua valendo pros PARÂMETROS do job (hon./impostos/taxas), que mexem
-  // em todas as linhas e têm impacto fiscal — essa trava continua dura.
-  const envioComNf =
-    envioUnico?.envio !== undefined &&
-    envioUnico.envio !== null &&
-    envioUnico.peloFinanceiro === null &&
-    (envioUnico?.faturado ?? 0) > 0.004;
-  const edicaoDoFinanceiro: EdicaoDoFinanceiro | null =
-    pode(session.activeRole, "jobs.editar_orcado_financeiro") &&
-    ["aberto", "em_producao", "encerrado", "finalizado"].includes(job.status)
-      ? {
-          travadoPor: jobEncerrado
-            ? "O job já foi encerrado: o orçado não muda mais pelo financeiro."
-            : detalhe.modeloPlanilha !== "mensal" && envioComNf
-              ? "O job já foi enviado para faturamento e virou nota emitida: o valor da nota está congelado e o orçado não muda mais pelo financeiro."
-              : null,
-          mesesComNota: detalhe.faturamentoMensal
-            .filter((m) => m.faturado > 0.004)
-            .map((m) => m.mesId),
-          recebimento: previsoes.recebimento.map((r) => ({
-            data: r.data,
-            valor: r.valor,
-            mes: r.mes,
-          })),
-          // Os envios ainda sem nota: as parcelas deles acompanham.
-          envios: [
-            ...(envioUnico?.envio && envioUnico.faturado <= 0.004 ? [envioUnico.envio] : []),
-            ...detalhe.faturamentoMensal.flatMap((m) =>
-              m.envio && m.faturado <= 0.004 ? [m.envio] : [],
-            ),
-          ].map((e) => ({
-            id: e.id,
-            mes: e.mes,
-            parcelas: e.parcelas.map((p) => ({
-              id: p.id,
-              data_vencimento: p.data_vencimento,
-              valor: p.valor,
-            })),
-          })),
-        }
-      : null;
+  // A conta é a mesma do pop-up da planilha no Faturamento (decisão 288):
+  // `edicao-do-financeiro.ts`.
+  const podeEditarOrcado = pode(session.activeRole, "jobs.editar_orcado_financeiro");
+  const temNotaEmitida = jobTemNotaEmitida(situacao, detalhe);
+  const edicaoDoFinanceiro: EdicaoDoFinanceiro | null = edicaoDoFinanceiroDoJob({
+    podeEditar: podeEditarOrcado,
+    status: job.status,
+    detalhe,
+    recebimento: previsoes.recebimento,
+  });
   const situacaoMeta = SITUACAO_META[situacao];
   // Decisão 268: no "Parcial", quanto saiu em nota e quanto falta.
   const dicaDoSelo = dicaDaSituacao(faturamentoDoJob);
@@ -928,19 +878,11 @@ export default async function JobNoFinanceiroPage({
               // mensal) ou o encerramento. O câmbio segue até o encerramento.
               parametrosDoJob={{
                 parametros: parametrosGravadosDe(versaoAprovada),
-                edicao:
-                  pode(session.activeRole, "jobs.editar_orcado_financeiro") &&
-                  (job.status === "aberto" || job.status === "em_producao")
-                    ? {
-                        naFila: false,
-                        travaDosParametros:
-                          temNotaEmitida ||
-                          detalhe.faturamentoMensal.some((m) => m.faturado > 0.004)
-                            ? "O job já tem nota emitida: honorários, impostos e taxas não mudam mais pelo financeiro."
-                            : null,
-                        cambioDepoisDaTrava: true,
-                      }
-                    : null,
+                edicao: edicaoDosParametrosDoJob({
+                  podeEditar: podeEditarOrcado,
+                  status: job.status,
+                  temNotaEmitida,
+                }),
               }}
               // O Totais fecha sobre o job de hoje (15/10/2026).
               aberturaDoJob={null}
@@ -952,6 +894,7 @@ export default async function JobNoFinanceiroPage({
               // na visão do financeiro.
               comHistorico
               interno={detalhe.interno}
+              midiaTradicional={detalhe.midiaTradicional}
               pagamentos={detalhe.pagamentos}
               savePorItem={detalhe.savePorItem}
               saldosDeSave={[]}

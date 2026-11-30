@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
@@ -34,6 +35,7 @@ import type {
   VersaoOrcamentoItem,
 } from "@/lib/types";
 import { aceitaBV } from "@/lib/calculos/versao-totais";
+import { linhaSemRetido } from "@/lib/calculos/midia-off";
 import { motivosDaVersaoNoComite } from "@/lib/calculos/limites-orcamento";
 import { carregarRegrasDoComite } from "@/lib/data/comite";
 import {
@@ -176,6 +178,9 @@ function extractVersaoPartial(formData: FormData): Record<string, unknown> {
   }
   const base = formData.get("base_honorarios")?.toString().trim();
   if (base === "negociado" || base === "liquido") partial.base_honorarios = base;
+  // Decisão 287: a base dos honorários nos meios digitais.
+  const baseDigital = formData.get("comissao_digital_base")?.toString().trim();
+  if (baseDigital === "nota" || baseDigital === "veiculado") partial.comissao_digital_base = baseDigital;
 
   // `status` não entra: desde 17/08/2026 o status da versão é 100% do
   // sistema (aprovação, cascata de substituídas, `cancelarVersao`). Um
@@ -364,7 +369,7 @@ export async function atualizarVersao(
   const { data: atual } = await supabase
     .from("versoes_orcamento")
     .select(
-      "orcamento_id, status, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, percentual_veiculo, base_honorarios, moeda_estrangeira, cambio_cotacao, cambio_compra, cambio_venda, cambio_data",
+      "orcamento_id, status, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, percentual_veiculo, base_honorarios, comissao_digital_base, moeda_estrangeira, cambio_cotacao, cambio_compra, cambio_venda, cambio_data",
     )
     .eq("id", versaoId)
     .eq("tenant_id", session.activeTenant.id)
@@ -377,6 +382,7 @@ export async function atualizarVersao(
       int_transaction_costs: number | string;
       percentual_veiculo: number | string;
       base_honorarios: string;
+      comissao_digital_base: string;
       moeda_estrangeira: string | null;
       cambio_cotacao: number | string | null;
       cambio_compra: number | string | null;
@@ -468,18 +474,25 @@ export async function atualizarVersao(
     const baseMudou =
       typeof updates.base_honorarios === "string" &&
       updates.base_honorarios !== atual.base_honorarios;
-    if ((veiculoMudou || baseMudou) && !pode(session.activeRole, "orcamentos.editar_impostos")) {
+    // Decisão 287: a base da comissão do digital muda o valor cobrado do
+    // cliente como a base dos honorários — a mesma trava.
+    const baseDigitalMudou =
+      typeof updates.comissao_digital_base === "string" &&
+      updates.comissao_digital_base !== atual.comissao_digital_base;
+    if ((veiculoMudou || baseMudou || baseDigitalMudou) && !pode(session.activeRole, "orcamentos.editar_impostos")) {
       return {
         ok: false,
         message:
-          "Só administrador ou gerente de projeto altera a base dos honorários e a parte do veículo.",
+          "Só administrador ou gerente de projeto altera a base dos honorários, a comissão do digital e a parte do veículo.",
       };
     }
     if (!veiculoMudou) delete updates.percentual_veiculo;
     if (!baseMudou) delete updates.base_honorarios;
+    if (!baseDigitalMudou) delete updates.comissao_digital_base;
   } else {
     delete updates.percentual_veiculo;
     delete updates.base_honorarios;
+    delete updates.comissao_digital_base;
   }
 
   const { error } = await supabase
@@ -2151,7 +2164,7 @@ async function aprovarVersaoInterna(
   const { data: versao, error: errVer } = await supabase
     .from("versoes_orcamento")
     .select(
-      "id, status, orcamento_id, tenant_id, percentual_imposto, percentual_honorarios, percentual_int_taxes, int_transaction_costs, base_honorarios, percentual_veiculo, moeda_estrangeira, cambio_compra, cambio_cotacao, cambio_venda, cambio_data, excecao_fechamento_motivo",
+      "id, status, orcamento_id, tenant_id, percentual_imposto, percentual_honorarios, percentual_int_taxes, int_transaction_costs, base_honorarios, percentual_veiculo, comissao_digital_base, moeda_estrangeira, cambio_compra, cambio_cotacao, cambio_venda, cambio_data, excecao_fechamento_motivo",
     )
     .eq("id", versaoId)
     .eq("tenant_id", session.activeTenant.id)
@@ -2167,6 +2180,7 @@ async function aprovarVersaoInterna(
       int_transaction_costs: number | null;
       base_honorarios: string | null;
       percentual_veiculo: number | null;
+      comissao_digital_base: string | null;
       moeda_estrangeira: string | null;
       cambio_compra: number | string | null;
       cambio_cotacao: number | string | null;
@@ -2193,7 +2207,7 @@ async function aprovarVersaoInterna(
     // `servico_id` e `categoria_id`: o par serviço × categoria aprova só
     // quando combina (revisão da decisão 149, 07/10/2026).
     // `servico` traz a marca do Interno, que fica fora da decisão 204.
-    .select("status, projeto_id, servico_id, categoria_id, categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno)")
+    .select("status, projeto_id, servico_id, categoria_id, planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno)")
     .eq("id", versao.orcamento_id)
     .eq("tenant_id", session.activeTenant.id)
     .maybeSingle<{
@@ -2201,6 +2215,7 @@ async function aprovarVersaoInterna(
       projeto_id: string;
       servico_id: string | null;
       categoria_id: string | null;
+      planilha_midia: string | null;
       categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
       servico: { investimento_interno: boolean } | null;
     }>();
@@ -2238,7 +2253,8 @@ async function aprovarVersaoInterna(
         .is("substituido_em", null),
       supabase
         .from("versoes_orcamento_itens")
-        .select("tipo_custo, total_orcado, total_planejado, em_save, save_consumido")
+        // Decisão 287: e a conta e o % retido das linhas digitais.
+        .select("tipo_custo, total_orcado, total_planejado, em_save, save_consumido, conta_midia, percentual_retido")
         .eq("versao_orcamento_id", versaoId)
         .eq("tenant_id", session.activeTenant.id),
     ]);
@@ -2246,7 +2262,7 @@ async function aprovarVersaoInterna(
   // Modelo mensal (decisão 078) e Mídia Off (decisão 147): todo mês da
   // versão precisa ter item. Lido do banco aqui, e não da tela: a regra
   // não pode depender do cliente.
-  const modeloDaVersao = orc.categoria?.modelo_planilha ?? "nacional";
+  const modeloDaVersao = modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) ?? "nacional";
   const porMes = modeloDaVersao === "mensal" || modeloDaVersao === "midia_off";
   const [mesesVazios, semVeiculo, par] = await Promise.all([
     porMes
@@ -2291,7 +2307,7 @@ async function aprovarVersaoInterna(
     percentualImposto: Number(versao.percentual_imposto),
     // Internacional exige o câmbio inteiro (decisão 072, 14/09/2026).
     cambioInternacional:
-      orc.categoria?.modelo_planilha === "internacional"
+      modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) === "internacional"
         ? {
             moeda: versao.moeda_estrangeira,
             compra: versao.cambio_compra,
@@ -2302,7 +2318,7 @@ async function aprovarVersaoInterna(
         : null,
     // Fora do padrão, só com exceção do administrador (decisão 206).
     fechamentoInternacional:
-      orc.categoria?.modelo_planilha === "internacional"
+      modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) === "internacional"
         ? {
             taxas: {
               intTaxes: Number(versao.percentual_int_taxes ?? 0),
@@ -2316,6 +2332,14 @@ async function aprovarVersaoInterna(
     qtdItensComValor: itensLimitesRes.data?.filter((i) => Number(i.total_orcado) > 0).length ?? 0,
     mesesSemItens: mesesVazios,
     linhasSemVeiculo: semVeiculo ? (semVeiculo.count ?? 0) : null,
+    // Decisão 287: com a comissão do digital sobre o veiculado, a linha
+    // digital sem % retido não aprova.
+    linhasSemRetido:
+      modeloDaVersao === "midia_off"
+        ? (itensLimitesRes.data ?? []).filter((i) =>
+            linhaSemRetido(i, { comissaoDigital: versao.comissao_digital_base === "veiculado" ? "veiculado" : "nota" }),
+          ).length
+        : null,
   });
 
   if (bloqueio) {
@@ -2576,6 +2600,17 @@ export async function cancelarAprovacaoVersao(
       ok: false,
       message: "Versão desaprovada mas orçamento não atualizado. Verifique manualmente.",
     };
+  }
+
+  // Decisão 287 (revisão de 30/11/2026): o orçamento de Mídia On de antes
+  // da escolha da planilha que volta a não ter aprovação segue a regra dos
+  // novos — planilha tradicional, planejado = orçado. A função não mexe em
+  // nada fora desse caso.
+  const { error: errAdocao } = await supabase.rpc("adotar_planilha_tradicional_da_midia", {
+    p_orcamento_id: versao.orcamento_id,
+  });
+  if (errAdocao) {
+    console.error("[orcamento.cancelarAprovacao.planilha_tradicional]", errAdocao.message);
   }
 
   await logAuditEvent({

@@ -19,6 +19,7 @@
  * o motivo e os detalhes; quem chama registra, com a ação tentada dele.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import { jobAceitaEnvioParaFaturamento, jobStatusLabel, type JobStatus } from "@/lib/types";
 import { lerFaturamentoPorMesDoJob } from "@/lib/data/faturamento-mensal";
 import { nomeDoMes } from "@/lib/calculos/meses-trimestre";
@@ -73,12 +74,13 @@ export interface JobDaConferencia {
   /** O cliente do job (decisão 215): o do orçamento dele. */
   cliente_id: string;
   versao_orcamento_aprovada_id: string;
-  orcamento: { categoria: { modelo_planilha: string } | null } | null;
+  orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: string } | null } | null;
   versao: {
     percentual_honorarios: number | string;
     percentual_imposto: number | string;
     percentual_veiculo: number | string | null;
     base_honorarios: string | null;
+    comissao_digital_base?: string | null;
   } | null;
 }
 
@@ -116,7 +118,7 @@ export async function conferirEnvioDoJob(
     supabase
       .from("jobs")
       .select(
-        "id, codigo, status, faturamento_previsto, abertura_em_revisao, empresa_id, projeto_id, orcamento_id, versao_orcamento_aprovada_id, cliente_id, orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_veiculo, base_honorarios), " +
+        "id, codigo, status, faturamento_previsto, abertura_em_revisao, empresa_id, projeto_id, orcamento_id, versao_orcamento_aprovada_id, cliente_id, orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_veiculo, base_honorarios, comissao_digital_base), " +
           // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
           SELECT_PARAMETROS_DO_JOB,
       )
@@ -151,8 +153,8 @@ export async function conferirEnvioDoJob(
   //
   // A Mídia Off também fatura mês a mês (decisão 167), pela conta da mídia,
   // e cada mês só depois da última veiculação dele.
-  const midiaOff = job.orcamento?.categoria?.modelo_planilha === "midia_off";
-  const mensal = job.orcamento?.categoria?.modelo_planilha === "mensal" || midiaOff;
+  const midiaOff = modeloDoOrcamentoEmbutido(job.orcamento) === "midia_off";
+  const mensal = modeloDoOrcamentoEmbutido(job.orcamento) === "mensal" || midiaOff;
   const paramsMidia =
     midiaOff && job.versao
       ? parametrosDaVersao({
@@ -160,6 +162,7 @@ export async function conferirEnvioDoJob(
           percentual_imposto: job.versao.percentual_imposto,
           base_honorarios: job.versao.base_honorarios,
           percentual_veiculo: job.versao.percentual_veiculo,
+          comissao_digital_base: job.versao.comissao_digital_base ?? null,
         })
       : null;
   const mes = p.mes ?? null;

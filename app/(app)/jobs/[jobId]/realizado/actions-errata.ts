@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -1307,7 +1308,7 @@ async function montarErrata(
       // O serviço vem junto para saber se o job é Interno (decisão 105):
       // ali o planejado acompanha o orçado. Dica `!servico_id` obrigatória
       // — `orcamentos` tem duas FKs para `categorias_dominio`.
-      "id, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, orcamento:orcamentos!orcamento_id(categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno))",
+      "id, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, orcamento:orcamentos!orcamento_id(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno))",
     )
     .eq("id", job.versao_orcamento_aprovada_id)
     .eq("tenant_id", session.activeTenant.id)
@@ -1317,8 +1318,11 @@ async function montarErrata(
     return { ok: false, message: "Versão aprovada do job não encontrada." };
   }
   const versaoDeHoje = comParametrosDoJob(versaoAprovada, parametrosDoJob as any);
-  const modeloDoJob = ((versaoDeHoje as { orcamento?: { categoria?: { modelo_planilha?: string } } })
-    .orcamento?.categoria?.modelo_planilha ?? "nacional") as CategoriaModeloPlanilha;
+  // Decisão 287: o modelo efetivo do orçamento.
+  const modeloDoJob: CategoriaModeloPlanilha = modeloDoOrcamentoEmbutido(
+    (versaoDeHoje as { orcamento?: { planilha_midia?: string | null; categoria?: { modelo_planilha?: string } } })
+      .orcamento,
+  );
 
   // ---- Decisão 233: os parâmetros do job pela errata ----
   // A trava é a da errata: depois do envio para faturamento (no mensal, de
@@ -1379,10 +1383,12 @@ async function montarErrata(
   const pctImposto = Number(versao.percentual_imposto ?? 0);
   // Quem decide a cadeia é a categoria do ORÇAMENTO (decisão 072).
   const planilha = configDaPlanilha(modeloDoJob, versao as never);
-  // Serviço Interno (decisão 105): o planejado acompanha o orçado.
+  // Serviço Interno (decisão 105) e planilha tradicional da mídia (decisão
+  // 287): o planejado acompanha o orçado.
   const interno =
     (versao as { orcamento?: { servico?: { investimento_interno?: boolean } | null } })
-      .orcamento?.servico?.investimento_interno === true;
+      .orcamento?.servico?.investimento_interno === true ||
+    (versao as { orcamento?: { planilha_midia?: string | null } }).orcamento?.planilha_midia === "tradicional";
 
   // Depois do envio o valor da nota está congelado: mexer no orçado agora
   // faria a nota sair por um número que não é mais o do job (27/08/2026).
@@ -1994,6 +2000,9 @@ async function montarErrata(
         valor_unitario_orcado: m.unitarioPara,
         em_save: false,
         save_consumido: 0,
+        // A errata não mexe no job da mídia (`travaDoJobDeMidia`).
+        conta_midia: null,
+        percentual_retido: null,
       })),
   ];
   // Decisão 233: o "depois" com os parâmetros da errata.

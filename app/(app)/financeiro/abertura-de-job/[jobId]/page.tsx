@@ -89,8 +89,8 @@ export default async function AbrirJobNoFinanceiroPage({
         await Promise.all([
           listarProjetosFinanceiro(tenantId, carregado.job.cliente_id, carregado.job.id),
           // A Mídia Off também fatura por mês (decisão 167).
-          carregado.job.modelo_planilha_orcamento === "mensal" ||
-          carregado.job.modelo_planilha_orcamento === "midia_off"
+          carregado.job.modelo_efetivo_orcamento === "mensal" ||
+          carregado.job.modelo_efetivo_orcamento === "midia_off"
             ? lerFaturamentoMensalPeloJob(
                 supabase,
                 tenantId,
@@ -510,6 +510,7 @@ export default async function AbrirJobNoFinanceiroPage({
                 : null,
             }}
             interno={detalhe.interno}
+            midiaTradicional={detalhe.midiaTradicional}
             pagamentos={detalhe.pagamentos}
             savePorItem={detalhe.savePorItem}
             saldosDeSave={[]}

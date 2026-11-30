@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import { modeloDoOrcamentoEmbutido, modeloEfetivoDaPlanilha } from "@/lib/types";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { pode } from "@/lib/permissoes";
@@ -59,7 +60,7 @@ export async function GET(
     .from("jobs")
     .select(
       "id, codigo, nome, status, versao_orcamento_aprovada_id, " +
-        "orcamento:orcamentos(id, codigo, nome, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+        "orcamento:orcamentos(id, codigo, nome, planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
         "versao:versoes_orcamento!versao_orcamento_aprovada_id(id, numero_versao, percentual_honorarios, percentual_imposto, " +
         "percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, cambio_cotacao, cambio_venda, cambio_data), " +
         "cliente_id, cliente:clientes!jobs_cliente_id_fkey(nome_fantasia), " +
@@ -83,7 +84,7 @@ export async function GET(
   // Mídia Off (decisão 167): a planilha do job é a da mídia, e as contas
   // daqui são as nacionais. A exportação dela fica para outra entrega; a
   // tela do job não mostra o botão.
-  if (raw.orcamento?.categoria?.modelo_planilha === "midia_off") {
+  if (modeloDoOrcamentoEmbutido(raw.orcamento as any) === "midia_off") {
     return NextResponse.json(
       { error: "A planilha do job de Mídia Off ainda não se exporta." },
       { status: 400 },
@@ -229,6 +230,9 @@ export async function GET(
       // A exportação tem a própria conta de rentabilidade (`montar-interna`).
       orcado_abertura: null,
       save_depois_da_abertura: false,
+      // Decisão 287: a conta e o % retido da linha digital.
+      conta_midia: it.conta_midia ?? null,
+      percentual_retido: it.percentual_retido === null || it.percentual_retido === undefined ? null : Number(it.percentual_retido),
       somaDasPPs: Number(realizado?.total_realizado ?? 0),
       pps: ppsPorItem.get(it.id) ?? [],
       bvs: bvsPorItem.get(it.id) ?? [],
@@ -255,8 +259,10 @@ export async function GET(
   // ---------- modelo e fechamento ----------
   const versao = primeiro<any>(raw.versao)!;
   const orcamento = primeiro<any>(raw.orcamento);
-  const modelo: CategoriaModeloPlanilha =
-    primeiro<any>(orcamento?.categoria)?.modelo_planilha ?? "nacional";
+  const modelo: CategoriaModeloPlanilha = modeloEfetivoDaPlanilha(
+    orcamento?.planilha_midia,
+    primeiro<any>(orcamento?.categoria)?.modelo_planilha,
+  );
   const config = configDaPlanilha(modelo, versao);
   const percentualHonorarios = Number(versao.percentual_honorarios ?? 0);
   const percentualImposto = Number(versao.percentual_imposto ?? 0);

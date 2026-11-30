@@ -22,6 +22,12 @@
  *   a PP da verba, sem anexo de PP. Ela entra pela PP que a registrou (a
  *   verba, paga), sem pagamento: o dinheiro da verba saiu antes da nota, e
  *   não há retenção.
+ * - **NF do lançamento avulso (decisão 285, 23/11/2026):** a nota que o
+ *   avulso registrou (ou usa) entra pelo avulso: o ISS retido sai da alíquota
+ *   da nota, as retenções federais das baixas dele (`avulsa_baixa`). O avulso
+ *   não gera crédito de PIS/COFINS (Tiago, 23/11): a nota só do avulso fica
+ *   fora do crédito. O "job" dela é só rótulo (o código AV), com a empresa e
+ *   a regional do avulso (no TD, a empresa, sem regional).
  * - **Aprovações:** `fiscal_aprovacoes`.
  *
  * Limites conhecidos (a próxima entrega trata): o estorno parcial do valor
@@ -145,6 +151,31 @@ interface NotaFornecedorDoBanco {
     created_at: string;
     pp: { id: string; codigo: string; status: string; job: JobDoBanco | null } | null;
   }> | null;
+  /** Decisão 285: os lançamentos avulsos que trazem a nota. */
+  avulsas?: Array<{
+    created_at: string;
+    conta: AvulsaDoBanco | null;
+  }> | null;
+}
+
+/** Decisão 285: o lançamento avulso que traz a NF. */
+interface AvulsaDoBanco {
+  id: string;
+  codigo: string | null;
+  descricao: string;
+  empresa_id: string;
+  regional_id: string | null;
+  empresa: Nome;
+  regional: { nome: string } | null;
+}
+
+/** Decisão 285: uma baixa de lançamento avulso, com o que de fato reteve. */
+interface PagamentoAvulsoDoBanco {
+  id: string;
+  valor: number | string;
+  data_movimento: string;
+  conta_avulsa_id: string;
+  retencoes: Array<{ imposto: string; valor: number | string }> | null;
 }
 
 interface PagamentoDoBanco {
@@ -170,6 +201,23 @@ interface AprovacaoDoBanco {
 
 const SELECT_JOB =
   "id, codigo, nome, empresa_id, regional_id, empresa:empresas(nome_fantasia, razao_social), regional:regionais(nome)";
+/** Decisão 285: o avulso que traz a NF. */
+const SELECT_AVULSA =
+  "id, codigo, descricao, empresa_id, regional_id, empresa:empresas(nome_fantasia, razao_social), regional:regionais(nome)";
+
+/** Decisão 285: o "job" da nota do avulso é só rótulo — o código AV, a
+ *  empresa e a regional dele (no TD, sem regional). */
+function jobDoAvulso(a: AvulsaDoBanco): JobDoFato {
+  return {
+    job_id: a.id,
+    codigo: a.codigo ?? "Avulso",
+    nome: a.descricao,
+    empresa_id: a.empresa_id,
+    empresa_nome: nomeDa(a.empresa),
+    regional_id: a.regional_id,
+    regional_nome: a.regional?.nome ?? null,
+  };
+}
 
 function jobDoFato(j: JobDoBanco): JobDoFato {
   return {
@@ -223,7 +271,8 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
           "credito_pis_cofins_retirado, credito_pis_cofins_motivo, registrada_na_pp_id, registrada_em, " +
           "fornecedor:fornecedores(nome, razao_social), " +
           `pp_que_registrou:pedidos_compra!registrada_na_pp_id(id, codigo, status, verba_producao, job:jobs(${SELECT_JOB})), ` +
-          `anexos:pedidos_compra_anexos(created_at, pp:pedidos_compra(id, codigo, status, job:jobs(${SELECT_JOB})))`,
+          `anexos:pedidos_compra_anexos(created_at, pp:pedidos_compra(id, codigo, status, job:jobs(${SELECT_JOB}))), ` +
+          `avulsas:contas_avulsas_anexos(created_at, conta:contas_avulsas(${SELECT_AVULSA}))`,
       )
       .eq("tenant_id", tenantId)
       .not("registrada_em", "is", null),
@@ -261,7 +310,11 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
       ),
     ),
   ];
-  const [jobsRes, pagamentosRes] = await Promise.all([
+  // Decisão 285: os avulsos que trazem as notas — as baixas deles.
+  const idsDeAvulsa = [
+    ...new Set(notasFornecedorBanco.flatMap((n) => (n.avulsas ?? []).filter((a) => a.conta).map((a) => a.conta!.id))),
+  ];
+  const [jobsRes, pagamentosRes, pagamentosAvulsosRes] = await Promise.all([
     idsDeJob.length
       ? supabase.from("jobs").select(SELECT_JOB).in("id", idsDeJob)
       : Promise.resolve({ data: [] as unknown[], error: null }),
@@ -273,9 +326,18 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
           .eq("origem", "pp_baixa")
           .in("pedido_compra_id", idsDePP)
       : Promise.resolve({ data: [] as unknown[], error: null }),
+    idsDeAvulsa.length
+      ? supabase
+          .from("lancamentos_financeiros")
+          .select("id, valor, data_movimento, conta_avulsa_id, retencoes:baixas_retencoes(imposto, valor)")
+          .eq("tenant_id", tenantId)
+          .eq("origem", "avulsa_baixa")
+          .in("conta_avulsa_id", idsDeAvulsa)
+      : Promise.resolve({ data: [] as unknown[], error: null }),
   ]);
   if (jobsRes.error) throw new Error(`[fiscal.fatos.jobs] ${jobsRes.error.message}`);
   if (pagamentosRes.error) throw new Error(`[fiscal.fatos.pagamentos] ${pagamentosRes.error.message}`);
+  if (pagamentosAvulsosRes.error) throw new Error(`[fiscal.fatos.pagamentos_avulsos] ${pagamentosAvulsosRes.error.message}`);
 
   return montarFatos({
     cadastro,
@@ -285,6 +347,7 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
     notasFornecedor: notasFornecedorBanco,
     mutuos,
     pagamentos: (pagamentosRes.data ?? []) as unknown as PagamentoDoBanco[],
+    pagamentosAvulsos: (pagamentosAvulsosRes.data ?? []) as unknown as PagamentoAvulsoDoBanco[],
     aprovacoes: (aprovacoesRes.data ?? []) as unknown as AprovacaoDoBanco[],
   });
 }
@@ -298,6 +361,8 @@ export function montarFatos(e: {
   notasFornecedor: NotaFornecedorDoBanco[];
   mutuos: MutuoDoIof[];
   pagamentos: PagamentoDoBanco[];
+  /** Decisão 285: as baixas dos avulsos que trazem as notas. */
+  pagamentosAvulsos?: PagamentoAvulsoDoBanco[];
   aprovacoes: AprovacaoDoBanco[];
 }): FatosDoBanco {
   const jobPorId = new Map(e.jobs.map((j) => [j.id, j]));
@@ -431,6 +496,50 @@ export function montarFatos(e: {
     }
   }
 
+  // Decisão 285: os avulsos de cada nota e as baixas deles. Como na PP, a
+  // primeira nota de cada avulso leva as baixas dele.
+  type AvulsaDaNota = { id: string; codigo: string; job: JobDoFato; anexada_em: string };
+  const avulsasDaNota = (n: NotaFornecedorDoBanco): AvulsaDaNota[] => {
+    const m = new Map<string, AvulsaDaNota>();
+    for (const a of n.avulsas ?? []) {
+      if (!a.conta) continue;
+      const atual = m.get(a.conta.id);
+      if (!atual || a.created_at < atual.anexada_em)
+        m.set(a.conta.id, { id: a.conta.id, codigo: a.conta.codigo ?? "Avulso", job: jobDoAvulso(a.conta), anexada_em: a.created_at });
+    }
+    return [...m.values()].sort((x, y) => x.codigo.localeCompare(y.codigo));
+  };
+  const pagamentosPorAvulsa = new Map<string, PagamentoAvulsoDoBanco[]>();
+  for (const p of e.pagamentosAvulsos ?? []) {
+    const lista = pagamentosPorAvulsa.get(p.conta_avulsa_id) ?? [];
+    lista.push(p);
+    pagamentosPorAvulsa.set(p.conta_avulsa_id, lista);
+  }
+  const primeiraNotaDaAvulsa = new Map<string, { nota: string; em: string }>();
+  for (const n of e.notasFornecedor) {
+    for (const av of avulsasDaNota(n)) {
+      const atual = primeiraNotaDaAvulsa.get(av.id);
+      if (!atual || av.anexada_em < atual.em || (av.anexada_em === atual.em && n.id < atual.nota))
+        primeiraNotaDaAvulsa.set(av.id, { nota: n.id, em: av.anexada_em });
+    }
+  }
+  const pagamentosDasAvulsas = (n: NotaFornecedorDoBanco) =>
+    avulsasDaNota(n)
+      .filter((av) => primeiraNotaDaAvulsa.get(av.id)?.nota === n.id)
+      .flatMap((av) =>
+        (pagamentosPorAvulsa.get(av.id) ?? []).map((pg) => {
+          const retido = retidoDe(pg.retencoes);
+          return {
+            id: pg.id,
+            data: pg.data_movimento,
+            bruto: Math.round((Number(pg.valor) + somaRetida(retido)) * 100) / 100,
+            retido,
+            pp: av.codigo,
+            job: av.job,
+          };
+        }),
+      );
+
   const notasFornecedor: NotaFornecedorFiscal[] = notasComPPs.map(({ n, pps }) => {
     const iss = Number(n.iss_retido_aliquota);
     // O job da nota: o da PP que a registrou, se ainda conta; senão, o da primeira.
@@ -463,9 +572,35 @@ export function montarFatos(e: {
             };
           }),
         )
+        .concat(pagamentosDasAvulsas(n))
         .sort((a, b) => a.data.localeCompare(b.data)),
     };
   });
+
+  // Decisão 285: a nota que só os avulsos trazem (sem PP que conte) entra
+  // pelo avulso: ISS retido da nota e o retido nas baixas; sem crédito.
+  const comPP = new Set(notasComPPs.map(({ n }) => n.id));
+  for (const n of e.notasFornecedor) {
+    if (comPP.has(n.id)) continue;
+    const avs = avulsasDaNota(n);
+    if (avs.length === 0) continue;
+    const iss = Number(n.iss_retido_aliquota);
+    notasFornecedor.push({
+      id: n.id,
+      pp: avs.map((a) => a.codigo).join(", "),
+      numero: n.numero,
+      fornecedor_nome: n.fornecedor?.nome?.trim() || n.fornecedor?.razao_social?.trim() || "—",
+      job: avs[0].job,
+      tomador_estabelecimento_id: n.tomador_estabelecimento_id,
+      emissao: n.data_emissao,
+      valor: Number(n.valor),
+      aliquotas_aprovacao: Number.isFinite(iss) && iss > 0 ? { ISS: iss } : {},
+      sem_credito: true,
+      motivo_sem_credito: "Lançamento avulso: o crédito vem só de custo de job.",
+      avulsa: true,
+      pagamentos: pagamentosDasAvulsas(n).sort((a, b) => a.data.localeCompare(b.data)),
+    });
+  }
 
   const aprovacoes: AprovacaoFiscal[] = e.aprovacoes.map((a) => ({
     chave: a.chave,

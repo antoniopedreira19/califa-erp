@@ -23,8 +23,19 @@ import { extrairTextoDoPdf, lerPeloTexto, type CamposDoPdf } from "@/lib/ia/text
 import { NOTAS_POR_LEITURA, type TabelaDoAnexo } from "./dados";
 import { seguirDocumentoNasPPs } from "@/app/(app)/jobs/[jobId]/realizado/actions-pp";
 
-const BUCKET = "pedidos-compra";
-const TABELAS: readonly TabelaDoAnexo[] = ["pedidos_compra_anexos", "desembolsos_anexos", "pp_verba_prestacoes_anexos"];
+const TABELAS: readonly TabelaDoAnexo[] = [
+  "pedidos_compra_anexos",
+  "desembolsos_anexos",
+  "pp_verba_prestacoes_anexos",
+  "contas_avulsas_anexos",
+];
+/** O bucket de cada tabela de anexo: o avulso guarda os arquivos no dele (decisão 285). */
+const BUCKET_DA_TABELA: Record<TabelaDoAnexo, string> = {
+  pedidos_compra_anexos: "pedidos-compra",
+  desembolsos_anexos: "pedidos-compra",
+  pp_verba_prestacoes_anexos: "pedidos-compra",
+  contas_avulsas_anexos: "contas-avulsas",
+};
 
 export async function urlDoAnexoDaNota(
   tabela: TabelaDoAnexo,
@@ -43,7 +54,7 @@ export async function urlDoAnexoDaNota(
     .eq("tenant_id", session.activeTenant.id)
     .maybeSingle<{ arquivo_path: string; arquivo_mimetype: string | null }>();
   if (!anexo?.arquivo_path) return { ok: false, message: "Anexo não encontrado." };
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(anexo.arquivo_path, 600);
+  const { data, error } = await supabase.storage.from(BUCKET_DA_TABELA[tabela]).createSignedUrl(anexo.arquivo_path, 600);
   if (error || !data?.signedUrl) {
     console.error("[notas-fiscais.url-do-anexo]", error?.message);
     return { ok: false, message: "Não foi possível abrir o arquivo. Tente de novo." };
@@ -109,7 +120,7 @@ export async function lerNotasTomadas(ids: string[]): Promise<{ ok: true; result
           resultado.falhas.push({ numero: nota.numero, motivo: "Nenhum documento traz o arquivo desta nota." });
           return;
         }
-        const { data: blob, error: errDownload } = await supabase.storage.from(BUCKET).download(anexo.path);
+        const { data: blob, error: errDownload } = await supabase.storage.from(anexo.bucket).download(anexo.path);
         if (errDownload || !blob) {
           resultado.falhas.push({ numero: nota.numero, motivo: "Não foi possível baixar o arquivo." });
           return;
@@ -238,8 +249,12 @@ function motivoDaDivergencia(pdf: { emissao: string | null; valor: number | null
   return `No PDF: ${partes.join("; ")}.`;
 }
 
-/** O arquivo da nota: o anexo do primeiro documento que a traz (PP, desembolso, prestação). */
-async function anexoDaNota(supabase: Supabase, tenantId: string, notaId: string): Promise<{ path: string; mimetype: string } | null> {
+/** O arquivo da nota: o anexo do primeiro documento que a traz (PP, desembolso, prestação, avulso). */
+async function anexoDaNota(
+  supabase: Supabase,
+  tenantId: string,
+  notaId: string,
+): Promise<{ path: string; mimetype: string; bucket: string } | null> {
   for (const tabela of TABELAS) {
     const { data } = await supabase
       .from(tabela)
@@ -249,7 +264,8 @@ async function anexoDaNota(supabase: Supabase, tenantId: string, notaId: string)
       .order("created_at")
       .limit(1)
       .maybeSingle<{ arquivo_path: string; arquivo_mimetype: string | null }>();
-    if (data?.arquivo_path) return { path: data.arquivo_path, mimetype: data.arquivo_mimetype ?? "application/pdf" };
+    if (data?.arquivo_path)
+      return { path: data.arquivo_path, mimetype: data.arquivo_mimetype ?? "application/pdf", bucket: BUCKET_DA_TABELA[tabela] };
   }
   return null;
 }

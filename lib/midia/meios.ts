@@ -12,6 +12,9 @@
 
 import type { FormaDeCompraMidia } from "@/lib/types";
 
+export const MEIO_PLATAFORMAS = "Digital · Plataformas";
+export const MEIO_PROGRAMATICA = "Digital · Programática";
+
 export const MEIOS: ReadonlyArray<{ nome: string; forma: FormaDeCompraMidia }> = [
   { nome: "TV Aberta", forma: "grade" },
   { nome: "TV Fechada", forma: "grade" },
@@ -22,7 +25,33 @@ export const MEIOS: ReadonlyArray<{ nome: string; forma: FormaDeCompraMidia }> =
   { nome: "DOOH · Aeroporto", forma: "periodo" },
   { nome: "DOOH · Elevadores", forma: "periodo" },
   { nome: "Digital · Portais", forma: "periodo" },
+  // Decisão 287: os meios digitais da Mídia On na planilha de mídia, com a
+  // conta "verba + honorários" (o banco os reconhece pelo nome em
+  // `conta_midia_do_meio`: não mudar o texto).
+  { nome: MEIO_PLATAFORMAS, forma: "periodo" },
+  { nome: MEIO_PROGRAMATICA, forma: "periodo" },
 ];
+
+/** Decisão 287 (decisão 5 do Tiago, 29/11/2026): o "Novo meio" pela
+ *  categoria do orçamento — na Mídia On, os três digitais dos planos de
+ *  mídia (portais, plataformas e programática); na Mídia Off, os de antes
+ *  (com os portais). */
+export type CategoriaDaMidia = "on" | "off";
+
+const SO_DA_MIDIA_ON = [MEIO_PLATAFORMAS, MEIO_PROGRAMATICA];
+
+export function meiosDaCategoria(categoria: CategoriaDaMidia): typeof MEIOS {
+  return MEIOS.filter((m) =>
+    categoria === "on" ? m.nome.startsWith("Digital") : !SO_DA_MIDIA_ON.includes(m.nome),
+  );
+}
+
+/** A categoria do orçamento de mídia pelo modelo da CATEGORIA (não o
+ *  efetivo): a Mídia Off é a categoria da planilha de mídia; a Mídia On, a
+ *  nacional. */
+export function categoriaDaMidia(modeloDaCategoria: string | null | undefined): CategoriaDaMidia {
+  return modeloDaCategoria === "midia_off" ? "off" : "on";
+}
 
 export function formaDoMeio(meio: string): FormaDeCompraMidia | null {
   return MEIOS.find((m) => m.nome === meio)?.forma ?? null;
@@ -46,6 +75,8 @@ export function sugestoesDoMeio(meio: string): string[] {
   if (meio.startsWith("DOOH") || meio.endsWith("LED")) return ['10"', '15"', '30"'];
   if (meio === "OOH · Outdoor") return ["9 x 3 m (lona)"];
   if (meio.includes("Busdoor")) return ["Backbus 2,90 x 2,40 m", "Busdoor 2,10 x 1,00 m"];
+  if (meio === MEIO_PLATAFORMAS) return ["Redes sociais", "Search", "Vídeo", "Demand Gen"];
+  if (meio === MEIO_PROGRAMATICA) return ["Display", "Vídeo", "Áudio"];
   if (meio.startsWith("Digital")) return ["Branded content", "Banner IAB", "Native"];
   return [];
 }

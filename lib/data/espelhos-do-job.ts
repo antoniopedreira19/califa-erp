@@ -10,6 +10,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import {
   calcularTotaisVersao,
   type ParametrosInternacionais,
@@ -51,6 +52,10 @@ export interface LinhaDoEspelho {
   valor_unitario_orcado: number;
   em_save: boolean;
   save_consumido: number;
+  /** Decisão 287: a conta da linha digital e o % retido (nulos fora do
+   *  digital). Obrigatórios: o fechamento da mídia lê os dois. */
+  conta_midia: string | null;
+  percentual_retido: number | null;
 }
 
 /** Modelo mensal (decisão 078): os meses da versão aprovada, o mês de cada
@@ -107,13 +112,13 @@ const dinheiro = (n: number) => Number(n.toFixed(2));
 export const SELECT_JOB_DOS_ESPELHOS =
   // ⚠️ Dicas de FK obrigatórias: há duas FKs entre jobs e
   // versoes_orcamento, e duas entre versoes_orcamento e orcamentos.
-  "id, versao_orcamento_aprovada_id, versao:versoes_orcamento!jobs_versao_orcamento_aprovada_id_fkey(percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios), orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+  "id, versao_orcamento_aprovada_id, versao:versoes_orcamento!jobs_versao_orcamento_aprovada_id_fkey(percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios, comissao_digital_base), orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
   // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
   SELECT_PARAMETROS_DO_JOB;
 
 /** As colunas de `jobs_itens_orcado` que a conta dos espelhos usa. */
 export const SELECT_ITENS_DOS_ESPELHOS =
-  "id, item, grupo_id, tipo_custo, total_orcado, valor_unitario_orcado, em_save, save_consumido";
+  "id, item, grupo_id, tipo_custo, total_orcado, valor_unitario_orcado, em_save, save_consumido, conta_midia, percentual_retido";
 
 /** Uma linha de `jobs` lida com `SELECT_JOB_DOS_ESPELHOS`. */
 export interface JobDosEspelhos {
@@ -129,7 +134,7 @@ export interface JobDosEspelhos {
     percentual_veiculo: number | string | null;
     base_honorarios: string | null;
   } | null;
-  orcamento: { categoria: { modelo_planilha: CategoriaModeloPlanilha } | null } | null;
+  orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: CategoriaModeloPlanilha } | null } | null;
   parametros: ParametrosGravadosDoJob | null;
 }
 
@@ -146,7 +151,7 @@ export function montarBaseDosEspelhos(
   // Os parâmetros do job por cima dos da versão (decisão 224).
   job = { ...job, versao: comParametrosDoJob(job.versao, job.parametros) };
   const planilha = configDaPlanilha(
-    job.orcamento?.categoria?.modelo_planilha,
+    modeloDoOrcamentoEmbutido(job.orcamento),
     job.versao ?? {
       percentual_int_taxes: 0,
       int_transaction_costs: 0,
@@ -170,6 +175,8 @@ export function montarBaseDosEspelhos(
       valor_unitario_orcado: Number(i.valor_unitario_orcado ?? 0),
       em_save: i.em_save === true,
       save_consumido: Number(i.save_consumido ?? 0),
+      conta_midia: i.conta_midia ?? null,
+      percentual_retido: i.percentual_retido === null || i.percentual_retido === undefined ? null : Number(i.percentual_retido),
     })),
     pedidos,
     percentualHonorarios: Number(job.versao?.percentual_honorarios ?? 0),
@@ -329,6 +336,9 @@ export function savesDosMesesEnviados(
       total_orcado: i.total_orcado,
       em_save: i.em_save,
       save_consumido: i.save_consumido,
+      // Decisão 287: o mês da planilha de mídia fecha pela conta da linha.
+      conta_midia: i.conta_midia,
+      percentual_retido: i.percentual_retido,
     })),
     base.percentualHonorarios,
     base.percentualImposto,
@@ -364,6 +374,9 @@ export function faturamentoPorMesDoFinanceiro(
       total_orcado: i.total_orcado,
       em_save: i.em_save,
       save_consumido: i.save_consumido,
+      // Decisão 287: o mês da planilha de mídia fecha pela conta da linha.
+      conta_midia: i.conta_midia,
+      percentual_retido: i.percentual_retido,
     })),
     base.percentualHonorarios,
     base.percentualImposto,

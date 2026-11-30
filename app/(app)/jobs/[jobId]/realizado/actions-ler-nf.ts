@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
-import type { DadosExtraidosNF, DadosLidosDoDocumento, DocumentoTipo } from "@/lib/types";
+import type { DadosExtraidosNF, DadosLidosDoDocumento, DocumentoTipo, RetencaoLidaDaNf } from "@/lib/types";
 import { custoEstimadoUsd, MODELO_LEITURA_NF } from "@/lib/ia/openai-client";
 import {
   lerDadosBrutosDaNF,
@@ -28,6 +28,26 @@ import {
 import { validarInputLeituraNF } from "./validar-input-ler-nf";
 
 type Err = { ok: false; message: string };
+
+/** Os buckets de onde a leitura do documento baixa o arquivo. */
+const BUCKETS_DA_LEITURA = ["pedidos-compra", "contas-avulsas"] as const;
+type BucketDaLeitura = (typeof BUCKETS_DA_LEITURA)[number];
+
+/** Decisão 285: as retenções que a NF destaca, só com valor positivo e
+ *  alíquota plausível (fora disso, a alíquota fica nula e a tela a tira do
+ *  valor sobre o total da nota). */
+function retencoesLidas(r: DadosBrutosDocumento["retencoes"]): RetencaoLidaDaNf[] {
+  if (!r) return [];
+  const lista: RetencaoLidaDaNf[] = [];
+  for (const imposto of ["ISS", "PIS", "COFINS", "CSLL", "IRRF"] as const) {
+    const x = r[imposto.toLowerCase() as keyof NonNullable<DadosBrutosDocumento["retencoes"]>];
+    const valor = typeof x?.valor === "number" && Number.isFinite(x.valor) && x.valor > 0 ? Math.round(x.valor * 100) / 100 : null;
+    if (valor === null) continue;
+    const aliquota = typeof x?.aliquota === "number" && x.aliquota > 0 && x.aliquota < 100 ? Math.round(x.aliquota * 10000) / 10000 : null;
+    lista.push({ imposto, aliquota, valor });
+  }
+  return lista;
+}
 type Ok = { ok: true; dados: DadosExtraidosNF; cache_hit: boolean };
 
 export async function lerDadosDaNFPorIA(input: {
@@ -186,14 +206,18 @@ export async function lerDocumentoPorIA(input: {
   anexo_path: string;
   mimetype: string;
   tomadores: Array<{ id: string; cnpj: string }>;
+  /** Decisão 285: o lançamento avulso guarda os arquivos no bucket dele. */
+  bucket?: BucketDaLeitura;
 }): Promise<{ ok: true; dados: DadosLidosDoDocumento; cache_hit: boolean } | Err> {
   const session = await requireSession();
   const tenantId = session.activeTenant.id;
   const check = validarInputLeituraNF({ anexo_path: input.anexo_path, mimetype: input.mimetype, tenantId });
   if (!check.ok) return check;
+  const bucket = input.bucket ?? "pedidos-compra";
+  if (!BUCKETS_DA_LEITURA.includes(bucket)) return { ok: false, message: "Caminho do anexo inválido." };
 
   const supabase = createClient();
-  const { data: blob, error: errDownload } = await supabase.storage.from("pedidos-compra").download(input.anexo_path);
+  const { data: blob, error: errDownload } = await supabase.storage.from(bucket).download(input.anexo_path);
   if (errDownload || !blob) return { ok: false, message: "Não consegui baixar o arquivo para ler." };
   const pdfBuffer = Buffer.from(await blob.arrayBuffer());
   const hash = createHash("sha256").update(pdfBuffer).digest("hex");
@@ -253,6 +277,7 @@ export async function lerDocumentoPorIA(input: {
     valor_total: ehNf ? validarValor(brutos.valor_total) : null,
     tomador_estabelecimento_id: cnpjTomador ? acharEstabelecimentoPorCnpj(cnpjTomador, input.tomadores) : null,
     confianca_baixa: brutos.confianca_baixa,
+    retencoes: ehNf ? retencoesLidas(brutos.retencoes) : [],
   };
 
   await logAuditEvent({

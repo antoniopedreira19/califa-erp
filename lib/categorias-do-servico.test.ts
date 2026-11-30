@@ -110,6 +110,7 @@ test("aprovação: serviço Always On com categoria Extra bloqueia, com a frase 
     qtdItensComValor: 1,
     mesesSemItens: null,
     linhasSemVeiculo: null,
+    linhasSemRetido: null,
   };
   assert.equal(
     bloqueioAprovacaoVersao({ ...base, parServicoCategoria: par }),

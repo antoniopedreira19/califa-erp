@@ -141,18 +141,37 @@ function garantirShapeDadosBrutosNF(parsed: unknown): DadosBrutosNF {
 
 export const TIPOS_LIDOS = ["nota_fiscal", "recibo", "fatura", "apolice", "boleto", "guia", "contrato", "outro"] as const;
 
+/** Decisão 285: uma retenção que a NF destaca (alíquota em %, valor em reais). */
+export interface RetencaoBrutaDoDocumento {
+  aliquota: number | null;
+  valor: number | null;
+}
+
 export interface DadosBrutosDocumento extends DadosBrutosNF {
   tipo_documento: (typeof TIPOS_LIDOS)[number] | null;
   numero_documento: string | null;
+  /** Decisão 285: só na NF, o que ela mostra como RETIDO na fonte. Ausente
+   *  nas leituras de antes da versão `documento-v2` (cache). */
+  retencoes?: Record<"iss" | "irrf" | "pis" | "cofins" | "csll", RetencaoBrutaDoDocumento> | null;
 }
 
 /** O cache da leitura do documento não se mistura com o da NF: a mesma
  *  coluna `modelo` leva a versão do pedido. */
-export const VERSAO_LEITURA_DOCUMENTO = `${MODELO_LEITURA_NF}|documento-v1`;
+export const VERSAO_LEITURA_DOCUMENTO = `${MODELO_LEITURA_NF}|documento-v2`;
+
+const RETENCAO_DO_DOCUMENTO = {
+  type: "object" as const,
+  additionalProperties: false,
+  required: ["aliquota", "valor"],
+  properties: {
+    aliquota: { type: ["number", "null"] as const, description: "Em %, só se a nota mostrar" },
+    valor: { type: ["number", "null"] as const, description: "Em reais; null se a nota não reteve" },
+  },
+};
 
 export const SCHEMA_DADOS_DOCUMENTO = {
   ...SCHEMA_DADOS_NF,
-  required: [...SCHEMA_DADOS_NF.required, "tipo_documento", "numero_documento"],
+  required: [...SCHEMA_DADOS_NF.required, "tipo_documento", "numero_documento", "retencoes"],
   properties: {
     ...SCHEMA_DADOS_NF.properties,
     tipo_documento: {
@@ -165,6 +184,21 @@ export const SCHEMA_DADOS_DOCUMENTO = {
       type: ["string", "null"] as const,
       description: "O número que identifica o documento (Fatura nº, Recibo nº, número da NF, número do documento do boleto, número da guia)",
     },
+    // Decisão 285: o lançamento avulso abre a retenção com o que a NF destaca.
+    retencoes: {
+      type: "object" as const,
+      additionalProperties: false,
+      required: ["iss", "irrf", "pis", "cofins", "csll"],
+      properties: {
+        iss: RETENCAO_DO_DOCUMENTO,
+        irrf: RETENCAO_DO_DOCUMENTO,
+        pis: RETENCAO_DO_DOCUMENTO,
+        cofins: RETENCAO_DO_DOCUMENTO,
+        csll: RETENCAO_DO_DOCUMENTO,
+      },
+      description:
+        "Só na nota fiscal: os impostos que ela mostra como RETIDOS na fonte (descontados do valor a pagar). Imposto só informado, sem retenção, e qualquer documento que não seja NF: valor null",
+    },
   },
 };
 
@@ -173,6 +207,7 @@ Primeiro diga que documento é: nota_fiscal (DANFE ou NFS-e), recibo, fatura (in
 guia é o documento de arrecadação de um órgão público (prefeitura, estado, União) para pagar taxa, licença ou alvará — por exemplo DAM, DAR, DARE ou GRU; o código de barras dela começa com 8. Boleto de cobrança de uma empresa é boleto, não guia.
 Depois extraia os dados nos campos do schema. numero_documento é o número que identifica o documento; numa NF, é o mesmo número da nota.
 Os campos de NF (data de emissão, valor total, CNPJs) valem para qualquer documento que os traga. CNPJ emissor é de quem emitiu; CNPJ tomador é de quem recebe ou paga (o cliente, o sacado).
+Nas retenções, preencha só o que a NF mostra como RETIDO na fonte (ISS retido, IRRF, PIS, COFINS, CSLL). Imposto apenas destacado ou informado, sem retenção, fica com valor null; fora da NF, todos null.
 Use null quando não puder identificar com certeza — nunca invente, nunca chute.
 Marque confianca_baixa=true se o documento estiver borrado, incompleto, cortado ou se houver qualquer dúvida relevante, inclusive sobre o tipo.`;
 
@@ -213,6 +248,10 @@ export async function lerDadosBrutosDoDocumento(
         ? (tipo as DadosBrutosDocumento["tipo_documento"])
         : null,
       numero_documento: typeof obj.numero_documento === "string" ? obj.numero_documento : null,
+      retencoes:
+        obj.retencoes && typeof obj.retencoes === "object"
+          ? (obj.retencoes as DadosBrutosDocumento["retencoes"])
+          : null,
     },
     tokensIn: usage?.input_tokens ?? 0,
     tokensOut: usage?.output_tokens ?? 0,

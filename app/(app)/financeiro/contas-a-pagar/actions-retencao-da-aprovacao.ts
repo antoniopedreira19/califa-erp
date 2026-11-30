@@ -25,6 +25,7 @@ import {
   type RetencaoDaAprovacao,
 } from "@/lib/fiscal/retencao-da-aprovacao";
 import { aliquotasDaRemessa } from "@/lib/financeiro/baixa-em-lote";
+import { IMPOSTOS_RETIDOS, type ImpostoRetido } from "@/lib/types";
 
 type Resultado =
   | { ok: true; retencao: RetencaoDaAprovacao | null }
@@ -118,3 +119,67 @@ export async function lerRetencaoDaAprovacao(parcelaId: unknown): Promise<Result
   const dia = diaEmSaoPaulo(pp.aprovada_em) ?? diaEmSaoPaulo(pp.nf_registrada_em);
   return { ok: true, retencao: montarRetencaoDaAprovacao(pp.retencoes ?? [], dia) };
 }
+
+/**
+ * Decisão 285 (23/11/2026): as retenções decididas no lançamento avulso
+ * (`contas_avulsas_retencoes`), lidas quando a baixa do título abre — a
+ * mesma chave ligada e as alíquotas editáveis da PP. `retencao: null` sem
+ * retenção (o avulso de antes da regra, ou sem NF).
+ */
+export async function lerRetencaoDoLancamentoAvulso(contaAvulsaId: unknown): Promise<Resultado> {
+  const id = z.string().uuid().safeParse(contaAvulsaId);
+  if (!id.success) return { ok: false, message: ERRO_DA_LEITURA_AVULSO };
+
+  const session = await requireSession();
+  if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
+    await logAuditEvent({
+      acao: "acao_negada",
+      tenantId: session.activeTenant.id,
+      entidadeTipo: "conta_avulsa",
+      entidadeId: id.data,
+      metadata: {
+        acao_tentada: "conta_avulsa.retencoes_do_lancamento_lidas",
+        motivo: "sem_permissao_financeira",
+      },
+    });
+    return { ok: false, message: "Apenas admin ou financeiro pode executar esta ação." };
+  }
+
+  const { data, error } = await createClient()
+    .from("contas_avulsas")
+    .select("codigo, retencoes:contas_avulsas_retencoes(imposto, aliquota, motivo, created_at)")
+    .eq("id", id.data)
+    .eq("tenant_id", session.activeTenant.id)
+    .maybeSingle<{
+      codigo: string | null;
+      retencoes: Array<{ imposto: string; aliquota: number | string; motivo: string | null; created_at: string }> | null;
+    }>();
+  if (error) {
+    console.error("[contas-a-pagar.retencoes-do-avulso]", error.message);
+    return { ok: false, message: ERRO_DA_LEITURA_AVULSO };
+  }
+  const linhas = data?.retencoes ?? [];
+  const aliquotas: Partial<Record<ImpostoRetido, number>> = {};
+  for (const { imposto } of IMPOSTOS_RETIDOS) {
+    const l = linhas.find((x) => x.imposto === imposto);
+    const a = l ? Number(l.aliquota) : NaN;
+    if (Number.isFinite(a) && a > 0) aliquotas[imposto] = a;
+  }
+  // Decisão 286: o ajuste sem NF (sem destrinchar).
+  const linhaDoAjuste = linhas.find((x) => x.imposto === "NAO_DESTRINCHADO");
+  const aliquotaDoAjuste = linhaDoAjuste ? Number(linhaDoAjuste.aliquota) : NaN;
+  const ajuste = Number.isFinite(aliquotaDoAjuste) && aliquotaDoAjuste > 0 ? { aliquota: aliquotaDoAjuste, motivo: linhaDoAjuste?.motivo ?? null } : null;
+  if (Object.keys(aliquotas).length === 0 && !ajuste) return { ok: true, retencao: null };
+  return {
+    ok: true,
+    retencao: {
+      data: diaEmSaoPaulo(linhas[0]?.created_at ?? null),
+      aliquotas,
+      ajuste,
+      remessa: null,
+      origem: { tipo: "avulsa", codigo: data?.codigo ?? null },
+    },
+  };
+}
+
+const ERRO_DA_LEITURA_AVULSO = "Não foi possível buscar as retenções do lançamento avulso.";

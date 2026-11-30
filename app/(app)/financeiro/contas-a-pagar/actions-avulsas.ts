@@ -4,11 +4,15 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
+import { rateioDaRegional } from "@/lib/financeiro/rateio-da-regional";
+import { retencaoForaDoRegime } from "@/lib/fiscal/nf-da-pp";
+import { NAO_DESTRINCHADO, type RegimeTributarioFornecedor } from "@/lib/types";
 import {
   criarContaAvulsaSchema,
   editarContaAvulsaSchema,
   baixaAvulsaSchema,
   estornoAvulsaComRecorrenciaSchema,
+  type CriarContaAvulsaInput,
 } from "@/lib/validations/conta-avulsa";
 
 type Ok<T = { id: string }> = { ok: true } & Partial<T>;
@@ -89,6 +93,57 @@ function reais(n: number): string {
   return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+type AnexoDoForm = CriarContaAvulsaInput["anexos"][number];
+type RetencaoDoForm = NonNullable<CriarContaAvulsaInput["retencoes"]>[number];
+
+/** Decisão 285: o documento no formato de `salvar_documentos_da_conta_avulsa`. */
+function anexoParaOBanco(a: AnexoDoForm) {
+  const ehNf = a.documento_tipo === "nota_fiscal";
+  return {
+    id: a.id,
+    path: a.path,
+    nome: a.nome,
+    tamanho: a.tamanho,
+    mimetype: a.mimetype,
+    documento_tipo: a.documento_tipo,
+    documento_numero: a.documento_tipo ? a.documento_numero : null,
+    nf_data_emissao: ehNf ? a.nf_data_emissao : null,
+    nf_valor: ehNf ? a.nf_valor : null,
+    nf_tomador_estabelecimento_id: a.nf_tomador_estabelecimento_id,
+    nf_valor_na_conta: ehNf ? a.nf_valor_na_conta : null,
+  };
+}
+
+/**
+ * Decisão 285: a retenção na fonte do avulso segue as travas da PP — MEI
+ * sem retenção; optante do Simples, só o ISS (decisão 180). O banco confere
+ * a NF e o cartão.
+ */
+async function conferirRetencoes(
+  supabase: ReturnType<typeof createClient>,
+  fornecedorId: string | null,
+  retencoes: RetencaoDoForm[] | null,
+): Promise<string | null> {
+  if (!retencoes || retencoes.length === 0) return null;
+  // Decisão 286: o ajuste sem NF (um valor só, com motivo) não precisa de
+  // fornecedor; o MEI continua sem retenção.
+  const ajuste = retencoes.some((r) => r.imposto === NAO_DESTRINCHADO);
+  if (ajuste && retencoes.length > 1) return "O ajuste sem NF é um valor só, sem destrinchar.";
+  if (ajuste && (retencoes[0].motivo ?? "").trim().length < 10) return "Registre o motivo do ajuste sem NF (pelo menos 10 caracteres).";
+  if (!fornecedorId) return ajuste ? null : "A retenção na fonte precisa do fornecedor e da NF.";
+  const { data } = await supabase
+    .from("fornecedores")
+    .select("regime_tributario")
+    .eq("id", fornecedorId)
+    .maybeSingle<{ regime_tributario: RegimeTributarioFornecedor | null }>();
+  const regime = data?.regime_tributario ?? null;
+  if (ajuste) return regime === "mei" ? "MEI: sem retenção na fonte." : null;
+  return retencaoForaDoRegime(
+    regime,
+    retencoes.flatMap((r) => (r.imposto === NAO_DESTRINCHADO ? [] : [r.imposto])),
+  );
+}
+
 export async function criarContaAvulsa(input: unknown): Promise<Result> {
   const parsed = criarContaAvulsaSchema.safeParse(input);
   if (!parsed.success) {
@@ -118,6 +173,17 @@ export async function criarContaAvulsa(input: unknown): Promise<Result> {
       message: "Subtipo inválido ou não pertence ao tipo escolhido.",
     };
   }
+
+  // Decisão 285: a regional é uma regional ou o TD (a tabela da empresa); o
+  // rateio livre ficou para o que já existia ("manter", só na edição).
+  let rateio = d.sem_rateio ? [] : d.rateio;
+  if (!d.sem_rateio && d.regional && d.regional !== "manter") {
+    const r = await rateioDaRegional(supabase, session.activeTenant.id, d.empresa_id, d.regional, null);
+    if (!r.ok) return r;
+    rateio = r.rateio ?? [];
+  }
+  const foraDoRegime = await conferirRetencoes(supabase, d.fornecedor_id, d.retencoes);
+  if (foraDoRegime) return { ok: false, message: foraDoRegime };
 
   // Código próprio, como PP e desembolso já tinham. É ele que identifica a
   // avulsa na coluna Origem da Conciliação — a descrição é texto livre e
@@ -176,7 +242,7 @@ export async function criarContaAvulsa(input: unknown): Promise<Result> {
       aprovada_em: new Date().toISOString(),
       aprovada_por: session.profile.id,
     },
-    p_rateio: d.rateio,
+    p_rateio: rateio,
   });
 
   if (error || !contaId) {
@@ -185,25 +251,20 @@ export async function criarContaAvulsa(input: unknown): Promise<Result> {
   }
   const conta = { id: contaId as string };
 
-  // Anexos em bulk
-  if (d.anexos.length > 0) {
-    const rows = d.anexos.map((a) => ({
-      tenant_id: session.activeTenant.id,
-      conta_avulsa_id: conta.id,
-      arquivo_path: a.path,
-      arquivo_nome_original: a.nome,
-      arquivo_tamanho_bytes: a.tamanho,
-      arquivo_mimetype: a.mimetype,
-      documento_tipo: a.documento_tipo,
-      documento_numero: a.documento_tipo ? a.documento_numero : null,
-      created_by: session.profile.id,
-    }));
-    const { error: anexErr } = await supabase
-      .from("contas_avulsas_anexos")
-      .insert(rows);
-    if (anexErr) {
-      // Não aborta — conta criada, só perdeu anexos. Log e segue.
-      console.error("[avulsa.criar.anexos]", anexErr.message);
+  // Decisão 285: os documentos, as NFs no cadastro único de notas e as
+  // retenções numa transação só, pela função do banco. Falhou, a conta sai:
+  // um avulso sem a NF que o financeiro anexou (ou com a nota estourando o
+  // saldo) seria pior que o erro na tela.
+  if (d.anexos.length > 0 || (d.retencoes?.length ?? 0) > 0) {
+    const { error: docErr } = await supabase.rpc("salvar_documentos_da_conta_avulsa", {
+      p_conta_avulsa_id: conta.id,
+      p_anexos: d.anexos.map(anexoParaOBanco),
+      p_retencoes: d.retencoes ?? [],
+    });
+    if (docErr) {
+      await supabase.from("contas_avulsas").delete().eq("id", conta.id);
+      console.error("[avulsa.criar.documentos]", docErr.message);
+      return { ok: false, message: docErr.message };
     }
   }
 
@@ -244,10 +305,14 @@ export async function criarContaAvulsa(input: unknown): Promise<Result> {
       forma_pagamento: d.forma_pagamento,
       cartao_credito_id: d.cartao_credito_id,
       anexos_count: d.anexos.length,
+      nfs_count: d.anexos.filter((a) => a.documento_tipo === "nota_fiscal").length,
+      retencoes: d.retencoes ?? [],
+      regional: d.regional,
     },
   });
 
   revalidatePath("/financeiro/contas-a-pagar");
+  revalidatePath("/financeiro/notas-fiscais");
   return { ok: true, id: conta.id };
 }
 
@@ -361,7 +426,20 @@ export async function editarContaAvulsa(
     .eq("conta_avulsa_id", id)
     .eq("tenant_id", session.activeTenant.id);
 
-  const rateioNovo = d.rateio;
+  // Decisão 285: a regional (uma ou o TD) vira o rateio; "manter" deixa o
+  // rateio livre de antes como está.
+  const rateioDeAgora = (rateioAtual ?? []).map((x) => ({ regional_id: x.regional_id, percentual: Number(x.percentual) }));
+  let rateioNovo = d.sem_rateio ? [] : d.rateio;
+  if (!d.sem_rateio && d.regional === "manter") {
+    rateioNovo = rateioDeAgora;
+  } else if (!d.sem_rateio && d.regional) {
+    const r = await rateioDaRegional(supabase, session.activeTenant.id, atual.empresa_id, d.regional, rateioDeAgora);
+    if (!r.ok) return r;
+    rateioNovo = r.rateio ?? rateioDeAgora;
+  }
+  const foraDoRegime = await conferirRetencoes(supabase, d.fornecedor_id, d.retencoes);
+  if (foraDoRegime) return { ok: false, message: foraDoRegime };
+  const mexeNosDocumentos = d.anexos !== null || d.retencoes !== null;
 
   // Normaliza pra comparar
   function normalizar(
@@ -376,7 +454,7 @@ export async function editarContaAvulsa(
   const depoisStr = normalizar(rateioNovo);
   const rateioMudou = antesStr !== depoisStr;
 
-  if (camposAlterados.length === 0 && !rateioMudou) {
+  if (camposAlterados.length === 0 && !rateioMudou && !mexeNosDocumentos) {
     // Nada mudou, retorna OK sem tocar em nada.
     return { ok: true, id };
   }
@@ -468,9 +546,79 @@ export async function editarContaAvulsa(
     });
   }
 
+  // Decisão 285: os documentos e as retenções, pela mesma função da criação.
+  // O arquivo que saiu da lista sai do bucket depois que o banco aceitou.
+  if (mexeNosDocumentos) {
+    let removidos: string[] = [];
+    if (d.anexos !== null) {
+      const { data: gravados } = await supabase
+        .from("contas_avulsas_anexos")
+        .select("id, arquivo_path")
+        .eq("conta_avulsa_id", id)
+        .eq("tenant_id", session.activeTenant.id);
+      const ficam = new Set(d.anexos.map((a) => a.id).filter(Boolean));
+      removidos = ((gravados ?? []) as Array<{ id: string; arquivo_path: string }>)
+        .filter((g) => !ficam.has(g.id))
+        .map((g) => g.arquivo_path);
+    }
+    const { error: docErr } = await supabase.rpc("salvar_documentos_da_conta_avulsa", {
+      p_conta_avulsa_id: id,
+      p_anexos:
+        d.anexos === null
+          ? await anexosGravadosParaOBanco(supabase, id, session.activeTenant.id)
+          : d.anexos.map(anexoParaOBanco),
+      p_retencoes: d.retencoes,
+    });
+    if (docErr) {
+      console.error("[avulsa.editar.documentos]", docErr.message);
+      return { ok: false, message: docErr.message };
+    }
+    if (removidos.length > 0) {
+      const { error: rmErr } = await supabase.storage.from("contas-avulsas").remove(removidos);
+      if (rmErr) console.error("[avulsa.editar.storage]", rmErr.message);
+    }
+    await logAuditEvent({
+      acao: "conta_avulsa.documentos_salvos",
+      tenantId: session.activeTenant.id,
+      entidadeTipo: "conta_avulsa",
+      entidadeId: id,
+      metadata: {
+        anexos_count: d.anexos?.length ?? null,
+        anexos_removidos: removidos.length,
+        retencoes: d.retencoes,
+      },
+    });
+  }
+
   revalidatePath("/financeiro/contas-a-pagar");
   revalidatePath(`/financeiro/contas-a-pagar/avulsa/${id}`);
+  revalidatePath("/financeiro/notas-fiscais");
   return { ok: true, id };
+}
+
+/** Os documentos já gravados, no formato da função — para salvar só as
+ *  retenções sem mexer nos arquivos. */
+async function anexosGravadosParaOBanco(supabase: ReturnType<typeof createClient>, contaId: string, tenantId: string) {
+  const { data } = await supabase
+    .from("contas_avulsas_anexos")
+    .select(
+      "id, arquivo_path, arquivo_nome_original, arquivo_tamanho_bytes, arquivo_mimetype, documento_tipo, documento_numero, nf_data_emissao, nf_valor, nf_tomador_estabelecimento_id, nf_valor_na_conta",
+    )
+    .eq("conta_avulsa_id", contaId)
+    .eq("tenant_id", tenantId);
+  return ((data ?? []) as Array<Record<string, unknown>>).map((a) => ({
+    id: a.id,
+    path: a.arquivo_path,
+    nome: a.arquivo_nome_original,
+    tamanho: Number(a.arquivo_tamanho_bytes),
+    mimetype: a.arquivo_mimetype,
+    documento_tipo: a.documento_tipo,
+    documento_numero: a.documento_numero,
+    nf_data_emissao: a.nf_data_emissao,
+    nf_valor: a.nf_valor == null ? null : Number(a.nf_valor),
+    nf_tomador_estabelecimento_id: a.nf_tomador_estabelecimento_id,
+    nf_valor_na_conta: a.nf_valor_na_conta == null ? null : Number(a.nf_valor_na_conta),
+  }));
 }
 
 export async function excluirContaAvulsa(
@@ -595,6 +743,19 @@ export async function darBaixaAvulsa(input: unknown): Promise<Result> {
   if (!atual) return { ok: false, message: "Conta avulsa não encontrada." };
   if (atual.status !== "aprovada") {
     return { ok: false, message: "Só avulsa aprovada pode ser baixada." };
+  }
+  // Decisão 285: a conta com retenção na fonte paga o líquido e lança o
+  // retido; esta baixa rápida paga o valor cheio. A de Títulos a Pagar abre
+  // com a retenção do lançamento.
+  const { count: comRetencao } = await supabase
+    .from("contas_avulsas_retencoes")
+    .select("id", { count: "exact", head: true })
+    .eq("conta_avulsa_id", parsed.data.conta_avulsa_id);
+  if ((comRetencao ?? 0) > 0) {
+    return {
+      ok: false,
+      message: "Esta conta tem retenção na fonte. Dê baixa em Títulos a Pagar: a baixa abre com a retenção e paga o líquido.",
+    };
   }
 
   const { data: lancId, error } = await supabase.rpc("dar_baixa_avulsa", {

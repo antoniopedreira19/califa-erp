@@ -9416,3 +9416,126 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Formulário:** campo **Equipe** logo abaixo do Descritivo do Job, opcional, com o "+ Adicionar pessoas" e a chave "Envia PP" de cada produtor. Grava na mesma transação do job (`criar_job_de_pagamentos(p_equipe)`).
 - **Página do job no Financeiro:** o botão Equipe do job de pagamentos ao lado dos selos do cabeçalho; o financeiro vê e muda a equipe e a chave também em jobs já abertos.
 
+## ⚠️ Nota de 2026-11-29 — o avulso pela linha do banco e a retenção no "Quanto e quando" (decisão 286)
+
+- **Conciliação:** pela linha do banco, o "Lançar avulso" (saída) e o "Recebimento avulso" (entrada) só criam; o título volta na linha já escolhido (`aba-banco.tsx` → `noAcerto` → `dia-a-dia-tabela.tsx`, candidato `t:<chave>`), e o "Conciliar" faz a baixa e a conciliação. "Retido R$ X · Editar" na linha reabre o formulário em edição (`contaAvulsaParaEditar`).
+- **Formulário** (`conta-avulsa-drawer.tsx`): "Retenções na fonte" dentro de "Quanto e quando", com a grade da aprovação da PP (`components/financeiro/retencoes-na-fonte.tsx`, usada pelos dois). Com NF: destrinchada (IA ou diferença com o banco). Sem NF: o ajuste `NAO_DESTRINCHADO` (total + motivo), fora do fiscal.
+- **Baixa:** o lote (`montarChamadas`, `aliquotasDasParcelas`) e o diálogo de baixa (`valor-da-baixa.tsx`) aplicam a retenção do lançamento ao avulso; a remessa (`titulos-da-remessa.ts`, `actions-cnab.ts`) paga o avulso com retenção pelo líquido.
+- **Banco** (migrations `20261129950002` e `20261129950003`): `contas_avulsas_retencoes.motivo`, `NAO_DESTRINCHADO` nas duas tabelas de retenção, `salvar_documentos_da_conta_avulsa` refeita, `_retencoes_total_do_avulso` e `baixar_conta_avulsa` com a regra da remessa da PP.
+- Conferido no Sandbox: AV-00012 (ajuste de R$ 245,50, Conta Teste 19/10) e AV-00013 (NF 9281, retenção de R$ 393,19, Conta Teste 20/10; guias 5952 e 1708 no Fiscal de out/2026).
+
+## ⚠️ Nota de 2026-11-23 — o lançamento avulso em pop-up, com documentos e retenção (decisão 285)
+
+- **Formulário** (`conta-avulsa-drawer.tsx`, mesmo componente para criar e editar): pop-up centralizado como o Faturar; regional obrigatória (uma regional ou TD pela `empresas_rateios_regionais`, em `lib/financeiro/rateio-da-regional.ts`; "Rateio antigo (manter)" na edição); documentos com tipo e leitura pela IA (`useAnexosEmEdicao` com o bucket `contas-avulsas`); a seção de retenção só aparece com "+ A NF tem retenção". O contexto (tomadores, TD, anexos e retenções gravados) vem de `contextoDoLancamentoAvulso`.
+- **Banco** (migration `20261123990001`): colunas da NF em `contas_avulsas_anexos`, `notas_fiscais_fornecedor.registrada_na_avulsa_id`, `contas_avulsas_retencoes`, `salvar_documentos_da_conta_avulsa` (criar e editar chamam depois do insert/update), `_soltar_notas_da_conta_avulsa` + gatilho na exclusão; `notas_fiscais_do_fornecedor`, `_conferir_partes_da_nota` e `_desfazer_registro_das_notas` veem o avulso.
+- **Baixa:** `BaixaTituloDialog` abre com a retenção do lançamento pela chave `avulso-<id>-n` (`contaAvulsaDaChave` + `lerRetencaoDoLancamentoAvulso`), em Títulos a Pagar e na Conciliação. `darBaixaAvulsa` (página do avulso) recusa o avulso com retenção.
+- **Notas Fiscais › Tomadas:** origem AV; o PDF abre pelo bucket da tabela (`BUCKET_DA_TABELA`).
+- **Fiscal:** `apuracao-fatos.ts` traz a nota só de avulso com `avulsa: true, sem_credito: true` e os pagamentos das baixas `avulsa_baixa`; `apuracao.ts` pula o crédito e o custo dela.
+- Conferido no Sandbox: AV-00011 (TD, NF 9278, retenção 6,15%, baixa abrindo com líquido R$ 1.877,00) e AV-00012 (SP, NF 9279, excluído: nota solta). A leitura pela IA só roda na Vercel.
+
+## ⚠️ Nota de 2026-11-29 — os projetos da CCH no regional do histórico seguem o Fechamento de cada trimestre
+
+- Relatórios › Resultado por regional do histórico: os projetos da CCH saíam
+  sempre 100% na Doca. Agora a divisão de cada trimestre é a do Fechamento:
+  na Doca, menos no 3T 2026, todo na Agency (R$ 73.615,51). Decisão do Tiago
+  (29/11): no histórico, a planilha é a referência (DIV-018, decisão 211).
+- Código: `ProjetoProprietario.porTrimestre` e `divisaoDoProjeto` em
+  `lib/historico-financeiro/regional.ts`, com teste. Conferido com o Fechamento
+  de 23/11: a linha 252 da DRE CMH Regional bate no 3T, e o resto do regional
+  ficou igual.
+
+## ⚠️ Nota de 2026-11-30 — a Planilha Interna editável no faturamento e o Novo faturamento como o envio (decisão 288)
+
+- **Contas a Receber › Faturamento:**
+  - o ícone da planilha na linha a faturar de um job abre editável (`PopUpDaPlanilha` com `paraFaturar`);
+  - o Faturar tem "Planilha" e "Ajustar valor" ao lado do job (`BotoesDaPlanilha`); o "Ajustar valor" só aparece no Valor integral e na nota que encerra o saldo do job no envio — no lote também, na última nota aberta do job (`saldoNoEnvio`, da lista);
+  - o pop-up do ajuste (`ajuste-ao-valor-dialog.tsx`) leva à planilha com a faixa preenchida.
+- **Planilha:** a faixa "Ajustar ao valor a faturar" (`FaixaDoAjuste`, `sugerirAjusteAoValor`) põe a diferença no rascunho, na linha de maior rentabilidade (`ajusteNoRascunho` na seção). Gravar avisa quem abriu (`onAlteracaoGravada`), e "Confirmar e faturar" segue para o Faturar.
+- **Pop-up de confirmação da alteração do financeiro (em todos os lugares):** sem os textos explicativos, com "Vale na hora, sem aprovação" no rodapé; pelo faturamento, os botões são "Confirmar" e "Confirmar e faturar".
+- **Faturar:** as parcelas da nota se refazem quando a planilha muda com o formulário aberto (`parcelasDasLinhas`). Antes, a soma ficava no valor antigo.
+- **Novo faturamento:** Valor integral × Faturamento parcial ("50% do valor"; o "Tudo o que falta" saiu). O job já enviado vira o Faturar do envio, com o job trocável em cima (`trocarNovo`, `doNovo`, a chave `chaveDoFormulario`).
+- **A conta do "Editar planilha" do financeiro** saiu da página do job para `app/(app)/financeiro/jobs/[jobId]/edicao-do-financeiro.ts`, usada também pelo pop-up.
+- Conferido no Sandbox:
+  - TET-1005/26 a R$ 138.000,00 e R$ 138.500,00 (Item 6);
+  - nota 1/3 do lote 263, com as parcelas acompanhando e sem o "Ajustar valor" (os jobs têm saldo em outras notas);
+  - nota 1/2 do lote de out/26, com o "Ajustar valor" só nos jobs inteiros nela;
+  - TES-1008/26 e TET-1004/26 no Novo faturamento.
+
+## ⚠️ Nota de 2026-11-30 — o resultado por regional do histórico com previsões
+
+- Relatórios › Resultado por regional do histórico ganha o filtro "Mostrar":
+  "Só realizado" (como antes: a previsão entra só depois de ligada ao banco ou
+  paga) e "Com previsões" (todas as previsões da planilha, como a DRE e como o
+  Fechamento soma). O endereço leva `&previsoes=1`.
+- Banco: migration `20261130980001_regional_do_historico_com_previsoes.sql`
+  (`historico_regional` de 4 argumentos; a de 3 chama esta com falso; só
+  `authenticated`). Conferido com o dado real: CCH 3T com previsões, receita
+  igual à DRE e projetos na Agency.
+
+## ⚠️ Nota de 2026-11-30 — o histórico recarregado pela planilha de 29/11 (fechamento do 3T)
+
+- As cinco cargas do histórico agora são da versão de 29/11 da planilha
+  financeira (decisão 211, "Recarregado em 30/11"). A DRE do 3T com
+  previsões bate com o Fechamento de 30/11 nas quatro empresas, menos os
+  R$ 4.800,00 da California (DIV-056, a corrigir na planilha).
+- Banco: migration `20261130980002_troca_passa_a_baixa_pelo_conteudo.sql`
+  (`historico_concluir_carga` passa a ligação com a baixa também pelo
+  conteúdo). As 88 ligações com baixa, as 1.642 da cauda com o banco e as
+  945 das previsões passaram.
+- Quem recarregar as previsões (conciliação) recarrega também a cauda e o só
+  DRE pela mesma versão, para as cargas não ficarem em versões misturadas.
+- Exceção de competência (DIV-057): o custo da linha 41884 da Conta Santander
+  Califórnia vai para o 4T, pela competência do job (decidido pelo Tiago em
+  30/11). Migration `20261130980003_custo_da_linha_41884_no_4t.sql` e
+  `COMPETENCIA_DECIDIDA` em `padronizar.ts`; a regra geral continua o Tipo.
+
+## ⚠️ Nota de 2026-11-30 — abertura e rentabilidade do job de mídia digital (decisão 287)
+
+- **Modelo da abertura:** `dados.ts` traz `modelo_efetivo_orcamento` (pela planilha escolhida); `modelo_planilha_orcamento` fica para os combos de categoria. Imposto previsto, envio em lote, contas a receber e a exportação leem o efetivo.
+- **Previsões:** custo previsto = notas dos veículos em A · Repasse e das plataformas em B; imposto previsto com o do digital por fora (`imposto_do_digital`). Textos dos cards ajustados.
+- **`vw_job_rentabilidade`:** o modelo efetivo no lugar de `cat.modelo_planilha`; imposto previsto e realizado do digital linha a linha; custo realizado das linhas B das plataformas pelas PPs, como o A · Repasse.
+- **Conferido no Sandbox (TET-1009/26):** recebimento previsto R$ 8.178,58, custo previsto R$ 5.000,00, impostos R$ 1.597,28, rentabilidade R$ 1.581,30 (8,70%).
+
+## ⚠️ Nota de 2026-11-30 — a previsão paga pela PP antes do valor (decisão 289)
+
+- **Banco:** `_historico_previsoes_pagas` casa primeiro pela PP citada na planilha (a linha do banco inteira, ou a baixa de PP já conciliada, até 31 dias, a mais próxima) e só depois pelo valor, como antes (`20261130970001`). Sem trava de "PP diferente" no valor: a planilha erra o código da PP às vezes.
+- **Efeito:** o "Com previsões" do DRE e do regional não muda; mudam o realizado, a rentabilidade dos jobs e o fluxo. Em 30/11, 701 linhas pagas (eram 694) antes da conciliação refeita; 726 depois.
+- **Conciliação refeita na California Santander (30/11, pelas ações da tela, login do Tiago):** desfeitas as ligações e baixas por valor que prendiam linhas de PIX em lote; refeitos pelo fornecedor inteiro os PIX de 09/11, 23/11 e 24/11 (planilha, mistas e baixas), mais a Cortina (PP-01410 + PP-01402; o "PP01412" da planilha é a PP-01402) e a PHC (as 6 PPs de 25/11). Pendentes de 09 a 24/11: 59 linhas (−1.274.449,75) → 48 (−376.460,93).
+- **Ficam para depois:** Alecal, Sodexo e Ambicap (PPs em avaliação), Arena (PP-00630 com outro valor; PP-00626 rejeitada), Community (PP-00723 de 2.000 paga por 1.754), XPTO (−33.400; a planilha cita a PP-00864, que é de outro fornecedor) e as linhas de 09/11 com mais de um candidato do mesmo valor (pedem o comprovante do lote).
+
+## ⚠️ Nota de 2026-11-30 — o Fluxo de caixa abre em segundos, não em 40 s
+
+- **Sintoma:** `/financeiro/fluxo-caixa` levava ~30–40 s na produção. A página lia a `vw_fluxo_caixa` em 8 páginas de mil linhas, em série, e cada página recalculava a view inteira (~5 s). O Fiscal rodava em paralelo (~1,7 s) e não pesava.
+- **Banco:** `20261130990001_fluxo_de_caixa_calcula_uma_vez.sql` — `_historico_previsoes_pagas` com o `prev_nf` materializado (2,68 → 0,22 s); na view, os CTEs do centavo do rateio calculados uma vez e a `_previsao_de_nf_lancada` só na linha REC com job (4,80 → 1,28 s). `20261130990002_fluxo_de_caixa_numa_leitura.sql` — RPC `fluxo_caixa_do_periodo`, que devolve a janela da página num JSON só; só o tenant de quem chama, só `authenticated`.
+- **Página:** `page.tsx` chama a RPC no lugar do laço de páginas. Nada muda na tela: a view inteira, a janela da página (md5) e a tabela (+6 e +12 meses com tudo aberto, e com o filtro da CCH) conferidas iguais antes e depois, na produção, só lendo. A página na produção: ~40 s → 2,9–3,1 s (5,3 s na primeira abertura, com a função fria). Detalhes e números no caso 9 de `docs/PERFORMANCE.md`.
+- **Quem reescrever** a view ou a função precisa manter o `materialized` e a pergunta antes da `_previsao_de_nf_lancada` (o topo da 990001 explica).
+- **Risco levado ao Tiago (corrigido no mesmo dia, nota abaixo):** a `vw_fluxo_caixa` não tem `security_invoker` e é do `postgres`, que ignora RLS — quem estava logado lia, pelo PostgREST, o fluxo de qualquer tenant (o Tiago, sem vínculo no Sandbox, via 166 linhas de lá). A RPC nova checa o tenant.
+
+## ⚠️ Nota de 2026-11-30 — a vw_fluxo_caixa só mostra o próprio tenant
+
+- **Banco:** `20261130990003_fluxo_de_caixa_so_do_proprio_tenant.sql` — a view passa a ser a mesma consulta, embrulhada em `tenant_id in (select current_tenant_ids())` para quem entra pela API (`authenticated`/`anon`); `service_role` e o banco direto seguem vendo tudo. `vw_fluxo_caixa_job_totais` e `_job_datas` herdam o filtro. Pedido do Tiago ("prepare a correção com a prova por usuário").
+- **Prova por usuário (antes de aplicar, transações desfeitas, uma foto por lote):** as 226 identidades (224 vínculos, o perfil sem vínculo e um usuário inventado) leram a view atual e a nova como elas mesmas: zero divergências dentro dos próprios tenants; fora deles, nada. Perderam acesso só o Sandbox (às ~7.450 linhas da California), os 7 vínculos inativos e quem não tem vínculo. Tempo igual (RPC da página ~1,6 s, views do job ~0,3 s).
+- **Dentro do tenant a view já varia por usuário, e continua igual:** ela usa `vw_itens_orcado_financeiro` e `vw_titulo_partes` (security_invoker). Em 30/11: colaborador 7.459 linhas, GP e produtor 7.724, administrador, financeiro e freelancer 7.725.
+- **Fica para decidir (decidido no mesmo dia, nota "só para quem tem o financeiro"):** freelancer e colaborador leem o fluxo de caixa da empresa inteira pela API (é o que a view entrega a qualquer vínculo ativo). As outras views do mesmo alerta do Supabase foram olhadas no mesmo dia (nota abaixo).
+
+## ⚠️ Nota de 2026-11-30 — Contas a pagar, Faturamento pendente e consumos de save só do próprio tenant
+
+- **Vazamento:** `vw_a_pagar`, `vw_faturamento_pendente` e `vw_saves_consumos_financeiro` também eram do `postgres`, sem filtro por quem lê: qualquer logado (inativo e sem vínculo inclusive) lia pela API as 419 contas a pagar, os 43 envios esperando nota e os consumos de save dos dois tenants.
+- **Banco:** `20261130990004_views_do_financeiro_so_do_proprio_tenant.sql` — o mesmo embrulho da 990003 nas três (`authenticated`/`anon` só nos próprios tenants; `service_role` e banco direto veem tudo), sobre a definição viva, mantendo o comentário de cada view.
+- **Prova por usuário (antes de aplicar):** as 226 identidades leram a versão atual e a nova de cinco views — as três e as duas que leem a de saves por dentro (`vw_fluxo_caixa`, `vw_job_rentabilidade`): zero divergências dentro dos próprios tenants; fora deles, nada. Tempo igual ou menor. As cinco funções que leem a `vw_faturamento_pendente` (recebimento antes da NF, `emitir_faturamento`, NF da planilha) seguem iguais no tenant de quem chama.
+- **Telas conferidas na produção (Tiago):** Contas a pagar, Contas a receber, Central financeira e Home abrem iguais; todas já filtravam por `tenant_id`.
+- **Já não vazavam:** `vw_lancamento_origens` e `vw_equipe_do_lider`. As demais do alerta são de outra frente e foram levadas ao Tiago na conversa.
+
+## ⚠️ Nota de 2026-11-30 — o fluxo de caixa só para quem tem o financeiro
+
+- **Decisão do Tiago (30/11):** "O fluxo de caixa fica no módulo financeiro, então só deve poder ser lido àqueles que têm acesso a ele." No sistema, o acesso ao financeiro é o papel: administrador e financeiro (`financeiro.fluxo_caixa`, `sidebar.financeiro`); todas as páginas que leem o fluxo ficam em `/financeiro` e já redirecionavam os outros papéis.
+- **Banco:** `20261130990005_fluxo_de_caixa_so_para_quem_tem_o_financeiro.sql` — no embrulho da 990003, `current_tenant_ids()` virou os tenants em que quem lê é administrador ou financeiro (`current_tenant_ids_com_papel`). As views do job (`_job_totais`, `_job_datas`) herdam; a RPC `fluxo_caixa_do_periodo` checa o mesmo. `service_role` e banco direto seguem vendo tudo.
+- **Prova por usuário (antes de aplicar):** as 226 identidades: os 12 administradores e os 3 do financeiro ativos com as mesmas linhas de antes nos tenants em que têm o papel; os outros 207 vínculos ativos (GP, produtor, colaborador, RH, freelancer), os inativos e quem não tem vínculo passam a ler 0. Nenhuma tela muda.
+- **Conferido na produção (Tiago):** Fluxo de caixa, financeiro do job e Abertura de job abrem com os dados.
+
+## ⚠️ Nota de 2026-11-30 — a DRE consolidada do histórico em Relatórios
+
+- Relatórios ganha o cartão "DRE consolidada do histórico" (`/relatorios/consolidada-historico`, admin e financeiro): as DREs do histórico da California, da CCH, da Hitlab e da Ventura lado a lado, com o total. Filtros: ano, período (ano ou trimestre) e "Só realizado / Com previsões".
+- **O total vai até o lucro líquido**, o corte da consolidada do Fechamento (linha 187). Um botão expande o que vem abaixo em cada empresa, até o reinvestimento no caixa, sem total (decidido pelo Tiago em 30/11: a versão híbrida). Regra na decisão 211, seção "A DRE consolidada em Relatórios".
+- Sem migration: lê `historico_dre`, como a DRE do histórico; a conta fica em `lib/historico-financeiro/consolidada.ts` (teste em `consolidada.test.ts`).
+- Conferido na produção, 3T de 2026 com previsões: total de R$ 5.403.537,24, cada empresa igual à DRE do histórico dela. A diferença para o Fechamento (R$ 5.635.280,40) está na DIV-054.

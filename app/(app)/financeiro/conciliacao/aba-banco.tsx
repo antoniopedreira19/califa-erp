@@ -49,6 +49,7 @@ import { BaixaRecebimentoDialog } from "../contas-a-receber/baixa-recebimento-di
 import { TransferirDialog } from "../contas-a-receber/transferir-dialog";
 import { RecebimentoAvulsoDialog } from "../contas-a-receber/recebimento-avulso-dialog";
 import { ContaAvulsaDrawer } from "../contas-a-pagar/conta-avulsa-drawer";
+import { contaAvulsaParaEditar } from "../contas-a-pagar/actions-lancamento-avulso";
 import { darBaixaTitulo as darBaixaTituloAPagar } from "../contas-a-pagar/actions-titulos";
 import { darBaixaTitulo as darBaixaTituloAReceber } from "../contas-a-receber/actions";
 import { darBaixaRecebimentoAvulso, darBaixaTransferencia } from "../contas-a-receber/actions-recebimento-avulso";
@@ -179,6 +180,11 @@ export function AbaBanco({
   const [iofDaLinha, setIofDaLinha] = React.useState<ResultadoDaLinha | null>(null);
   const [avulso, setAvulso] = React.useState<{ r: ResultadoDaLinha; lado: "pagar" | "receber"; notas?: boolean } | null>(null);
   const [baixarAposCriar, setBaixarAposCriar] = React.useState<{ r: ResultadoDaLinha; lado: "pagar" | "receber"; id: string } | null>(null);
+  // Decisão 286: o avulso criado pela linha entra nela, já escolhido.
+  const [paraALinha, setParaALinha] = React.useState<{ r: ResultadoDaLinha; lado: "pagar" | "receber"; id: string } | null>(null);
+  const [noAcerto, setNoAcerto] = React.useState<{ linhaId: string; candidatoId: string } | null>(null);
+  // Decisão 286: o avulso da linha em edição (a retenção ainda muda antes de conciliar).
+  const [editandoAvulso, setEditandoAvulso] = React.useState<{ conta: any; rateio: any[]; r: ResultadoDaLinha } | null>(null);
 
   React.useEffect(() => {
     if (!aviso) return;
@@ -231,6 +237,42 @@ export function AbaBanco({
     setErroDoDialogo(null);
     setBaixando({ r: baixarAposCriar.r, l, t, como: "avulso", retencao: null });
   }, [linhasDaPlanilha, conciliacao, baixarAposCriar]);
+
+  // Decisão 286: o título criado pelo "Lançar avulso" chega do servidor e
+  // entra na linha de onde nasceu, como um lançamento escolhido nela.
+  React.useEffect(() => {
+    if (!paraALinha) return;
+    const l = linhasDaPlanilha.find((x) =>
+      paraALinha.lado === "pagar"
+        ? x.lado === "pagar" && x.t.id === paraALinha.id
+        : x.lado === "receber" && x.t.conta_avulsa_id === paraALinha.id,
+    );
+    if (!l) return;
+    const r = paraALinha.r;
+    setParaALinha(null);
+    setNoAcerto({ linhaId: r.mov.id, candidatoId: "t:" + l.chave });
+    setAviso({
+      tom: "ok",
+      texto: `Lançamento criado e posto na linha do banco de ${r.mov.data.slice(8, 10)}/${r.mov.data.slice(5, 7)}: confira e concilie.`,
+    });
+  }, [linhasDaPlanilha, paraALinha]);
+
+  /** Decisão 286: o "Editar retenção" da linha abre o avulso em edição. */
+  function editarAvulsoDaLinha(contaAvulsaId: string, r: ResultadoDaLinha) {
+    setAviso(null);
+    startTransition(async () => {
+      try {
+        const dados = dadosNovo ?? (await carregarDadosDoNovoLancamento().then((x) => (x.ok ? x.dados : null)));
+        if (!dados) return setAviso({ tom: "erro", texto: "Não foi possível abrir o formulário. Tente de novo." });
+        setDadosNovo(dados);
+        const res = await contaAvulsaParaEditar(contaAvulsaId);
+        if (!res.ok) return setAviso({ tom: "erro", texto: res.message });
+        setEditandoAvulso({ conta: res.conta, rateio: res.rateio, r });
+      } catch {
+        setAviso({ tom: "erro", texto: "Não foi possível abrir o formulário. Tente de novo." });
+      }
+    });
+  }
 
   // ---- Executar uma ação e avisar ----
 
@@ -734,6 +776,9 @@ export function AbaBanco({
         avisarOk={(texto) => setAviso({ tom: "ok", texto })}
         pending={pending}
         avisos={{ erroImportacao, falhaDoMotor, recusado, descartarRecusado: () => setRecusado(null) }}
+        noAcerto={noAcerto}
+        onNoAcertoFeito={() => setNoAcerto(null)}
+        onEditarAvulso={editarAvulsoDaLinha}
       />
 
       <Dialogos
@@ -931,13 +976,37 @@ export function AbaBanco({
             regionais={dadosNovo.regionais}
             cartoes={dadosNovo.cartoes}
             inicial={avulso ? inicialDoAvulso(avulso.r) : undefined}
-            onCriadaParaBaixa={(id) => {
+            naLinha={avulso ? { data: avulso.r.mov.data, valor: avulso.r.mov.valor, historico: avulso.r.mov.historico } : undefined}
+            onCriadaNaLinha={(id) => {
               const a = avulso;
               setAvulso(null);
-              if (a) setBaixarAposCriar({ r: a.r, lado: "pagar", id });
+              if (a) setParaALinha({ r: a.r, lado: "pagar", id });
               router.refresh();
             }}
           />
+          {editandoAvulso && (
+            <ContaAvulsaDrawer
+              mode="editar"
+              open
+              onOpenChange={(o) => {
+                if (!o) {
+                  setEditandoAvulso(null);
+                  router.refresh();
+                }
+              }}
+              tenantId={dadosNovo.tenantId}
+              conta={editandoAvulso.conta}
+              rateioInicial={editandoAvulso.rateio}
+              empresas={dadosNovo.empresas}
+              tipos={dadosNovo.tipos}
+              subtipos={dadosNovo.subtipos}
+              fornecedores={dadosNovo.fornecedores}
+              clientes={dadosNovo.clientes}
+              regionais={dadosNovo.regionais}
+              cartoes={dadosNovo.cartoes}
+              naLinha={{ data: editandoAvulso.r.mov.data, valor: editandoAvulso.r.mov.valor, historico: editandoAvulso.r.mov.historico }}
+            />
+          )}
           <RecebimentoAvulsoDialog
             open={avulso?.lado === "receber"}
             onOpenChange={(o) => !o && setAvulso(null)}
@@ -974,6 +1043,12 @@ export function AbaBanco({
               setAvulso(null);
               if (a && abrirBaixa) setBaixarAposCriar({ r: a.r, lado: "receber", id });
               else setAviso({ tom: "ok", texto: mensagem });
+              router.refresh();
+            }}
+            onCriadoNaLinha={(id) => {
+              const a = avulso;
+              setAvulso(null);
+              if (a) setParaALinha({ r: a.r, lado: "receber", id });
               router.refresh();
             }}
           />

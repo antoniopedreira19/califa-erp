@@ -12,7 +12,7 @@
 import type { ContaBancaria, PagamentoForaDoCadastroDaPP, PixTipoChave, TipoContaBancariaFornecedor } from "@/lib/types";
 import { temConta, temPix, type ColaboradorPagamento } from "@/lib/financeiro/colaboradores-pagamento";
 import { montarRetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
-import { aliquotasDaParcela, retencoesPelaAprovacao } from "@/lib/financeiro/baixa-em-lote";
+import { aliquotasDaParcela, retencoesPelaAprovacao, type AliquotasDaAprovacao } from "@/lib/financeiro/baixa-em-lote";
 import type { ContaSantanderElegivel, TituloElegivelParaRemessa } from "./remessa-cnab-dialog";
 import type { PPRow } from "./pedidos-compra-list";
 
@@ -26,6 +26,9 @@ export interface EntradaDaRemessa {
   pps: ReadonlyArray<Pick<PPRow, "id" | "pagamento_fora_do_cadastro" | "verba_producao" | "parcelas">>;
   /** `pedidos_compra_retencoes` (pedido_compra_id, imposto, aliquota). */
   retencoesDaAprovacao: unknown[] | null;
+  /** Decisão 286: `contas_avulsas_retencoes` (conta_avulsa_id, imposto,
+   *  aliquota) — o avulso com retenção sai pelo líquido, como a PP. */
+  retencoesDoAvulso?: unknown[] | null;
   /** `vw_a_pagar` de saída. */
   aPagar: unknown[] | null;
   /** Extras por título: a empresa e as regionais do rateio, pra o filtro
@@ -150,6 +153,8 @@ export function montarDadosDaRemessa(e: EntradaDaRemessa): {
     for (const par of pp.parcelas) aliquotasPorParcela.set(par.id, aliquotas);
   }
 
+  const aliquotasPorAvulso = aliquotasDosAvulsos(e.retencoesDoAvulso ?? []);
+
   const titulosCnab: TituloElegivelParaRemessa[] = ((e.aPagar ?? []) as Array<{
     origem_tipo: string;
     origem_id: string;
@@ -188,7 +193,9 @@ export function montarDadosDaRemessa(e: EntradaDaRemessa): {
       const { retido, liquido } =
         origemTipo === "pp"
           ? retencoesPelaAprovacao(bruto, aliquotasPorParcela.get(row.origem_id) ?? null)
-          : { retido: 0, liquido: bruto };
+          : origemTipo === "avulsa"
+            ? retencoesPelaAprovacao(bruto, aliquotasPorAvulso.get(row.origem_id) ?? null)
+            : { retido: 0, liquido: bruto };
       const extraDoTitulo = e.extrasPorTitulo?.[`${origemTipo}:${row.origem_id}`];
       const empresaId = extraDoTitulo?.empresaId ?? null;
       const empresaNome = empresaId ? (e.nomesDeEmpresa?.[empresaId] ?? null) : null;
@@ -221,4 +228,19 @@ export function montarDadosDaRemessa(e: EntradaDaRemessa): {
 
 
   return { contasSantander, titulosCnab };
+}
+
+/** Decisão 286: as alíquotas do lançamento de cada avulso (os cinco impostos
+ *  e o ajuste sem NF), das linhas de `contas_avulsas_retencoes`. */
+export function aliquotasDosAvulsos(linhas: unknown[]): Map<string, AliquotasDaAprovacao> {
+  const mapa = new Map<string, AliquotasDaAprovacao>();
+  for (const r of linhas as Array<{ conta_avulsa_id: string; imposto: string; aliquota: number | string | null }>) {
+    const x = Number(r.aliquota);
+    const ok = ["ISS", "PIS", "COFINS", "CSLL", "IRRF", "NAO_DESTRINCHADO"].includes(r.imposto);
+    if (!ok || !(x > 0 && x < 100)) continue;
+    const a = mapa.get(r.conta_avulsa_id) ?? {};
+    a[r.imposto as keyof AliquotasDaAprovacao] = x;
+    mapa.set(r.conta_avulsa_id, a);
+  }
+  return mapa;
 }

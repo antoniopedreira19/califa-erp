@@ -63,45 +63,24 @@ export default async function FluxoCaixaPage({
   const vespera = iso(ano, mes - 1 - 4, 0); // véspera da âncora
   const fim = iso(ano, mes - 1 + 14, 0); // fim do 13º mês à frente
 
-  // A view volta no máximo mil linhas por consulta (o teto do PostgREST): o
-  // fluxo lê página a página, na mesma ordem. Com a cauda do histórico
-  // (decisão 211, A6), outubro sozinho passou de mil linhas, e as previsões
-  // dos meses seguintes ficavam de fora sem aviso.
-  const paginaDoFluxo = (de: number, ate: number) => {
-    let q = supabase
-      .from("vw_fluxo_caixa")
-      .select(
-        "classe, situacao, origem_tipo, origem_id, conta_bancaria_id, regional_id, data_evento, valor, natureza, descricao, job_id, origem_lancamento",
-      )
-      .eq("tenant_id", session.activeTenant.id)
-      .gte("data_evento", ancora)
-      .lte("data_evento", fim)
-      // Transferência entre contas (decisão 124) só muda o dinheiro de
-      // conta: fica fora do fluxo consolidado. O `or` com `is.null` é
-      // obrigatório — `not.in` sozinho também descartaria todo previsto,
-      // que não tem origem de lançamento.
-      .or(
-        "origem_lancamento.is.null,origem_lancamento.not.in.(transferencia_saida,transferencia_entrada)",
-      )
-      .order("data_evento", { ascending: true })
-      .order("origem_tipo", { ascending: true })
-      .order("origem_id", { ascending: true })
-      .order("regional_id", { ascending: true, nullsFirst: true })
-      .order("conta_bancaria_id", { ascending: true, nullsFirst: true });
-    if (empresaFiltroIds.length > 0) q = q.in("empresa_id", empresaFiltroIds);
-    return q.range(de, ate);
-  };
-  const queryFluxo = (async () => {
-    const PAGINA = 1000;
-    const data: Array<Record<string, unknown>> = [];
-    for (let de = 0; de < 50_000; de += PAGINA) {
-      const res = await paginaDoFluxo(de, de + PAGINA - 1);
-      if (res.error) return { data, error: res.error };
-      data.push(...((res.data ?? []) as Array<Record<string, unknown>>));
-      if (!res.data || res.data.length < PAGINA) break;
-    }
-    return { data, error: null };
-  })();
+  // A janela inteira da `vw_fluxo_caixa` numa leitura só (migration
+  // 20261130990002). Antes a página lia a view em páginas de mil linhas (o
+  // teto do PostgREST), uma depois da outra, e cada página recalculava a view
+  // inteira: 8 × ~5 s na produção em 30/11. A função devolve as mesmas
+  // colunas, na mesma ordem, com os mesmos filtros: tenant, data do evento na
+  // janela, sem transferência entre contas (decisão 124) e, com o filtro de
+  // empresa, só as escolhidas. Ver o caso 9 de docs/PERFORMANCE.md.
+  const queryFluxo = supabase
+    .rpc("fluxo_caixa_do_periodo", {
+      p_tenant_id: session.activeTenant.id,
+      p_inicio: ancora,
+      p_fim: fim,
+      p_empresas: empresaFiltroIds.length > 0 ? empresaFiltroIds : null,
+    })
+    .then((res) => ({
+      data: (Array.isArray(res.data) ? res.data : []) as Array<Record<string, unknown>>,
+      error: res.error,
+    }));
 
   const queryRegionais = (() => {
     let qr = supabase

@@ -617,6 +617,7 @@ export default async function JobDetailPage({
             // O histórico de versões da planilha (decisão 186).
             comHistorico
             interno={detalhe.interno}
+            midiaTradicional={detalhe.midiaTradicional}
             pagamentos={detalhe.pagamentos}
             podeCadastrarFornecedor={podeCadastrarFornecedor}
             podeEditarFornecedor={podeEditarFornecedor}

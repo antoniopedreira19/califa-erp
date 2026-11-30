@@ -122,6 +122,9 @@ export function VeiculoDialog({
             nomeInicial={nomeInicial}
             modo="dialog"
             variante="veiculo"
+            // Decisão 287: o % retido do cadastro (o do veículo escolhido na
+            // linha; vazio no veículo novo).
+            retidoDoVeiculo={veiculo?.retido ?? null}
             tipoPessoa={tipoPessoa}
             onTipoPessoaChange={setTipoPessoa}
             onCancelar={() => onOpenChange(false)}

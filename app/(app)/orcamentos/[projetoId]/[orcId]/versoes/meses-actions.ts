@@ -11,6 +11,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { createClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
@@ -65,7 +66,7 @@ async function carregarContexto(
       .select(
         "projeto_id, status, data_inicio_prevista, data_fim_prevista, " +
           // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`.
-          "categoria:categorias_dominio!categoria_id(modelo_planilha)",
+          "planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)",
       )
       .eq("id", versao.orcamento_id)
       .eq("tenant_id", tenantId)
@@ -74,6 +75,7 @@ async function carregarContexto(
         status: string;
         data_inicio_prevista: string | null;
         data_fim_prevista: string | null;
+        planilha_midia: string | null;
         categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
       }>(),
     supabase
@@ -93,7 +95,7 @@ async function carregarContexto(
       message: "Orçamento aprovado ou com job criado não aceita mudança nos meses.",
     };
   }
-  const modelo = orc.categoria?.modelo_planilha;
+  const modelo = modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha);
   if (modelo !== "mensal" && modelo !== "midia_off") {
     return {
       ok: false,

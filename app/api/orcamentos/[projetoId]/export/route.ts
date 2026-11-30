@@ -1,5 +1,6 @@
 import { planilhaDoJobNaVersao, versaoMostraOJob } from "@/lib/data/versao-aprovada-do-job";
 import { comParametrosDoJob } from "@/lib/data/parametros-do-job";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { requireSession } from "@/lib/auth/session";
@@ -117,7 +118,7 @@ export async function GET(
       // `!categoria_id` é obrigatório: `orcamentos` tem duas FKs para
       // `categorias_dominio`, e o embed ambíguo derruba a query inteira.
       .select(
-        "id, codigo, nome, status, versao_aprovada_id, categoria:categorias_dominio!categoria_id(modelo_planilha), " +
+        "id, codigo, nome, status, versao_aprovada_id, planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha), " +
           // O cliente é do orçamento (decisão 215).
           "cliente:clientes!orcamentos_cliente_id_fkey(nome_fantasia)",
       )
@@ -163,6 +164,7 @@ export async function GET(
     nome: string;
     status: OrcamentoStatus;
     versao_aprovada_id: string | null;
+    planilha_midia: string | null;
     categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
   }>;
   if (orcamentos.length !== ids.length) {
@@ -202,7 +204,7 @@ export async function GET(
   // e moeda próprios. A trava do seletor é conforto; a regra é esta —
   // quem montar a URL à mão também é recusado.
   const modelos = new Set(
-    orcamentos.map((o) => o.categoria?.modelo_planilha ?? "nacional"),
+    orcamentos.map((o) => modeloEfetivoDaPlanilha(o.planilha_midia, o.categoria?.modelo_planilha) ?? "nacional"),
   );
   // Mídia Off (decisão 147): a exportação dela fica para depois do desenho.
   if (modelos.has("midia_off")) {
@@ -349,7 +351,7 @@ export async function GET(
             versaoId,
             versaoAprovadaId: versaoId,
             jobStatus: j.status,
-            modelo: o.categoria?.modelo_planilha ?? "nacional",
+            modelo: modeloEfetivoDaPlanilha(o.planilha_midia, o.categoria?.modelo_planilha) ?? "nacional",
           })
         ) {
           return [];

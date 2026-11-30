@@ -27,7 +27,7 @@ import {
   type TipoCusto,
 } from "@/lib/types";
 import { tipoGeraDesembolso } from "@/lib/calculos/versao-totais";
-import { desembolsoDaMidia } from "@/lib/calculos/midia-off";
+import { desembolsoDaMidia, type ItemDaMidia } from "@/lib/calculos/midia-off";
 import { lerMidiaDoJob } from "@/lib/data/midia-do-job";
 import { gerarCodigoProjetoFinanceiro } from "@/lib/codigos/projetos-financeiro";
 import { consumoDasPrevisoes } from "./consumo";
@@ -567,7 +567,8 @@ export async function abrirJobNoFinanceiro(
   const [itensRes, midiaDoJob] = await Promise.all([
     supabase
       .from("jobs_itens_orcado")
-      .select("tipo_custo, total_planejado, total_orcado")
+      // Decisão 287: e a conta e o % retido das linhas digitais.
+      .select("tipo_custo, total_planejado, total_orcado, conta_midia, percentual_retido")
       .eq("job_id", jobId)
       .eq("tenant_id", session.activeTenant.id),
     lerMidiaDoJob(supabase, session.activeTenant.id, jobId),
@@ -584,7 +585,7 @@ export async function abrirJobNoFinanceiro(
   // recebe a parte dele.
   const custoPrevisto = midiaDoJob.midia
     ? desembolsoDaMidia(
-        (itens ?? []) as { tipo_custo: string; total_orcado: number | string | null }[],
+        (itens ?? []) as ItemDaMidia[],
         midiaDoJob.midia,
       )
     : emCentavos(

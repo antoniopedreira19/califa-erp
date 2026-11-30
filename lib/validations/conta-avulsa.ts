@@ -36,9 +36,12 @@ const rateioDaAvulsa = linhasDoRateio
   .refine(semRepetir, REGIONAL_REPETIDA);
 
 function aplicarRefinementRateio(
-  d: { rateio: unknown[]; sem_rateio: boolean },
+  d: { rateio: unknown[]; sem_rateio: boolean; regional?: string | null },
   ctx: z.RefinementCtx,
 ) {
+  // Decisão 285: com a regional escolhida ("td" ou uma), o servidor monta o
+  // rateio; só o "manter" (rateio de antes da regra) vem com as linhas.
+  if (d.regional && d.regional !== "manter") return;
   if (d.rateio.length === 0 && !d.sem_rateio) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -47,6 +50,52 @@ function aplicarRefinementRateio(
     });
   }
 }
+
+/**
+ * Decisão 285: a regional do lançamento avulso — uma regional (id), "td"
+ * (Todas, pelo rateio da tabela da empresa) ou "manter" (o rateio livre de
+ * antes desta regra, na edição). Nula = o formulário antigo, com `rateio`.
+ */
+const regionalDoAvulso = z
+  .union([z.literal("td"), z.literal("manter"), z.string().uuid("Selecione a regional.")])
+  .nullable()
+  .default(null);
+
+const numeroOuNulo = z.number().positive().nullable().default(null);
+const dataOuNula = z.string().regex(dateRegex, "Data em YYYY-MM-DD.").nullable().default(null);
+
+/**
+ * Decisão 285: um documento do lançamento avulso, como o formulário o tem.
+ * O já gravado vem com `id`; o novo, com o caminho no bucket. Na NF, os
+ * quatro dados e a parte desta conta (nula = a nota inteira).
+ */
+const anexoDoAvulso = z.object({
+  id: z.string().uuid().nullable().default(null),
+  path: z.string().min(1),
+  nome: z.string().min(1),
+  tamanho: z.number().int().positive(),
+  mimetype: z.string().min(1),
+  documento_tipo: z.enum(DOCUMENTO_TIPOS).nullable().default(null),
+  documento_numero: z.string().trim().max(60).nullable().default(null),
+  nf_data_emissao: dataOuNula,
+  nf_valor: numeroOuNulo,
+  nf_tomador_estabelecimento_id: z.string().uuid().nullable().default(null),
+  nf_valor_na_conta: numeroOuNulo,
+});
+
+/** Decisão 285: as retenções na fonte decididas no lançamento (como na PP).
+ *  Nulo = não mexe nas que existem. */
+const retencoesDoAvulso = z
+  .array(
+    z.object({
+      // Decisão 286: NAO_DESTRINCHADO é o ajuste sem NF (com motivo).
+      imposto: z.enum(["ISS", "PIS", "COFINS", "CSLL", "IRRF", "NAO_DESTRINCHADO"]),
+      motivo: z.string().trim().max(500).nullable().optional(),
+      aliquota: z.number().positive().lt(100),
+    }),
+  )
+  .nullable()
+  .default(null);
 
 export const rateioSchema = linhasDoRateio
   .min(1, "Adicione pelo menos uma regional.")
@@ -174,30 +223,22 @@ export const criarContaAvulsaSchema = z
       .uuid()
       .nullable()
       .or(z.literal("").transform(() => null)),
-    anexos: z
-      .array(
-        z.object({
-          path: z.string().min(1),
-          nome: z.string().min(1),
-          tamanho: z.number().int().positive(),
-          mimetype: z.string().min(1),
-          // Que documento este arquivo é (28/08/2026). O par anda junto:
-          // número sem tipo não identifica nada.
-          documento_tipo: z.enum(DOCUMENTO_TIPOS).nullable().default(null),
-          documento_numero: z.string().trim().max(60).nullable().default(null),
-        }),
-      )
-      .default([]),
-    rateio: rateioDaAvulsa,
+    // Que documento é cada arquivo (28/08/2026) e, desde a decisão 285, os
+    // dados da NF. O par tipo/número anda junto: número sem tipo não
+    // identifica nada.
+    anexos: z.array(anexoDoAvulso).default([]),
+    rateio: rateioDaAvulsa.default([]),
     sem_rateio: z.boolean().default(false),
+    regional: regionalDoAvulso,
+    retencoes: retencoesDoAvulso,
   })
   .superRefine(aplicarRefinementFormaPagamento)
   .superRefine(aplicarRefinementRateio);
 
 /**
- * Editar não aceita empresa_id (imutável) nem anexos (fluxo separado — anexar
- * numa conta existente é outro caminho, TBD em fase futura; nesta task o
- * editar não altera anexos).
+ * Editar não aceita empresa_id (imutável). Desde a decisão 285 (23/11/2026)
+ * o editar é o mesmo formulário da criação e leva os documentos junto
+ * (`anexos` nulo = não mexe neles).
  *
  * Usa `z.object(baseShape).superRefine(...)` em vez de `criarContaAvulsaSchema
  * .innerType().omit()` porque `.innerType()` não existe em `ZodEffects` — o
@@ -236,8 +277,12 @@ const baseFields = {
     .uuid()
     .nullable()
     .or(z.literal("").transform(() => null)),
-  rateio: rateioDaAvulsa,
+  rateio: rateioDaAvulsa.default([]),
   sem_rateio: z.boolean().default(false),
+  // Decisão 285: a regional, os documentos (nulo = não mexe) e as retenções.
+  regional: regionalDoAvulso,
+  anexos: z.array(anexoDoAvulso).nullable().default(null),
+  retencoes: retencoesDoAvulso,
 } as const;
 
 export const editarContaAvulsaSchema = z

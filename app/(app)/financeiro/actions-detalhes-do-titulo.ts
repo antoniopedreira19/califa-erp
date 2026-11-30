@@ -17,7 +17,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { formatBRL } from "@/lib/format";
 import { formatDiaBr } from "@/lib/formatar-data-hora";
-import { formaPagamentoLabel, type FormaPagamento } from "@/lib/types";
+import { formaPagamentoLabel, rotuloDoImpostoRetido, type FormaPagamento } from "@/lib/types";
 import {
   ehImagem,
   nomeDoCaminho,
@@ -658,7 +658,7 @@ async function doLancamento(supabase: Supabase, tenantId: string, id: string): P
   const retido = ((l.retencoes ?? []) as Array<{ imposto: string; aliquota: number | string | null; valor: number | string }>)
     .filter((r) => Number(r.valor) > 0)
     .map((r) => ({
-      rotulo: r.aliquota ? `${r.imposto} ${Number(r.aliquota).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%` : r.imposto,
+      rotulo: r.aliquota ? `${r.imposto} ${Number(r.aliquota).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%` : rotuloDoImpostoRetido(r.imposto),
       valor: Number(r.valor),
     }));
   const { data: jurosLidos } = await jurosPromise;

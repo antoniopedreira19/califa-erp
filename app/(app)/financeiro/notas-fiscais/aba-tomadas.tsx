@@ -766,8 +766,9 @@ const COR_DA_ORIGEM: Record<OrigemDoDocumento, string> = {
   pp: "border-slate-200 bg-slate-50 text-slate-600",
   desembolso: "border-sky-200 bg-sky-50 text-sky-700",
   prestacao: "border-amber-200 bg-amber-50 text-amber-800",
+  avulsa: "border-emerald-200 bg-emerald-50 text-emerald-700",
 };
-const SIGLA_DA_ORIGEM: Record<OrigemDoDocumento, string> = { pp: "PP", desembolso: "DES", prestacao: "VERBA" };
+const SIGLA_DA_ORIGEM: Record<OrigemDoDocumento, string> = { pp: "PP", desembolso: "DES", prestacao: "VERBA", avulsa: "AV" };
 
 /** O selo curto da origem, na frente do código do documento (a PP dispensa). */
 export function OrigemSelo({ origem }: { origem: OrigemDoDocumento }) {

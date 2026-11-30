@@ -24,7 +24,7 @@ export default async function NovoVeiculoPage() {
         </p>
       </div>
 
-      <VeiculoForm />
+      <VeiculoForm retido={null} />
     </div>
   );
 }

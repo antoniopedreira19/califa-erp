@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { FaixaDoProjeto } from "@/components/faixa-do-projeto";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { AGREGADA, itensDeOrcamentos } from "@/lib/faixa-do-projeto";
 import { novoOrcamentoHref } from "../faixa-orcamentos";
 import { configDaPlanilha } from "@/app/(app)/_planilha/modelo-planilha";
@@ -113,7 +114,7 @@ export default async function OrcamentosAgregadoPage({
         "id, codigo, nome, status, arquivado_em, created_at, versao_aprovada_id, categoria_id, servico_id, descritivo, regional_id, " +
         // `!categoria_id`: `orcamentos` tem duas FKs para
         // `categorias_dominio`, e o embed ambíguo derruba a query inteira.
-        "categoria:categorias_dominio!categoria_id(modelo_planilha), " +
+        "planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha), " +
           "cidade_id, cidade:cidades(nome), gp_responsavel_id, produtor_id, " +
           "data_inicio_prevista, data_fim_prevista, " +
           // O cliente é do orçamento (decisão 215).
@@ -200,6 +201,7 @@ export default async function OrcamentosAgregadoPage({
     versao_aprovada_id: string | null;
     categoria_id: string | null;
     /** Só o modelo: é ele que diz como este orçamento fecha (decisão 072). */
+    planilha_midia: string | null;
     categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
     servico_id: string | null;
     descritivo: string | null;
@@ -229,7 +231,7 @@ export default async function OrcamentosAgregadoPage({
                 // Cadeia internacional (decisão 072).
                 "percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, " +
                 // Mídia Off (decisão 147).
-                "percentual_veiculo, base_honorarios",
+                "percentual_veiculo, base_honorarios, comissao_digital_base",
             )
             .in(
               "orcamento_id",
@@ -307,7 +309,7 @@ export default async function OrcamentosAgregadoPage({
             "id, versao_orcamento_id, grupo_id, ordem, item, tipo_custo, categoria_id, " +
               "planilha_origem, valor_unitario_orcado, quantidade_orcada, dias_meses_orcado, " +
               "valor_unitario_planejado, quantidade_planejada, dias_meses_planejado, " +
-              "em_save, save_consumido",
+              "em_save, save_consumido, conta_midia, percentual_retido",
           )
           .eq("tenant_id", tenantId)
           .in("versao_orcamento_id", versaoIds)
@@ -490,7 +492,7 @@ export default async function OrcamentosAgregadoPage({
   // tela do orçamento — a planilha dela é por meio e mês, com a conta da
   // mídia, e o editor daqui é o da nacional.
   const ehMidiaOff = (orc: (typeof orcamentos)[number]) =>
-    orc.categoria?.modelo_planilha === "midia_off";
+    modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) === "midia_off";
   const midias: OrcamentoMidiaNaAgregada[] = orcamentos.filter(ehMidiaOff).map((orc) => {
     const versao = vigentePorOrcamento.get(orc.id);
     const itensDaVersao = versao
@@ -505,6 +507,8 @@ export default async function OrcamentosAgregadoPage({
             tipo_custo: it.tipo_custo,
             total_orcado:
               num(it.valor_unitario_orcado) * num(it.quantidade_orcada) * num(it.dias_meses_orcado),
+            conta_midia: it.conta_midia ?? null,
+            percentual_retido: it.percentual_retido ?? null,
           })),
           parametrosDaVersao(versao),
         )
@@ -575,8 +579,9 @@ export default async function OrcamentosAgregadoPage({
             ? null
             : Number(versao.cambio_compra),
       },
-      modeloPlanilha: (orc.categoria?.modelo_planilha ??
+      modeloPlanilha: (modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) ??
         "nacional") as CategoriaModeloPlanilha,
+      midiaTradicional: orc.planilha_midia === "tradicional",
       origemBanco: versao
         ? {
             orcamentoId: orc.id,

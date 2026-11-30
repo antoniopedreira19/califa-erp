@@ -403,6 +403,10 @@ export interface Orcamento {
    *  único impede o mesmo rascunho de virar dois orçamentos (06/10/2026).
    *  Nulo quando nasceu por outro caminho. Só o servidor grava. */
   chave_rascunho: string | null;
+  /** Decisão 287: a planilha escolhida no serviço Mídia. Nula = a da
+   *  categoria (ver `modeloEfetivoDaPlanilha`). Com `tradicional`, o
+   *  planejado é o orçado (trigger `planejado_espelha_orcado`). */
+  planilha_midia: PlanilhaDaMidia | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -522,6 +526,9 @@ export interface VersaoOrcamento {
   /** Só Mídia Off (decisão 147): sobre o que correm os honorários — o
    *  negociado ou o líquido do veículo (contrato da AMBEV). */
   base_honorarios: BaseHonorariosMidia;
+  /** Decisão 287: a base dos honorários nos meios digitais da planilha de
+   *  mídia — a nota da plataforma (a verba) ou o veiculado. */
+  comissao_digital_base: "nota" | "veiculado";
   aprovado_em: string | null;
   aprovado_por: string | null;
   created_by: string | null;
@@ -653,6 +660,16 @@ export interface VersaoOrcamentoItem {
   percentual_desconto: number | null;
   /** Dado do veículo que não entra na conta (faces, impacto). */
   detalhe: string | null;
+  /** Decisão 287: a conta da linha na planilha de mídia — 'plataforma' ou
+   *  'programatica' (verba + honorários) e nulo (80/20). Quem grava é o
+   *  banco, pelo meio do agrupamento. */
+  conta_midia: "plataforma" | "programatica" | null;
+  /** Decisão 287: o % retido pela plataforma (0 a 100), herdado do
+   *  cadastro do veículo; nulo = sem %. */
+  percentual_retido: number | null;
+  /** Decisão 287: CPM (R$) e CTR (%) da linha digital — só informam. */
+  cpm: number | null;
+  ctr: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -670,6 +687,10 @@ export const CAMPOS_DE_MIDIA_VAZIOS = {
   valor_unitario_tabela: null,
   percentual_desconto: null,
   detalhe: null,
+  conta_midia: null,
+  percentual_retido: null,
+  cpm: null,
+  ctr: null,
 } as const satisfies Pick<
   VersaoOrcamentoItem,
   | "praca"
@@ -682,6 +703,10 @@ export const CAMPOS_DE_MIDIA_VAZIOS = {
   | "valor_unitario_tabela"
   | "percentual_desconto"
   | "detalhe"
+  | "conta_midia"
+  | "percentual_retido"
+  | "cpm"
+  | "ctr"
 >;
 
 /** O fornecedor que é veículo de mídia (decisão 147): os meios que ele
@@ -692,6 +717,9 @@ export interface VeiculoMidia {
   fornecedor_id: string;
   meios: string[];
   praca: string | null;
+  /** Decisão 287: o % que a plataforma digital retém da verba (0 a 100);
+   *  as linhas novas da planilha herdam. Nulo = sem %. */
+  percentual_retido: number | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -916,6 +944,42 @@ export type CategoriaModeloPlanilha =
   | "internacional"
   | "mensal"
   | "midia_off";
+
+/** Decisão 287: no serviço Mídia, a planilha escolhida no orçamento — a de
+ *  mídia (modelo `midia_off`) ou a tradicional (modelo `nacional`). Nula
+ *  nos orçamentos de antes e nos de outros serviços: vale a da categoria.
+ *  `orcamentos.planilha_midia`. */
+export type PlanilhaDaMidia = "midia" | "tradicional";
+
+/** O modelo da planilha de um orçamento (decisão 287): a escolha do serviço
+ *  Mídia e, sem ela, o da categoria. A mesma regra do banco
+ *  (`modelo_efetivo_da_planilha`). */
+export function modeloEfetivoDaPlanilha(
+  planilhaMidia: PlanilhaDaMidia | string | null | undefined,
+  modeloDaCategoria: CategoriaModeloPlanilha | null | undefined,
+): CategoriaModeloPlanilha {
+  if (planilhaMidia === "midia") return "midia_off";
+  if (planilhaMidia === "tradicional") return "nacional";
+  return modeloDaCategoria ?? "nacional";
+}
+
+/** O mesmo, a partir do embed do orçamento —
+ *  `orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha))`.
+ *  Quem lê o job pelo orçamento tem de pedir os DOIS campos no select. */
+export function modeloDoOrcamentoEmbutido(
+  orcamento:
+    | {
+        planilha_midia?: string | null;
+        categoria?: { modelo_planilha?: string | null } | null;
+      }
+    | null
+    | undefined,
+): CategoriaModeloPlanilha {
+  return modeloEfetivoDaPlanilha(
+    orcamento?.planilha_midia,
+    (orcamento?.categoria?.modelo_planilha ?? null) as CategoriaModeloPlanilha | null,
+  );
+}
 
 export interface CategoriaDominio {
   id: string;
@@ -2420,6 +2484,12 @@ export interface ItemPlanilhaJob {
    *  planejado de antes do save, e a conta não o zera. `false` em toda
    *  linha que não seja esse caso, e nas telas sem a foto da abertura. */
   save_depois_da_abertura: boolean;
+  /** Decisão 287: a conta da linha na planilha de mídia (plataforma ou
+   *  programática; nulo = 80/20) e o % retido pela plataforma (0 a 100).
+   *  Obrigatórios: quem monta a linha manda `null` fora do digital — o
+   *  fechamento da mídia faria a linha digital fechar como 80/20. */
+  conta_midia: "plataforma" | "programatica" | null;
+  percentual_retido: number | null;
 }
 
 /** O planejado da linha antes de ela virar save (decisão 099). */
@@ -4682,6 +4752,15 @@ export type TipoEntradaAvulsa = "recebimento_avulso" | "rendimento";
 /** Os impostos que podem ser retidos na fonte numa baixa (sem INSS, D6 1a). */
 export type ImpostoRetido = "ISS" | "PIS" | "COFINS" | "CSLL" | "IRRF";
 
+/** Decisão 286: o ajuste sem NF — o total retido, sem destrinchar, fora do
+ *  fiscal. Só no lançamento avulso sem NF e na baixa dele. */
+export const NAO_DESTRINCHADO = "NAO_DESTRINCHADO" as const;
+export type ImpostoDaRetencao = ImpostoRetido | typeof NAO_DESTRINCHADO;
+/** O nome na tela: o ajuste sem NF não é um imposto. */
+export function rotuloDoImpostoRetido(imposto: string): string {
+  return imposto === NAO_DESTRINCHADO ? "Ajuste sem NF" : imposto;
+}
+
 /** Decisão 256: a retenção que o cliente faz, informada no Faturar
  *  (`faturamentos.retencoes_previstas`). O valor se refaz: o ISS sobre a
  *  base de cálculo (o total menos as deduções), os federais sobre o total. */
@@ -4693,7 +4772,8 @@ export interface RetencaoPrevista {
 
 /** Uma linha de `baixas_retencoes`: o imposto retido numa baixa. */
 export interface RetencaoDaBaixa {
-  imposto: ImpostoRetido;
+  /** Decisão 286: `NAO_DESTRINCHADO` é o ajuste sem NF (só o valor; sem alíquota). */
+  imposto: ImpostoDaRetencao;
   /** Em %, com até 4 casas. Nula quando só o valor foi informado. */
   aliquota: number | null;
   valor: number;
@@ -4782,6 +4862,29 @@ export interface ContaAvulsaAnexo {
   arquivo_tamanho_bytes: number;
   arquivo_mimetype: string;
   created_by: string | null;
+  created_at: string;
+  /** Que documento é o arquivo (28/08/2026). */
+  documento_tipo: DocumentoTipo | null;
+  documento_numero: string | null;
+  /** Decisão 285: na NF, os dados dela e a ligação com o cadastro de notas. */
+  nf_data_emissao: string | null;
+  nf_valor: number | null;
+  nf_tomador_estabelecimento_id: string | null;
+  /** A parte da NF nesta conta quando ela cobre outro documento; nula = a nota inteira. */
+  nf_valor_na_conta: number | null;
+  nota_fiscal_id: string | null;
+}
+
+/** Decisão 285: uma retenção na fonte decidida no lançamento avulso. */
+export interface ContaAvulsaRetencao {
+  id: string;
+  tenant_id: string;
+  conta_avulsa_id: string;
+  imposto: ImpostoDaRetencao;
+  aliquota: number;
+  /** Decisão 286: o motivo do ajuste sem NF (`NAO_DESTRINCHADO`). */
+  motivo: string | null;
+  criado_por: string;
   created_at: string;
 }
 
@@ -6223,6 +6326,8 @@ export interface NotaFiscalFornecedor {
   registrada_na_pp_id: string | null;
   /** Decisão 264: o desembolso cuja aprovação registrou a nota. */
   registrada_no_desembolso_id: string | null;
+  /** Decisão 285: o lançamento avulso que registrou a nota (nasce aprovado). */
+  registrada_na_avulsa_id: string | null;
   iss_retido_aliquota: number | null;
   credito_pis_cofins_retirado: boolean;
   credito_pis_cofins_motivo: string | null;
@@ -6676,6 +6781,18 @@ export interface DadosLidosDoDocumento {
    *  casado com o cadastro de CNPJs (null = não achou ou não diz). */
   tomador_estabelecimento_id: string | null;
   confianca_baixa: boolean;
+  /** Decisão 285: na NF, as retenções na fonte que ela destaca (vazio fora
+   *  da NF ou sem retenção). O lançamento avulso abre a retenção com elas.
+   *  Opcional: os testes e a leitura da PP não precisam dela. */
+  retencoes?: RetencaoLidaDaNf[];
+}
+
+/** Uma retenção que a NF destaca, como a leitura a devolve (alíquota em %,
+ *  quando a nota a mostra; o valor em reais). */
+export interface RetencaoLidaDaNf {
+  imposto: ImpostoRetido;
+  aliquota: number | null;
+  valor: number;
 }
 
 /** O que a IA extrai da NF, já validado. Null = não identificado com

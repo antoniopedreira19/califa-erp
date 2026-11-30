@@ -47,7 +47,7 @@
  */
 
 import { z } from "zod";
-import { IMPOSTOS_RETIDOS, type ImpostoRetido, type RetencaoDaBaixa } from "@/lib/types";
+import { IMPOSTOS_RETIDOS, NAO_DESTRINCHADO, type ImpostoDaRetencao, type ImpostoRetido, type RetencaoDaBaixa } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
 // O alvo de cada título
@@ -475,8 +475,10 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 // Retenção na fonte da aprovação da PP
 // ---------------------------------------------------------------------------
 
-/** As alíquotas retidas que a aprovação da PP gravou, em % (só as > 0). */
-export type AliquotasDaAprovacao = Partial<Record<ImpostoRetido, number>>;
+/** As alíquotas retidas que a aprovação da PP gravou, em % (só as > 0).
+ *  Decisão 286: também as do lançamento avulso, com o ajuste sem NF
+ *  (`NAO_DESTRINCHADO`: o total como % do valor, gravado sem alíquota). */
+export type AliquotasDaAprovacao = Partial<Record<ImpostoDaRetencao, number>>;
 
 /**
  * A retenção que a baixa de uma parcela de PP aplica, pela mesma regra da
@@ -534,6 +536,12 @@ export function retencoesPelaAprovacao(
       if (typeof aliquota !== "number" || !(aliquota > 0)) continue;
       const valor = r2((base * aliquota) / 100);
       if (valor > 0) retencoes.push({ imposto, aliquota, valor });
+    }
+    // Decisão 286: o ajuste sem NF entra pelo valor, sem alíquota (fora do fiscal).
+    const ajuste = aliquotas[NAO_DESTRINCHADO];
+    if (typeof ajuste === "number" && ajuste > 0) {
+      const valor = r2((base * ajuste) / 100);
+      if (valor > 0) retencoes.push({ imposto: NAO_DESTRINCHADO, aliquota: null, valor });
     }
   }
   const retido = r2(retencoes.reduce((s, r) => s + r.valor, 0));
@@ -623,11 +631,12 @@ export function montarChamadas(
       }
       let retencoes: RetencaoDaBaixa[] = [];
       // No cartão a baixa é do valor inteiro, sem retenção (decisão 125).
-      if (item.alvo.origem === "pp" && !noCartao) {
+      // Decisão 286: o avulso com a retenção decidida no lançamento (decisão 285).
+      if ((item.alvo.origem === "pp" || item.alvo.origem === "avulso") && !noCartao) {
         if (!aliquotasPorParcela.has(item.alvo.id)) {
           return {
             ok: false,
-            mensagem: `Não foi possível conferir as retenções da aprovação de “${item.rotulo}”. Nenhuma baixa foi feita.`,
+            mensagem: `Não foi possível conferir as retenções ${item.alvo.origem === "avulso" ? "do lançamento" : "da aprovação"} de “${item.rotulo}”. Nenhuma baixa foi feita.`,
           };
         }
         retencoes = retencoesPelaAprovacao(

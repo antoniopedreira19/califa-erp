@@ -66,6 +66,7 @@ import { useRouter } from "next/navigation";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PopUpDaPlanilha } from "@/app/(app)/financeiro/abertura-de-job/[jobId]/planilha-em-leitura";
+import { AjusteAoValorDialog, type AlvoDoAjuste } from "./ajuste-ao-valor-dialog";
 import type { ParteDaNota, RecebimentoDaNota, SituacaoDaNota } from "./situacao-da-nota";
 import { cn, formatCnpj } from "@/lib/utils";
 import type { ContaBancaria, PlanoContaTipo, PlanoContaSubtipo } from "@/lib/types";
@@ -552,6 +553,9 @@ interface Props {
   cnpjsPorCliente: Record<string, CnpjsDoCliente>;
   /** Decisão 247: honorários padrão de cada cliente (o save avulso). */
   honorariosPorCliente: Record<string, number>;
+  /** Decisão 288: quem pode editar a Planilha Interna do job pelo
+   *  Faturamento (`jobs.editar_orcado_financeiro`). */
+  podeEditarPlanilha: boolean;
 }
 
 /** A chave do recebimento antes da NF desta parcela: a nota ou o BV. */
@@ -577,6 +581,7 @@ export function FaturamentoList({
   jobs,
   cnpjsPorCliente,
   honorariosPorCliente,
+  podeEditarPlanilha,
   ultimasRetencoes,
 }: Props & { ultimasRetencoes: Record<string, { referencia: string; data: string; aliquotas: Record<string, number> }> }) {
   const router = useRouter();
@@ -800,15 +805,69 @@ export function FaturamentoList({
 
   const todasAsLinhas = React.useMemo(() => agruparPorNota(pendentes), [pendentes]);
 
-  /** Fecha o formulário e abre o Faturar da linha do envio do job. */
-  function faturarPeloEnvio(jobId: string) {
-    const linha = todasAsLinhas.find(
-      (l) => l.p.origem_tipo === "job" && jobsDaLinha(l).some((x) => x.origem_id === jobId),
-    );
-    if (!linha) return;
-    setDrawer(null);
-    setTimeout(() => setDrawer({ modo: "origem", linhas: linha.parcelas }), 0);
+  /**
+   * Decisão 288: o Novo faturamento troca de forma. Escolhido um job que a
+   * produção já enviou (e ainda sem nota), o formulário vira o Faturar do
+   * envio, com as parcelas do GP; trocado para um job sem envio, volta ao
+   * Novo; trocado o vínculo para Save avulso ou Sem job, volta ao
+   * "+ Faturamento". `de` diz por onde a pessoa entrou.
+   */
+  function trocarNovo(d: {
+    jobId?: string;
+    mes?: string | null;
+    vinculo?: "job" | "save" | "sem_job";
+    de: "avulso" | "adicional";
+  }) {
+    if (d.vinculo && d.vinculo !== "job") {
+      setDrawer({ modo: "avulso", vinculoInicial: d.vinculo });
+      return;
+    }
+    const linha = d.jobId
+      ? todasAsLinhas.find(
+          (l) =>
+            l.p.origem_tipo === "job" &&
+            l.p.envio_nota_id !== null &&
+            l.p.saldo_do_novo_faturamento !== true &&
+            jobsDaLinha(l).some((x) => x.origem_id === d.jobId) &&
+            (!d.mes || l.p.mes_referencia?.slice(0, 7) === d.mes.slice(0, 7)),
+        )
+      : null;
+    if (linha) setDrawer({ modo: "origem", linhas: linha.parcelas, doNovo: d.de });
+    else if (d.de === "adicional") setDrawer({ modo: "adicional", jobInicial: d.jobId });
+    else setDrawer({ modo: "avulso", jobInicial: d.jobId });
   }
+
+  // Decisão 288: o que cada job (e mês) ainda tem a faturar no envio, em
+  // todas as notas abertas — o "Ajustar valor" só aparece na nota que
+  // encerra esse saldo.
+  const saldoNoEnvio = React.useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const x of pendentes) {
+      if (x.origem_tipo !== "job" || x.saldo_do_novo_faturamento === true || x.envio_nota_id === null) continue;
+      const k = `${x.job_id ?? x.origem_id}|${x.mes_referencia?.slice(0, 7) ?? ""}`;
+      out[k] = (out[k] ?? 0) + x.saldo;
+    }
+    return out;
+  }, [pendentes]);
+
+  // Decisão 288: gravada uma alteração da planilha, o Faturar aberto pega as
+  // parcelas refeitas do envio (mesmos ids, valores novos).
+  React.useEffect(() => {
+    setDrawer((d) => {
+      if (!d || d.modo !== "origem") return d;
+      const porParcela = new Map(pendentes.map((x) => [x.envio_parcela_id ?? x.origem_id, x]));
+      let mudou = false;
+      const linhas = d.linhas.map((l) => {
+        const nova = porParcela.get(l.envio_parcela_id ?? l.origem_id);
+        if (nova && Math.abs(nova.saldo - l.saldo) > 0.004) {
+          mudou = true;
+          return nova;
+        }
+        return l;
+      });
+      return mudou ? { ...d, linhas } : d;
+    });
+  }, [pendentes]);
   const alvoVerAntes = (() => {
     if (!verAntes) return null;
     const linha = todasAsLinhas.find((l) => chaveAntes(l.p) === verAntes);
@@ -966,7 +1025,22 @@ export function FaturamentoList({
   }, [linhasDoTopo, faturadosDoTopo, filtroSit, partesPorNota, recebidoAntesDaLinha]);
   const colunas = useFiltrosDeColuna(doTopo, COLUNAS, { guardarEm: "contas-a-receber-faturamento" });
   // Decisão 260: a Planilha Interna do job, pelo ícone da linha (como na lista de PPs).
-  const [planilhaDe, setPlanilhaDe] = React.useState<{ jobId: string; codigo: string; nome: string } | null>(null);
+  // Decisão 288: editável pelo ícone da linha a faturar e pelo botão
+  // Planilha do Faturar (`paraFaturar`), com a faixa do ajuste ao valor.
+  const [planilhaDe, setPlanilhaDe] = React.useState<{
+    jobId: string;
+    codigo: string;
+    nome: string;
+    paraFaturar?: boolean;
+    /** Aberta de dentro do Faturar: gravar volta ao formulário. */
+    doFormulario?: boolean;
+    /** Aberta pela linha: a chave dela, para o valor de hoje e o Faturar. */
+    linha?: string;
+    valorAtual?: number | null;
+    valorDoAjuste?: number | null;
+    mes?: string | null;
+  } | null>(null);
+  const [ajusteDe, setAjusteDe] = React.useState<AlvoDoAjuste | null>(null);
   const nomeDaEmpresa = (id: string | null | undefined) => empresas.find((e) => e.id === id)?.nome ?? "—";
   // A separação continua: as notas a faturar em cima, as emitidas (verdes)
   // embaixo. Com ordem pelo título, cada uma das duas vem naquela ordem.
@@ -1684,11 +1758,15 @@ export function FaturamentoList({
                   <td className="px-1 py-2.5 text-center">
                     {jobDaLinha && (
                       <BotaoPlanilha
+                        editavel={podeEditarPlanilha && p.origem_tipo === "job"}
                         onClick={() =>
                           setPlanilhaDe({
                             jobId: jobDaLinha,
                             codigo: p.codigo ?? "",
                             nome: p.descricao,
+                            ...(podeEditarPlanilha && p.origem_tipo === "job"
+                              ? { paraFaturar: true, linha: k, mes: p.mes_referencia ?? null }
+                              : {}),
                           })
                         }
                       />
@@ -1720,9 +1798,62 @@ export function FaturamentoList({
           }}
           jobId={planilhaDe.jobId}
           codigo={planilhaDe.codigo}
-          descricao={planilhaDe.nome}
+          descricao={
+            planilhaDe.paraFaturar
+              ? `${planilhaDe.nome} · para acertar o job antes da nota, use Editar planilha.`
+              : planilhaDe.nome
+          }
+          paraFaturar={planilhaDe.paraFaturar === true}
+          doFormulario={planilhaDe.doFormulario === true}
+          // Pela linha, o valor de hoje é o da linha na lista (que se refaz
+          // depois de gravar); pelo Faturar, o do formulário.
+          valorAtual={
+            planilhaDe.linha
+              ? (todasAsLinhas.find((l) => l.chave === planilhaDe.linha)?.saldo ?? null)
+              : (planilhaDe.valorAtual ?? null)
+          }
+          valorDoAjuste={planilhaDe.valorDoAjuste ?? null}
+          mes={planilhaDe.mes ?? null}
+          onAlterou={(seguir) => {
+            router.refresh();
+            if (!seguir) return;
+            // "Confirmar e faturar": fecha a planilha e vai para o Faturar —
+            // o da linha, ou o formulário de onde ela foi aberta.
+            const linha = planilhaDe.linha ? todasAsLinhas.find((l) => l.chave === planilhaDe.linha) : undefined;
+            setPlanilhaDe(null);
+            if (planilhaDe.doFormulario || !linha) return;
+            if (linha.p.saldo_do_novo_faturamento === true) {
+              setDrawer({
+                modo: "adicional",
+                jobInicial: linha.p.origem_id,
+                mesInicial: linha.p.mes_referencia ?? undefined,
+              });
+            } else {
+              setDrawer({ modo: "origem", linhas: linha.parcelas });
+            }
+          }}
         />
       )}
+
+      <AjusteAoValorDialog
+        alvo={ajusteDe}
+        onOpenChange={(a) => {
+          if (!a) setAjusteDe(null);
+        }}
+        onSeguir={(alvo, valor) => {
+          setAjusteDe(null);
+          setPlanilhaDe({
+            jobId: alvo.jobId,
+            codigo: alvo.codigo,
+            nome: alvo.nome,
+            paraFaturar: true,
+            doFormulario: true,
+            valorAtual: alvo.valorAtual,
+            valorDoAjuste: valor,
+            mes: alvo.mes,
+          });
+        }}
+      />
 
       <p className="flex items-start gap-2 text-xs text-muted-foreground text-pretty">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -1832,6 +1963,9 @@ export function FaturamentoList({
 
       {drawer && (
         <FaturarDrawer
+          // Decisão 288: o Novo faturamento que vira o Faturar do envio (e
+          // volta) é outro formulário — começa do zero.
+          key={chaveDoFormulario(drawer)}
           state={drawer}
           onClose={() => setDrawer(null)}
           onEmitida={(msg, apuracao) => {
@@ -1853,8 +1987,15 @@ export function FaturamentoList({
           jobs={jobs}
           cnpjsPorCliente={cnpjsPorCliente}
           honorariosPorCliente={honorariosPorCliente}
-          onFaturarPeloEnvio={faturarPeloEnvio}
+          onTrocarNovo={trocarNovo}
           ultimasRetencoes={ultimasRetencoes}
+          onVerPlanilha={
+            podeEditarPlanilha
+              ? (j) => setPlanilhaDe({ ...j, paraFaturar: true, doFormulario: true })
+              : undefined
+          }
+          onAjustarValor={podeEditarPlanilha ? setAjusteDe : undefined}
+          saldoNoEnvio={saldoNoEnvio}
         />
       )}
 
@@ -2075,14 +2216,32 @@ function mesCurto(iso: string): string {
   return `${MESES_CURTOS[Number(m) - 1] ?? m}/${a.slice(2)}`;
 }
 
-/** O ícone da Planilha Interna do job (o mesmo da lista de PPs). */
-function BotaoPlanilha({ onClick }: { onClick: () => void }) {
+/** A identidade do formulário aberto: muda quando a pessoa troca de job
+ *  ou de forma no "+ Faturamento" (decisão 288), não quando as parcelas
+ *  do envio se refazem depois de uma alteração da planilha. */
+function chaveDoFormulario(d: DrawerState): string {
+  switch (d.modo) {
+    case "origem":
+      return `origem:${d.doNovo ?? ""}:${d.linhas[0]?.envio_parcela_id ?? d.linhas[0]?.origem_id ?? ""}`;
+    case "avulso":
+      return `avulso:${d.jobInicial ?? ""}:${d.vinculoInicial ?? ""}`;
+    case "adicional":
+      return `adicional:${d.jobInicial ?? ""}:${d.mesInicial ?? ""}`;
+    case "leitura":
+      return `leitura:${d.nota.faturamento_id}`;
+  }
+}
+
+/** O ícone da Planilha Interna do job (o mesmo da lista de PPs). Decisão
+ *  288: na linha a faturar de um job, a planilha abre editável. */
+function BotaoPlanilha({ onClick, editavel = false }: { onClick: () => void; editavel?: boolean }) {
+  const rotulo = editavel ? "Ver ou editar a Planilha Interna do job" : "Ver a Planilha Interna do job";
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label="Ver a Planilha Interna do job"
+          aria-label={rotulo}
           onClick={(e) => {
             e.stopPropagation();
             onClick();
@@ -2093,7 +2252,7 @@ function BotaoPlanilha({ onClick }: { onClick: () => void }) {
           <Sheet className="h-4 w-4" />
         </button>
       </TooltipTrigger>
-      <TooltipContent>Ver a Planilha Interna do job</TooltipContent>
+      <TooltipContent>{rotulo}</TooltipContent>
     </Tooltip>
   );
 }
