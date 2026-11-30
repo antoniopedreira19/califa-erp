@@ -250,11 +250,13 @@ export async function faturamentoPorJob(
   );
   let novoPorMesQuery = supabase
     .from("faturamentos")
-    .select("mes_novo_faturamento, previsto_do_mes, itens:faturamento_itens!inner(origem_id)")
+    .select(
+      "mes_novo_faturamento, previsto_do_mes, " +
+        "itens:faturamento_itens!inner(origem_id, origem_tipo, envio_parcela_id, mes_referencia, previsto_do_mes)",
+    )
     .eq("tenant_id", tenantId)
     .eq("status", "emitido")
     .eq("faturado_pelo_financeiro", true)
-    .not("mes_novo_faturamento", "is", null)
     .in("itens.origem_tipo", ["job", "save"]);
   // O filtro vale para as três: sem ele na previsão, a contagem de meses do
   // mensal sairia do tenant inteiro e nunca bateria.
@@ -332,17 +334,29 @@ export async function faturamentoPorJob(
   // como o envio com parcela sem nota: falta faturar. Várias notas no mesmo
   // mês (a do saldo) levam o maior previsto, como no banco.
   const novoPorJob = new Map<string, Map<string, number>>();
+  // Decisão 292: o mês e o previsto ficam em cada item (a nota pode ter
+  // vários jobs, e o mesmo job em dois meses); as notas antigas, na nota.
+  // O item do envio do GP numa nota mista não é do Novo.
   for (const f of (novoPorMesRes.data ?? []) as unknown as Array<{
-    mes_novo_faturamento: string;
+    mes_novo_faturamento: string | null;
     previsto_do_mes: number | string | null;
-    itens: Array<{ origem_id: string | null }>;
+    itens: Array<{
+      origem_id: string | null;
+      origem_tipo: string;
+      envio_parcela_id: string | null;
+      mes_referencia: string | null;
+      previsto_do_mes: number | string | null;
+    }>;
   }>) {
-    const jobId = f.itens.find((i) => i.origem_id)?.origem_id;
-    if (!jobId) continue;
-    const meses = novoPorJob.get(jobId) ?? new Map<string, number>();
-    const chave = String(f.mes_novo_faturamento).slice(0, 10);
-    meses.set(chave, Math.max(meses.get(chave) ?? 0, Number(f.previsto_do_mes ?? 0)));
-    novoPorJob.set(jobId, meses);
+    for (const i of f.itens) {
+      const mes = i.mes_referencia ?? f.mes_novo_faturamento;
+      if (!i.origem_id || i.envio_parcela_id || !mes) continue;
+      const previsto = i.mes_referencia ? i.previsto_do_mes : f.previsto_do_mes;
+      const meses = novoPorJob.get(i.origem_id) ?? new Map<string, number>();
+      const chave = String(mes).slice(0, 10);
+      meses.set(chave, Math.max(meses.get(chave) ?? 0, Number(previsto ?? 0)));
+      novoPorJob.set(i.origem_id, meses);
+    }
   }
   if (mesesPrevistosRes.error) {
     console.error("[faturamento-por-job.meses]", mesesPrevistosRes.error.message);

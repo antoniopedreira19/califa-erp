@@ -1633,7 +1633,7 @@ export async function carregarDetalheDoJob(
           // envio. `faturamentos` tem duas FKs para `profiles` (emissão e
           // cancelamento): o hint é obrigatório.
           "emitido_em, emissor:profiles!emitido_por(nome), " +
-          "itens:faturamento_itens!inner(origem_id)",
+          "itens:faturamento_itens!inner(origem_id, origem_tipo, valor, mes_referencia, envio_parcela_id)",
       )
       .eq("tenant_id", session.activeTenant.id)
       .eq("status", "emitido")
@@ -1650,13 +1650,30 @@ export async function carregarDetalheDoJob(
     mes_novo_faturamento: string | null;
     emitido_em: string;
     emissor: { nome: string | null } | null;
+    itens: Array<{
+      origem_id: string | null;
+      origem_tipo: string;
+      valor: number | string;
+      mes_referencia: string | null;
+      envio_parcela_id: string | null;
+    }>;
   }>;
-  const notasDoFinanceiro: NotaDoFinanceiro[] = notasDoFinanceiroBrutas.map((n) => ({
-    numero: n.numero_nf,
-    dataEmissao: n.data_emissao,
-    valor: Number(n.valor_total),
-    mes: n.mes_novo_faturamento,
-  }));
+  // Decisão 292: a nota pode ter vários jobs (e o mesmo job em dois meses):
+  // conta a parte deste job, por mês, sem o item que veio do envio do GP.
+  const notasDoFinanceiro: NotaDoFinanceiro[] = notasDoFinanceiroBrutas.flatMap((n) => {
+    const porMes = new Map<string, number>();
+    for (const i of n.itens ?? []) {
+      if (i.origem_id !== jobId || i.envio_parcela_id || (i.origem_tipo !== "job" && i.origem_tipo !== "save")) continue;
+      const mes = i.mes_referencia ?? n.mes_novo_faturamento ?? "";
+      porMes.set(mes, (porMes.get(mes) ?? 0) + Number(i.valor));
+    }
+    return [...porMes].map(([mes, valor]) => ({
+      numero: n.numero_nf,
+      dataEmissao: n.data_emissao,
+      valor: Math.round(valor * 100) / 100,
+      mes: mes || null,
+    }));
+  });
 
   // As etapas da ficha com quando e quem (decisão 136).
   // Decisão 265: o Novo faturamento substitui o envio. Sem envio nenhum e

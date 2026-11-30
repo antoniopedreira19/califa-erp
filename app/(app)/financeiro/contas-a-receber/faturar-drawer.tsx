@@ -103,6 +103,7 @@ import {
 } from "@/lib/fiscal/faturar";
 import { ImpostosDestaNota } from "./impostos-desta-nota";
 import { NotaEmitidaDrawer } from "./nota-emitida-drawer";
+import { ehNotasDeSocio } from "@/lib/financeiro/notas-de-socio";
 
 export type DrawerState =
   /** `doNovo` (decisão 288): o Faturar do envio aberto pelo Novo faturamento,
@@ -494,6 +495,27 @@ function Segmentado<T extends string>({
   );
 }
 
+/** Decisão 292: Integral × Parcial dentro da linha do job. */
+function SegmentadoPequeno({ valor, onChange }: { valor: "total" | "parcial"; onChange: (v: "total" | "parcial") => void }) {
+  return (
+    <div className="flex shrink-0 items-center rounded-md border border-border bg-muted p-0.5">
+      {([["total", "Integral"], ["parcial", "Parcial"]] as const).map(([v, l]) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onChange(v)}
+          className={cn(
+            "whitespace-nowrap rounded px-2 py-1 text-[11px] font-semibold transition-colors",
+            valor === v ? "bg-white text-california-red shadow-sm" : "text-muted-foreground",
+          )}
+        >
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // O formulário
 // ---------------------------------------------------------------------------
@@ -614,6 +636,25 @@ function FormularioDeFaturar({
   const [jobRefId, setJobRefId] = React.useState(state.modo !== "origem" ? (state.jobInicial ?? "") : "");
   const [mesEscolhido, setMesEscolhido] = React.useState(state.modo === "adicional" ? (state.mesInicial ?? "") : "");
   const jobRef = avulso && vinculo === "job" ? (jobPorId.get(jobRefId) ?? null) : null;
+  // Decisão 292: as outras linhas do Novo faturamento. A 1ª continua
+  // sendo o job de cima, como antes.
+  type LinhaExtra = { chave: string; jobId: string; mes: string; valor: number; modo: "total" | "parcial" };
+  const [extras, setExtras] = React.useState<LinhaExtra[]>([]);
+  const [escolhendoJob, setEscolhendoJob] = React.useState(false);
+  const [mesesExtras, setMesesExtras] = React.useState<Record<string, MesDoNovoFaturamento[] | "erro">>({});
+  const idsMensaisExtras = [...new Set(extras.map((x) => x.jobId).filter((id) => jobPorId.get(id)?.mensal))].join(",");
+  React.useEffect(() => {
+    if (!idsMensaisExtras) return;
+    let vivo = true;
+    for (const id of idsMensaisExtras.split(",")) {
+      if (mesesExtras[id] !== undefined) continue;
+      carregarMesesDoNovoFaturamento(id)
+        .then((r) => { if (vivo) setMesesExtras((m) => ({ ...m, [id]: r.ok ? r.meses : "erro" })); })
+        .catch(() => { if (vivo) setMesesExtras((m) => ({ ...m, [id]: "erro" })); });
+    }
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsMensaisExtras]);
   const [clienteSemJob, setClienteSemJob] = React.useState("");
   // A PO da avulsa (decisão 234): opcional, número e arquivos.
   const [numeroPo, setNumeroPo] = React.useState("");
@@ -667,6 +708,7 @@ function FormularioDeFaturar({
   const cnpjDoEnvio = primeira?.cnpj_tomador ?? "";
   const [cnpjTomador, setCnpjTomador] = React.useState(avulso ? "" : cnpjDoEnvio);
   const [exterior, setExterior] = React.useState(!avulso && (primeira?.tomador_exterior ?? false));
+  const [naoInformado, setNaoInformado] = React.useState(false);
   // O campo tem máscara e guarda o texto dele: trocar o CNPJ por fora (o
   // cliente mudou, ou clicou num CNPJ já usado) remonta o campo.
   const [cnpjVersao, setCnpjVersao] = React.useState(0);
@@ -677,7 +719,7 @@ function FormularioDeFaturar({
   React.useEffect(() => {
     if (avulso) usarCnpj(clienteId ? (cnpjsPorCliente[clienteId]?.cadastro ?? "") : "");
   }, [clienteId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cnpjDaNota = exterior ? "" : cnpjTomador;
+  const cnpjDaNota = exterior || naoInformado ? "" : cnpjTomador;
 
   // ---- Valor e classificação (avulsa) ---------------------------------------
   const [avValor, setAvValor] = React.useState(state.modo === "adicional" ? (state.valorInicial ?? 0) : 0);
@@ -686,6 +728,7 @@ function FormularioDeFaturar({
   const [modoNovo, setModoNovo] = React.useState<"total" | "parcial">("total");
   const [avTipoId, setAvTipoId] = React.useState("");
   const [avSubtipoId, setAvSubtipoId] = React.useState("");
+  const ehNotaDeSocio = avulso && vinculo === "sem_job" && ehNotasDeSocio(tipos, subtipos, avSubtipoId);
   // O save avulso sai sempre em 01 · Receita · Save (decisão 247), e o
   // subtipo Save é só dele: não aparece na escolha das outras avulsas.
   const tipoReceita = tipos.find((t) => t.codigo === "01") ?? null;
@@ -789,7 +832,44 @@ function FormularioDeFaturar({
   ];
   const autorDoDescritivo = linhas.find((l) => l.origem_tipo === "job" && l.autor_nome)?.autor_nome ?? null;
 
-  const totalNf = avulso
+  // Decisão 292: as outras linhas do Novo faturamento, cada uma com o seu
+  // mês, o que falta faturar e o seu Integral × Parcial. O job (ou o mês)
+  // que o GP enviou entra pela parcela do envio, com o valor do GP.
+  const linhasExtras = extras.map((x) => {
+    const job = jobPorId.get(x.jobId) ?? null;
+    const carregados = mesesExtras[x.jobId];
+    const meses = job?.mensal && Array.isArray(carregados) ? carregados : [];
+    const mesSelX = job?.mensal ? (meses.find((m) => m.mes === x.mes) ?? null) : null;
+    const envio = job?.mensal ? (mesSelX?.a_faturar_no_envio ?? 0) : (job?.a_faturar_no_envio ?? 0);
+    const doEnvio = envio > 0.004;
+    const previsto = doEnvio ? envio : job?.mensal ? (mesSelX?.faturamento ?? 0) : (job?.faturamento_previsto ?? 0);
+    const ja = doEnvio ? 0 : job?.mensal ? (mesSelX?.ja_faturado ?? 0) : (job?.ja_faturado ?? 0);
+    const falta = centavos(previsto - ja);
+    const modo = x.modo;
+    const valor = modo === "total" ? Math.max(0, falta) : x.valor;
+    const saldoProprio = job ? centavos(job.faturamento_previsto - job.save_previsto - (job.ja_faturado - job.ja_faturado_save)) : 0;
+    const saveRest = job ? Math.max(0, centavos(job.save_previsto - job.ja_faturado_save)) : 0;
+    const p = repartirEmJobESave(valor, Math.max(0, saldoProprio));
+    const save = doEnvio ? 0 : Math.min(p.save, saveRest);
+    return {
+      ...x,
+      job,
+      meses,
+      mesSel: mesSelX,
+      doEnvio,
+      previsto,
+      ja,
+      falta,
+      modo,
+      valor,
+      parte: { job: centavos(valor - save), save },
+      pronta: Boolean(job && (!job.mensal || mesSelX)),
+    };
+  });
+  const totalExtras = adicional ? centavos(linhasExtras.reduce((t, l) => t + (l.pronta ? l.valor : 0), 0)) : 0;
+  const totalNf = adicional
+    ? centavos(avValor + totalExtras)
+    : avulso
     ? avValor
     : itensAtivos.reduce((s, l) => s + (valores[l.envio_parcela_id ?? l.origem_id] ?? 0), 0);
   const saldoTotal = itensAtivos.reduce((s, l) => s + l.saldo, 0);
@@ -802,7 +882,7 @@ function FormularioDeFaturar({
   // associados entram na nota. O Faturar não registra recebimento.
   const idsDosJobsDaNota = adicional
     ? jobRef
-      ? [jobRef.id]
+      ? [...new Set([jobRef.id, ...extras.map((x) => x.jobId)])]
       : []
     : avulso
       ? []
@@ -1100,7 +1180,12 @@ function FormularioDeFaturar({
   const [deducoes, setDeducoes] = React.useState(0);
   // Os jobs desta nota: o da avulsa / do Novo faturamento, ou os das linhas.
   const jobsDaNota = (() => {
-    if (avulso) return jobRef ? [jobRef] : [];
+    if (avulso)
+      return jobRef
+        ? [jobRef, ...linhasExtras.map((l) => l.job).filter((j): j is JobDoFaturar => Boolean(j) && j!.id !== jobRef.id)].filter(
+            (j, i, a) => a.findIndex((x) => x.id === j.id) === i,
+          )
+        : [];
     if (ehBv) return [];
     const ids = [...new Set(itensAtivos.map((l) => l.job_id ?? l.origem_id))];
     return ids.map((id) => jobPorId.get(id)).filter((j): j is JobDoFaturar => Boolean(j));
@@ -1112,7 +1197,7 @@ function FormularioDeFaturar({
     .filter((j) => j.repasse_ar > 0.004)
     .map((j) => {
       const valorDoJob = adicional
-        ? avValor
+        ? (j.id === jobRef?.id ? avValor : 0) + linhasExtras.filter((l) => l.jobId === j.id && l.pronta).reduce((t, l) => t + l.valor, 0)
         : itensAtivos
             .filter((l) => (l.job_id ?? l.origem_id) === j.id)
             .reduce((t, l) => t + (valores[l.envio_parcela_id ?? l.origem_id] ?? 0), 0);
@@ -1215,6 +1300,7 @@ function FormularioDeFaturar({
   const pendencias: Array<{ rotulo: string; ok: boolean }> = [
     ...(adicional ? [{ rotulo: "Job", ok: Boolean(jobRef) }] : []),
     ...(mensal ? [{ rotulo: "Mês", ok: Boolean(mesSel) }] : []),
+    ...(adicional ? linhasExtras.filter((l) => !l.pronta).map((l) => ({ rotulo: `Mês do ${l.job?.codigo ?? "job"}`, ok: false })) : []),
     ...(ehSave
       ? [
           { rotulo: "Cliente", ok: Boolean(clienteSemJob) },
@@ -1230,11 +1316,11 @@ function FormularioDeFaturar({
           { rotulo: "Empresa (gerencial)", ok: Boolean(empresaSemJob) },
           {
             rotulo: "Rateio de regional",
-            ok: rateio.length > 0 && rateio.every((l) => l.regional_id) && Math.abs(somaRateio - 100) < 0.01,
+            ok: ehNotaDeSocio || (rateio.length > 0 && rateio.every((l) => l.regional_id) && Math.abs(somaRateio - 100) < 0.01),
           },
         ]
       : []),
-    ...(!ehBv ? [{ rotulo: "CNPJ do tomador", ok: exterior || isValidCnpj(cnpjTomador) }] : []),
+    ...(!ehBv ? [{ rotulo: "CNPJ do tomador", ok: exterior || naoInformado || isValidCnpj(cnpjTomador) }] : []),
     ...(avulso ? [{ rotulo: "Valor da NF", ok: avValor > 0 }] : []),
     ...(avulso && !ehSave && !adicional ? [{ rotulo: "Centro de custo", ok: Boolean(avTipoId && avSubtipoId) }] : []),
     { rotulo: "CNPJ emissor", ok: Boolean(estabEscolhido) },
@@ -1301,11 +1387,27 @@ function FormularioDeFaturar({
     const itens = adicional
       ? [
           ...(parteDaNota.job > 0.004 || parteDaNota.save <= 0.004
-            ? [{ origem_tipo: "job" as const, origem_id: jobRef?.id ?? null, envio_parcela_id: null, valor: parteDaNota.save > 0.004 ? parteDaNota.job : totalNf }]
+            ? [{ origem_tipo: "job" as const, origem_id: jobRef?.id ?? null, envio_parcela_id: null, valor: parteDaNota.save > 0.004 ? parteDaNota.job : avValor, mes_referencia: mesSel?.mes ?? null }]
             : []),
           ...(parteDaNota.save > 0.004
-            ? [{ origem_tipo: "save" as const, origem_id: jobRef?.id ?? null, envio_parcela_id: null, valor: parteDaNota.save }]
+            ? [{ origem_tipo: "save" as const, origem_id: jobRef?.id ?? null, envio_parcela_id: null, valor: parteDaNota.save, mes_referencia: mesSel?.mes ?? null }]
             : []),
+          // Decisão 292: as outras linhas. A do envio do GP leva a parcela do
+          // envio (resolvida no servidor pelo job e pelo mês).
+          ...linhasExtras
+            .filter((l) => l.pronta && l.valor > 0.004)
+            .flatMap((l) =>
+              l.doEnvio
+                ? [{ origem_tipo: "job" as const, origem_id: l.jobId, envio_parcela_id: null, valor: l.valor, mes_referencia: l.mesSel?.mes ?? null, do_envio: true }]
+                : [
+                    ...(l.parte.job > 0.004 || l.parte.save <= 0.004
+                      ? [{ origem_tipo: "job" as const, origem_id: l.jobId, envio_parcela_id: null, valor: l.parte.save > 0.004 ? l.parte.job : l.valor, mes_referencia: l.mesSel?.mes ?? null }]
+                      : []),
+                    ...(l.parte.save > 0.004
+                      ? [{ origem_tipo: "save" as const, origem_id: l.jobId, envio_parcela_id: null, valor: l.parte.save, mes_referencia: l.mesSel?.mes ?? null }]
+                      : []),
+                  ],
+            ),
         ]
       : avulso
       ? [{ origem_tipo: "avulso" as const, origem_id: null, envio_parcela_id: null, valor: totalNf }]
@@ -1342,7 +1444,7 @@ function FormularioDeFaturar({
 
     // Só a avulsa "Sem job" leva rateio: a nota de job fica na regional do
     // job, e o save avulso na do job que consumir (decisões 086 e 247).
-    const rateioDaNota = !avulso || ehSave || adicional ? [] : rateio;
+    const rateioDaNota = !avulso || ehSave || adicional || ehNotaDeSocio ? [] : rateio;
 
     startTransition(async () => {
       const res = await emitirFaturamento({
@@ -1377,8 +1479,9 @@ function FormularioDeFaturar({
         parcelas: [...(temAntes ? [{ valor: antesTotal, data_vencimento: antesData }] : []), ...parcelas].map(
           (p, i) => ({ numero: i + 1, valor: p.valor, data_vencimento: p.data_vencimento }),
         ),
-        cnpj_tomador: ehBv || exterior ? null : cnpjTomador,
+        cnpj_tomador: ehBv || exterior || naoInformado ? null : cnpjTomador,
         tomador_exterior: !ehBv && exterior,
+        tomador_nao_informado: !ehBv && naoInformado,
         // Decisão 265: a avulsa "referente a um job" saiu; a nota do job é a
         // do Novo faturamento.
         job_referencia_id: null,
@@ -1386,7 +1489,14 @@ function FormularioDeFaturar({
           ? { nome: nomeSave.trim(), percentual_honorarios: pctSave, percentual_imposto: Number(impSave) }
           : null,
         pos: (avulso
-          ? [{ job_id: adicional ? (jobRef?.id ?? null) : null, mes: null, numero: numeroPo, arquivos: poArquivos }]
+          ? [
+              { job_id: adicional ? (jobRef?.id ?? null) : null, mes: null, numero: numeroPo, arquivos: poArquivos },
+              ...(adicional
+                ? linhasExtras
+                    .filter((l) => l.pronta && !l.doEnvio)
+                    .map((l) => ({ job_id: l.jobId, mes: l.mesSel?.mes ?? null, ...(poExtras[l.chave] ?? { numero: "", arquivos: [] }) }))
+                : []),
+            ]
           : jobsDaPo.map((j) => ({ job_id: j.jobId, mes: j.mes, ...(poDosJobs[j.chave] ?? { numero: "", arquivos: [] }) }))
         ).map((po) => ({
           job_id: po.job_id,
@@ -1409,7 +1519,15 @@ function FormularioDeFaturar({
 
       const parciais = itensAtivos.filter((l) => (valores[l.envio_parcela_id ?? l.origem_id] ?? 0) < l.saldo - 0.01);
       const detalhe = adicional
-        ? ` · Novo faturamento do ${jobRef?.codigo ?? "job"}${mesSel ? ` (${rotuloMes(mesSel.mes)})` : ""}${
+        ? extras.length > 0
+          ? (() => {
+              // O mesmo job em dois meses conta uma vez.
+              const codigos = [...new Set([jobRef?.codigo, ...linhasExtras.map((l) => l.job?.codigo)].filter(Boolean))];
+              return codigos.length > 1
+                ? ` · Novo faturamento de ${codigos.length} jobs (${codigos.join(", ")})`
+                : ` · Novo faturamento do ${codigos[0] ?? "job"} em ${1 + extras.length} meses`;
+            })()
+          : ` · Novo faturamento do ${jobRef?.codigo ?? "job"}${mesSel ? ` (${rotuloMes(mesSel.mes)})` : ""}${
             ficaNoJob > 0.004 ? ` · saldo de ${formatMoney(ficaNoJob)} fica com o financeiro` : ""
           }`
         : avulso
@@ -1464,7 +1582,9 @@ function FormularioDeFaturar({
     : loteDaNota
       ? "A nota que a produção montou no envio em lote, com a parte de cada job; o valor por job pode ser total ou parcial."
       : "Uma única nota fiscal; o valor por job pode ser total ou parcial.";
-  const rodape = adicional
+  const rodape = adicional && extras.length > 0
+    ? "Ao faturar, cada job desta nota fica Faturado pela parte dele, no lugar do envio da produção; o que ficar abaixo do previsto volta como saldo do job na aba Faturamento."
+    : adicional
     ? `Ao faturar, esta nota fatura o ${jobRef?.codigo ?? "job"} no lugar do envio da produção: ele fica Faturado, e o GP não precisa enviar para faturamento o que esta nota cobre.`
     : ehSave
     ? "Ao faturar, as parcelas desta NF entram em Títulos a Receber e o crédito vira save avulso do cliente, para consumir nos jobs dele."
@@ -1489,21 +1609,25 @@ function FormularioDeFaturar({
         <Label htmlFor="cnpj-tomador">
           CNPJ do tomador <span className="text-california-red">*</span>
         </Label>
-        <label className="ml-auto flex cursor-pointer items-center gap-2 text-[12px] text-muted-foreground">
-          <Checkbox
-            id="tomador-exterior"
-            checked={exterior}
-            onCheckedChange={(v) => {
-              setExterior(v === true);
-              setErro(null);
-            }}
-          />
-          Tomador no exterior, sem CNPJ
-        </label>
+          <div className="ml-auto">
+            <Segmentado<"cnpj" | "exterior" | "nao">
+              valor={exterior ? "exterior" : naoInformado ? "nao" : "cnpj"}
+              opcoes={[
+                ["cnpj", "CNPJ"],
+                ["exterior", "No exterior"],
+                ["nao", "Não informado"],
+              ]}
+              onChange={(v) => {
+                setExterior(v === "exterior");
+                setNaoInformado(v === "nao");
+                setErro(null);
+              }}
+            />
+          </div>
       </div>
-      {exterior ? (
+      {exterior || naoInformado ? (
         <div className="flex h-11 items-center rounded-lg border border-dashed border-border bg-muted/50 px-3 text-[13px] text-muted-foreground">
-          A nota sai sem CNPJ do tomador.
+          {naoInformado ? "A nota sai com o tomador não informado." : "A nota sai sem CNPJ do tomador."}
         </div>
       ) : (
         <MaskedInput
@@ -1515,7 +1639,7 @@ function FormularioDeFaturar({
           className={cn("font-mono", cnpjTomador && !isValidCnpj(cnpjTomador) && "border-california-red")}
         />
       )}
-      {!exterior && (
+      {!exterior && !naoInformado && (
         <p className="text-[11.5px] text-muted-foreground text-pretty">
           {avulso ? (
             conhecidos.length > 1 ? (
@@ -1565,6 +1689,216 @@ function FormularioDeFaturar({
     </div>
   );
 
+  // ---- Decisão 292: as linhas extras do Novo faturamento -----------------
+  const [poExtras, setPoExtras] = React.useState<Record<string, PoDoJob>>({});
+  const mudarExtra = (chave: string, m: Partial<LinhaExtra>) =>
+    setExtras((a) => a.map((x) => (x.chave === chave ? { ...x, ...m } : x)));
+  // Os jobs que podem entrar: do mesmo cliente e da mesma empresa
+  // (gerencial). O mensal pode voltar com outro mês; o job sem mês, uma vez.
+  const naNota = new Set([jobRef?.id, ...extras.map((x) => x.jobId)].filter(Boolean) as string[]);
+  const doMesmoCliente = jobRef ? jobs.filter((j) => j.cliente_id === jobRef.cliente_id) : [];
+  const outraEmpresa = doMesmoCliente.filter((j) => j.empresa_id !== jobRef?.empresa_id);
+  const candidatos = doMesmoCliente.filter(
+    (j) =>
+      j.empresa_id === jobRef?.empresa_id &&
+      (j.mensal || !naNota.has(j.id)) &&
+      (j.mensal || j.a_faturar_no_envio > 0.004 || j.faturamento_previsto - j.ja_faturado > 0.05),
+  );
+  const cabecalhoDaLista = jobRef
+    ? [
+        `Jobs de ${nomeDoCliente(jobRef.cliente_id)} na ${nomeDaEmpresa(jobRef.empresa_id)} (gerencial).`,
+        outraEmpresa.length > 0 ? `Fora, por ser de outra empresa: ${outraEmpresa.map((j) => j.codigo).join(", ")}.` : "",
+      ].filter(Boolean).join(" ")
+    : "";
+  const ultimaPronta = !jobRef || ((!mensal || Boolean(mesSel)) && linhasExtras.every((l) => l.pronta));
+  const adicionarJob = jobRef ? (
+    <div className="mt-2.5 flex items-center gap-2">
+      {escolhendoJob ? (
+        <>
+          <div className="w-[560px]">
+            <Combobox
+              items={candidatos.map((j) => ({
+                value: j.id,
+                label: `${j.codigo} · ${j.nome}`,
+                descricao: `${j.a_faturar_no_envio > 0.004 ? `Envio do GP esperando nota: ${formatMoney(j.a_faturar_no_envio)}` : j.mensal ? "mensal: escolha o mês na linha" : `a faturar ${formatMoney(Math.max(0, j.faturamento_previsto - j.ja_faturado))}`} · ${nomeDaRegional(j.regional_id)}${j.encerrado ? " · encerrado" : ""}`,
+                busca: `${j.codigo} ${j.nome}`,
+              }))}
+              value={null}
+              onChange={(v) => {
+                if (v) {
+                  const j = jobPorId.get(v);
+                  const falta = j ? Math.max(0, centavos(j.a_faturar_no_envio > 0.004 ? j.a_faturar_no_envio : j.faturamento_previsto - j.ja_faturado)) : 0;
+                  setExtras((a) => [...a, { chave: `${v}:${Date.now()}`, jobId: v, mes: "", valor: falta, modo: "total" }]);
+                }
+                setEscolhendoJob(false);
+                setErro(null);
+              }}
+              placeholder="Selecione o job que entra nesta nota"
+              buscaPlaceholder="Escreva o código ou o nome"
+              cabecalhoLista={cabecalhoDaLista}
+              larguraLista="w-[560px]"
+              className={COMBOBOX_COMO_SELECT}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setEscolhendoJob(false)}
+            className="rounded-md px-2 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+          >
+            Cancelar
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          disabled={!ultimaPronta || candidatos.length === 0}
+          title={candidatos.length === 0 ? "Não há outro job deste cliente nesta empresa (gerencial)." : "Outro job do mesmo cliente nesta nota"}
+          onClick={() => setEscolhendoJob(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border bg-white px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-california-red/40 hover:text-foreground disabled:opacity-40"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Adicionar job
+        </button>
+      )}
+    </div>
+  ) : null;
+  const linhaExtra = (l: (typeof linhasExtras)[number]) => {
+    const j = l.job;
+    if (!j) return null;
+    const fica = centavos(l.falta - l.valor);
+    const parcial = l.pronta && l.valor > 0.004 && fica > 0.004;
+    const acima = l.pronta && fica < -0.004;
+    return (
+      <div key={l.chave} className="flex items-center gap-3 border-t border-border px-3.5 py-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-[13px] font-semibold">{j.nome}</span>
+            {l.doEnvio && (
+              <span className="shrink-0 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-sky-800">
+                Envio do GP
+              </span>
+            )}
+            {parcial && (
+              <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-amber-800">
+                Parcial
+              </span>
+            )}
+            {acima && (
+              <span className="shrink-0 rounded-full border border-california-red/30 bg-california-red/[0.06] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-california-red">
+                Acima do previsto
+              </span>
+            )}
+            {l.parte.save > 0.004 && (
+              <span className="shrink-0 rounded-full border border-[#c9c6bf] bg-[#f3f2ee] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[#5f5d57]">
+                Save
+              </span>
+            )}
+          </div>
+          {l.parte.save > 0.004 && (
+            <span className="text-[11px] text-[#5f5d57]">
+              {formatMoney(l.parte.job)} do job · <strong>{formatMoney(l.parte.save)}</strong> em saldo de save
+            </span>
+          )}
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {j.codigo}
+            {l.mesSel ? ` · ${rotuloMes(l.mesSel.mes)}` : ""}
+            {!l.pronta
+              ? " · escolha o mês"
+              : l.doEnvio
+                ? ` · enviado pelo GP · valor ${formatMoney(l.previsto)}`
+                : ` · previsto ${formatMoney(l.previsto)} · já faturado ${formatMoney(l.ja)} · a faturar ${formatMoney(Math.max(0, l.falta))}`}
+          </span>
+          {parcial && (
+            <span className="inline-flex items-center gap-1.5 self-start text-[11px] font-semibold text-blue-700">
+              <CornerDownLeft className="h-3 w-3" />
+              {formatMoney(fica)} {l.doEnvio ? "volta para a aba Faturamento" : "fica como saldo na aba Faturamento"}
+            </span>
+          )}
+          {j.mensal && (
+            <div className="mt-1.5 w-[330px]">
+              <Select
+                value={l.mes}
+                onValueChange={(v) => {
+                  const m = l.meses.find((x) => x.mes === v);
+                  const falta = m ? Math.max(0, centavos(m.a_faturar_no_envio > 0.004 ? m.a_faturar_no_envio : m.faturamento - m.ja_faturado)) : 0;
+                  mudarExtra(l.chave, { mes: v, valor: falta });
+                  setErro(null);
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Selecione o mês" />
+                </SelectTrigger>
+                <SelectContent>
+                  {l.meses.map((m) => {
+                    const falta = centavos(m.faturamento - m.ja_faturado);
+                    const usado = linhasExtras.some((o) => o.chave !== l.chave && o.jobId === l.jobId && o.mes === m.mes) || (jobRef?.id === l.jobId && mesSel?.mes === m.mes);
+                    const comEnvio = m.a_faturar_no_envio > 0.004;
+                    const situacao = comEnvio
+                      ? `envio do GP · ${formatMoney(m.a_faturar_no_envio)}`
+                      : m.tem_envio
+                        ? "faturado pelo envio"
+                        : falta <= 0.05
+                          ? "faturado"
+                          : m.ja_faturado > 0.004
+                            ? `saldo de ${formatMoney(falta)}`
+                            : "sem envio";
+                    return (
+                      <SelectItem key={m.mes} value={m.mes} disabled={usado || (!comEnvio && falta <= 0.05)}>
+                        {rotuloMes(m.mes)} · {formatMoney(m.faturamento)} · {situacao}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+        {l.pronta && (
+          <SegmentadoPequeno
+            valor={l.modo}
+            onChange={(m) => mudarExtra(l.chave, { modo: m, valor: m === "total" ? Math.max(0, l.falta) : l.valor })}
+          />
+        )}
+        {l.pronta && (
+          <BotoesDaPlanilha
+            job={{ jobId: j.id, codigo: j.codigo, nome: j.nome, valorAtual: Math.max(0, l.falta), mes: l.mesSel?.mes ?? null }}
+            onVerPlanilha={onVerPlanilha}
+            onAjustarValor={l.modo === "total" && !j.encerrado ? onAjustarValor : undefined}
+          />
+        )}
+        <div className="flex w-[148px] shrink-0 flex-col items-end gap-1.5">
+          {!l.pronta ? (
+            <span className="font-mono text-sm text-muted-foreground">—</span>
+          ) : l.modo === "total" ? (
+            <span className="whitespace-nowrap font-mono text-sm font-bold">{formatMoney(l.valor)}</span>
+          ) : (
+            <>
+              <span className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Faturar agora</span>
+              <div className="w-[148px]">
+                <MoneyInput value={l.valor} onValueChange={(v) => { mudarExtra(l.chave, { valor: v }); setErro(null); }} />
+              </div>
+              <button
+                type="button"
+                onClick={() => mudarExtra(l.chave, { valor: Math.round(Math.max(0, l.falta) * 50) / 100 })}
+                className="rounded-md border border-border bg-white px-2 py-1 text-[10.5px] font-semibold text-muted-foreground transition-colors hover:border-california-red/40 hover:text-foreground"
+              >
+                50% do valor
+              </button>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          title="Tirar este job da NF"
+          onClick={() => setExtras((a) => a.filter((x) => x.chave !== l.chave))}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-white text-muted-foreground transition-colors hover:text-california-red"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    );
+  };
+
   // Decisão 256: o Novo faturamento usa o mesmo bloco "Jobs nesta NF"
   // do Faturar do envio. Muda só o que não existe sem envio: o job é
   // escolhido (não vem do envio), o valor é digitado na linha (o GP não
@@ -1589,6 +1923,7 @@ function FormularioDeFaturar({
             onChange={(v) => {
               setJobRefId(v ?? "");
               setMesEscolhido("");
+              setExtras([]);
               setAssociados(new Set());
               setErro(null);
             }}
@@ -1631,24 +1966,6 @@ function FormularioDeFaturar({
       </div>
       {/* Decisão 288: o job com envio da produção não para mais num aviso
           "Faturar pelo envio": o formulário vira o Faturar do envio. */}
-      {jobRef && (!mensal || mesSel) && !temEnvioPendente && (
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="ml-auto">
-            <Segmentado<"total" | "parcial">
-              valor={modoNovo}
-              opcoes={[
-                ["total", "Valor integral"],
-                ["parcial", "Faturamento parcial"],
-              ]}
-              onChange={(m) => {
-                setModoNovo(m);
-                setErro(null);
-                if (m === "total") setAvValor(Math.max(0, faltaFaturarDoJob));
-              }}
-            />
-          </div>
-        </div>
-      )}
       {jobRef && (!mensal || mesSel) && !temEnvioPendente && (
         <div>
         <div className="overflow-hidden rounded-xl border border-border">
@@ -1697,6 +2014,14 @@ function FormularioDeFaturar({
                 </span>
               )}
             </div>
+            <SegmentadoPequeno
+              valor={modoNovo}
+              onChange={(m) => {
+                setModoNovo(m);
+                setErro(null);
+                if (m === "total") setAvValor(Math.max(0, faltaFaturarDoJob));
+              }}
+            />
             <BotoesDaPlanilha
               job={{ jobId: jobRef.id, codigo: jobRef.codigo, nome: jobRef.nome, valorAtual: Math.max(0, faltaFaturarDoJob), mes: mesSel?.mes ?? null }}
               onVerPlanilha={onVerPlanilha}
@@ -1733,15 +2058,18 @@ function FormularioDeFaturar({
                 </>
               )}
             </div>
+            {extras.length > 0 && <span className="h-7 w-7 shrink-0" />}
           </div>
+          {linhasExtras.map((l) => linhaExtra(l))}
                     <div className="flex items-center gap-3 border-t border-border bg-muted/50 px-3.5 py-3">
             <span className="text-xs font-semibold text-muted-foreground">Valor total da NF</span>
-            <span className="ml-auto font-mono text-[17px] font-bold tabular-nums">{formatMoney(avValor)}</span>
+            <span className="ml-auto font-mono text-[17px] font-bold tabular-nums">{formatMoney(totalNf)}</span>
           </div>
         </div>
+        {adicionarJob}
         </div>
       )}
-      {jobRef && !temEnvioPendente && parcialNovo && (
+      {jobRef && !temEnvioPendente && parcialNovo && extras.length === 0 && (
         <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs text-blue-700">
           <CornerDownLeft className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
@@ -1757,14 +2085,30 @@ function FormularioDeFaturar({
           itens={[
             { rotulo: "Cliente", valor: nomeDoCliente(jobRef.cliente_id) },
             { rotulo: "Empresa (gerencial)", valor: nomeDaEmpresa(jobRef.empresa_id) },
-            { rotulo: "Regional", valor: nomeDaRegional(jobRef.regional_id) },
+            {
+              rotulo: extras.length > 0 ? "Regionais" : "Regional",
+              valor: [...new Set([jobRef.regional_id, ...linhasExtras.map((l) => l.job?.regional_id ?? null)])].map((r) => nomeDaRegional(r)).join(" · "),
+            },
           ]}
         />
       )}
       {jobRef && (
         <div className="grid grid-cols-1 items-start gap-y-3">
           {campoCnpjTomador}
+          {extras.length > 0 && <p className="font-mono text-[11px] font-semibold text-muted-foreground">{jobRef.codigo}{mesSel ? ` · ${rotuloMes(mesSel.mes)}` : ""}</p>}
           <CamposDaPo numero={numeroPo} onNumero={setNumeroPo} arquivos={poArquivos} onArquivos={setPoArquivos} disabled={pending} />
+          {linhasExtras.filter((l) => l.pronta && !l.doEnvio).map((l) => (
+            <div key={l.chave} className="space-y-3">
+              <p className="font-mono text-[11px] font-semibold text-muted-foreground">{l.job?.codigo}{l.mesSel ? ` · ${rotuloMes(l.mesSel.mes)}` : ""}</p>
+              <CamposDaPo
+                numero={poExtras[l.chave]?.numero ?? ""}
+                onNumero={(v) => setPoExtras((a) => ({ ...a, [l.chave]: { ...(a[l.chave] ?? { numero: "", arquivos: [] }), numero: v } }))}
+                arquivos={poExtras[l.chave]?.arquivos ?? []}
+                onArquivos={(v) => setPoExtras((a) => ({ ...a, [l.chave]: { ...(a[l.chave] ?? { numero: "", arquivos: [] }), arquivos: v } }))}
+                disabled={pending}
+              />
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -1784,7 +2128,9 @@ function FormularioDeFaturar({
   const detalheDaLinhaAvulsa =
     vinculo === "save"
       ? `crédito do cliente ${avValor > 0 ? formatMoney(creditoSave) : "—"} · a NF sem imposto e sem honorários`
-      : `sem job · ${empresaSemJob ? nomeDaEmpresa(empresaSemJob) : "escolha a empresa"} · receita nas regionais do rateio`;
+      : ehNotaDeSocio
+        ? `sem job · ${empresaSemJob ? nomeDaEmpresa(empresaSemJob) : "escolha a empresa"} · nota de sócio, regional TD`
+        : `sem job · ${empresaSemJob ? nomeDaEmpresa(empresaSemJob) : "escolha a empresa"} · receita nas regionais do rateio`;
   const campoCentroDeCusto = (
     <Campo rotulo="Centro de custo" obrigatorio>
       <div className="grid grid-cols-2 gap-2">
@@ -1982,8 +2328,15 @@ function FormularioDeFaturar({
       {vinculo !== "save" && temQuemNoAvulso && (
         <div className="grid grid-cols-2 items-start gap-x-5">{campoCentroDeCusto}</div>
       )}
+      {vinculo === "sem_job" && clienteSemJob && ehNotaDeSocio && (
+        <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-[12px]">
+          <span className="text-muted-foreground">Regional</span>
+          <span className="font-medium">Todas (TD), como na planilha</span>
+        </div>
+      )}
       {vinculo === "sem_job" &&
         clienteSemJob &&
+        !ehNotaDeSocio &&
         (empresaSemJob ? (
           <RateioRegionalEditor linhas={rateio} onChange={setRateio} regionais={regionaisDaEmpresa} disabled={pending} />
         ) : (
@@ -2646,7 +2999,7 @@ function FormularioDeFaturar({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <HandCoins className="h-4 w-4 shrink-0 text-amber-600" />
           <span className="text-[12.5px] font-semibold text-foreground">
-            {jobRef && adicional ? `Recebimentos do ${jobRef.codigo} ainda sem nota` : "Recebimentos do job ainda sem nota"}
+            {jobRef && adicional && extras.length > 0 ? "Recebimentos dos jobs desta nota ainda sem nota" : jobRef && adicional ? `Recebimentos do ${jobRef.codigo} ainda sem nota` : "Recebimentos do job ainda sem nota"}
           </span>
           <span className="basis-full pl-6 text-[11.5px] text-muted-foreground">
             Já registrados e conciliados. Associado a esta nota, o recebimento vira a parcela 1, quitada.

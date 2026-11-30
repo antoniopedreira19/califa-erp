@@ -54,6 +54,7 @@ import { carregarExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
 import { idsDaPlanilha } from "../conciliacao/linhas-da-aba";
 import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import { lerMesesDoNovoFaturamento } from "./meses-do-novo-faturamento";
+import { ehNotasDeSocio } from "@/lib/financeiro/notas-de-socio";
 
 export const dynamic = "force-dynamic";
 
@@ -106,10 +107,10 @@ export default async function ContasReceberPage({
       .from("faturamentos")
       .select(`
         id, numero_nf, data_emissao, valor_total, descricao, cnae, anexo_nf_path,
-        cnpj_tomador, estabelecimento_id, fiscal_cnae_id,
+        cnpj_tomador, tomador_nao_informado, estabelecimento_id, fiscal_cnae_id,
         empresa_id, origem_tipo, cliente_id, fornecedor_id, faturado_pelo_financeiro, mes_novo_faturamento,
         plano_conta_tipo_id, plano_conta_subtipo_id,
-        itens:faturamento_itens(id, origem_tipo, origem_id, envio_parcela_id, valor, job_planilha_nome),
+        itens:faturamento_itens(id, origem_tipo, origem_id, envio_parcela_id, valor, job_planilha_nome, mes_referencia),
         rateio:faturamentos_regionais(percentual, regional:regionais(nome))
       `)
       .eq("tenant_id", tenantId)
@@ -521,6 +522,7 @@ export default async function ContasReceberPage({
     cnae: string;
     anexo_nf_path: string;
     cnpj_tomador: string | null;
+    tomador_nao_informado: boolean | null;
     estabelecimento_id: string | null;
     fiscal_cnae_id: string | null;
     empresa_id: string;
@@ -540,6 +542,8 @@ export default async function ContasReceberPage({
       valor: string | number;
       /** Decisão 276: o job da planilha a que a NF está presa (nota avulsa). */
       job_planilha_nome: string | null;
+      /** Decisão 292: o mês do item do Novo faturamento. */
+      mes_referencia: string | null;
     }>;
   };
 
@@ -653,6 +657,13 @@ export default async function ContasReceberPage({
       // Decisão 260: a situação de recebimento e os pedaços da nota.
       recebimento: recebimentoDaNota(titulosPorNota.get(f.id) ?? [], hoje, Number(f.valor_total)),
       cnpj_tomador: f.cnpj_tomador,
+      tomador_nao_informado: f.tomador_nao_informado === true,
+      // Decisão 292 (231, D4): a nota de sócio é TD, sem rateio.
+      nota_de_socio: ehNotasDeSocio(
+        (tiposRes.data ?? []) as Array<{ id: string; codigo: string }>,
+        (subtiposRes.data ?? []) as Array<{ id: string; tipo_id: string; codigo: string }>,
+        f.plano_conta_subtipo_id,
+      ),
       estabelecimento_id: f.estabelecimento_id ?? null,
       fiscal_cnae_id: f.fiscal_cnae_id ?? null,
       // Jobs DISTINTOS da nota, na ordem dos itens. O item de save aponta o
@@ -811,16 +822,18 @@ export default async function ContasReceberPage({
     }
 
   // Os jobs com Novo faturamento: o job inteiro (envio fechado) ou os meses.
-  const jobDaNota = (f: FaturamentoBruto) =>
-    f.itens.find((i) => (i.origem_tipo === "job" || i.origem_tipo === "save") && i.origem_id)?.origem_id ?? null;
+  // Decisão 292: cada item do Novo faturamento (sem parcela do envio) é do
+  // job dele, com o mês dele — a nota pode ter vários jobs e o mesmo job em
+  // dois meses. O item do envio do GP numa nota mista fica de fora.
   const novoNoJob = new Set<string>();
   const novoPorMes = new Set<string>();
   for (const f of faturadosBrutos) {
     if (f.faturado_pelo_financeiro !== true) continue;
-    const jobId = jobDaNota(f);
-    if (!jobId) continue;
-    if (f.mes_novo_faturamento) novoPorMes.add(jobId);
-    else novoNoJob.add(jobId);
+    for (const i of f.itens) {
+      if ((i.origem_tipo !== "job" && i.origem_tipo !== "save") || !i.origem_id || i.envio_parcela_id) continue;
+      if (i.mes_referencia ?? f.mes_novo_faturamento) novoPorMes.add(i.origem_id);
+      else novoNoJob.add(i.origem_id);
+    }
   }
 
   // O custo AR (repasse) de cada job — a sugestão das deduções no Faturar —

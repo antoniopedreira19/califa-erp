@@ -72,7 +72,11 @@ export function NotaEmitidaDrawer({ nota, onClose, empresas, infoPorJob, fiscal 
   const somaParcelas = parcelas.reduce((s, p) => s + p.valor, 0);
   const somaOk = Math.abs(somaParcelas - nota.valor_total) < 0.01;
 
-  const cnpjTexto = nota.cnpj_tomador ? ` · CNPJ ${formatCnpj(nota.cnpj_tomador)}` : "";
+  const cnpjTexto = nota.cnpj_tomador
+    ? ` · CNPJ ${formatCnpj(nota.cnpj_tomador)}`
+    : nota.tomador_nao_informado
+      ? " · tomador não informado"
+      : "";
 
   /** O conteúdo do botão `i` de um job da nota. */
   function montarInfo(jobId: string | null, referencia: string, codigoJob: string): InfoFaturamento {
@@ -240,6 +244,8 @@ export function NotaEmitidaDrawer({ nota, onClose, empresas, infoPorJob, fiscal 
                       </span>
                     ))}
                   </div>
+                ) : nota.nota_de_socio ? (
+                  <p className="text-[12.5px]">Todas (TD), como na planilha</p>
                 ) : (
                   <p className="text-[12.5px] text-muted-foreground">
                     Nota emitida antes do rateio de regional existir — sem divisão registrada.

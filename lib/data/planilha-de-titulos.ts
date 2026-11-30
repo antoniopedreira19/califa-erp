@@ -200,6 +200,7 @@ export async function carregarExtrasDaPlanilha(
         .select(
           "id, regional:regionais!regional_id(nome), " +
             "faturamento:faturamentos!faturamento_id(plano_conta_tipo_id, plano_conta_subtipo_id, " +
+            "subtipo:plano_contas_subtipos!plano_conta_subtipo_id(codigo, tipo:plano_contas_tipos!tipo_id(codigo)), " +
             "rateio:faturamentos_regionais!faturamento_id(percentual, regional:regionais!regional_id(nome)), " +
             "itens:faturamento_itens!faturamento_id(origem_tipo, origem_id, valor))",
         )
@@ -316,11 +317,13 @@ export async function carregarExtrasDaPlanilha(
         .map((i) => ({ valor: Number(i.valor), rateio: daRegional(regionalDoJob.get(i.origem_id as string)) })),
     );
     const daNota = doRateio(t.faturamento?.rateio);
+    // Decisão 292 (231, D4): a nota de sócio sai sem rateio; a regional é TD.
+    const ehNotaDeSocio = ehCentroDasNotas(t.faturamento?.subtipo?.tipo?.codigo, t.faturamento?.subtipo?.codigo);
     extras.rateio[`receber|nf|${t.id}`] = pelosJobs.length
       ? pelosJobs
       : daNota.length
         ? daNota
-        : daRegional(t.regional?.nome);
+        : daRegional(t.regional?.nome ?? (ehNotaDeSocio ? REGIONAL_DAS_NOTAS : null));
     if (t.faturamento?.plano_conta_tipo_id) {
       extras.centroDaNota[t.id] = {
         tipoId: t.faturamento.plano_conta_tipo_id,

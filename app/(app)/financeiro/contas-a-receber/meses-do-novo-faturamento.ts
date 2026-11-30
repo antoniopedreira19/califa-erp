@@ -52,11 +52,13 @@ export async function lerMesesDoNovoFaturamento(
     // filtra pelo item do job; a nota que tem job e save vem uma vez só).
     supabase
       .from("faturamentos")
-      .select("id, valor_total, mes_novo_faturamento, itens:faturamento_itens!inner(origem_id)")
+      .select(
+        "id, mes_novo_faturamento, " +
+          "itens:faturamento_itens!inner(origem_id, origem_tipo, valor, mes_referencia, envio_parcela_id)",
+      )
       .eq("tenant_id", tenantId)
       .eq("status", "emitido")
       .eq("faturado_pelo_financeiro", true)
-      .not("mes_novo_faturamento", "is", null)
       .eq("itens.origem_id", jobId),
   ]);
   if (!mensal?.mensal || !mensal.meses) return null;
@@ -79,8 +81,23 @@ export async function lerMesesDoNovoFaturamento(
   for (const p of (pendentesRes.data ?? []) as Array<{ mes_referencia: string | null; saldo: number | string }>)
     if (p.mes_referencia) soma(pendente, p.mes_referencia, Number(p.saldo ?? 0));
   const novo = new Map<string, number>();
-  for (const f of (novosRes.data ?? []) as Array<{ valor_total: number | string; mes_novo_faturamento: string }>)
-    soma(novo, f.mes_novo_faturamento, Number(f.valor_total ?? 0));
+  // Decisão 292: a parte do job na nota (não o total dela), pelo mês de
+  // cada item; o item do envio do GP numa nota mista fica de fora.
+  for (const f of (novosRes.data ?? []) as unknown as Array<{
+    mes_novo_faturamento: string | null;
+    itens: Array<{
+      origem_id: string;
+      origem_tipo: string;
+      valor: number | string;
+      mes_referencia: string | null;
+      envio_parcela_id: string | null;
+    }>;
+  }>)
+    for (const i of f.itens) {
+      const mes = i.mes_referencia ?? f.mes_novo_faturamento;
+      if (i.origem_id !== jobId || i.envio_parcela_id || !mes || (i.origem_tipo !== "job" && i.origem_tipo !== "save")) continue;
+      soma(novo, mes, Number(i.valor ?? 0));
+    }
 
   return mensal.meses.map((m) => {
     const enviado = envio.get(m.mes) ?? 0;

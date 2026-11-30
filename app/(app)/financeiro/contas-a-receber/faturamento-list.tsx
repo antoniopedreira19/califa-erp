@@ -227,6 +227,10 @@ export interface FaturadoRow {
   /** CNPJ para o qual a nota saiu (decisão 123). Nulo nas notas antigas,
    *  que saíram para o CNPJ do cadastro, e nas de BV. */
   cnpj_tomador: string | null;
+  /** Decisão 292: a nota saiu com o tomador não informado (sem CNPJ). */
+  tomador_nao_informado: boolean;
+  /** Decisão 292 (231, D4): a nota avulsa de sócio (15.001), TD sem rateio. */
+  nota_de_socio: boolean;
   /** Módulo fiscal (02/10/2026): o CNPJ que emitiu a nota e o CNAE da
    *  lista dele. Nulos nas notas de antes, que só têm o texto `cnae`. */
   estabelecimento_id: string | null;
