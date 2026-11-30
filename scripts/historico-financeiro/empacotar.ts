@@ -52,6 +52,7 @@ import {
   jobDaCauda,
   dentroDoCorte,
   separarCaudaESoDre,
+  LINHAS_NA_CAUDA_DECIDIDAS,
   linhaDeJob,
   linhaDeMovimento,
   linhaDeNota,
@@ -304,6 +305,8 @@ async function lerDepoisDoCorte(versao: string) {
   const daCauda = new Set(jobs.filter(jobDaCauda).map((j) => j.id));
   const depois = movimentos.filter((m) => m.carga === "depois do corte" && m.data >= de && dentroDoCorte(m, cortes));
   const { cauda, soDre } = separarCaudaESoDre(depois, new Set(lista.ids), daCauda, new Map(jobs.map((j) => [j.id, j])));
+  for (const [digital, motivo] of Object.entries(LINHAS_NA_CAUDA_DECIDIDAS))
+    if (!depois.some((m) => m.digital === digital)) console.warn(`Aviso: a linha decidida para a cauda (${digital}) não está na planilha. ${motivo}: reveja a decisão.`);
   return { manifesto, notas, jobs, de, ate, daCauda, cauda, soDre };
 }
 

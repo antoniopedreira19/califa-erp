@@ -2050,3 +2050,41 @@ perto de zero quando tudo entrar.
   14/10); Santander Hitlab zero (só a data trocada 23↔26/10). As contas de
   aplicação não têm extrato de outubro: a diferença delas por dia é a das
   próprias transferências.
+- **NFs de outubro baixadas pela planilha (30/11/2026):** a sessão das NFs
+  registrou a 6354 (DEE-1001, R$ 1.595.697,28), a 6291 (R$ 26.500,00) e a 6349
+  (R$ 7.000,00). Baixadas no Contas a Receber nas datas da planilha (26/10,
+  30/10 e 23/10, California Santander) e ligadas às linhas dela: a 6354 à do
+  só DRE, as outras duas às da cauda. O ajuste da California Santander foi a
+  −R$ 43.999,48.
+- **O job do sistema de cada chave da planilha, com retrato novo (30/11/2026):**
+  o casamento é pelo nome no financeiro, e o retrato dos jobs do sistema era de
+  25/10 (85 jobs; hoje 194 abertos ou finalizados): 99 chaves estavam sem job.
+  Dois jobs do sistema com o mesmo nome eram casados com o último da lista, sem
+  aviso: a chave da Deezer Sessions Pacubra estava no DEE-1002, mas as PPs e as
+  receitas (6354 e a previsão das 6409/6410, R$ 3.059.449,73) são do DEE-1001.
+  Agora o nome repetido vira a pendência "Job do sistema com nome repetido" e a
+  chave fica sem job até a decisão em `JOB_DECIDIDO` (`padronizar.ts`).
+  Decidido pelo Tiago: Deezer Sessions Pacubra → DEE-1001; Tako → CHE-1001 (a
+  receita prevista é o valor dele); Materiais Ambulantes Extra → AMB-1083
+  (idem); Gocase Fee Extra fica no GOC-1001 (a linha da planilha reúne o
+  GOC-1001 e o GOC-1003, de mesmo valor). Resultado: 102 chaves ganham job, a da
+  Deezer troca, a do AMB-1035 (cancelado) sai. Nas cargas de período e de
+  previsões, que só mudam no job ligado, pela migration `20261130980011` (as
+  previsões não foram recarregadas: o arquivo novo é de outra data e tiraria as
+  ligações de novembro); a cauda e o só DRE, recarregados pela tela. A cauda
+  perdeu uma nota (a NF 6390, do AMB-1093, que agora está no sistema e já tem a
+  nota registrada nele). DRE e Extrato iguais.
+- **NFs 6222 e 6233 na cauda (30/11/2026, Tiago: "Cauda agora, título
+  depois"):** NFs de vários jobs, que o sistema ainda não registra (o Novo
+  faturamento cobre um job só). A parte do 4T estava no só DRE e faltava no
+  Extrato da BB (R$ 1.234.292,23 da 6222 em 23/10 e R$ 720,54 da 6233 em 29/10);
+  a do 2T e do 3T já estava na cauda. As 7 linhas vão para a cauda pela digital
+  (`LINHAS_NA_CAUDA_DECIDIDAS` em `lib/historico-financeiro/empacotar.ts`; se a
+  digital sumir, o empacotamento avisa). Quando a NF entrar como título, a
+  baixa se liga à linha da cauda e não conta duas vezes. Ajuste da BB:
+  −R$ 132.997,11; par BB + Rende Fácil: −R$ 21,17. Cauda 2.160 → 2.167 linhas,
+  só DRE 259 → 252.
+- **O que falta de outubro depois disso (banco − Extrato, 01/10 a 02/11):**
+  California Santander −R$ 36.603,79, Santander GoCrazy −R$ 24.878,13, BB
+  California −R$ 21,17, Santander Hitlab zero. São pagamentos que estão só no
+  DRE (PPs não baixadas, incluindo as 6 seguradas) e resíduos pequenos de lote.

@@ -190,15 +190,40 @@ export function separarCaudaESoDre(
   ids: ReadonlySet<string>,
   jobsDaCauda: ReadonlySet<string>,
   jobs?: ReadonlyMap<string, LinhaLida>,
+  naCaudaDecididas: ReadonlySet<string> = new Set(Object.keys(LINHAS_NA_CAUDA_DECIDIDAS)),
 ): { cauda: LinhaLida[]; soDre: LinhaLida[] } {
-  const soDre = movimentos.filter((m) => ids.has(m.id));
-  if (soDre.length !== ids.size) {
-    throw new Error(`A lista traz ${ids.size} linhas e a planilha tem ${soDre.length} delas.`);
+  const naLista = movimentos.filter((m) => ids.has(m.id));
+  if (naLista.length !== ids.size) {
+    throw new Error(`A lista traz ${ids.size} linhas e a planilha tem ${naLista.length} delas.`);
   }
+  const decidida = (m: LinhaLida) => !!m.digital && naCaudaDecididas.has(m.digital);
   const daCauda = (m: LinhaLida) =>
     movimentoDaCauda(m, jobsDaCauda) || (jobs !== undefined && !!m.job_id && pagamentoDeJobForaDoSistema(m, jobs.get(m.job_id)));
-  return { cauda: movimentos.filter((m) => !ids.has(m.id) && daCauda(m)), soDre };
+  return {
+    cauda: movimentos.filter((m) => decidida(m) || (!ids.has(m.id) && daCauda(m))),
+    soDre: naLista.filter((m) => !decidida(m)),
+  };
 }
+
+/**
+ * Linhas da planilha decididas para a cauda pela digital, mesmo estando na lista do só DRE.
+ * NFs 6222 e 6233 (Tiago, 30/11/2026, "Cauda agora, título depois"): NF de vários jobs, que o
+ * sistema ainda não registra. O recebimento conta no Extrato pela cauda; quando a NF entrar
+ * como título, a baixa se liga a esta linha e não conta duas vezes. O DRE não muda (as duas
+ * cargas contam nele). Se a digital sumir da planilha, o empacotamento avisa.
+ */
+const NF_DE_VARIOS_JOBS = "NF de vários jobs sem caminho no sistema: cauda agora, título depois (Tiago, 30/11/2026)";
+export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
+  // NF 6222, BB California 23/10/2026, a parte do 4T (linhas 44243 e 44247 a 44251 na planilha de 29/11).
+  "445e20fea44f7588": `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
+  d3d0c0ad46874c24: `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
+  "0dd2aaf94327516b": `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
+  "70ad806c5c176818": `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
+  a6b2f185725ee1b5: `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
+  "9ca5839329165d57": `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
+  // NF 6233, BB California 29/10/2026, a parte do 4T (linha 44262).
+  c148914490732133: `NF 6233 · ${NF_DE_VARIOS_JOBS}`,
+};
 
 export function linhaDeJob(j: LinhaLida): ValorDoPacote[] {
   return emOrdem("jobs", {

@@ -9578,3 +9578,14 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
   Tiago, "Migration única"). TR-00124 a TR-00133, ligadas às linhas do banco.
   `_efetivar_transferencia` segue recusando data antes do início: a exceção foi
   só esta. Detalhe e o que falta de outubro na decisão 211.
+
+## ⚠️ Nota de 2026-11-30 — histórico: job do sistema pelo retrato novo, nome repetido vira pendência, 6222/6233 na cauda
+
+- Refaça `tmp/historico-planilha/sistema/jobs.txt` antes de cada padronização
+  (README de `scripts/historico-financeiro`): o retrato de 25/10 deixava 99
+  chaves sem job. Nome repetido no sistema não casa sozinho: vai para
+  `JOB_DECIDIDO` (`padronizar.ts`). Migration `20261130980011` religou os
+  períodos e as previsões; cauda e só DRE recarregados.
+- `LINHAS_NA_CAUDA_DECIDIDAS` (`lib/historico-financeiro/empacotar.ts`): as
+  linhas do 4T das NFs 6222 e 6233 vão para a cauda até a NF de vários jobs
+  existir no sistema. Detalhe na decisão 211.

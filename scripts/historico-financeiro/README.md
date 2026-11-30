@@ -55,8 +55,14 @@ de-para só acrescenta os textos novos daquela versão; o que já está na pasta
 `depara/` continua valendo.
 
 O retrato do sistema (`sistema/*.txt`) sai do banco pelo MCP: clientes com as
-marcas, plano de contas, serviços, regionais, contas e os jobs abertos. O
-`LEIA-ME.md` da pasta diz o formato de cada arquivo.
+marcas, plano de contas, serviços, regionais, contas e os jobs abertos ou
+finalizados (sem os cancelados). O `LEIA-ME.md` da pasta diz o formato de cada
+arquivo. **Refaça o `jobs.txt` antes de cada padronização:** o job do sistema
+de cada chave da planilha sai dele, pelo nome no financeiro, e um retrato velho
+deixa sem job as chaves dos jobs criados depois (em 30/11/2026 o retrato era de
+25/10 e 99 chaves estavam sem job). Dois jobs do sistema com o mesmo nome não
+se casam sozinhos: a chave fica sem job, com a pendência "Job do sistema com
+nome repetido", até entrar em `JOB_DECIDIDO` (`padronizar.ts`).
 
 ## O que cada etapa faz
 

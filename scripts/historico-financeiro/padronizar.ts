@@ -153,6 +153,26 @@ const LINHAS_DUPLICADAS_DECIDIDAS: Readonly<Record<string, string>> = Object.fro
 );
 const duplicadasUsadas = new Set<string>();
 
+/**
+ * Job do sistema decidido pela chave do job da planilha (decisão 211). O casamento é pelo nome no
+ * financeiro; quando dois jobs do sistema têm o mesmo nome, nenhum é escolhido sozinho: a chave fica
+ * sem job, com a pendência "Job do sistema com nome repetido", até entrar aqui. Se a chave sumir da
+ * planilha, a decisão vira pendência para ser tirada.
+ */
+const JOB_DECIDIDO: Readonly<Record<string, { codigo: string; motivo: string }>> = {
+  // DEE-1001 e DEE-1002 têm o mesmo nome. As PPs ligadas às linhas desta chave são do DEE-1001, e as
+  // receitas (NF 6354 e a previsão das 6409/6410, R$ 3.059.449,73) são o faturamento dele.
+  "evento:DEEZER SESSIONS PACUBRA 4T 2026": { codigo: "DEE-1001/26", motivo: "Deezer Sessions Pacubra é o DEE-1001 (Tiago, 30/11/2026)" },
+  // CHE-1001 e AMB-1074 têm o mesmo nome; a receita prevista na planilha é o valor do CHE-1001.
+  "job:CASA CALIFORNIA TAKO 4T 2026": { codigo: "CHE-1001/26", motivo: "Tako é o CHE-1001 (Tiago, 30/11/2026)" },
+  // AMB-1083 e AMB-1086 têm o mesmo nome; a receita prevista na planilha é o valor do AMB-1083.
+  "job:CORONA MATERIAIS AMBULANTES EXTRA 4T 2026": { codigo: "AMB-1083/26", motivo: "Materiais Ambulantes Extra é o AMB-1083 (Tiago, 30/11/2026)" },
+  // GOC-1001 e GOC-1003 têm o mesmo nome e o mesmo valor; a linha da planilha reúne os dois.
+  // Fica no GOC-1001, como estava.
+  "job:GOCASE FEE EXTRA 4T 2026": { codigo: "GOC-1001/26", motivo: "Gocase Fee Extra fica no GOC-1001, como estava (Tiago, 30/11/2026)" },
+};
+const jobsDecididosUsados = new Set<string>();
+
 // ---------------------------------------------------------------- jobs
 
 const NAO_E_LINHA_DE_JOB = new Set(["PLANILHA RESULTADO DE JOB", "DRE", "DIFERENCA AUDITORIA", "JOBS", "JOB", "TOTAL"]);
@@ -402,7 +422,32 @@ async function main() {
   const jobs = lerJobs(abasDeResultado);
   const indice = { job: new Map<string, Job>(), evento: new Map<string, Job>() };
   for (const j of jobs) indice[j.coluna].set(normalizarTexto(j.nome), j);
-  const jobsDoSistema = new Map(retrato.jobs.map((j) => [normalizarTexto(j.nomeFinanceiro), j.codigo]));
+  // Job do sistema de cada job da planilha, pelo nome no financeiro. Nome repetido no sistema não
+  // escolhe sozinho (o último ganhava sem avisar): vale JOB_DECIDIDO, ou fica sem job e com pendência.
+  const codigosPorNome = new Map<string, string[]>();
+  for (const j of retrato.jobs) {
+    const n = normalizarTexto(j.nomeFinanceiro);
+    codigosPorNome.set(n, [...(codigosPorNome.get(n) ?? []), j.codigo]);
+  }
+  const codigosDoSistema = new Set(retrato.jobs.map((j) => j.codigo));
+  const jobDoSistema = new Map<string, string>();
+  for (const j of jobs) {
+    const decidido = JOB_DECIDIDO[j.id];
+    if (decidido) {
+      jobsDecididosUsados.add(j.id);
+      if (codigosDoSistema.has(decidido.codigo)) jobDoSistema.set(j.id, decidido.codigo);
+      else
+        pendencia({ tipo: "Job decidido fora do retrato", aba: j.aba, linha: String(j.linha), encontrado: decidido.codigo, detalhe: `${decidido.motivo}: o job não está no retrato do sistema` });
+      continue;
+    }
+    const codigos = codigosPorNome.get(normalizarTexto(j.nome)) ?? [];
+    if (codigos.length === 1) jobDoSistema.set(j.id, codigos[0]);
+    else if (codigos.length > 1)
+      pendencia({ tipo: "Job do sistema com nome repetido", aba: j.aba, linha: String(j.linha), encontrado: codigos.join(" "), detalhe: `${j.id}: decida o job em JOB_DECIDIDO` });
+  }
+  for (const [chave, d] of Object.entries(JOB_DECIDIDO))
+    if (!jobsDecididosUsados.has(chave))
+      pendencia({ tipo: "Job decidido sem linha", aba: "", encontrado: chave, detalhe: `${d.motivo}: a chave não está mais na planilha; tire a decisão` });
 
   // Descrições do plano da planilha (aba Centro de Custo Código)
   const descricoes = new Map<string, string>();
@@ -792,7 +837,7 @@ async function main() {
       const { regional, por } = regionalDoJob(j);
       return [
         j.id, j.nome, j.empresa, j.empresaDaAba, j.aba, j.ano, j.linha, j.trimestre, j.projeto, j.cliente, j.marca, j.servico, j.gp, j.dataInicio,
-        j.regional, normalizarTexto(j.regional) === "COPA" ? "Copa" : "", j.status, j.codigoAntigo, jobsDoSistema.get(normalizarTexto(j.nome)) ?? "",
+        j.regional, normalizarTexto(j.regional) === "COPA" ? "Copa" : "", j.status, j.codigoAntigo, jobDoSistema.get(j.id) ?? "",
         cliente, marca, servico, regional, por, foraDoResultado(j), j.outrasAbas.join(" "), j.receita, j.custo, j.imposto,
         j.rateio, j.impostoTeorico, j.fee,
       ];
@@ -817,7 +862,7 @@ async function main() {
   };
   Object.assign(resumo, {
     por_aba: porAba,
-    jobs: { total: jobs.length, por_aba: Object.fromEntries(contarPor(jobs, (j) => j.aba)), no_sistema: jobs.filter((j) => jobsDoSistema.has(normalizarTexto(j.nome))).length },
+    jobs: { total: jobs.length, por_aba: Object.fromEntries(contarPor(jobs, (j) => j.aba)), no_sistema: jobs.filter((j) => jobDoSistema.has(j.id)).length },
     movimentos: { realizados: movimentos.length, previsoes: previsoes.length, por_carga: Object.fromEntries(contarPor(movimentos, (m) => m.carga)) },
     notas: {
       total: notas.length,
