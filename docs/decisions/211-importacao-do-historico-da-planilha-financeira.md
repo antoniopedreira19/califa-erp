@@ -2112,3 +2112,13 @@ perto de zero quando tudo entrar.
   quatro boletos de 28/10; a PP-00388 (06/10); duas linhas de R$ 4.000 de 08/10
   com PP da numeração antiga; baixas do sistema com data trocada (PP-00303,
   00571, 00636) e resíduos de lote. BB −R$ 21,17; Hitlab zero.
+- **Retenção de NF do sistema fica no só DRE com o bruto (30/11/2026, NF 6307):**
+  a planilha lança o recebimento bruto (REC) e o imposto retido (CT) em linhas
+  separadas. A do REC de job do sistema fica no só DRE; a do CT, sem job, caía
+  na cauda. Ligada a baixa às duas, o recebimento sumiria do Extrato (a baixa
+  ligada a linha da cauda não se repete). Pela regra do só DRE (o que o sistema
+  registra, ligado a uma baixa, fica no só DRE), a linha do imposto retido entra
+  na lista do só DRE junto com o bruto (`so-dre/linhas.json`). NF 6307 (ANI-1008):
+  baixada em 29/10, R$ 38.094,39 com ISS de R$ 761,89, ligada às duas linhas;
+  ajuste da California Santander −R$ 24.452,75. Antes de ligar uma NF com
+  retenção, conferir a carga das linhas de imposto.
