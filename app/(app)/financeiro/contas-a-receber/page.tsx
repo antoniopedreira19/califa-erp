@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Receipt } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireSession } from "@/lib/auth/session";
+import { pode } from "@/lib/permissoes";
 import { createClient } from "@/lib/supabase/server";
 import { Suspense } from "react";
 import { ContasReceberTabs } from "./tabs";
@@ -1001,6 +1002,7 @@ export default async function ContasReceberPage({
             jobs={jobsDoFaturar}
             cnpjsPorCliente={cnpjsPorCliente}
             honorariosPorCliente={honorariosPorCliente}
+            podeEditarPlanilha={pode(session.activeRole, "jobs.editar_orcado_financeiro")}
             ultimasRetencoes={mapearUltimasRetencoes(ultimasRetencoesRes.data)}
           />
         }

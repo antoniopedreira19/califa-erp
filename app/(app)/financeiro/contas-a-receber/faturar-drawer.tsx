@@ -46,7 +46,9 @@ import {
   Lock,
   Paperclip,
   Plus,
+  Scale,
   Send,
+  Sheet,
   Trash2,
   Upload,
   X,
@@ -103,9 +105,11 @@ import { ImpostosDestaNota } from "./impostos-desta-nota";
 import { NotaEmitidaDrawer } from "./nota-emitida-drawer";
 
 export type DrawerState =
-  | { modo: "origem"; linhas: FaturamentoPendenteRow[] }
+  /** `doNovo` (decisão 288): o Faturar do envio aberto pelo Novo faturamento,
+   *  porque o job escolhido já tinha envio — guarda por onde a pessoa entrou. */
+  | { modo: "origem"; linhas: FaturamentoPendenteRow[]; doNovo?: "avulso" | "adicional" }
   /** Decisão 265: o "+ Faturamento" — Job (o Novo faturamento), Save avulso ou Sem job. */
-  | { modo: "avulso"; jobInicial?: string }
+  | { modo: "avulso"; jobInicial?: string; vinculoInicial?: "job" | "save" | "sem_job" }
   /** Decisão 256: o financeiro fatura o job direto, no lugar do envio da produção. */
   | { modo: "adicional"; jobInicial?: string; valorInicial?: number; mesInicial?: string }
   | { modo: "leitura"; nota: FaturadoRow };
@@ -190,8 +194,20 @@ interface Props {
   /** Decisão 247: os honorários padrão de cada cliente, de onde nascem os
    *  honorários do save avulso. */
   honorariosPorCliente: Record<string, number>;
-  /** Fecha o formulário e abre o Faturar da linha do envio deste job. */
-  onFaturarPeloEnvio: (jobId: string) => void;
+  /** Decisão 288: o Novo faturamento troca de forma — o job escolhido com
+   *  envio da produção vira o Faturar do envio; de lá, outro job (ou outro
+   *  vínculo) volta ao Novo. */
+  onTrocarNovo: (d: {
+    jobId?: string;
+    mes?: string | null;
+    vinculo?: "job" | "save" | "sem_job";
+    de: "avulso" | "adicional";
+  }) => void;
+  /** Decisão 288: abre a Planilha Interna do job, editável, por cima do
+   *  Faturar. Sem a permissão, nulo (o botão some). */
+  onVerPlanilha?: (job: { jobId: string; codigo: string; nome: string; valorAtual: number; mes: string | null }) => void;
+  /** Decisão 288: o "Ajustar valor" — o valor certo da nota, e a planilha. */
+  onAjustarValor?: (alvo: { jobId: string; codigo: string; nome: string; valorAtual: number; mes: string | null }) => void;
   /** Decisão 256: a última retenção de cada cliente (a mesma da baixa). */
   ultimasRetencoes: Record<string, { referencia: string; data: string; aliquotas: Record<string, number> }>;
 }
@@ -477,6 +493,54 @@ function Segmentado<T extends string>({
 // O formulário
 // ---------------------------------------------------------------------------
 
+/**
+ * Decisão 288: "Ajustar valor" e "Planilha", ao lado do job na nota. O
+ * Ajustar só no Valor integral (no parcial não há o que ajustar); os dois
+ * só para quem edita a planilha pelo Faturamento.
+ */
+function BotoesDaPlanilha({
+  job,
+  onVerPlanilha,
+  onAjustarValor,
+}: {
+  job: { jobId: string; codigo: string; nome: string; valorAtual: number; mes: string | null };
+  onVerPlanilha?: Props["onVerPlanilha"];
+  onAjustarValor?: Props["onAjustarValor"];
+}) {
+  if (!onVerPlanilha && !onAjustarValor) return null;
+  const classe =
+    "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-white px-2 text-[11.5px] font-semibold text-muted-foreground transition-colors hover:border-california-red/40 hover:text-foreground";
+  return (
+    <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+      {onAjustarValor && (
+        <button
+          type="button"
+          title="Digitar o valor certo a faturar e ajustar a planilha"
+          onClick={() => onAjustarValor(job)}
+          className={classe}
+        >
+          <Scale className="h-3.5 w-3.5" />
+          Ajustar valor
+        </button>
+      )}
+      {onVerPlanilha && (
+        <button
+          type="button"
+          title="Ver ou editar a Planilha Interna do job"
+          onClick={() => onVerPlanilha(job)}
+          className={classe}
+        >
+          <Sheet className="h-3.5 w-3.5" />
+          Planilha
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Referência estável: fora do Faturar do envio não há linhas. */
+const SEM_LINHAS: FaturamentoPendenteRow[] = [];
+
 function FormularioDeFaturar({
   state,
   onClose,
@@ -493,7 +557,9 @@ function FormularioDeFaturar({
   jobs,
   cnpjsPorCliente,
   honorariosPorCliente,
-  onFaturarPeloEnvio,
+  onTrocarNovo,
+  onVerPlanilha,
+  onAjustarValor,
   ultimasRetencoes,
 }: Props & { state: Exclude<DrawerState, { modo: "leitura" }> }) {
   const router = useRouter();
@@ -506,10 +572,15 @@ function FormularioDeFaturar({
   // Novo faturamento abre direto no Job, sem a escolha.
   // Decisão 247: "Save avulso" é a avulsa sem job cujo valor vira crédito
   // do cliente, consumido depois nos jobs dele.
-  const [vinculoEscolhido, setVinculo] = React.useState<"job" | "save" | "sem_job">("job");
+  const [vinculoEscolhido, setVinculo] = React.useState<"job" | "save" | "sem_job">(
+    state.modo === "avulso" ? (state.vinculoInicial ?? "job") : "job",
+  );
   const adicional = state.modo === "adicional" || (state.modo === "avulso" && vinculoEscolhido === "job");
   const avulso = state.modo === "avulso" || adicional;
-  const linhas = state.modo === "origem" ? state.linhas : [];
+  const linhas = state.modo === "origem" ? state.linhas : SEM_LINHAS;
+  // Decisão 288: o Faturar do envio aberto pelo Novo faturamento mantém o
+  // título e, em cima, o vínculo e o job, trocáveis.
+  const doNovo = state.modo === "origem" ? state.doNovo : undefined;
   const primeira = linhas[0] ?? null;
   // Decisão 188: a nota do envio em lote, quando todas as linhas são dela. É
   // UMA nota pedida pelo cliente, com a parte de cada job: tomador, CNPJ,
@@ -603,6 +674,9 @@ function FormularioDeFaturar({
 
   // ---- Valor e classificação (avulsa) ---------------------------------------
   const [avValor, setAvValor] = React.useState(state.modo === "adicional" ? (state.valorInicial ?? 0) : 0);
+  // Decisão 288: no Novo faturamento, Valor integral × Faturamento parcial,
+  // como no Faturar do envio.
+  const [modoNovo, setModoNovo] = React.useState<"total" | "parcial">("total");
   const [avTipoId, setAvTipoId] = React.useState("");
   const [avSubtipoId, setAvSubtipoId] = React.useState("");
   // O save avulso sai sempre em 01 · Receita · Save (decisão 247), e o
@@ -627,6 +701,19 @@ function FormularioDeFaturar({
     Object.fromEntries(linhas.map((l) => [l.envio_parcela_id ?? l.origem_id, l.saldo])),
   );
   const notasAtivas = new Set(itensAtivos.map(chaveNota)).size;
+  // Decisão 288: o "Ajustar valor" leva o job inteiro ao valor da nota. Só
+  // quando esta nota cobre tudo o que o job tem a faturar no envio: na nota
+  // do lote (a parte do job) e no envio dividido em notas, o ajuste se
+  // repartiria pelas outras notas — ali fica só o botão Planilha. Fora do
+  // job encerrado, que não muda mais.
+  const notaCobreOJobInteiro = (jobId: string) => {
+    const job = jobPorId.get(jobId);
+    if (!job || job.encerrado) return false;
+    const doJob = itensAtivos.filter((x) => (x.job_id ?? x.origem_id) === jobId);
+    // No mensal, cada mês é a sua nota.
+    if (doJob.some((x) => x.mes_referencia)) return true;
+    return Math.abs(centavos(doJob.reduce((t, x) => t + x.saldo, 0)) - centavos(job.a_faturar_no_envio)) < 0.01;
+  };
   const jobsAtivos = new Set(itensAtivos.map((l) => l.origem_id)).size;
   // A PO da nota de job (decisão 234): uma por job (e mês), já com o que a
   // produção mandou no envio; o financeiro completa ou troca aqui. BV não
@@ -892,14 +979,16 @@ function FormularioDeFaturar({
   // ---- Parcelas ---------------------------------------------------------------
   // As parcelas que o usuário edita. Com recebido antes da NF, a parcela 1
   // não está aqui: ela é o recebido, travada, e entra na frente.
-  const [parcelas, setParcelas] = React.useState<Parcela[]>(() => {
-    const antesInicial = somaDosRecebidos(recebidosDasLinhas(linhas, recebidosAntes));
+  // As parcelas que a nota destas linhas abre. Decisão 288: a mesma conta
+  // refaz as parcelas quando a planilha muda com o Faturar aberto.
+  function parcelasDasLinhas(ls: FaturamentoPendenteRow[]): Parcela[] {
+    const antesInicial = somaDosRecebidos(recebidosDasLinhas(ls, recebidosAntes));
     // A nota do lote (decisão 188): as partes dos jobs vencem juntas — cada
     // data vira uma parcela, com a soma das partes, e o recebido antes
     // abatido em ordem.
     if (loteDaNota) {
       const porData = new Map<string, number>();
-      for (const l of linhas) {
+      for (const l of ls) {
         const data = l.data_prevista ?? format(addDays(new Date(), 30), "yyyy-MM-dd");
         porData.set(data, centavos((porData.get(data) ?? 0) + l.saldo));
       }
@@ -915,9 +1004,9 @@ function FormularioDeFaturar({
     }
     // Uma nota do envio com vários vencimentos (decisão 123): cada
     // vencimento vira uma parcela, com o recebido antes abatido em ordem.
-    if (umaNotaSo && linhas.length > 1) {
+    if (umaNotaSo && ls.length > 1) {
       let resta = antesInicial;
-      return linhas
+      return ls
         .map((l) => {
           const usa = Math.min(l.saldo, resta);
           resta = centavos(resta - usa);
@@ -928,19 +1017,58 @@ function FormularioDeFaturar({
         })
         .filter((p) => p.valor > 0.004);
     }
-    const resto = centavos((primeira?.saldo ?? 0) - antesInicial);
+    const resto = centavos((ls[0]?.saldo ?? 0) - antesInicial);
     if (antesInicial > 0 && resto <= 0.004) return [];
     return [
       {
         valor: resto,
-        data_vencimento: primeira?.data_prevista ?? format(addDays(new Date(), 30), "yyyy-MM-dd"),
+        data_vencimento: ls[0]?.data_prevista ?? format(addDays(new Date(), 30), "yyyy-MM-dd"),
       },
     ];
-  });
+  }
+  const [parcelas, setParcelas] = React.useState<Parcela[]>(() => parcelasDasLinhas(linhas));
   // Enquanto houver UMA parcela, ela espelha o que falta da nota.
   React.useEffect(() => {
     setParcelas((a) => (a.length === 1 ? [{ ...a[0], valor: Math.max(restoNf, 0) }] : a));
   }, [restoNf]);
+
+  // Decisão 288: a planilha mudou com o Faturar aberto (o "Editar planilha"
+  // do Faturamento) e as parcelas do envio se refizeram. A linha que estava
+  // no valor cheio vai para o valor novo — a parcial fica como a pessoa
+  // deixou —, e as parcelas da nota também, quando ninguém as mexeu (com
+  // uma parcela só, o efeito acima já cuida). Até a decisão 288 a soma das
+  // parcelas ficava no valor antigo.
+  const linhasAntes = React.useRef(linhas);
+  React.useEffect(() => {
+    const anteriores = linhasAntes.current;
+    linhasAntes.current = linhas;
+    const antes: Record<string, number> = Object.fromEntries(
+      anteriores.map((l) => [l.envio_parcela_id ?? l.origem_id, l.saldo]),
+    );
+    const trocas = linhas
+      .map((l) => ({ k: l.envio_parcela_id ?? l.origem_id, l }))
+      .filter(
+        ({ k, l }) =>
+          antes[k] !== undefined &&
+          Math.abs(antes[k] - l.saldo) > 0.004 &&
+          Math.abs((valores[k] ?? 0) - antes[k]) < 0.005,
+      )
+      .map(({ k, l }) => ({ k, para: l.saldo }));
+    if (trocas.length === 0) return;
+    setValores((v) => ({ ...v, ...Object.fromEntries(trocas.map((t) => [t.k, t.para])) }));
+    // As parcelas que ninguém mexeu (iguais às que as linhas de antes
+    // abriam) passam às das linhas novas; as editadas ficam.
+    setParcelas((ps) => {
+      if (ps.length < 2) return ps;
+      const deAntes = parcelasDasLinhas(anteriores);
+      const intactas =
+        deAntes.length === ps.length &&
+        deAntes.every((p, i) => Math.abs(p.valor - ps[i].valor) < 0.005 && p.data_vencimento === ps[i].data_vencimento);
+      return intactas ? parcelasDasLinhas(linhas) : ps;
+    });
+    // `valores` é lido no momento da troca, não é gatilho.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linhas]);
   const somaParcelas = antesTotal + parcelas.reduce((s, p) => s + p.valor, 0);
   const somaOk = Math.abs(somaParcelas - totalNf) < 0.01;
   function aplicarParcelamento(n: number) {
@@ -1037,6 +1165,25 @@ function FormularioDeFaturar({
   const previstoDoResumo = mensal ? (mesSel?.faturamento ?? 0) : (jobRef?.faturamento_previsto ?? 0);
   const jaFaturadoDoResumo = mensal ? (mesSel?.ja_faturado ?? 0) : (jobRef?.ja_faturado ?? 0);
   const faltaFaturarDoJob = jobRef ? centavos(previstoDoResumo - jaFaturadoDoResumo) : 0;
+  // Decisão 288: no Valor integral, a nota é o que falta faturar do job (ou
+  // do mês) — como o envio traz o valor do GP —, e segue a planilha quando
+  // ela muda com o formulário aberto.
+  React.useEffect(() => {
+    if (!adicional || !jobRef || modoNovo !== "total") return;
+    const alvo = Math.max(0, faltaFaturarDoJob);
+    if (Math.abs(avValor - alvo) > 0.004) setAvValor(alvo);
+  }, [adicional, jobRef, modoNovo, faltaFaturarDoJob, avValor]);
+  // Decisão 288: escolhido um job que a produção já enviou, o formulário
+  // vira o Faturar do envio — sem o aviso "fature pelo envio" de antes.
+  React.useEffect(() => {
+    if (!temEnvioPendente || !jobRef) return;
+    onTrocarNovo({
+      jobId: jobRef.id,
+      mes: mesSel?.mes ?? null,
+      de: state.modo === "adicional" ? "adicional" : "avulso",
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [temEnvioPendente, jobRef?.id, mesSel?.mes]);
   // O job que gera save: a nota cobre primeiro o faturamento do job, e o que
   // passar disso é saldo em save (como no Faturar do envio, decisão 028).
   const saldoProprioDoJob = jobRef
@@ -1282,7 +1429,11 @@ function FormularioDeFaturar({
   }
 
   // ---- Textos -----------------------------------------------------------------
-  const titulo = state.modo === "avulso"
+  const titulo = doNovo === "avulso"
+    ? "Faturamento"
+    : doNovo === "adicional"
+    ? "Novo faturamento"
+    : state.modo === "avulso"
     ? "Faturamento"
     : adicional
     ? "Novo faturamento"
@@ -1467,27 +1618,24 @@ function FormularioDeFaturar({
           </div>
         )}
       </div>
-      {jobRef && temEnvioPendente && (
-        <div
-         
-          className="flex items-center gap-3 rounded-lg border border-california-red/35 bg-california-red/[0.06] px-3.5 py-2.5 text-[12.5px] text-california-red"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">
-              O GP enviou {formatMoney(envioDoJob)} do {jobRef.codigo}
-              {mesSel ? ` (${rotuloMes(mesSel.mes)})` : ""} para faturamento, ainda sem nota.
-            </p>
-            <p>A nota deste job sai pelo Faturar do envio.</p>
+      {/* Decisão 288: o job com envio da produção não para mais num aviso
+          "Faturar pelo envio": o formulário vira o Faturar do envio. */}
+      {jobRef && (!mensal || mesSel) && !temEnvioPendente && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="ml-auto">
+            <Segmentado<"total" | "parcial">
+              valor={modoNovo}
+              opcoes={[
+                ["total", "Valor integral"],
+                ["parcial", "Faturamento parcial"],
+              ]}
+              onChange={(m) => {
+                setModoNovo(m);
+                setErro(null);
+                if (m === "total") setAvValor(Math.max(0, faltaFaturarDoJob));
+              }}
+            />
           </div>
-          <button
-            type="button"
-            onClick={() => onFaturarPeloEnvio(jobRef.id)}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-700 px-3 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-emerald-800"
-          >
-            <FileCheck2 className="h-3.5 w-3.5" />
-            Faturar pelo envio
-          </button>
         </div>
       )}
       {jobRef && (!mensal || mesSel) && !temEnvioPendente && (
@@ -1538,29 +1686,40 @@ function FormularioDeFaturar({
                 </span>
               )}
             </div>
+            <BotoesDaPlanilha
+              job={{ jobId: jobRef.id, codigo: jobRef.codigo, nome: jobRef.nome, valorAtual: Math.max(0, faltaFaturarDoJob), mes: mesSel?.mes ?? null }}
+              onVerPlanilha={onVerPlanilha}
+              onAjustarValor={modoNovo === "total" && !jobRef.encerrado ? onAjustarValor : undefined}
+            />
             <div className="flex shrink-0 flex-col items-end gap-1.5">
-              <span className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Faturar agora</span>
-              <div className="w-[148px]">
-                <MoneyInput
-                  id="av-valor"
-                  value={avValor}
-                  onValueChange={(v) => {
-                    setAvValor(v);
-                    setErro(null);
-                  }}
-                />
-              </div>
-              {faltaFaturarDoJob > 0.004 && Math.abs(avValor - faltaFaturarDoJob) > 0.004 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAvValor(faltaFaturarDoJob);
-                    setErro(null);
-                  }}
-                  className="rounded-md border border-border bg-white px-2 py-1 text-[10.5px] font-semibold text-muted-foreground transition-colors hover:border-california-red/40 hover:text-foreground"
-                >
-                  Tudo o que falta
-                </button>
+              {/* Decisão 288: como no Faturar do envio — o valor integral
+                  fixo, ou o parcial digitado. */}
+              {modoNovo === "total" ? (
+                <span className="whitespace-nowrap font-mono text-sm font-bold">{formatMoney(avValor)}</span>
+              ) : (
+                <>
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Faturar agora</span>
+                  <div className="w-[148px]">
+                    <MoneyInput
+                      id="av-valor"
+                      value={avValor}
+                      onValueChange={(v) => {
+                        setAvValor(v);
+                        setErro(null);
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvValor(Math.round(Math.max(0, faltaFaturarDoJob) * 50) / 100);
+                      setErro(null);
+                    }}
+                    className="rounded-md border border-border bg-white px-2 py-1 text-[10.5px] font-semibold text-muted-foreground transition-colors hover:border-california-red/40 hover:text-foreground"
+                  >
+                    50% do valor
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -1848,6 +2007,44 @@ function FormularioDeFaturar({
     )
   ) : (
     <div className="space-y-3">
+      {doNovo && (
+        <div className="space-y-3">
+          {doNovo === "avulso" && (
+            <Segmentado<"job" | "save" | "sem_job">
+              valor="job"
+              opcoes={[
+                ["job", "Job"],
+                ["save", "Save avulso"],
+                ["sem_job", "Sem job"],
+              ]}
+              onChange={(v) => {
+                if (v !== "job") onTrocarNovo({ vinculo: v, de: doNovo });
+              }}
+            />
+          )}
+          <div className="grid grid-cols-2 items-end gap-x-5 gap-y-3.5">
+            <Campo rotulo="Job" obrigatorio>
+              <Combobox
+                items={jobs.map((j) => ({
+                  value: j.id,
+                  label: `${j.codigo} · ${j.nome}`,
+                  descricao: `${nomeDoCliente(j.cliente_id)} · ${nomeDaEmpresa(j.empresa_id)} · ${nomeDaRegional(j.regional_id)}${
+                    j.encerrado ? " · encerrado" : ""
+                  }`,
+                  busca: `${j.codigo} ${j.nome} ${nomeDoCliente(j.cliente_id)}`,
+                }))}
+                value={primeira?.job_id ?? primeira?.origem_id ?? null}
+                onChange={(v) => {
+                  if (v && v !== (primeira?.job_id ?? primeira?.origem_id)) onTrocarNovo({ jobId: v, de: doNovo });
+                }}
+                placeholder="Selecione o job que esta nota fatura"
+                buscaPlaceholder="Escreva o código, o nome ou o cliente"
+                className={COMBOBOX_COMO_SELECT}
+              />
+            </Campo>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <div className="ml-auto">
           <Segmentado<"total" | "parcial">
@@ -1949,6 +2146,28 @@ function FormularioDeFaturar({
                   <span className="whitespace-nowrap font-mono text-sm font-bold">{formatMoney(l.saldo)}</span>
                 )}
               </div>
+              {l.origem_tipo === "job" &&
+                itensAtivos.findIndex((x) => (x.job_id ?? x.origem_id) === (l.job_id ?? l.origem_id)) === idx && (
+                  <BotoesDaPlanilha
+                    job={{
+                      jobId: l.job_id ?? l.origem_id,
+                      codigo: l.codigo ?? "",
+                      nome: l.descricao,
+                      valorAtual: centavos(
+                        itensAtivos
+                          .filter((x) => (x.job_id ?? x.origem_id) === (l.job_id ?? l.origem_id))
+                          .reduce((t, x) => t + x.saldo, 0),
+                      ),
+                      mes: l.mes_referencia ?? null,
+                    }}
+                    onVerPlanilha={onVerPlanilha}
+                    onAjustarValor={
+                      modoValor === "total" && !loteDaNota && notaCobreOJobInteiro(l.job_id ?? l.origem_id)
+                        ? onAjustarValor
+                        : undefined
+                    }
+                  />
+                )}
               <BotaoInfo
                 className="shrink-0"
                 onClick={() =>

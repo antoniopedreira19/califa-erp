@@ -399,6 +399,18 @@ interface Props {
    *  produção e onde ninguém edita. Obrigatória pelo mesmo motivo de
    *  `interno`. */
   edicaoDoFinanceiro: EdicaoDoFinanceiro | null;
+  /** Decisão 288: a alteração do financeiro foi gravada — a planilha aberta
+   *  pelo Faturamento avisa quem a abriu. `seguir`: a pessoa escolheu
+   *  "Confirmar e faturar". */
+  onAlteracaoGravada?: (seguir: boolean) => void;
+  /** Decisão 288: a planilha aberta pelo Faturamento — o pop-up de
+   *  confirmação ganha o "Confirmar e faturar"; `so`: aberta de dentro do
+   *  Faturar, é o único botão. */
+  seguirParaFaturamento?: { so: boolean };
+  /** Decisão 288: o "Ajustar na linha mais rentável" põe este R$ unitário na
+   *  linha (`jobs_itens_orcado.id`) do rascunho do "Editar planilha" — que
+   *  liga se estiver desligado. `pedido` muda a cada clique. */
+  ajusteNoRascunho?: { linhaId: string; unitario: number; pedido: number } | null;
   /** Decisão 259: os pagamentos atrasados do job fechado — a liberação do
    *  financeiro e o que ela permite na planilha. Nulo fora da página do job
    *  (abertura). */
@@ -705,6 +717,9 @@ function PlanilhaDoJob({
   pagamentos,
   confirmarSaidaParaOrcamento,
   edicaoDoFinanceiro,
+  onAlteracaoGravada,
+  seguirParaFaturamento,
+  ajusteNoRascunho = null,
   pagamentosAtrasados = null,
   parametrosDoJob,
   aberturaDoJob,
@@ -1146,6 +1161,7 @@ function PlanilhaDoJob({
   async function confirmarEdicaoDoFinanceiro(
     motivo: string,
     recebimentosNovos: Array<{ mes: string | null; data_prevista: string }>,
+    seguir = false,
   ) {
     setSalvando(true);
     setErroErrata(null);
@@ -1183,6 +1199,7 @@ function PlanilhaDoJob({
     setConfirmando(false);
     errata.descartar();
     router.refresh();
+    onAlteracaoGravada?.(seguir);
   }
 
   async function confirmarErrata(descricao: string) {
@@ -1440,6 +1457,25 @@ function PlanilhaDoJob({
       ? "Todos os meses do job já têm nota emitida: o orçado não muda mais pelo financeiro."
       : null);
   const podeEditarOrcado = modoFinanceiro && motivoEdicaoTravada === null;
+
+  // Decisão 288: o ajuste ao valor a faturar entra no rascunho do "Editar
+  // planilha", como se a pessoa digitasse o R$ unitário na linha. Liga a
+  // edição primeiro (os campos do rascunho nascem no `ligar`) e põe o valor
+  // no render seguinte. Cada pedido entra uma vez só.
+  const ajusteAplicado = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    if (!ajusteNoRascunho || ajusteAplicado.current === ajusteNoRascunho.pedido) return;
+    if (!modoFinanceiro || pagamentos || motivoEdicaoTravada !== null) return;
+    if (!errata.ativo) {
+      setOrcadoVisivel(true);
+      errata.ligar();
+      return;
+    }
+    ajusteAplicado.current = ajusteNoRascunho.pedido;
+    errata.editarCampo(ajusteNoRascunho.linhaId, "unitario", paraEdicao(ajusteNoRascunho.unitario));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ajusteNoRascunho, errata.ativo]);
+
   /** O mês que fecha para quem edita nesta tela: na errata, o mês enviado;
    *  na edição do financeiro, o mês com nota. */
   const mesTravado = (mesId: string) =>
@@ -2909,10 +2945,10 @@ function PlanilhaDoJob({
         parametros={camposDosParametros}
         revisao={emRevisao ? registroDaRevisao.current : null}
         planejadoAcompanha={interno && !pagamentos}
-        naAbertura={job.status === "aguardando_abertura"}
         salvando={salvando}
         erro={erroErrata}
         onConfirmar={confirmarEdicaoDoFinanceiro}
+        seguir={emRevisao ? undefined : seguirParaFaturamento}
       />
 
       {/* A alteração entrou e a revisão da abertura não (opção C): raro —
