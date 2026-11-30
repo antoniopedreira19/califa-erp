@@ -884,7 +884,13 @@ export function PainelPPsItem({
               </span>
               {aEmitir.map((a) => {
                 const c = comiteDoCartao(a);
-                const prazoOk = vencimentoAceitaEnvio(a.dados.prazo_pagamento, hoje, feriados);
+                // Decisão 291: PP de verba dispensa a data-limite.
+                const prazoOk = vencimentoAceitaEnvio(
+                  a.dados.prazo_pagamento,
+                  hoje,
+                  feriados,
+                  a.dados.verba_producao === true,
+                );
                 const botaoComite = (
                   <button
                     type="button"

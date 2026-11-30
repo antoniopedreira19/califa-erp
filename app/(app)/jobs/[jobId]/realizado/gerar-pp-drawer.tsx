@@ -96,6 +96,7 @@ import {
   hojeEmSaoPauloIso,
   isoParaBr,
   ppAceitaQuarta,
+  ppDispensaPrazoDeEnvio,
   primeiraDataPossivelDoPrazo,
   primeiraJanelaComEnvioAberto,
   vencimentoAceitaEnvio,
@@ -733,6 +734,9 @@ export function GerarPPDrawer({
   /** A PP pode cair numa quarta de exceções: a urgente (decisão 172) e,
    *  desde 16/10/2026, a verba, urgente ou não. */
   const quartaLiberada = ppAceitaQuarta({ urgente, verba: verbaProducao });
+  /** A verba dispensa a data-limite de envio (decisão 291): o calendário
+   *  acende qualquer janela/quarta até a do próprio dia do vencimento. */
+  const semPrazoDeEnvio = ppDispensaPrazoDeEnvio({ verba: verbaProducao });
   const [justificativa, setJustificativa] = React.useState("");
   const [faltaJustificativa, setFaltaJustificativa] = React.useState(false);
   // Decisão 152: os anexos com tipo, número e, na NF, os dados dela. O
@@ -1218,8 +1222,9 @@ export function GerarPPDrawer({
       return;
     }
     // A data salva que perdeu o prazo de envio ainda se salva, mas não gera
-    // PP (decisão 157) — o servidor diria o mesmo na revisão.
-    if (gerar && prazoPagamento && !vencimentoAceitaEnvio(prazoPagamento, hoje, feriados)) {
+    // PP (decisão 157) — o servidor diria o mesmo na revisão. Verba dispensa
+    // a data-limite (decisão 291).
+    if (gerar && prazoPagamento && !vencimentoAceitaEnvio(prazoPagamento, hoje, feriados, semPrazoDeEnvio)) {
       setErro(
         `O prazo de envio do vencimento ${isoParaBr(prazoPagamento)} já passou. Escolha outra data para gerar a PP.`,
       );
@@ -1415,11 +1420,11 @@ export function GerarPPDrawer({
       );
       return false;
     }
-    if (prazoPagamento !== prazoOriginal && !vencimentoAceitaEnvio(prazoPagamento, hoje, feriados)) {
+    if (prazoPagamento !== prazoOriginal && !vencimentoAceitaEnvio(prazoPagamento, hoje, feriados, semPrazoDeEnvio)) {
       setErro(
         ehJanelaDePagamento(prazoPagamento)
-          ? `O prazo de envio do vencimento ${isoParaBr(prazoPagamento)} já passou: o financeiro recebe a PP até 15 dias antes da janela. A primeira data possível hoje é ${isoParaBr(primeiraDataPossivelDoPrazo(hoje, feriados, quartaLiberada))}.`
-          : `A quarta ${isoParaBr(prazoPagamento)} só podia ser escolhida até a sexta anterior. A primeira data possível hoje é ${isoParaBr(primeiraDataPossivelDoPrazo(hoje, feriados, quartaLiberada))}.`,
+          ? `O prazo de envio do vencimento ${isoParaBr(prazoPagamento)} já passou: o financeiro recebe a PP até 15 dias antes da janela. A primeira data possível hoje é ${isoParaBr(primeiraDataPossivelDoPrazo(hoje, feriados, quartaLiberada, semPrazoDeEnvio))}.`
+          : `A quarta ${isoParaBr(prazoPagamento)} só podia ser escolhida até a sexta anterior. A primeira data possível hoje é ${isoParaBr(primeiraDataPossivelDoPrazo(hoje, feriados, quartaLiberada, semPrazoDeEnvio))}.`,
       );
       return false;
     }
@@ -2213,11 +2218,11 @@ export function GerarPPDrawer({
                     name="prazo_pagamento"
                     defaultValue={prazoPagamento}
                     onDateChange={(date) => mudarPrazo(dateToIso(date))}
-                    dateDisabled={diaForaDaJanela(hoje, prazoOriginal, feriados, quartaLiberada)}
-                    diasMarcados={quartaMarcada(hoje, feriados, quartaLiberada)}
+                    dateDisabled={diaForaDaJanela(hoje, prazoOriginal, feriados, quartaLiberada, semPrazoDeEnvio)}
+                    diasMarcados={quartaMarcada(hoje, feriados, quartaLiberada, semPrazoDeEnvio)}
                     legenda={quartaLiberada ? <LegendaDaQuarta /> : undefined}
                   />
-                  <EnvioAte vencimento={prazoPagamento} feriados={feriados} />
+                  <EnvioAte vencimento={prazoPagamento} feriados={feriados} semPrazoDeEnvio={semPrazoDeEnvio} />
                   {urgente && !prazoPagamento && (
                     <p className="text-[11px] leading-snug text-california-red">
                       Escolha o prazo de novo: as quartas de exceções estão liberadas.
@@ -2327,6 +2332,7 @@ export function GerarPPDrawer({
                 hojeIso={hoje}
                 feriados={feriados}
                 quartaLiberada={quartaLiberada}
+                semPrazoDeEnvio={semPrazoDeEnvio}
               />
               {avisoQuarta && <AvisoQuartaSemUrgencia de={avisoQuarta.de} para={avisoQuarta.para} />}
 

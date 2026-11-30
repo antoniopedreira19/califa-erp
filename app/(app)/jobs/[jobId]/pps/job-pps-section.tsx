@@ -890,7 +890,7 @@ export function JobPPsSection({
   function travaDoEnvio(pp: PedidoCompraNaLista): string | null {
     if (envioBloqueadoPor) return envioBloqueadoPor;
     const perdido = prazoDeEnvioPerdido(
-      { prazoPagamento: pp.prazo_pagamento, geradaEm: pp.created_at },
+      { prazoPagamento: pp.prazo_pagamento, geradaEm: pp.created_at, verbaProducao: pp.verba_producao },
       hoje,
       feriados,
     );

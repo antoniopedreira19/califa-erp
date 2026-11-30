@@ -40,19 +40,26 @@ export function diaForaDaJanela(
   original?: string | null,
   feriados: string[] = [],
   quartaLiberada = false,
+  semPrazoDeEnvio = false,
 ) {
   return (date: Date) => {
     const iso = format(date, "yyyy-MM-dd");
     if (original && iso === original.slice(0, 10)) return false;
-    return tipoDoPrazo(iso, hojeIso, feriados, quartaLiberada) === null;
+    return tipoDoPrazo(iso, hojeIso, feriados, quartaLiberada, semPrazoDeEnvio) === null;
   };
 }
 
 /** Os dias que ganham o ponto no calendário: as quartas de exceções abertas
  *  (só na PP urgente e na verba). */
-export function quartaMarcada(hojeIso: string, feriados: string[], quartaLiberada: boolean) {
+export function quartaMarcada(
+  hojeIso: string,
+  feriados: string[],
+  quartaLiberada: boolean,
+  semPrazoDeEnvio = false,
+) {
   return (date: Date) =>
-    quartaLiberada && tipoDoPrazo(format(date, "yyyy-MM-dd"), hojeIso, feriados, true) === "quarta";
+    quartaLiberada &&
+    tipoDoPrazo(format(date, "yyyy-MM-dd"), hojeIso, feriados, true, semPrazoDeEnvio) === "quarta";
 }
 
 /** A legenda do ponto, embaixo do calendário. */
@@ -86,6 +93,7 @@ export function AvisoPrazoDeEnvioPerdido({
   hojeIso,
   feriados,
   quartaLiberada = false,
+  semPrazoDeEnvio = false,
 }: {
   prazo: string;
   hojeIso: string;
@@ -93,7 +101,11 @@ export function AvisoPrazoDeEnvioPerdido({
   /** Na PP urgente e na verba, a primeira data possível pode ser uma
    *  quarta (172). */
   quartaLiberada?: boolean;
+  /** A verba dispensa a data-limite de envio (decisão 291): o aviso nunca
+   *  aparece. */
+  semPrazoDeEnvio?: boolean;
 }) {
+  if (semPrazoDeEnvio) return null;
   // A quarta de exceções também tem data-limite (decisão 172).
   const limite = prazo ? dataLimiteDeEnvio(prazo, feriados) : null;
   if (!limite) return null;

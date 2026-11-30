@@ -12,6 +12,10 @@ vencimento").
 §3 (datas das parcelas travadas) e §5 ("a urgência não libera prazo fora
 das janelas"), e a [157](157-prazo-de-envio-da-pp.md) §6 (a mesma regra no
 prazo de envio).
+**Revista por:** a [291](291-verba-dispensa-prazo-de-envio.md) (30/11/2026):
+a verba deixou de ter data-limite de envio — a quarta e a janela ficam
+abertas até o próprio dia do vencimento. A sexta anterior continua valendo
+só para a PP urgente sem verba.
 **Migration:** nenhuma. Não há regra de janela no banco: as travas são das
 Server Actions.
 

@@ -69,18 +69,40 @@ export function useFeriadosNacionais(): string[] {
  * pode ser enviada. A PP gerada antes de 08/10/2026 não segue a regra.
  */
 export function prazoDeEnvioPerdido(
-  pp: { prazoPagamento: string; geradaEm: string },
+  pp: { prazoPagamento: string; geradaEm: string; verbaProducao?: boolean },
   hojeIso: string,
   feriados: string[],
 ): { limite: string | null } | null {
+  // Verba dispensa data-limite (decisão 291): nunca há prazo a "perder".
+  if (pp.verbaProducao) return null;
   if (!ppSegueOPrazoDeEnvio(pp.geradaEm)) return null;
   if (vencimentoAceitaEnvio(pp.prazoPagamento, hojeIso, feriados)) return null;
   return { limite: dataLimiteDeEnvio(pp.prazoPagamento, feriados) };
 }
 
 /** "Envio ao financeiro até 23/10/2026", embaixo do prazo do formulário. Na
- *  quarta de exceções: "Quarta de exceções · envio até 16/10/2026." */
-export function EnvioAte({ vencimento, feriados }: { vencimento: string; feriados: string[] }) {
+ *  quarta de exceções: "Quarta de exceções · envio até 16/10/2026." Na verba
+ *  (decisão 291), não há data-limite: a legenda muda para "Sem prazo: envie
+ *  até o dia do vencimento." */
+export function EnvioAte({
+  vencimento,
+  feriados,
+  semPrazoDeEnvio = false,
+}: {
+  vencimento: string;
+  feriados: string[];
+  semPrazoDeEnvio?: boolean;
+}) {
+  if (semPrazoDeEnvio) {
+    if (!vencimento) return null;
+    const naQuarta = !ehJanelaDePagamento(vencimento);
+    return (
+      <p className="text-[11px] leading-snug text-muted-foreground">
+        {naQuarta && <span className="font-medium text-california-red">Quarta de exceções</span>}
+        {naQuarta ? " · " : ""}Sem prazo: envie até {isoParaBr(vencimento)}.
+      </p>
+    );
+  }
   const limite = vencimento ? dataLimiteDeEnvio(vencimento, feriados) : null;
   if (!limite) return null;
   if (!ehJanelaDePagamento(vencimento)) {

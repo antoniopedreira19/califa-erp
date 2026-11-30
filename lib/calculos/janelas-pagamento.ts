@@ -205,12 +205,18 @@ const PRAZOS_DE_ENVIO_PRORROGADOS: Readonly<Record<string, string>> = {
   "2026-11-20": "2026-11-06",
 };
 
-/** Hoje ainda dá para enviar uma PP com este vencimento? */
+/** Hoje ainda dá para enviar uma PP com este vencimento? Na verba (ver
+ *  `ppDispensaPrazoDeEnvio`), não há data-limite: o envio vale até o próprio
+ *  dia do vencimento, inclusive. */
 export function vencimentoAceitaEnvio(
   vencimentoIso: string,
   hojeIso: string,
   feriados: Iterable<string> = [],
+  semPrazoDeEnvio = false,
 ): boolean {
+  if (semPrazoDeEnvio) {
+    return hojeIso.slice(0, 10) <= vencimentoIso.slice(0, 10);
+  }
   const limite = dataLimiteDeEnvio(vencimentoIso, feriados);
   return limite !== null && hojeIso.slice(0, 10) <= limite;
 }
@@ -309,12 +315,31 @@ export function ppAceitaQuarta(pp: { urgente: boolean; verba: boolean }): boolea
   return pp.urgente || pp.verba;
 }
 
-/** Hoje a quarta ainda aceita PP (urgente ou de verba)? */
+/**
+ * A PP dispensa o prazo de envio ao financeiro? A verba — produção,
+ * alimentação, transporte e reembolso (que também grava `verba_producao`):
+ * o financeiro recebe até o próprio dia do vencimento, inclusive, sem a
+ * data-limite da decisão 157 nem a da quarta (172). Decisão 291, 30/11/2026.
+ */
+export function ppDispensaPrazoDeEnvio(pp: { verba: boolean }): boolean {
+  return pp.verba;
+}
+
+/** Hoje a quarta ainda aceita PP (urgente ou de verba)? Na verba, cai a
+ *  data-limite (sexta anterior): basta que a quarta não seja feriado e não
+ *  esteja no passado (decisão 291). */
 export function quartaDeExcecoesAberta(
   iso: string,
   hojeIso: string,
   feriados: Iterable<string> = [],
+  semPrazoDeEnvio = false,
 ): boolean {
+  if (semPrazoDeEnvio) {
+    if (!ehQuarta(iso)) return false;
+    const uteis = conjuntoDeFeriados(feriados);
+    if (uteis.has(iso.slice(0, 10))) return false;
+    return hojeIso.slice(0, 10) <= iso.slice(0, 10);
+  }
   const limite = dataLimiteDaQuarta(iso, feriados);
   return limite !== null && hojeIso.slice(0, 10) <= limite;
 }
@@ -331,11 +356,12 @@ export function tipoDoPrazo(
   hojeIso: string,
   feriados: Iterable<string>,
   quartaLiberada: boolean,
+  semPrazoDeEnvio = false,
 ): "janela" | "quarta" | null {
   if (!iso || iso.slice(0, 10) < hojeIso.slice(0, 10)) return null;
   const uteis = conjuntoDeFeriados(feriados);
-  if (ehJanelaDePagamento(iso) && vencimentoAceitaEnvio(iso, hojeIso, uteis)) return "janela";
-  if (quartaLiberada && !ehJanelaDePagamento(iso) && quartaDeExcecoesAberta(iso, hojeIso, uteis)) return "quarta";
+  if (ehJanelaDePagamento(iso) && vencimentoAceitaEnvio(iso, hojeIso, uteis, semPrazoDeEnvio)) return "janela";
+  if (quartaLiberada && !ehJanelaDePagamento(iso) && quartaDeExcecoesAberta(iso, hojeIso, uteis, semPrazoDeEnvio)) return "quarta";
   return null;
 }
 
@@ -348,8 +374,20 @@ export function primeiraDataPossivelDoPrazo(
   hojeIso: string,
   feriados: Iterable<string>,
   quartaLiberada: boolean,
+  semPrazoDeEnvio = false,
 ): string {
   const uteis = conjuntoDeFeriados(feriados);
+  // Na verba (sem prazo de envio), a primeira data possível é o próprio
+  // "hoje", se for janela ou quarta, ou a próxima janela/quarta — percorre
+  // dia a dia até encontrar.
+  if (semPrazoDeEnvio) {
+    let ms = isoParaUtc(hojeIso)!;
+    for (let i = 0; i < 400; i++, ms += DIA_MS) {
+      const iso = utcParaIso(ms);
+      if (tipoDoPrazo(iso, hojeIso, uteis, quartaLiberada, true) !== null) return iso;
+    }
+    return primeiraJanelaComEnvioAberto(hojeIso, uteis);
+  }
   const janela = primeiraJanelaComEnvioAberto(hojeIso, uteis);
   if (!quartaLiberada) return janela;
   let ms = isoParaUtc(hojeIso)!;

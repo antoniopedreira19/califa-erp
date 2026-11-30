@@ -297,6 +297,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 286 | [O avulso pela linha do banco: só "Criar", o título já na linha e a retenção destrinchada (ou o ajuste sem NF)](286-avulso-pela-linha-do-banco-e-retencao-no-lancamento.md) | 2026-11-29 |
 | 288 | [A Planilha Interna editável no faturamento, o ajuste ao valor a faturar e o Novo faturamento como o Faturar do envio](288-planilha-do-job-no-faturamento.md) | 2026-11-30 |
 | 290 | [Pagamento a maior, busca do lançamento e saldo do banco × conciliado na conciliação](290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md) | 2026-11-30 |
+| 291 | [Verba dispensa a data-limite de envio ao financeiro](291-verba-dispensa-prazo-de-envio.md) | 2026-11-30 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

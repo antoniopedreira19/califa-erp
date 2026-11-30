@@ -95,6 +95,7 @@ import {
   ppSegueOPrazoDeEnvio,
   primeiraDataDaProximaParcela,
   ppAceitaQuarta,
+  ppDispensaPrazoDeEnvio,
   primeiraDataPossivelDoPrazo,
   primeiraJanelaComEnvioAberto,
   vencimentoAceitaEnvio,
@@ -636,6 +637,7 @@ function validarVencimentosNasJanelas(
   gravadas: string[],
   feriados: string[],
   quartaLiberada: boolean,
+  semPrazoDeEnvio = false,
 ): string | null {
   const hoje = hojeEmSaoPauloIso();
   for (let i = 0; i < datas.length; i++) {
@@ -664,8 +666,9 @@ function validarVencimentosNasJanelas(
           : `${br} não é uma janela de pagamento. A California paga nos dias 08 e 20 — caindo em fim de semana, na segunda-feira seguinte.`;
       }
       // O prazo de envio (decisão 157; na quarta, a sexta anterior) só pesa
-      // no 1º vencimento: as parcelas seguintes vêm depois dele.
-      const erroPrazo = erroDoPrazoDeEnvio(data, hoje, feriados, quartaLiberada);
+      // no 1º vencimento: as parcelas seguintes vêm depois dele. Na verba
+      // (decisão 291) não há data-limite: hoje <= vencimento basta.
+      const erroPrazo = erroDoPrazoDeEnvio(data, hoje, feriados, quartaLiberada, semPrazoDeEnvio);
       if (erroPrazo) return erroPrazo;
       continue;
     }
@@ -696,10 +699,11 @@ function erroDoPrazoDeEnvio(
   hoje: string,
   feriados: string[],
   quartaLiberada: boolean,
+  semPrazoDeEnvio = false,
 ): string | null {
-  if (vencimentoAceitaEnvio(vencimento, hoje, feriados)) return null;
+  if (vencimentoAceitaEnvio(vencimento, hoje, feriados, semPrazoDeEnvio)) return null;
   const limite = dataLimiteDeEnvio(vencimento, feriados);
-  const primeira = primeiraDataPossivelDoPrazo(hoje, feriados, quartaLiberada);
+  const primeira = primeiraDataPossivelDoPrazo(hoje, feriados, quartaLiberada, semPrazoDeEnvio);
   if (limite && !ehJanelaDePagamento(vencimento)) {
     return `A quarta de exceções ${isoParaBr(vencimento)} fechou em ${isoParaBr(limite)}: ela só pode ser escolhida, e a PP enviada, até a sexta anterior. A primeira data possível hoje é ${isoParaBr(primeira)}.`;
   }
@@ -1831,6 +1835,7 @@ async function finalizarPedidoCompraImpl(
     gravadas,
     await carregarFeriadosNacionais(supabase, session.activeTenant.id),
     ppAceitaQuarta({ urgente: d.urgente === true, verba: d.verba_producao }),
+    ppDispensaPrazoDeEnvio({ verba: d.verba_producao }),
   );
   if (erroJanela) return { ok: false, message: erroJanela };
   const urgencia = camposDeUrgencia(d, null, session.profile.id);
@@ -3647,13 +3652,14 @@ export async function enviarPedidoCompraAoFinanceiro(
     // 172); a quarta tem a sua data-limite, a sexta anterior, na conta de
     // baixo.
     const quartaLiberada = ppAceitaQuarta({ urgente: ppRow.urgente, verba: ppRow.verba_producao });
+    const semPrazoDeEnvio = ppDispensaPrazoDeEnvio({ verba: ppRow.verba_producao });
     if (!quartaLiberada && ehQuarta(prazo) && !ehJanelaDePagamento(prazo)) {
       return {
         ok: false,
         message: `O vencimento ${isoParaBr(prazo)} é uma quarta de exceções, que só vale para verba ou pagamento urgente. Edite a ${ppRow.codigo} e escolha uma janela.`,
       };
     }
-    if (!vencimentoAceitaEnvio(prazo, hoje, feriados)) {
+    if (!vencimentoAceitaEnvio(prazo, hoje, feriados, semPrazoDeEnvio)) {
       const limite = dataLimiteDeEnvio(prazo, feriados);
       await logAuditEvent({
         acao: "acao_negada",
@@ -4193,6 +4199,7 @@ export async function salvarPPAEmitir(
     gravadas,
     await carregarFeriadosNacionais(supabase, tenantId),
     ppAceitaQuarta({ urgente: d.urgente === true, verba: d.verba_producao }),
+    ppDispensaPrazoDeEnvio({ verba: d.verba_producao }),
   );
   if (erroJanela) return { ok: false, message: erroJanela };
   const urgencia = camposDeUrgencia(d, null, session.profile.id);
@@ -5138,20 +5145,24 @@ export async function atualizarVencimentoDaPP(
   const hoje = hojeEmSaoPauloIso();
   const feriados = await carregarFeriadosNacionais(supabase, tenantId);
   const atual = pp.prazo_pagamento.slice(0, 10);
-  if (vencimentoAceitaEnvio(atual, hoje, feriados)) {
+  const semPrazoDeEnvio = ppDispensaPrazoDeEnvio({ verba: pp.verba_producao === true });
+  if (vencimentoAceitaEnvio(atual, hoje, feriados, semPrazoDeEnvio)) {
     return {
       ok: false,
-      message: `O vencimento ${isoParaBr(atual)} ainda aceita envio até ${isoParaBr(dataLimiteDeEnvio(atual, feriados) ?? atual)}. Envie a PP como está.`,
+      message: semPrazoDeEnvio
+        ? `A PP de verba ${isoParaBr(atual)} não tem data-limite de envio: envie a PP como está.`
+        : `O vencimento ${isoParaBr(atual)} ainda aceita envio até ${isoParaBr(dataLimiteDeEnvio(atual, feriados) ?? atual)}. Envie a PP como está.`,
     };
   }
   const novo = novoVencimento.slice(0, 10);
   // Na PP urgente e na de verba, a data nova pode ser uma quarta de
-  // exceções (decisão 172).
+  // exceções (decisão 172). A verba dispensa a data-limite (decisão 291).
   const erroJanela = validarVencimentosNasJanelas(
     [novo],
     [],
     feriados,
     ppAceitaQuarta({ urgente: pp.urgente === true, verba: pp.verba_producao === true }),
+    semPrazoDeEnvio,
   );
   if (erroJanela) return { ok: false, message: erroJanela };
 
@@ -5444,6 +5455,7 @@ async function editarPPGeradaImpl(
     parcelasAntes.map((p) => p.data_vencimento),
     feriados,
     ppAceitaQuarta({ urgente: d.urgente === true, verba: d.verba_producao }),
+    ppDispensaPrazoDeEnvio({ verba: d.verba_producao }),
   );
   if (erroJanela) return { ok: false, message: erroJanela };
   const urgencia = camposDeUrgencia(

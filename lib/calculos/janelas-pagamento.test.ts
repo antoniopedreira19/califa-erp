@@ -20,7 +20,9 @@ import {
   parcelaForaDaRegra,
   primeiraDataDaProximaParcela,
   ppAceitaQuarta,
+  ppDispensaPrazoDeEnvio,
   primeiraDataPossivelDoPrazo,
+  quartaDeExcecoesAberta,
   tipoDoPrazo,
   ppSegueOPrazoDeEnvio,
   primeiraJanelaComEnvioAberto,
@@ -236,6 +238,57 @@ test("sem prazo, as parcelas padrão ficam vazias e a adiada fica", () => {
     acomodarDatasDasParcelas("2026-10-21", semPrazo).map((x) => x.data),
     ["2026-10-21", "2026-12-21", "2027-01-20"],
   );
+});
+
+// ---------------------------------------------------------------------------
+// Verba sem data-limite de envio — decisão 291 (30/11/2026)
+// ---------------------------------------------------------------------------
+
+test("ppDispensaPrazoDeEnvio: só a verba (produção, alimentação, transporte, reembolso)", () => {
+  assert.equal(ppDispensaPrazoDeEnvio({ verba: true }), true);
+  assert.equal(ppDispensaPrazoDeEnvio({ verba: false }), false);
+});
+
+test("verba: o envio vale até o próprio dia do vencimento, inclusive", () => {
+  // Janela 09/11 (segunda que paga pelo 08/11). Comum fecha em 23/10; verba
+  // aceita até o próprio 09/11.
+  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-24"), false);
+  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-24", [], true), true);
+  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-11-09", [], true), true);
+  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-11-10", [], true), false);
+});
+
+test("verba: a quarta de exceções aceita a semana toda, até o próprio dia", () => {
+  // Quarta 25/11: comum fecha em 19/11 (porque 20/11 é feriado). Verba aceita
+  // até 24/11, 25/11 e recusa 26/11 em diante.
+  assert.equal(quartaDeExcecoesAberta("2026-11-25", "2026-11-23", FERIADOS), false);
+  assert.equal(quartaDeExcecoesAberta("2026-11-25", "2026-11-23", FERIADOS, true), true);
+  assert.equal(quartaDeExcecoesAberta("2026-11-25", "2026-11-25", FERIADOS, true), true);
+  assert.equal(quartaDeExcecoesAberta("2026-11-25", "2026-11-26", FERIADOS, true), false);
+  // Quarta feriado nacional não existe (21/04/2027 Tiradentes).
+  assert.equal(quartaDeExcecoesAberta("2027-04-21", "2027-04-20", FERIADOS, true), false);
+  // Terça não é quarta.
+  assert.equal(quartaDeExcecoesAberta("2026-11-24", "2026-11-20", FERIADOS, true), false);
+});
+
+test("verba: tipoDoPrazo acende janela e quarta sem data-limite", () => {
+  // Segunda 01/12 para pagar na quarta 03/12: comum recusa, verba aceita.
+  assert.equal(tipoDoPrazo("2026-12-02", "2026-12-01", FERIADOS, true), null);
+  assert.equal(tipoDoPrazo("2026-12-02", "2026-12-01", FERIADOS, true, true), "quarta");
+  // Janela 08/12 na véspera: comum fechou (limite 23/11), verba aceita.
+  assert.equal(tipoDoPrazo("2026-12-08", "2026-12-07", FERIADOS, true), null);
+  assert.equal(tipoDoPrazo("2026-12-08", "2026-12-07", FERIADOS, true, true), "janela");
+  // Dia já passado continua null.
+  assert.equal(tipoDoPrazo("2026-11-25", "2026-11-26", FERIADOS, true, true), null);
+});
+
+test("verba: primeiraDataPossivelDoPrazo pode ser hoje ou a próxima janela/quarta", () => {
+  // Quarta 25/11 — se hoje é 25/11, é ela mesma.
+  assert.equal(primeiraDataPossivelDoPrazo("2026-11-25", FERIADOS, true, true), "2026-11-25");
+  // Numa segunda qualquer, a próxima quarta.
+  assert.equal(primeiraDataPossivelDoPrazo("2026-12-01", FERIADOS, true, true), "2026-12-02");
+  // Sem urgência/verba (quartaLiberada=false), só janela — a de 08/12 (paga 08/12 segunda).
+  assert.equal(primeiraDataPossivelDoPrazo("2026-12-01", FERIADOS, false, true), "2026-12-08");
 });
 
 test("a trava do servidor nas datas das parcelas", () => {
