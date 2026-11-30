@@ -211,8 +211,15 @@ export function separarCaudaESoDre(
  * sistema ainda não registra. O recebimento conta no Extrato pela cauda; quando a NF entrar
  * como título, a baixa se liga a esta linha e não conta duas vezes. O DRE não muda (as duas
  * cargas contam nele). Se a digital sumir da planilha, o empacotamento avisa.
+ *
+ * Pagamentos do 3T sem PP do sistema, pagos por fora em outubro, de jobs que passaram a existir no
+ * sistema depois (Tiago, 30/11/2026, "Levar para a cauda", como o 4T de `pagamentoDeJobForaDoSistema`).
+ * Só as linhas que o banco prova, dia a dia: o dia que já fecha com a linha fora do Extrato não
+ * leva a linha (em 20/10, por exemplo, R$ 60,7 mil do 3T sem PP já aparecem no Extrato por outro
+ * caminho), por isso a lista e não uma regra pelo Tipo.
  */
 const NF_DE_VARIOS_JOBS = "NF de vários jobs sem caminho no sistema: cauda agora, título depois (Tiago, 30/11/2026)";
+const PAGO_POR_FORA_NO_3T = "pagamento do 3T sem PP, pago por fora em outubro, de job que hoje existe no sistema (Tiago, 30/11/2026)";
 export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   // NF 6222, BB California 23/10/2026, a parte do 4T (linhas 44243 e 44247 a 44251 na planilha de 29/11).
   "445e20fea44f7588": `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
@@ -223,6 +230,26 @@ export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   "9ca5839329165d57": `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
   // NF 6233, BB California 29/10/2026, a parte do 4T (linha 44262).
   c148914490732133: `NF 6233 · ${NF_DE_VARIOS_JOBS}`,
+  // Santander GoCrazy, jobs WSL Challenger (01, 08 e 14/10; linhas 3971, 3972, 4002, 4003, 4022, 4023,
+  // 4039 e 4040 na planilha de 29/11): R$ 18.678,14.
+  de893189ee21c36c: PAGO_POR_FORA_NO_3T,
+  "1b67c74cef4e14da": PAGO_POR_FORA_NO_3T,
+  acf72a61a006f5b0: PAGO_POR_FORA_NO_3T,
+  "7d498c38ed7b8706": PAGO_POR_FORA_NO_3T,
+  "8a785fe6babf4e45": PAGO_POR_FORA_NO_3T,
+  cb5da599c0953fd3: PAGO_POR_FORA_NO_3T,
+  "46d0cb7aa3a6b902": PAGO_POR_FORA_NO_3T,
+  "1bd88948c7fb3dc8": PAGO_POR_FORA_NO_3T,
+  // California Santander (08, 14, 16 e 28/10; linhas 56843, 56642, 56727, 56728, 57267, 57263, 57380
+  // e 58094): R$ 32.741,12.
+  "206293ac192e6371": PAGO_POR_FORA_NO_3T,
+  "7ae7cdd4348876ed": PAGO_POR_FORA_NO_3T,
+  "7543bed15190b836": PAGO_POR_FORA_NO_3T,
+  b5a39b1bcd4d7bb1: PAGO_POR_FORA_NO_3T,
+  dcb6dec4fc246f0f: PAGO_POR_FORA_NO_3T,
+  bbbdb97209bb449c: PAGO_POR_FORA_NO_3T,
+  fb5e9f9595703b2b: PAGO_POR_FORA_NO_3T,
+  "976668336b4f9071": PAGO_POR_FORA_NO_3T,
 };
 
 export function linhaDeJob(j: LinhaLida): ValorDoPacote[] {

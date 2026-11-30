@@ -2088,3 +2088,27 @@ perto de zero quando tudo entrar.
   California Santander −R$ 36.603,79, Santander GoCrazy −R$ 24.878,13, BB
   California −R$ 21,17, Santander Hitlab zero. São pagamentos que estão só no
   DRE (PPs não baixadas, incluindo as 6 seguradas) e resíduos pequenos de lote.
+- **PPs de outubro pagas por fora, no sistema (30/11/2026, Tiago: "Sim, seguir"):**
+  baixadas pela linha da planilha (`baixarParcelaPeloHistorico`, data e conta da
+  linha, 02 Custo Operacional / 999 Geral, PIX): PP-00128, 00134 e 00137
+  (GoCrazy 08/10, R$ 5.000; o dia fecha com elas). Aprovadas com o login do
+  Tiago, com a data da planilha, e baixadas do mesmo jeito: PP-00503, 00509 e
+  00518 (NF 000693 do fornecedor, R$ 24.000, registrada antes de aprovar, como a
+  tela exige; 26/10) e PP-00161 (verba, R$ 900, 14/10). Ficaram com o Tiago: a
+  PP-00259 (uma de quatro PPs da mesma fatura, 251, 252, 259 e 262, R$ 13.100;
+  o banco pagou quatro boletos em 28/10, R$ 10.821,14, que não batem PP a PP) e
+  as PP-00388 e 00136, "geradas" (falta o envio pelo GP do job).
+- **3T sem PP na cauda (30/11/2026, Tiago: "Levar para a cauda"):** pagamentos do
+  3T sem PP do sistema, pagos por fora em outubro, de jobs que passaram a existir
+  no sistema depois. Só as 16 linhas que o banco prova dia a dia (GoCrazy,
+  WSL Challenger, R$ 18.678,14; California Santander, R$ 32.741,12), pela digital
+  em `LINHAS_NA_CAUDA_DECIDIDAS`; não por uma regra do Tipo, porque há dia que já
+  fecha com a linha fora do Extrato (20/10: R$ 60,7 mil do 3T sem PP). Cauda
+  2.167 → 2.183, só DRE 252 → 236. Ajustes: California Santander R$ 13.641,64,
+  Santander GoCrazy −R$ 77.810,50.
+- **O que falta de outubro (banco − Extrato):** Santander GoCrazy −R$ 1.199,99
+  (PP-00136); California Santander +R$ 21.037,33 líquido: recebimentos só no DRE
+  de 29/10 (ANI-1002, 1003 e 1008) e 27/10, com a sessão das NFs; a fatura dos
+  quatro boletos de 28/10; a PP-00388 (06/10); duas linhas de R$ 4.000 de 08/10
+  com PP da numeração antiga; baixas do sistema com data trocada (PP-00303,
+  00571, 00636) e resíduos de lote. BB −R$ 21,17; Hitlab zero.

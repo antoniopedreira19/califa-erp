@@ -9589,6 +9589,9 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - `LINHAS_NA_CAUDA_DECIDIDAS` (`lib/historico-financeiro/empacotar.ts`): as
   linhas do 4T das NFs 6222 e 6233 vão para a cauda até a NF de vários jobs
   existir no sistema. Detalhe na decisão 211.
+- 30/11, mais tarde: PPs de outubro pagas por fora baixadas pela planilha
+  (128, 134, 137, 161, 503, 509, 518) e 16 pagamentos do 3T sem PP levados à
+  cauda pela digital (`LINHAS_NA_CAUDA_DECIDIDAS`). Detalhe na decisão 211.
 
 ## ⚠️ Nota de 2026-11-30 — pagamento a maior, busca e saldo do banco × conciliado (decisão 290)
 
