@@ -646,14 +646,14 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
 
 Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML das NFS-e emitidas por Salvador de 10/11 a 27/11/2026 (consulta da prefeitura). O XML é a nota real: quando ele diverge da planilha, vale o XML. Achado na carga das NFs da Fin pelo faturamento (decisão 288).
 
-### DIV-059 · PIS e COFINS da aba Faturamento: percentual fixo, não o regime da nota
+### DIV-059 · PIS e COFINS da aba Faturamento: percentual digitado linha a linha, sem seguir o item da nota
 
-- **O que é:** a aba Faturamento California calcula PIS e COFINS com o mesmo percentual em todas as notas: coluna P `=N*0.65%` e coluna Q `=N*3%` (regime cumulativo). Exemplo: linha 6552 (NF 6505), `=N6552*0.65%` e `=N6552*3%`.
-- **A nota real:** o XML traz o item da lista de serviços de cada nota. A maior parte das notas de Salvador de 10/11 a 27/11 é item 17.10 (CNAE 82.30-0-01/17.10) ou 17.06 (73.11-4-00), não cumulativos no cadastro de impostos do sistema. Na 6505, o XML traz PIS de 1,65% e COFINS de 7,6%.
-- **Efeito no sistema:** a regra de 23/11 (decisão 276) escolhia o CNAE pelo PIS da planilha (0,65% → 82.30-0-01/12.08). Como a coluna P é fixa, a regra pôs 12.08 em notas que são 17.10 ou 73.11. Em 30/11 o Tiago mandou corrigir pelo XML: as notas foram canceladas e reemitidas com o CNAE do XML (24 da carga de 30/11 e 33 registradas de 23 a 25/11). A 6502 e a 6538 esperam desfazer a baixa para serem corrigidas.
-- **Qual vale:** o CNAE do XML (sistema corrigido). Para essas notas, o PIS e o COFINS da planilha ficam abaixo do imposto da nota.
-- **Para zerar na planilha:** trocar as colunas P e Q pelo percentual do regime do CNAE de cada nota.
-- **Falta conferir:** as notas de 01/10 a 09/11 (sem XML ainda) e se a DRE da planilha usa as colunas O a T da aba Faturamento.
+- **O que é:** na aba Faturamento California, o PIS (coluna P) e o COFINS (coluna Q) são fórmulas digitadas em cada linha, com três percentuais diferentes. Das 284 notas emitidas desde 01/10, 156 usam `=N*0.65%` e `=N*3%`, 106 usam `=N*1.65%` e `=N*7.6%`, 16 usam `=N*1.65%` e `=N*7%`, e 6 estão vazias. O percentual não acompanha o item da nota: a 6505 (linha 6552) é item 17.10 e está com 0,65% e 3%; a 6421 (linha 6463) é item 12.08 e está com 1,65% e 7%.
+- **A nota real:** o XML e o PDF da prefeitura trazem o item da lista de serviços. A maior parte das notas de Salvador de 10/11 a 27/11 é item 17.10 (CNAE 82.30-0-01/17.10) ou 17.06 (73.11-4-00). Na própria nota, o PIS e o COFINS também não seguem o item: a 6505 (17.10) traz 1,65% e 7,6%; a 6406 e a 6415 (17.10) trazem 0,65% e 3%.
+- **Efeito no sistema:** a regra de 23/11 (decisão 276) escolhia o CNAE pelo PIS da planilha (0,65% → 82.30-0-01/12.08; 1,65% → 17.10). Como o percentual não segue o item, a regra errou nos dois sentidos. Pôs 12.08 em notas que são 17.10 ou 73.11: em 30/11 o Tiago mandou corrigir pelo XML, e as notas foram canceladas e reemitidas (24 da carga de 30/11 e 33 registradas de 23 a 25/11); a 6502 e a 6538 esperam desfazer a baixa. E pôs 17.10 numa cópia da 6421, que é 12.08 pelo PDF (cópia cancelada em 30/11, ver DIV-063).
+- **Qual vale:** o item da nota (XML ou PDF da prefeitura).
+- **Para zerar na planilha:** definir com o financeiro o percentual que vale para cada nota e usar o mesmo nas colunas P e Q.
+- **Falta conferir:** o item das notas de 01/10 a 09/11 (sem XML ainda) e se a DRE da planilha usa as colunas O a T da aba Faturamento.
 
 ### DIV-060 · Valor da NF errado na aba Faturamento
 
@@ -684,7 +684,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 
 - **6475** (Beats - Quiosque Copacabana, AMB-1058, R$ 535.000,00): lançada duas vezes no sistema (17 e 19/11); a prefeitura tem uma nota só. A cópia de 19/11 foi cancelada em 30/11.
 - **6481 / 6483:** a nota da Tako (R$ 168.955,35) estava como 6481 no CHE-1001 e de novo como 6483 no job da planilha. Pela nota, é a 6483; a 6481 é da Orla (R$ 30.353,05, linha 6528 da planilha). Em 30/11 a cópia do job da planilha foi cancelada e a do CHE-1001 passou a 6483.
-- **6406, 6415 e 6421:** cada uma está duas vezes no sistema; pela planilha, a cópia em aberto é a 6301, a 6300 e a 6336, de outubro. Aguarda o XML de outubro.
+- **6406, 6415 e 6421:** cada uma estava duas vezes no sistema. Pela planilha (linhas 6327, 6328 e 6366), a cópia em aberto era a NF de outubro: a 6300, a 6301 e a 6336, parcela 1/2 dos mesmos serviços (os PDFs da 6406, da 6415 e da 6421 dizem "parcela 2/2"). Em 30/11, com o OK do Tiago, a cópia em aberto de cada uma foi cancelada e reemitida como 6300 (PLA-1001, 09/10, R$ 35.241,50), 6301 (END-1001, 09/10, R$ 15.938,24) e 6336 (KIN-1001, 15/10, R$ 40.000,00), com a data e o vencimento da planilha. As cópias pagas da 6406, da 6415 e da 6421 ficaram; o PDF da 6406, que estava na cópia cancelada, foi anexado à que ficou. Pelos PDFs, a 6406 e a 6415 são item 17.10 e a 6421 é 12.08 (a cópia cancelada da 6421 estava em 17.10). A 6336 foi emitida em 17.10 e aguarda o Tiago para passar a 12.08, como a parcela 2/2; o item das três notas de outubro só se confirma com o XML de outubro.
 - **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada.
 
 ### DIV-064 · Número da NF errado nas abas de conta
