@@ -95,6 +95,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-056 | DRE 3T · Custo da California com o Tipo "CO  3T 2026" | Omissão da planilha com prova | R$ 4.800,00 no lucro líquido da California | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
 | DIV-057 | Regional e Fechamento 3T · Trimestre do Tipo diferente do trimestre do job | Omissão da planilha com prova | R$ 1.872,85 no custo de SP e R$ 945,15 no do RJ (a receita da Agency foi corrigida em 30/11) | Caso de SP decidido e aplicado no sistema: vale o trimestre do job (4T); os outros seguem o Tipo |
 | DIV-058 | Regional e Fechamento 3T · Regional da CCH marcada só na coluna Reg | Omissão da planilha com prova | R$ 23.630,07 de custo fixo TD, R$ 1.056,90 de despesa administrativa e R$ 205,38 de imobilizado | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
+| DIV-069 | DRE 2T, 3T e 4T · Bloco de tributos de 30/10 da GoCrazy em dobro | Omissão da planilha com prova | 3T: R$ 227.461,78 no lucro líquido da California, R$ 58.354,44 no da CCH e R$ 46.256,32 no da Hitlab | Vale o sistema, sem a cópia; aguarda a correção na planilha, por quem a mantém |
 
 ---
 
@@ -105,6 +106,7 @@ Pedido do Tiago para o fechamento: todas as divergências do 3T de 2026 com a Fi
 | Código | Divergência | Onde aparece | Valor (R$) | Efeito | Qual vale | O que corrigir (para quem mantém a planilha) |
 |---|---|---|---:|---|---|---|
 | DIV-056 | Tipo `CO  3T 2026`, com espaço duplo | DRE da California | 4.800,00 | Lucro líquido | Sistema | Conta Santander Califórnia, linha 59481: Tipo `CO 3T 2026` |
+| DIV-069 | Bloco de tributos de 30/10 da GoCrazy em dobro | DRE da California, da CCH e da Hitlab | 332.072,54 | Lucro líquido | Sistema, sem a cópia | Santander Go Crazy: apagar as linhas 4245 a 4268 (a cópia) |
 | DIV-057 | Custo de SP com o Tipo do 3T num job do 4T | DRE da California | 1.872,85 | Lucro líquido | 4T, o do job (exceção) | Linha 41884: confirmar a troca de `DA 1T 2026`; se intencional, Tipo `CO 4T 2026`; se não, voltar a `DA 1T 2026` |
 | DIV-001 | Distribuição de lucro sem a entrada da Santander GoCrazy | DRE da California | 270.000,00 | Abaixo do lucro | Sistema | Aba DRE, linha 630: somar o crédito na coluna SS SANTANDER (F, T, AH, AV) |
 | DIV-007 | Empréstimo à Hitlab sem a Santander GoCrazy | DRE da California | 832.077,28 | Abaixo do lucro | Sistema | Aba DRE, linha 633: trocar o `n/a` da coluna SS SANTANDER (F, T, AH, AV) pela soma das outras contas |
@@ -116,6 +118,7 @@ Pedido do Tiago para o fechamento: todas as divergências do 3T de 2026 com a Fi
 | DIV-054 | Consolidada diferente da soma das DREs | Consolidada | 228.815,95 | Consolidada | Soma das DREs | AK134 sem o sinal de menos; receita financeira da CCH na linha 244 da DRE CMH Regional; o resto pelas linhas acima |
 
 - **Lucro líquido do 3T:** California R$ 2.944.073,96 no sistema e R$ 2.947.001,11 no Fechamento (−R$ 2.927,15: DIV-056 e DIV-057); CCH R$ 648.015,44 e R$ 648.015,49 (frações de centavo da planilha); Hitlab e Ventura iguais. Corrigidos os dois Tipos da California, o 3T bate nas quatro empresas.
+- **Depois da DIV-069 (30/11/2026, à noite):** o sistema tirou a cópia do bloco de tributos de 30/10 da GoCrazy. Lucro líquido do 3T no sistema: California R$ 2.716.612,18, CCH R$ 589.661,00, Hitlab R$ 1.926.208,67; o Fechamento segue com a cópia (California R$ 2.947.001,11, CCH R$ 648.015,49, Hitlab R$ 1.972.464,99). Corrigidas na planilha a DIV-056, a DIV-057 e a DIV-069, o 3T volta a bater nas quatro empresas.
 - **Frações de centavo:** a aba DRE guarda valores com mais de duas casas (AG632 = −2.397.373,639; AH632 = 1.960.764,818), e por isso há diferenças de até R$ 0,05 por linha. Por isso o empréstimo à CCH difere R$ 9.660,08, e não R$ 9.660,03.
 - **Já resolvidas no 3T:** os projetos da CCH na Agency, R$ 73.615,51 (DIV-018); a receita da Agency dos jobs das linhas 178 e 180 da Res. Jobs CMH 2026, que passaram a "4T" na planilha de 29/11 (DIV-057).
 
@@ -281,6 +284,29 @@ Desde a decisão 231 (02/11/2026), a entrada pode ser lançada no sistema, no Ti
 
 - **Diferença:** a planilha deixa o total do ano em zero em 2024 e 2025. O sistema mostra a soma dos trimestres: R$ 1.222.965,58 e R$ 1.276.307,02.
 - **Para a gestão:** a coluna do ano ficou vazia na planilha.
+
+### DIV-069 · Bloco de tributos de 30/10 da GoCrazy em dobro
+
+- **O que é:** na aba Santander Go Crazy (planilha de 29/11), o bloco de 30/10/2026 com os tributos de 2T, 3T e 4T da California, da CCH e da Hitlab (Tipos `CT`, `CMH CT` e `HIT CT`) e a distribuição de lucro do 3T (`DL 3T 2026`) aparece duas vezes: nas linhas 4096 a 4119 e nas linhas 4245 a 4268. As duas cópias são iguais em data, valor, Tipo, descrição e evento; a segunda tem duas linhas a mais de `CT 3T 2026` (R$ 1.478,52 e R$ 3.709,73).
+- **A prova pelo banco:** a Santander GoCrazy pagou uma vez. Em 30/10 o extrato tem dois DARFs, de R$ 370.973,42 e R$ 147.852,46, que somam R$ 518.825,88: exatamente os tributos e a distribuição da primeira cópia. A segunda cópia soma R$ 524.014,13 e não tem saída no banco.
+- **Onde a planilha conta:** as duas cópias, na aba DRE (SUMIFS pelo Tipo) e, por ela, no Fechamento.
+
+| Tipo da cópia | Efeito na planilha | Trimestre |
+|---|---:|---|
+| `CT 2T 2026` (California) | +15.079,67 de custo | 2T |
+| `CMH CT 2T 2026` | +224.302,33 de custo | 2T |
+| `HIT CT 2T 2026` | +161.689,00 de custo | 2T |
+| `CT 3T 2026` (California) | −227.461,78 de custo (crédito) | 3T |
+| `CMH CT 3T 2026` | −58.354,44 de custo (crédito) | 3T |
+| `HIT CT 3T 2026` | −46.256,32 de custo (crédito) | 3T |
+| `CT 4T 2026` (California) | +430.535,67 de custo | 4T |
+| `DL 3T 2026` | +24.480,00 de distribuição | 3T, abaixo do lucro |
+
+- **Qual vale:** o sistema, sem a cópia. Decidido pelo Tiago em 30/11/2026 ("Sim, tirar do sistema"). A padronização descarta as 24 linhas da cópia pela digital (`LINHAS_DUPLICADAS_DECIDIDAS` em `scripts/historico-financeiro/padronizar.ts`), e a cauda de outubro foi recarregada sem elas (2.184 → 2.160 linhas).
+- **Para a gestão:** o mesmo pagamento de tributos foi lançado duas vezes na planilha. Como a cópia traz créditos de tributo no 3T, o lucro do 3T da planilha fica maior do que o real: R$ 227.461,78 na California, R$ 58.354,44 na CCH e R$ 46.256,32 na Hitlab. No 2T e no 4T, a cópia é custo a mais.
+- **O que muda no Fechamento com a correção:** o lucro líquido do 3T passa de R$ 2.947.001,11 para R$ 2.719.539,33 na California, de R$ 648.015,49 para R$ 589.661,05 na CCH e de R$ 1.972.464,99 para R$ 1.926.208,67 na Hitlab.
+- **Situação:** aguarda a correção na planilha, por quem a mantém.
+- **O que corrigir (para quem mantém a planilha):** apagar as linhas 4245 a 4268 da aba Santander Go Crazy (a cópia) e conferir se as duas linhas a mais da cópia (R$ 1.478,52 e R$ 3.709,73, `CT 3T 2026`) são custo de outra data; se forem, lançá-las no dia em que saíram do banco.
 
 ---
 

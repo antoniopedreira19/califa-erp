@@ -9560,3 +9560,12 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
   (5932, 6068, 6024). Registro completo na decisão 211, "Outubro no sistema".
 - O "Ajuste de abertura" é o líquido do que falta de outubro: sobe com
   pagamento, desce com recebimento.
+
+## ⚠️ Nota de 2026-11-30 — a cópia do bloco de tributos de 30/10 da GoCrazy sai do histórico (DIV-069)
+
+- A planilha tem o bloco de 30/10 da aba Santander Go Crazy duas vezes; o banco
+  pagou uma. A padronização descarta a cópia pela digital
+  (`LINHAS_DUPLICADAS_DECIDIDAS`) e a cauda de outubro foi recarregada sem ela.
+  O lucro do 3T caiu R$ 227.461,78 na California, R$ 58.354,44 na CCH e
+  R$ 46.256,32 na Hitlab; o Fechamento segue com a cópia até a planilha ser
+  corrigida.
