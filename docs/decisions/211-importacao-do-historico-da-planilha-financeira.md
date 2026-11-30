@@ -21,7 +21,9 @@ aparece ao lado das frases desta decisão. As previsões da planilha entraram no
 sistema pela decisão 232 (02/11/2026): "Só o realizado" continua a visão padrão
 da DRE, e o seletor mostra também as previsões. Revista em 23/11/2026 para o
 fechamento do 3T: as cinco cargas trocadas pela mesma versão da planilha, e o
-fechamento lê a DRE com previsões (seção "O fechamento do 3T").
+fechamento lê a DRE com previsões (seção "O fechamento do 3T"). Revista em
+30/11/2026: a DRE consolidada em Relatórios, com o total até o lucro líquido
+(seção "A DRE consolidada em Relatórios").
 **Quem decidiu:** Tiago, no plano "Importação do histórico financeiro"
 (página privada de 25/10/2026), com as respostas D1, D2 e D3 dadas no mesmo
 dia: "Aprovo D1, D2 e D3 como você recomendou".
@@ -598,6 +600,41 @@ o relatório ganhou:
   emissor (migration `20261026100013_historico_faturamento_por_cnpj.sql`). A
   conta fica em `montarPorCnpj` e `jobsDoEmissor`, em
   `lib/historico-financeiro/faturamento.ts`.
+
+### A DRE consolidada em Relatórios (30/11/2026)
+
+- **Onde:** Relatórios › "DRE consolidada do histórico"
+  (`/relatorios/consolidada-historico`), cartão só para admin e financeiro.
+  Escolhe-se o ano, o período (o ano ou um trimestre) e "Só realizado / Com
+  previsões"; o fechamento lê com previsões.
+- **O que é:** a soma das DREs das empresas (Tiago, 23/11/2026: "nada mais do
+  que a soma das partes"). Cada coluna é a DRE do histórico da California, da
+  CCH, da Hitlab e da Ventura, linha a linha, e o Total soma as quatro. A
+  linha que só uma empresa tem (o Doca e a Makkna da CCH) fica vazia nas
+  outras.
+- **Até onde vai (Tiago, 30/11/2026, a versão híbrida):** o total vai até o
+  lucro líquido, o corte da consolidada do Fechamento (aba "DRE Califa + CCH
+  + Hit + Vet", linha 187, "LUCRO LÍQUIDO APÓS INVESTIMENTOS"). Um botão
+  expande o que vem abaixo do lucro líquido em cada DRE, até o reinvestimento
+  no caixa (distribuição de lucro, empréstimos às outras empresas, mútuo e
+  provisão), **sem total**: o empréstimo de uma empresa à outra repete o
+  resultado da outra, e a soma contaria o mesmo dinheiro duas vezes (no 3T de
+  2026, o "Empréstimo à Ventura" da California, −R$ 161.017,15, é o lucro
+  líquido da Ventura). Somar o reinvestimento pediria eliminar os empréstimos
+  entre as empresas, uma regra que nem a planilha nem o sistema têm.
+- **De onde sai:** as mesmas somas da DRE do histórico (`historico_dre`, uma
+  leitura por ano); a conta fica em `montarConsolidada`, em
+  `lib/historico-financeiro/consolidada.ts`, sobre `montarDre`. Sem migration.
+- **Conferido em 30/11/2026 (3T de 2026, com previsões, a produção pela
+  tela):** lucro líquido de R$ 2.944.073,96 na California, R$ 648.015,44 na
+  CCH, R$ 1.972.464,99 na Hitlab e −R$ 161.017,15 na Ventura, iguais à DRE do
+  histórico de cada empresa; total de R$ 5.403.537,24. A linha 187 do
+  Fechamento de 30/11 dá R$ 5.635.280,40: os R$ 231.743,16 de diferença são
+  a DIV-054 (a consolidada da planilha monta a CCH e a California pelo
+  regional, e inverte a receita da Ventura), com a DIV-055, a DIV-056, a
+  DIV-057 e a DIV-058 dentro dela. Por empresa: California −R$ 945,15, CCH
+  +R$ 266.388,30, Hitlab igual, Ventura −R$ 33.700,00 (somadas, um centavo
+  abaixo do total, de frações das células da planilha).
 
 ## O pipeline (E1, E2 e E3)
 

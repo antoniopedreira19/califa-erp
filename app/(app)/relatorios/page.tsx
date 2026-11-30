@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, ArrowRight, TrendingUp, FileText, ScrollText, MapPinned, BadgePercent, Receipt, type LucideIcon } from "lucide-react";
+import { BarChart3, ArrowRight, TrendingUp, FileText, ScrollText, MapPinned, BadgePercent, Receipt, Layers, type LucideIcon } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -39,6 +39,12 @@ export default async function RelatoriosPage() {
               icon={ScrollText}
               title="DRE do histórico"
               description="DRE por competência de cada empresa, trimestre a trimestre, refeita dos lançamentos da planilha financeira."
+            />
+            <RelatorioCard
+              href="/relatorios/consolidada-historico"
+              icon={Layers}
+              title="DRE consolidada do histórico"
+              description="As DREs da California, da CCH, da Hitlab e da Ventura lado a lado, com o total até o lucro líquido, como a consolidada do Fechamento."
             />
             <RelatorioCard
               href="/relatorios/regional-historico"

@@ -9532,3 +9532,10 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Banco:** `20261130990005_fluxo_de_caixa_so_para_quem_tem_o_financeiro.sql` — no embrulho da 990003, `current_tenant_ids()` virou os tenants em que quem lê é administrador ou financeiro (`current_tenant_ids_com_papel`). As views do job (`_job_totais`, `_job_datas`) herdam; a RPC `fluxo_caixa_do_periodo` checa o mesmo. `service_role` e banco direto seguem vendo tudo.
 - **Prova por usuário (antes de aplicar):** as 226 identidades: os 12 administradores e os 3 do financeiro ativos com as mesmas linhas de antes nos tenants em que têm o papel; os outros 207 vínculos ativos (GP, produtor, colaborador, RH, freelancer), os inativos e quem não tem vínculo passam a ler 0. Nenhuma tela muda.
 - **Conferido na produção (Tiago):** Fluxo de caixa, financeiro do job e Abertura de job abrem com os dados.
+
+## ⚠️ Nota de 2026-11-30 — a DRE consolidada do histórico em Relatórios
+
+- Relatórios ganha o cartão "DRE consolidada do histórico" (`/relatorios/consolidada-historico`, admin e financeiro): as DREs do histórico da California, da CCH, da Hitlab e da Ventura lado a lado, com o total. Filtros: ano, período (ano ou trimestre) e "Só realizado / Com previsões".
+- **O total vai até o lucro líquido**, o corte da consolidada do Fechamento (linha 187). Um botão expande o que vem abaixo em cada empresa, até o reinvestimento no caixa, sem total (decidido pelo Tiago em 30/11: a versão híbrida). Regra na decisão 211, seção "A DRE consolidada em Relatórios".
+- Sem migration: lê `historico_dre`, como a DRE do histórico; a conta fica em `lib/historico-financeiro/consolidada.ts` (teste em `consolidada.test.ts`).
+- Conferido na produção, 3T de 2026 com previsões: total de R$ 5.403.537,24, cada empresa igual à DRE do histórico dela. A diferença para o Fechamento (R$ 5.635.280,40) está na DIV-054.
