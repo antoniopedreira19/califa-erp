@@ -206,6 +206,11 @@ interface Props {
   /** Decisão 288: abre a Planilha Interna do job, editável, por cima do
    *  Faturar. Sem a permissão, nulo (o botão some). */
   onVerPlanilha?: (job: { jobId: string; codigo: string; nome: string; valorAtual: number; mes: string | null }) => void;
+  /** Decisão 288: o que cada job (e mês, no mensal) ainda tem a faturar no
+   *  envio, somando todas as notas abertas — chave `jobId|AAAA-MM` (ou
+   *  `jobId|` fora do mensal). O "Ajustar valor" só aparece na nota que
+   *  encerra esse saldo. */
+  saldoNoEnvio?: Record<string, number>;
   /** Decisão 288: o "Ajustar valor" — o valor certo da nota, e a planilha. */
   onAjustarValor?: (alvo: { jobId: string; codigo: string; nome: string; valorAtual: number; mes: string | null }) => void;
   /** Decisão 256: a última retenção de cada cliente (a mesma da baixa). */
@@ -540,6 +545,7 @@ function BotoesDaPlanilha({
 
 /** Referência estável: fora do Faturar do envio não há linhas. */
 const SEM_LINHAS: FaturamentoPendenteRow[] = [];
+const SEM_SALDO: Record<string, number> = {};
 
 function FormularioDeFaturar({
   state,
@@ -560,6 +566,7 @@ function FormularioDeFaturar({
   onTrocarNovo,
   onVerPlanilha,
   onAjustarValor,
+  saldoNoEnvio = SEM_SALDO,
   ultimasRetencoes,
 }: Props & { state: Exclude<DrawerState, { modo: "leitura" }> }) {
   const router = useRouter();
@@ -701,18 +708,22 @@ function FormularioDeFaturar({
     Object.fromEntries(linhas.map((l) => [l.envio_parcela_id ?? l.origem_id, l.saldo])),
   );
   const notasAtivas = new Set(itensAtivos.map(chaveNota)).size;
-  // Decisão 288: o "Ajustar valor" leva o job inteiro ao valor da nota. Só
-  // quando esta nota cobre tudo o que o job tem a faturar no envio: na nota
-  // do lote (a parte do job) e no envio dividido em notas, o ajuste se
-  // repartiria pelas outras notas — ali fica só o botão Planilha. Fora do
-  // job encerrado, que não muda mais.
+  // Decisão 288: o "Ajustar valor" leva o job (ou o mês, no mensal) ao
+  // valor da nota. Só quando esta nota encerra o que o job ainda tem a
+  // faturar no envio — no lote também (aparece na última nota aberta do
+  // job). Se sobra saldo do job em outra nota, o ajuste se repartiria por
+  // ela: ali fica só o botão Planilha. Fora do job encerrado.
   const notaCobreOJobInteiro = (jobId: string) => {
     const job = jobPorId.get(jobId);
     if (!job || job.encerrado) return false;
-    const doJob = itensAtivos.filter((x) => (x.job_id ?? x.origem_id) === jobId);
-    // No mensal, cada mês é a sua nota.
-    if (doJob.some((x) => x.mes_referencia)) return true;
-    return Math.abs(centavos(doJob.reduce((t, x) => t + x.saldo, 0)) - centavos(job.a_faturar_no_envio)) < 0.01;
+    const porMes = new Map<string, number>();
+    for (const x of itensAtivos) {
+      if ((x.job_id ?? x.origem_id) !== jobId) continue;
+      const k = `${jobId}|${x.mes_referencia?.slice(0, 7) ?? ""}`;
+      porMes.set(k, (porMes.get(k) ?? 0) + x.saldo);
+    }
+    if (porMes.size === 0) return false;
+    return [...porMes].every(([k, v]) => Math.abs(centavos(v) - centavos(saldoNoEnvio[k] ?? 0)) < 0.01);
   };
   const jobsAtivos = new Set(itensAtivos.map((l) => l.origem_id)).size;
   // A PO da nota de job (decisão 234): uma por job (e mês), já com o que a
@@ -2162,7 +2173,7 @@ function FormularioDeFaturar({
                     }}
                     onVerPlanilha={onVerPlanilha}
                     onAjustarValor={
-                      modoValor === "total" && !loteDaNota && notaCobreOJobInteiro(l.job_id ?? l.origem_id)
+                      modoValor === "total" && notaCobreOJobInteiro(l.job_id ?? l.origem_id)
                         ? onAjustarValor
                         : undefined
                     }

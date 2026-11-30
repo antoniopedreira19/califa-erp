@@ -837,6 +837,19 @@ export function FaturamentoList({
     else setDrawer({ modo: "avulso", jobInicial: d.jobId });
   }
 
+  // Decisão 288: o que cada job (e mês) ainda tem a faturar no envio, em
+  // todas as notas abertas — o "Ajustar valor" só aparece na nota que
+  // encerra esse saldo.
+  const saldoNoEnvio = React.useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const x of pendentes) {
+      if (x.origem_tipo !== "job" || x.saldo_do_novo_faturamento === true || x.envio_nota_id === null) continue;
+      const k = `${x.job_id ?? x.origem_id}|${x.mes_referencia?.slice(0, 7) ?? ""}`;
+      out[k] = (out[k] ?? 0) + x.saldo;
+    }
+    return out;
+  }, [pendentes]);
+
   // Decisão 288: gravada uma alteração da planilha, o Faturar aberto pega as
   // parcelas refeitas do envio (mesmos ids, valores novos).
   React.useEffect(() => {
@@ -1982,6 +1995,7 @@ export function FaturamentoList({
               : undefined
           }
           onAjustarValor={podeEditarPlanilha ? setAjusteDe : undefined}
+          saldoNoEnvio={saldoNoEnvio}
         />
       )}
 

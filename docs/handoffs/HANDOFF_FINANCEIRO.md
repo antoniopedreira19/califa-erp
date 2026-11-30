@@ -9448,7 +9448,7 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 
 - **Contas a Receber › Faturamento:**
   - o ícone da planilha na linha a faturar de um job abre editável (`PopUpDaPlanilha` com `paraFaturar`);
-  - o Faturar tem "Planilha" e "Ajustar valor" ao lado do job (`BotoesDaPlanilha`); o "Ajustar valor" só aparece no Valor integral e quando a nota cobre tudo o que o job tem a faturar;
+  - o Faturar tem "Planilha" e "Ajustar valor" ao lado do job (`BotoesDaPlanilha`); o "Ajustar valor" só aparece no Valor integral e na nota que encerra o saldo do job no envio — no lote também, na última nota aberta do job (`saldoNoEnvio`, da lista);
   - o pop-up do ajuste (`ajuste-ao-valor-dialog.tsx`) leva à planilha com a faixa preenchida.
 - **Planilha:** a faixa "Ajustar ao valor a faturar" (`FaixaDoAjuste`, `sugerirAjusteAoValor`) põe a diferença no rascunho, na linha de maior rentabilidade (`ajusteNoRascunho` na seção). Gravar avisa quem abriu (`onAlteracaoGravada`), e "Confirmar e faturar" segue para o Faturar.
 - **Pop-up de confirmação da alteração do financeiro (em todos os lugares):** sem os textos explicativos, com "Vale na hora, sem aprovação" no rodapé; pelo faturamento, os botões são "Confirmar" e "Confirmar e faturar".
@@ -9457,5 +9457,6 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **A conta do "Editar planilha" do financeiro** saiu da página do job para `app/(app)/financeiro/jobs/[jobId]/edicao-do-financeiro.ts`, usada também pelo pop-up.
 - Conferido no Sandbox:
   - TET-1005/26 a R$ 138.000,00 e R$ 138.500,00 (Item 6);
-  - nota 1/3 do lote 263, com as parcelas acompanhando;
+  - nota 1/3 do lote 263, com as parcelas acompanhando e sem o "Ajustar valor" (os jobs têm saldo em outras notas);
+  - nota 1/2 do lote de out/26, com o "Ajustar valor" só nos jobs inteiros nela;
   - TES-1008/26 e TET-1004/26 no Novo faturamento.
