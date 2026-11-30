@@ -924,11 +924,11 @@ export default async function OrcamentoDetailPage({
     }
   }
   // Decisão 287: o "Editar" troca a planilha do serviço Mídia — com itens,
-  // pedindo confirmação (são apagados) — até a versão ser aprovada.
+  // pedindo confirmação (são apagados) — até a versão ser aprovada. O job
+  // cancelado não conta (Tiago, 30/11/2026): `job` já é só o vivo.
   const itensNaPlanilha = [...agregadoPorVersao.values()].reduce((s, a) => s + a.count, 0);
   const planilhaTravada =
     Boolean(job) ||
-    Boolean(reservado) ||
     orcamento.status === "aprovado" ||
     orcamento.status === "job_criado" ||
     versoesTodas.some((v) => v.status === "aprovada");

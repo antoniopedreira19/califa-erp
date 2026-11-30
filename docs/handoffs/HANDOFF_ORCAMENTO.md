@@ -6136,3 +6136,10 @@ motivo ficava no fim da janela, depois do Descritivo.
 - **"Cancelar aprovação"** (`cancelarAprovacaoVersao`) chama a mesma função: o orçamento de antes que volta a não ter aprovação passa à tradicional na hora.
 - O aprovado ou com job continua com o planejado livre, e a passagem para a Mídia Off é recusada ("já foi aprovado: ele não passa para a Mídia Off. Crie um orçamento novo.").
 - **Conferido no Sandbox:** Mídia On nova na tradicional, Mídia On → Mídia Off → Mídia On com 2 itens sem pop-up; troca recusada pelo servidor depois da aprovação e com job.
+
+## ⚠️ Nota de 2026-11-30 (3) — o job cancelado não barra a troca da planilha (revisão da 287)
+
+- **Antes:** a troca de planilha recusava o orçamento com qualquer job, mesmo cancelado; o campo Planilha também travava com o job cancelado que guardou o código (decisão 128).
+- **Agora:** só o job vivo e a versão aprovada barram (Tiago, 30/11: "Se o job foi cancelado, ele não importa"). A troca apaga a cópia da planilha que ficou no job cancelado — o job fica, com código, status e histórico — e recusa se ela tiver PP (migrations `20261130960002` e `20261130960003`; `planilhaTravada` em `[orcId]/page.tsx` não olha mais o job reservado).
+- **Conferido no Sandbox:** TET-1012/26 (envio e aprovação cancelados) — troca para a planilha de mídia feita, job cancelado sem a cópia da planilha. Na produção, o UNA-1001/26 é o único caso; nada foi apagado lá (só na troca, se alguém fizer).
+
