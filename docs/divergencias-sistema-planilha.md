@@ -679,7 +679,9 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Efeito no sistema:** a regra de 23/11 (decisão 276) escolhia o CNAE pelo PIS da planilha (0,65% → 82.30-0-01/12.08; 1,65% → 17.10). Como o percentual não segue o item, a regra errou nos dois sentidos. Pôs 12.08 em notas que são 17.10 ou 73.11: em 30/11 o Tiago mandou corrigir pelo XML, e as notas foram canceladas e reemitidas (24 da carga de 30/11 e 33 registradas de 23 a 25/11); a 6502 e a 6538 esperam desfazer a baixa. E pôs 17.10 numa cópia da 6421, que é 12.08 pelo PDF (cópia cancelada em 30/11, ver DIV-063).
 - **Qual vale:** o item da nota (XML ou PDF da prefeitura).
 - **Para zerar na planilha:** definir com o financeiro o percentual que vale para cada nota e usar o mesmo nas colunas P e Q.
-- **Falta conferir:** o item das notas de 01/10 a 09/11 (sem XML ainda) e se a DRE da planilha usa as colunas O a T da aba Faturamento.
+- **O que acerta na planilha (30/11):** a coluna de tipo de serviço da aba Faturamento (ATV, ATVN, PUBLI) bate com o item da nota em todas as 117 notas do XML de 10/11 a 27/11: ATV é 12.08 (15 notas), ATVN é 17.10 (59) e PUBLI é 17.06, CNAE 73.11-4-00 (43). Com o OK do Tiago, ela passou a valer para as notas de 01/10 a 09/11, que ainda não têm XML.
+- **Notas de 01/10 a 09/11 corrigidas por essa coluna (30/11):** 11 estavam com outro CNAE. Oito foram canceladas e reemitidas: 6388, 6408, 6416 e 6419 (de 17.10 para 12.08), 6401, 6402 e 6423 (de 12.08 para 73.11) e 6413 (de 73.11 para 17.10). A 6398 (12.08 → 73.11), a 6404 e a 6405 (17.10 → 12.08) foram corrigidas no mesmo dia, depois que a conciliação desfez as baixas; a 6404 voltou com as duas parcelas da planilha (linhas 6444 e 6445).
+- **Falta conferir:** o item das notas de 01/10 a 09/11 pelo XML, quando ele chegar, e se a DRE da planilha usa as colunas O a T da aba Faturamento.
 
 ### DIV-060 · Valor da NF errado na aba Faturamento
 
@@ -740,7 +742,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   - Ânima: cada instituição é a tomadora da sua nota;
   - QPC: Lagoons Empreendimentos (6444 e 6322);
   - Spotify: Accenture Song (6484);
-  - Hitlab (6539, 6540): a nota sai sem tomador.
+  - Hitlab (6539, 6540): a nota sai com o tomador "não informado" no XML, e a planilha põe o Paypal como cliente (linhas 6596 a 6599). O sistema exige o CNPJ do tomador; as duas NFs esperam a opção "tomador não informado", pedida em 30/11.
 
 ### DIV-068 · NF 58 da GoCrazy recebida com retenções que a planilha não prevê
 
@@ -763,6 +765,14 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Falta conferir:**
   - O comprovante de retenção da SECOM, para confirmar a divisão entre os impostos.
   - IR em dobro: a planilha tem "IRRF NF 58 Creators - Aon Loterias Influs 3T 2026", −6.543,47 (1,5% da nota), pago pela GoCrazy em 19/11 (Santander Go Crazy, linha 4189). Se o órgão também reteve 4,8% de IR, o IR da NF 58 foi pago duas vezes (R$ 6.543,47 a recuperar ou compensar). A NF 50 tem o mesmo par: IRRF de 1,5% (R$ 10.950,00) pago pela GoCrazy em 19/11 (linha 4186).
+
+### DIV-070 · Um job da planilha e dois jobs no sistema com o mesmo nome: Deezer - Sessions Pacubra
+
+- **Na planilha:** o job "Deezer - Sessions Pacubra 4T 2026" tem três notas: 6354 (linha 6392, R$ 1.595.697,28), 6409 (linha 6450, R$ 1.084.340,72) e 6410 (linha 6451, R$ 379.411,73), que somam R$ 3.059.449,73.
+- **No sistema:** o DEE-1001 (Deezer Live, faturamento previsto de R$ 3.059.449,73) e o DEE-1002 (Conteúdo (2 Eventos), R$ 173.254,13) têm o mesmo nome no financeiro. O histórico importado liga a chave da planilha ao DEE-1002. Por isso a 6409 e a 6410 foram lançadas no DEE-1002 em 23/11, que ficou R$ 1.290.498,32 acima do previsto. Em 24/11 o financeiro tinha conciliado os recebimentos de 19/11 dessas duas como "Recebimento antes da NF" no DEE-1001.
+- **Qual vale:** o DEE-1001, porque a soma das três notas é o faturamento previsto dele no centavo. Decisão do Tiago em 30/11.
+- **Sistema:** em 30/11 a 6354 foi registrada no DEE-1001. A 6409 e a 6410 foram canceladas e reemitidas no DEE-1001, depois que a conciliação desfez as baixas. O DEE-1001 ficou com R$ 3.059.449,73 faturados, igual ao previsto, e o DEE-1002 voltou a zero.
+- **Para zerar:** dar nomes diferentes no financeiro aos dois jobs. O vínculo da chave da planilha com o DEE-1002 no histórico fica com o Fechamento.
 
 ## Como refazer a conferência
 
