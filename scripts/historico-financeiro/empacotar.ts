@@ -303,7 +303,7 @@ async function lerDepoisDoCorte(versao: string) {
 
   const daCauda = new Set(jobs.filter(jobDaCauda).map((j) => j.id));
   const depois = movimentos.filter((m) => m.carga === "depois do corte" && m.data >= de && dentroDoCorte(m, cortes));
-  const { cauda, soDre } = separarCaudaESoDre(depois, new Set(lista.ids), daCauda);
+  const { cauda, soDre } = separarCaudaESoDre(depois, new Set(lista.ids), daCauda, new Map(jobs.map((j) => [j.id, j])));
   return { manifesto, notas, jobs, de, ate, daCauda, cauda, soDre };
 }
 

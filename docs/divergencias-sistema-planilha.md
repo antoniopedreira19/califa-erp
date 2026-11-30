@@ -642,6 +642,102 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
 
 ---
 
+## NFs da Fin × nota real (30/11/2026)
+
+Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML das NFS-e emitidas por Salvador de 10/11 a 27/11/2026 (consulta da prefeitura). O XML é a nota real: quando ele diverge da planilha, vale o XML. Achado na carga das NFs da Fin pelo faturamento (decisão 288).
+
+### DIV-059 · PIS e COFINS da aba Faturamento: percentual digitado linha a linha, sem seguir o item da nota
+
+- **O que é:** na aba Faturamento California, o PIS (coluna P) e o COFINS (coluna Q) são fórmulas digitadas em cada linha, com três percentuais diferentes. Das 284 notas emitidas desde 01/10, 156 usam `=N*0.65%` e `=N*3%`, 106 usam `=N*1.65%` e `=N*7.6%`, 16 usam `=N*1.65%` e `=N*7%`, e 6 estão vazias. O percentual não acompanha o item da nota: a 6505 (linha 6552) é item 17.10 e está com 0,65% e 3%; a 6421 (linha 6463) é item 12.08 e está com 1,65% e 7%.
+- **A nota real:** o XML e o PDF da prefeitura trazem o item da lista de serviços. A maior parte das notas de Salvador de 10/11 a 27/11 é item 17.10 (CNAE 82.30-0-01/17.10) ou 17.06 (73.11-4-00). Na própria nota, o PIS e o COFINS também não seguem o item: a 6505 (17.10) traz 1,65% e 7,6%; a 6406 e a 6415 (17.10) trazem 0,65% e 3%.
+- **Efeito no sistema:** a regra de 23/11 (decisão 276) escolhia o CNAE pelo PIS da planilha (0,65% → 82.30-0-01/12.08; 1,65% → 17.10). Como o percentual não segue o item, a regra errou nos dois sentidos. Pôs 12.08 em notas que são 17.10 ou 73.11: em 30/11 o Tiago mandou corrigir pelo XML, e as notas foram canceladas e reemitidas (24 da carga de 30/11 e 33 registradas de 23 a 25/11); a 6502 e a 6538 esperam desfazer a baixa. E pôs 17.10 numa cópia da 6421, que é 12.08 pelo PDF (cópia cancelada em 30/11, ver DIV-063).
+- **Qual vale:** o item da nota (XML ou PDF da prefeitura).
+- **Para zerar na planilha:** definir com o financeiro o percentual que vale para cada nota e usar o mesmo nas colunas P e Q.
+- **Falta conferir:** o item das notas de 01/10 a 09/11 (sem XML ainda) e se a DRE da planilha usa as colunas O a T da aba Faturamento.
+
+### DIV-060 · Valor da NF errado na aba Faturamento
+
+| NF | Linha | Na planilha | Na nota (vale) |
+|---|---|---:|---:|
+| 6439 (Boticário - Encontro FVC Natal Estandes) | 6481 | R$ 33.176,75 | R$ 33.175,76 |
+| 6470 (Ambev - Sequencial Mídia) | 6516 | R$ 68.208,00 | R$ 8.867,04 |
+| 6471 (Ambev - Sequencial Mídia) | 6517 | R$ 8.867,04 | R$ 68.208,00 |
+| 6504 (Deezer - Live Caldeiras) | 6551 | R$ 766.824,51 (`=1533649.01/2`) | R$ 766.824,50 |
+
+- A 6470 e a 6471 estão com os valores trocados entre si; a soma das duas não muda. A 6439 tem dígitos trocados (R$ 0,99). A 6504 divide o job por 2 e a nota saiu com o centavo para baixo.
+- **Sistema:** corrigido pelo XML em 30/11.
+- **Para zerar na planilha:** corrigir as células L6481, L6516, L6517 e L6551.
+
+### DIV-061 · Data de emissão em 2027 na aba Faturamento
+
+- **O que é:** as notas 6496, 6497, 6498 e 6501 (linhas 6543, 6544, 6545 e 6548) têm a emissão (coluna G) em 19/11/2027. A nota diz 19/11/2026.
+- **Sistema:** 19/11/2026 (regra de 23/11, confirmada pelo XML).
+- **Para zerar na planilha:** corrigir a coluna G das quatro linhas.
+
+### DIV-062 · Nota emitida duas vezes na prefeitura
+
+- **O que é:** a 6531 e a 6532 (Ambev, a mesma PO, R$ 12.937,00, 26/11/2026) estão as duas emitidas, nenhuma cancelada. A planilha só tem a 6532 (linha 6586, Flying Fish - Kick Off 2T 2026).
+- **Sistema:** só a 6532.
+- **Para zerar:** o financeiro cancela uma das duas na prefeitura.
+
+### DIV-063 · Nota em dobro ou com número trocado no sistema
+
+- **6475** (Beats - Quiosque Copacabana, AMB-1058, R$ 535.000,00): lançada duas vezes no sistema (17 e 19/11); a prefeitura tem uma nota só. A cópia de 19/11 foi cancelada em 30/11.
+- **6481 / 6483:** a nota da Tako (R$ 168.955,35) estava como 6481 no CHE-1001 e de novo como 6483 no job da planilha. Pela nota, é a 6483; a 6481 é da Orla (R$ 30.353,05, linha 6528 da planilha). Em 30/11 a cópia do job da planilha foi cancelada e a do CHE-1001 passou a 6483.
+- **6406, 6415 e 6421:** cada uma estava duas vezes no sistema. Pela planilha (linhas 6327, 6328 e 6366), a cópia em aberto era a NF de outubro: a 6300, a 6301 e a 6336, parcela 1/2 dos mesmos serviços (os PDFs da 6406, da 6415 e da 6421 dizem "parcela 2/2"). Em 30/11, com o OK do Tiago, a cópia em aberto de cada uma foi cancelada e reemitida como 6300 (PLA-1001, 09/10, R$ 35.241,50), 6301 (END-1001, 09/10, R$ 15.938,24) e 6336 (KIN-1001, 15/10, R$ 40.000,00), com a data e o vencimento da planilha. As cópias pagas da 6406, da 6415 e da 6421 ficaram; o PDF da 6406, que estava na cópia cancelada, foi anexado à que ficou. Pelos PDFs, a 6406 e a 6415 são item 17.10 e a 6421 é 12.08 (a cópia cancelada da 6421 estava em 17.10). A 6336 saiu primeiro em 17.10, copiando a cópia cancelada; no mesmo dia, com o OK do Tiago, foi cancelada e reemitida em 12.08, como a parcela 2/2. O item das três notas de outubro só se confirma com o XML de outubro.
+- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada.
+
+### DIV-064 · Número da NF errado nas abas de conta
+
+- **"NF 6081" no lugar da 6481:** Conta California BB, linhas 44389 (entrada de R$ 30.353,05 prevista para 30/11, Orla) e 44390 (ISS retido de R$ 607,06). A 6081 é uma nota de agosto; a da Orla é a 6481, que tem o ISS retido de R$ 607,06.
+- **"NF 6156" no lugar da 6357:** Conta Santander Califórnia, linha 59168 (imposto retido de R$ 208,77 em 10/11). A entrada da linha 59167 cita a 6357, e 2% da 6357 são os R$ 208,77.
+- **Número repetido:** a linha 6421 da aba Faturamento (R$ 340,00, Hitlab - Royalts Conteúdo 4T 2026) usa o número 6282, que é da Nacional Gás (linhas 6307 e 6309).
+
+### DIV-065 · Previsão de recebimento diferente do valor da nota
+
+- **6461 (Ânima):** nota de R$ 16.950,65 (linha 6506; o XML confirma); previsão de R$ 16.960,65 (Conta California BB, linha 44797). R$ 10,00 a mais na previsão.
+- **6315 (Ânima):** item da Holding de R$ 90,43 (linha 6344); entrada de R$ 90,63 em 09/11 (Conta Santander Califórnia, linha 58657). R$ 0,20 a mais.
+- **6407 (Oppa):** nota de R$ 750,00 (linha 6448); entrada prevista de R$ 751,58 em 27/11 (Conta Santander Califórnia, linha 60304), igual ao valor do job OOP-1001.
+- **6303 (Beach Park):** nota de R$ 50.026,44 (linha 6330); entraram R$ 50.026,42 em 30/10 (Conta Santander Califórnia, linha 58201). O título segue aberto pela diferença de R$ 0,02 até o Tiago decidir os centavos da conciliação.
+
+### DIV-066 · Valor do job diferente da soma das notas
+
+- **AMB-1014 (Stella Artois - Press Kit NE):** a NF 6505 é R$ 30.000,00 (linha 6552). Nenhuma edição da planilha interna chega a 30.000,00: todas as linhas são do mesmo tipo de custo, e o faturamento anda em passos de cerca de R$ 0,014. O Tiago decidiu deixar o job em R$ 29.999,99 (30/11). R$ 0,01.
+- **WAR-1003 (Warner - FEE Mídia ON):** a planilha soma R$ 128.000,00 (6338, linha 6368; 6497, linha 6544; previsão de dezembro, linha 6637); o job tem R$ 134.213,50. R$ 6.213,50 a menos na planilha; o ajuste vai na última nota.
+- **6513 (Youtube - Booth Shopee Stand, linha 6565):** a planilha põe a nota inteira (R$ 374.073,00) no Booth Shopee (GOO-1008, R$ 147.168,70). A nota descreve três serviços: estande booth Mercado Livre, estande booth Shopee e brindes de criadores; e a planilha ainda tem a previsão do Booth Mercado Livre Stand (R$ 84.634,15, linha 6734). Aguarda o GP.
+
+### DIV-067 · Tomador da nota diferente do cliente da planilha
+
+- A coluna C da aba Faturamento traz o grupo; a nota sai para a empresa do grupo. Não muda valor, só o tomador registrado no sistema (que segue o XML):
+  - Ambev: CRBS (6519, 6536) e uma filial da Ambev (6522, 6523);
+  - Boticário: três filiais (6431 a 6443, 6491 a 6494);
+  - Ânima: cada instituição é a tomadora da sua nota;
+  - QPC: Lagoons Empreendimentos (6444 e 6322);
+  - Spotify: Accenture Song (6484);
+  - Hitlab (6539, 6540): a nota sai sem tomador.
+
+### DIV-068 · NF 58 da GoCrazy recebida com retenções que a planilha não prevê
+
+- **Na planilha:** a NF 58 (Faturamento Go Crazy St André, linha 76; Creators - Aon Loterias Influs 3T 2026, emitida em 29/10, R$ 436.231,60) tem a entrada prevista pelo valor cheio: +436.231,60 em 30/11 (Santander Go Crazy, linha 4276, "Gov. federal", DOC NF 58).
+- **No banco:** entraram +386.283,07 em 27/11 no Santander GoCrazy, do mesmo pagador que pagou a NF 50 em 03/11. O faturamento da NF 58 no sistema não tem retenção prevista.
+- **Como a conciliação fechou (30/11, com o OK do Tiago):** baixa da NF 58 pelo valor cheio, com as retenções abaixo. As alíquotas foram deduzidas, sem documento: a retenção padrão de órgão federal (IRRF 4,8% + CSLL 1% + COFINS 3% + PIS 0,65% = 9,45%) mais o ISS de 2%.
+
+  | Retenção | Alíquota | Valor |
+  |---|---:|---:|
+  | IRRF | 4,8% | 20.939,12 |
+  | CSLL | 1% | 4.362,32 |
+  | COFINS | 3% | 13.086,95 |
+  | PIS | 0,65% | 2.835,51 |
+  | ISS | 2% | 8.724,63 |
+  | **Total** | 11,45% | **49.948,53** |
+
+  Arredondando cada imposto, 436.231,60 − 49.948,53 = 386.283,07, igual ao banco no centavo.
+- **Qual vale:** o banco (386.283,07 líquidos); a nota continua de 436.231,60.
+- **Para zerar na planilha:** lançar as retenções da NF 58 e trocar a previsão de +436.231,60 em 30/11 pela entrada de +386.283,07 em 27/11.
+- **Falta conferir:**
+  - O comprovante de retenção da SECOM, para confirmar a divisão entre os impostos.
+  - IR em dobro: a planilha tem "IRRF NF 58 Creators - Aon Loterias Influs 3T 2026", −6.543,47 (1,5% da nota), pago pela GoCrazy em 19/11 (Santander Go Crazy, linha 4189). Se o órgão também reteve 4,8% de IR, o IR da NF 58 foi pago duas vezes (R$ 6.543,47 a recuperar ou compensar). A NF 50 tem o mesmo par: IRRF de 1,5% (R$ 10.950,00) pago pela GoCrazy em 19/11 (linha 4186).
+
 ## Como refazer a conferência
 
 - **Conferências:** `scripts/historico-financeiro/conferir-*.ts`, com a planilha nova, sobre o pacote das cargas ativas e sobre o padronizado, com e sem `--com-previsoes`.

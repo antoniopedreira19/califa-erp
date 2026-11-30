@@ -145,6 +145,29 @@ export function movimentoDaCauda(m: LinhaLida, jobsDaCauda: ReadonlySet<string>)
   return ano < 2026 || (ano === 2026 && tri >= 1 && tri <= 4);
 }
 
+/** O código de PP do sistema citado na linha (PP-00340 vem como "PP00340"); a numeração antiga da planilha começa em 19.000. */
+const PP_NA_LINHA = /PP[\s\-_]*0*(\d{2,5})/i;
+const ULTIMO_CODIGO_DO_SISTEMA = 9999;
+
+export function temPPDoSistema(m: LinhaLida): boolean {
+  const achado = PP_NA_LINHA.exec([m.descricao, m.documento, m.observacao, m.coluna_evento].filter(Boolean).join(" "));
+  return achado !== null && Number(achado[1]) <= ULTIMO_CODIGO_DO_SISTEMA;
+}
+
+/**
+ * O pagamento de job do 4T de 2026 que o sistema não registra vai para a cauda
+ * (Tiago, 30/11/2026: "Sim, levar"): a linha de custo operacional sem PP do
+ * sistema, ou de job que só existe na planilha (decisão 276). Antes ficava no
+ * só DRE: contava no resultado e não no saldo, e o ajuste de abertura do
+ * Extrato carregava a diferença. O que o sistema já pagou continua no só DRE,
+ * pela lista (`separarCaudaESoDre`).
+ */
+export function pagamentoDeJobForaDoSistema(m: LinhaLida, job: LinhaLida | undefined): boolean {
+  if (!job || m.classe !== "dre" || m.grupo !== "CO") return false;
+  if (Number(m.competencia_ano) !== 2026 || Number(m.competencia_trimestre) !== 4) return false;
+  return !job.job_sistema || !temPPDoSistema(m);
+}
+
 /** Até que dia cada conta tem extrato. A conta sem extrato usa o `padrao`. */
 export type CortesDoExtrato = { padrao: string; contas: Readonly<Record<string, string>> };
 
@@ -158,18 +181,23 @@ export function dentroDoCorte(m: LinhaLida, cortes: CortesDoExtrato): boolean {
  * baixada, a tarifa lançada pela regra): a lista vem da conferência com o
  * banco, e não de uma regra da planilha. Elas saem da cauda, ou contariam duas
  * vezes no saldo, mesmo quando a planilha põe a linha em outro job: quem manda
- * é a baixa. A linha que falta na planilha para o pacote.
+ * é a baixa. A linha que falta na planilha para o pacote. Com os jobs, leva
+ * também o pagamento de job do 4T que o sistema não registra
+ * (`pagamentoDeJobForaDoSistema`).
  */
 export function separarCaudaESoDre(
   movimentos: readonly LinhaLida[],
   ids: ReadonlySet<string>,
   jobsDaCauda: ReadonlySet<string>,
+  jobs?: ReadonlyMap<string, LinhaLida>,
 ): { cauda: LinhaLida[]; soDre: LinhaLida[] } {
   const soDre = movimentos.filter((m) => ids.has(m.id));
   if (soDre.length !== ids.size) {
     throw new Error(`A lista traz ${ids.size} linhas e a planilha tem ${soDre.length} delas.`);
   }
-  return { cauda: movimentos.filter((m) => !ids.has(m.id) && movimentoDaCauda(m, jobsDaCauda)), soDre };
+  const daCauda = (m: LinhaLida) =>
+    movimentoDaCauda(m, jobsDaCauda) || (jobs !== undefined && !!m.job_id && pagamentoDeJobForaDoSistema(m, jobs.get(m.job_id)));
+  return { cauda: movimentos.filter((m) => !ids.has(m.id) && daCauda(m)), soDre };
 }
 
 export function linhaDeJob(j: LinhaLida): ValorDoPacote[] {
