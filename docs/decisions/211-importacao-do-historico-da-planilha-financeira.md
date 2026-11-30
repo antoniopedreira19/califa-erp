@@ -2137,3 +2137,15 @@ perto de zero quando tudo entrar.
   data 28/10). A baixa da 1ª parcela da PP-264 lançada pelo financeiro em 05/10
   sem banco foi cancelada (com motivo) e refeita em 28/10. Avulso fica só para o
   pagamento sem PP nenhuma. Ajuste da California Santander −R$ 7.612,12.
+- **NFs de Fortaleza 146 a 151 e a 6382 (30/11/2026):** registradas pela sessão
+  das NFs pelo XML; baixadas aqui. As seis de Fortaleza (Agência California, ISS
+  de 5% retido, R$ 103.355,97 bruto) em 27/10 na California Santander, com o ISS
+  do XML; o banco recebeu um PIX só, de R$ 98.188,17, igual ao líquido. As
+  baixas ficaram ligadas às 14 linhas da planilha do dia (7 de bruto e 7 de
+  ISS, soma igual). As linhas são de jobs do 3T só da planilha e estão na
+  cauda; a metade do 4T da 147 (R$ 9.025,01) estava no só DRE e foi à cauda pela
+  digital (`LINHAS_NA_CAUDA_DECIDIDAS`), para a nota ficar inteira num lugar só.
+  A NF 6382 (Hitlab, R$ 340,00) em 05/10, ligada à linha do só DRE (o banco tem
+  o PIX nesse dia). Ajuste da California Santander: diferença de outubro
+  −R$ 9.581,44 líquido; 27/10 fica com R$ 2.224,16 (baixa do sistema com data
+  trocada e centavos).

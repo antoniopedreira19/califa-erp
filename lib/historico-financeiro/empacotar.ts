@@ -250,6 +250,10 @@ export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   bbbdb97209bb449c: PAGO_POR_FORA_NO_3T,
   fb5e9f9595703b2b: PAGO_POR_FORA_NO_3T,
   "976668336b4f9071": PAGO_POR_FORA_NO_3T,
+  // NF 147 de Fortaleza (California Santander 27/10, linha 58061 na planilha de 29/11): a metade do 4T.
+  // A outra metade (58059) e o ISS retido (58060, 58062) estão na cauda; a nota inteira fica num lugar
+  // só, e a baixa dela, ligada às quatro linhas, não conta duas vezes (Tiago, 30/11/2026).
+  "880a71c6b766c9b4": "NF 147 de Fortaleza: a nota inteira na cauda, com a outra metade e o ISS retido (30/11/2026)",
 };
 
 export function linhaDeJob(j: LinhaLida): ValorDoPacote[] {
