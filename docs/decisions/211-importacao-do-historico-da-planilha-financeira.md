@@ -344,7 +344,10 @@ não existem: a tela não deixa carregar enquanto elas não forem criadas (A2).
   - o faturamento e o custo operacional do job se dividem pelas partes dele
     (abaixo); o imposto é o teórico, com a mesma divisão;
   - os projetos proprietários (a Copa e os projetos da CCH) saem dessas linhas
-    e entram num bloco abaixo do resultado, como no Fechamento (abaixo);
+    e entram num bloco abaixo do resultado, como no Fechamento (abaixo); a
+    divisão de cada trimestre é a do Fechamento (Tiago, 29/11/2026: a planilha
+    é a referência do histórico): os da CCH na Doca, menos no 3T 2026, na
+    Agency (DIV-018);
   - o benefício do ISS e do PERSE se rateia, trimestre a trimestre, pelo
     faturamento de cada regional e dos projetos;
   - os demais lançamentos entram na regional deles; o TD se rateia pelo

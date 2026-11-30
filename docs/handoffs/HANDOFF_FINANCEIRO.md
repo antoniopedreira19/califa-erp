@@ -9432,3 +9432,15 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Notas Fiscais › Tomadas:** origem AV; o PDF abre pelo bucket da tabela (`BUCKET_DA_TABELA`).
 - **Fiscal:** `apuracao-fatos.ts` traz a nota só de avulso com `avulsa: true, sem_credito: true` e os pagamentos das baixas `avulsa_baixa`; `apuracao.ts` pula o crédito e o custo dela.
 - Conferido no Sandbox: AV-00011 (TD, NF 9278, retenção 6,15%, baixa abrindo com líquido R$ 1.877,00) e AV-00012 (SP, NF 9279, excluído: nota solta). A leitura pela IA só roda na Vercel.
+
+## ⚠️ Nota de 2026-11-29 — os projetos da CCH no regional do histórico seguem o Fechamento de cada trimestre
+
+- Relatórios › Resultado por regional do histórico: os projetos da CCH saíam
+  sempre 100% na Doca. Agora a divisão de cada trimestre é a do Fechamento:
+  na Doca, menos no 3T 2026, todo na Agency (R$ 73.615,51). Decisão do Tiago
+  (29/11): no histórico, a planilha é a referência (DIV-018, decisão 211).
+- Código: `ProjetoProprietario.porTrimestre` e `divisaoDoProjeto` em
+  `lib/historico-financeiro/regional.ts`, com teste. Conferido com o Fechamento
+  de 23/11: a linha 252 da DRE CMH Regional bate no 3T, e o resto do regional
+  ficou igual.
+

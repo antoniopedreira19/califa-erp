@@ -54,7 +54,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-015 | DRE 2026 · Texto com espaço sobrando | Omissão da planilha com prova | Oito casos, abaixo; no 3T, R$ 4.800,00 no lucro líquido | O sistema apara o texto |
 | DIV-016 | DRE · Hitlab, reinvestimento do ano | Omissão da planilha com prova | Coluna do ano em zero | O sistema soma os trimestres |
 | DIV-017 | Regional · Rateio fora do percentual | Regra do sistema | 22 células | O sistema usa o percentual do ano |
-| DIV-018 | Regional · Benefício e projetos no Fechamento | Regra do sistema | 51 células | O sistema rateia pelo faturamento |
+| DIV-018 | Regional · Benefício e projetos no Fechamento | Regra do sistema | 51 células; os projetos da CCH no 3T 2026 resolvidos | O sistema rateia pelo faturamento; os projetos seguem o Fechamento |
 | DIV-019 | Regional · Gerencial da CMH em 2023 e 2024 | Regra do sistema | 35 células | O sistema usa a regional do lançamento |
 | DIV-020 | Regional · Gerencial 26: coluna BH e CMH | Regra do sistema | R$ 96.140,46 por trimestre e ajustes | O sistema não reproduz a coluna |
 | DIV-021 | Regional · Coluna Doc. da BB Go Crazy | Regra do sistema | R$ 147,50 e R$ 97,00 | Ficam sem regional |
@@ -91,6 +91,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-052 | Jobs do 4T · Jobs do sistema fora da planilha de 01/11 | Omissão da planilha com prova | R$ 225.508,36 | Só no sistema até a próxima versão da planilha |
 | DIV-053 | Jobs do 4T · Universal: um job da planilha virou três | Pendência de conciliação | R$ 129.800,00 a mais previstos no sistema | Aberta: versão de 04/11, ainda não carregada |
 | DIV-054 | Fechamento 3T · A consolidada não fecha com as DREs | Omissão da planilha com prova | R$ 238.887,78 no lucro após investimentos | Decidido: a consolidada é a soma das DREs |
+| DIV-055 | Regional e Fechamento 3T · Custo da CCH pago pela XP California | Omissão da planilha com prova | R$ 242.299,11 no custo da Doca | Decidido: vale o sistema; a planilha corrige a fórmula |
 
 ---
 
@@ -272,6 +273,7 @@ As abas Gerencial são as da planilha de 01/11. As linhas de faturamento, impost
 - **Qual vale:** o sistema, que rateia pelo faturamento e não reproduz o digitado.
 - **Para a gestão:** o sistema aplica uma regra só. A planilha muda de critério em alguns trimestres.
 - **Planilha de fechamento (conferida em 02/11/2026):** o custo dos dois projetos proprietários da CCH no 3T (R$ 73.015,51) está na Agency, e o sistema o põe na Doca, pela regional dos lançamentos. Na aba DRE CMH Regional, linha 252, a fórmula que soma esse custo fica na coluna da Doca no 1T e no 2T e passa para a coluna da Agency no 3T. A célula da Doca no 3T tem 0 digitado. O sistema segue uma regra fixa, "projeto da CCH é 100% Doca" (`lib/historico-financeiro/regional.ts`). As linhas dos dois jobs têm regionais diferentes: um, de R$ 32.518,00, está marcado Agency; o outro, de R$ 40.497,51, Doca. São três leituras possíveis: tudo na Doca (o sistema hoje), tudo na Agency (a planilha no 3T) ou pela regional das linhas. Falta o Tiago decidir.
+- **Decidido (Tiago, 29/11/2026):** "Não existe uma regra definida. São regionais diferentes e, portanto, certos jobs e lançamentos farão parte de cada uma, de acordo com onde foram incorridos. Como não conseguiremos ver um registro de tudo que aconteceu no passado, precisaremos estar sempre acertando com a planilha, utilizando ela como referência." No histórico, a divisão dos projetos da CCH segue a do Fechamento em cada trimestre: na Doca, menos no 3T 2026, todo na Agency (R$ 73.615,51 na planilha de 23/11). No sistema, `porTrimestre` em `lib/historico-financeiro/regional.ts`; conferido com o Fechamento de 23/11, a linha 252 bate no 3T. No 4T 2026, ainda aberto, o Fechamento tem a linha 252 zerada e o sistema R$ 83.867,15 na Doca: fica para o fechamento do 4T. Daqui para frente, nos lançamentos do sistema, cada um fica na regional em que foi incorrido.
 
 ### DIV-019 · Gerencial da CMH em 2023 e 2024
 
@@ -546,7 +548,17 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
   - **California:** o custo operacional da linha 143 (colunas AB a AF, pela Res. Jobs 2026) é R$ 14.845.241,22; a aba DRE, pelos Tipos, dá R$ 14.842.314,07. São R$ 2.927,15 a mais de custo na consolidada.
 - **Qual vale:** as DREs de cada empresa. Decidido pelo Tiago em 23/11/2026: "a consolidade deve ser visivel, e sera fechada no msmo momento, por se tratar de nada mais do que a soma das partes". No sistema, a consolidada será a soma das quatro DREs (o relatório ainda não existe; entra nos ajustes do módulo de Relatórios).
 - **Para a gestão:** a consolidada da planilha é montada por outro caminho (as abas regionais e de jobs) e deixa de fora custos que a DRE de cada empresa conta, além de inverter a receita da Ventura. No sistema, a consolidada é a soma das empresas e não tem diferença com elas.
-- **Para zerar na planilha:** tirar o sinal de menos da AK134; na CCH, fazer a consolidada ler a aba DRE CMH, ou levar à Res. Jobs CMH 2026 e à Gerencial 26 o custo da XP e o custo fixo que faltam (o custo da XP como custo de job ainda espera a decisão do Tiago no regional); na California, achar o custo de R$ 2.927,15 que a Res. Jobs 2026 tem a mais que os Tipos.
+- **Para zerar na planilha:** tirar o sinal de menos da AK134; na CCH, fazer a consolidada ler a aba DRE CMH, ou incluir a XP California no custo da Res. Jobs CMH 2026 (DIV-055) e levar à Gerencial 26 o custo fixo que falta; na California, achar o custo de R$ 2.927,15 que a Res. Jobs 2026 tem a mais que os Tipos.
+
+### DIV-055 · Custo da CCH pago pela XP California: fora da Res. Jobs CMH 2026
+
+- **O que é:** quatro pagamentos de 28/09/2026 na aba XP California, linhas 118 a 121, R$ 242.299,11 no total, com o Tipo `CMH CO 3T 2026` e o job na coluna Evento. É custo do job da linha 117 da Res. Jobs CMH 2026, com a divisão 100% Doca. O Tiago confirmou em 29/11/2026 que é custo de job.
+- **Onde a planilha conta:** na aba DRE CMH, que soma pelos Tipos e tem a coluna XP CALIFÓRNIA. O custo operacional da CCH no 3T inclui os R$ 242.299,11.
+- **Onde não conta:** na Res. Jobs CMH 2026. O TOTAL CO da linha 117 (coluna U) é `=SUM(P117:T117)`, e as colunas P a T são só BB, Fundo Fixo + Bradesco, Santander California, BB Go Crazy e Santander Go Crazy. Não há coluna para a XP, em nenhuma linha da aba. A DRE CMH Regional e a consolidada do Fechamento ("DRE Califa + CCH + Hit + Vet") saem da Res. Jobs: nas duas, o custo some, e o resultado do job fica R$ 242.299,11 maior.
+- **Outros trimestres:** conferido na planilha de 23/11 (19:40), de 2025 em diante. É o único custo de job da CCH em conta sem coluna na Res. Jobs. A receita de um job da CCH de 2025 na BB Americas está contada (a coluna K da Res. Jobs CMH 2025 soma BB Go Crazy e BB Americas).
+- **Qual vale:** o sistema, que conta o custo e o põe na Doca pela divisão do job. Decidido pelo Tiago em 29/11/2026: "Concordo, vamos fazer isso. E deixe uma nota."
+- **Para a gestão:** o pagamento saiu da conta XP, e a planilha de resultado dos jobs da CCH não olha essa conta. O custo existe e está na DRE da CCH; só o resultado por regional e a consolidada da planilha o deixam de fora.
+- **Para zerar na planilha:** incluir a aba XP California no TOTAL CO da Res. Jobs CMH 2026 (uma coluna nova, somada na U), como as colunas P a T.
 
 ---
 
