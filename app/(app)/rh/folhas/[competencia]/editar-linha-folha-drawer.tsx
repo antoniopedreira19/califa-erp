@@ -6,10 +6,14 @@ import {
   AlertCircle,
   AlertTriangle,
   Calculator,
+  Download,
+  FileText,
+  Loader2,
   Minus,
   Plus,
   Trash2,
 } from "lucide-react";
+import { baixarNfColaborador } from "@/lib/nf/anexos-actions";
 import {
   Dialog,
   DialogContent,
@@ -327,6 +331,8 @@ export function EditarLinhaFolhaDrawer({
               ajustes={ajustes}
               liquidoCalculado={liquidoCalculado}
             />
+
+            <DocumentosAnexados anexos={linha.nf_anexos} />
 
             <div className="grid gap-5 md:grid-cols-2">
               <div className="space-y-2">
@@ -810,6 +816,99 @@ function LinhaCalculo({
         {sinal}
         {brl.format(abs)}
       </span>
+    </div>
+  );
+}
+
+/**
+ * Bloco de documentos NF/recibo anexados pra essa competência.
+ * Lista cada anexo com nome, tamanho e botão de baixar (abre URL assinada
+ * em nova aba). Oculto quando não há anexo.
+ */
+function DocumentosAnexados({
+  anexos,
+}: {
+  anexos: FolhaLinha["nf_anexos"];
+}) {
+  if (!anexos || anexos.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div className="flex items-center gap-2 mb-3">
+        <FileText className="h-4 w-4 text-muted-foreground" />
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          Documentos anexados ({anexos.length})
+        </h3>
+      </div>
+      <div className="space-y-2">
+        {anexos.map((a) => (
+          <LinhaAnexo key={a.id} anexo={a} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LinhaAnexo({
+  anexo,
+}: {
+  anexo: FolhaLinha["nf_anexos"][number];
+}) {
+  const [baixando, startBaixar] = React.useTransition();
+  const [erro, setErro] = React.useState<string | null>(null);
+
+  function handleBaixar() {
+    setErro(null);
+    startBaixar(async () => {
+      const r = await baixarNfColaborador(anexo.id);
+      if (!r.ok) {
+        setErro(r.message);
+        return;
+      }
+      window.open(r.url, "_blank", "noopener,noreferrer");
+    });
+  }
+
+  const tamanhoKb =
+    anexo.arquivo_tamanho_bytes != null
+      ? `${(anexo.arquivo_tamanho_bytes / 1024).toFixed(0)} KB`
+      : null;
+  const escopo =
+    anexo.escopo_tipo === "ferias_usufruto" ||
+    anexo.escopo_tipo === "ferias_abono"
+      ? "Férias"
+      : "Salário";
+
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2">
+      <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium" title={anexo.arquivo_nome}>
+          {anexo.arquivo_nome}
+        </p>
+        <p className="text-[11px] text-muted-foreground">
+          {escopo}
+          {tamanhoKb ? ` · ${tamanhoKb}` : ""}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={handleBaixar}
+        disabled={baixando}
+        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50 shrink-0"
+      >
+        {baixando ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Download className="h-3.5 w-3.5" />
+        )}
+        {baixando ? "Baixando..." : "Baixar"}
+      </button>
+      {erro && (
+        <span className="text-[11px] text-california-red" title={erro}>
+          Erro
+        </span>
+      )}
     </div>
   );
 }

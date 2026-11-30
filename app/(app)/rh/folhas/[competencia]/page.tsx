@@ -171,16 +171,29 @@ export default async function FolhaCompetenciaPage({
           .select("id, folha_id, empresa_id, regional_id, percentual")
           .in("folha_id", folhaIds)
       : Promise.resolve({ data: [] as any[], error: null }),
-    // NFs anexadas pra essa competência — pra badge "NF ✓" na listagem RH.
+    // NFs anexadas pra essa competência — pra badge "NF ✓" na listagem RH e
+    // pro bloco "Documentos" no drawer de edição (baixar o anexo).
     colaboradorIds.length > 0
       ? supabase
           .from("colaboradores_nf_anexos")
-          .select("colaborador_id")
+          .select(
+            "id, colaborador_id, arquivo_nome, arquivo_tamanho_bytes, uploaded_at, escopo_tipo",
+          )
           .eq("tenant_id", session.activeTenant.id)
           .eq("competencia_ano", ano)
           .eq("competencia_mes", mes)
           .in("colaborador_id", colaboradorIds)
-      : Promise.resolve({ data: [] as { colaborador_id: string }[], error: null }),
+      : Promise.resolve({
+          data: [] as {
+            id: string;
+            colaborador_id: string;
+            arquivo_nome: string;
+            arquivo_tamanho_bytes: number | null;
+            uploaded_at: string;
+            escopo_tipo: string | null;
+          }[],
+          error: null,
+        }),
     colaboradorIds.length > 0
       ? supabase
           .from("colaboradores_ferias_lancamentos")
@@ -236,6 +249,36 @@ export default async function FolhaCompetenciaPage({
   const colabsComNf = new Set(
     (nfsAnexadasRes.data ?? []).map((n) => n.colaborador_id),
   );
+
+  // Mapa de anexos por colaborador — usado no drawer pra listar e baixar.
+  const anexosPorColab = new Map<
+    string,
+    Array<{
+      id: string;
+      arquivo_nome: string;
+      arquivo_tamanho_bytes: number | null;
+      uploaded_at: string;
+      escopo_tipo: string | null;
+    }>
+  >();
+  for (const a of ((nfsAnexadasRes.data ?? []) as Array<{
+    id: string;
+    colaborador_id: string;
+    arquivo_nome: string;
+    arquivo_tamanho_bytes: number | null;
+    uploaded_at: string;
+    escopo_tipo: string | null;
+  }>)) {
+    const lista = anexosPorColab.get(a.colaborador_id) ?? [];
+    lista.push({
+      id: a.id,
+      arquivo_nome: a.arquivo_nome,
+      arquivo_tamanho_bytes: a.arquivo_tamanho_bytes,
+      uploaded_at: a.uploaded_at,
+      escopo_tipo: a.escopo_tipo,
+    });
+    anexosPorColab.set(a.colaborador_id, lista);
+  }
 
   // Dias de férias por colaborador na competência. Mesma fórmula do
   // `fn_dias_ferias_na_competencia`: pra usufruto puro, dias no mês; pra
@@ -461,6 +504,7 @@ export default async function FolhaCompetenciaPage({
       salario_contratual:
         salarioContratualPorColab.get(l.colaborador_id) ?? null,
       ajustes: ajustesPorFolha.get(l.id) ?? [],
+      nf_anexos: anexosPorColab.get(l.colaborador_id) ?? [],
     };
   });
 

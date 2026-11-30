@@ -97,6 +97,15 @@ export type FolhaLinha = {
     descricao: string;
     valor: string;
   }>;
+  /** Documentos NF/recibo anexados pra essa competência (do próprio
+   *  colaborador). Vazio quando nada anexado. */
+  nf_anexos: Array<{
+    id: string;
+    arquivo_nome: string;
+    arquivo_tamanho_bytes: number | null;
+    uploaded_at: string;
+    escopo_tipo: string | null;
+  }>;
 };
 
 export type ContagemStatus = Record<
