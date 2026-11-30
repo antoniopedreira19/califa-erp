@@ -681,6 +681,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Para zerar na planilha:** definir com o financeiro o percentual que vale para cada nota e usar o mesmo nas colunas P e Q.
 - **O que acerta na planilha (30/11):** a coluna de tipo de serviço da aba Faturamento (ATV, ATVN, PUBLI) bate com o item da nota em todas as 117 notas do XML de 10/11 a 27/11: ATV é 12.08 (15 notas), ATVN é 17.10 (59) e PUBLI é 17.06, CNAE 73.11-4-00 (43). Com o OK do Tiago, ela passou a valer para as notas de 01/10 a 09/11, que ainda não têm XML.
 - **Notas de 01/10 a 09/11 corrigidas por essa coluna (30/11):** 11 estavam com outro CNAE. Oito foram canceladas e reemitidas: 6388, 6408, 6416 e 6419 (de 17.10 para 12.08), 6401, 6402 e 6423 (de 12.08 para 73.11) e 6413 (de 73.11 para 17.10). A 6398 (12.08 → 73.11), a 6404 e a 6405 (17.10 → 12.08) foram corrigidas no mesmo dia, depois que a conciliação desfez as baixas; a 6404 voltou com as duas parcelas da planilha (linhas 6444 e 6445).
+- **GoCrazy (XML de Santo André, 48 a 67, recebido em 30/11):** a coluna de tipo de serviço não basta, porque a GoCrazy também emite item 17.01 (consultoria, CNAE 70.20-4-00), que a planilha marca como PUBLI (48 e 60 a 63). Pelo XML, a 48 passou de 12.08 para 70.20-4-00, e a 55 e a 65 de 12.08 para 17.10. A 56 e a 57 (12.08 → 73.11) esperam a conciliação desfazer a baixa.
 - **Falta conferir:** o item das notas de 01/10 a 09/11 pelo XML, quando ele chegar, e se a DRE da planilha usa as colunas O a T da aba Faturamento.
 
 ### DIV-060 · Valor da NF errado na aba Faturamento
@@ -742,6 +743,9 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   - Ânima: cada instituição é a tomadora da sua nota;
   - QPC: Lagoons Empreendimentos (6444 e 6322);
   - Spotify: Accenture Song (6484);
+  - Gocase (GoCrazy 56, 57): a nota sai para a matriz; no sistema estava a filial.
+  - Ambev (GoCrazy 65): a nota sai para a filial 0006-14.
+  - Creators - Aon Loterias (GoCrazy 58, "Gov. Federal" na planilha): a tomadora é a Caixa Econômica Federal (ver DIV-068).
   - Hitlab (6539, 6540): a nota sai com o tomador "não informado" no XML, e a planilha põe o Paypal como cliente (linhas 6596 a 6599). O sistema exige o CNPJ do tomador; as duas NFs esperam a opção "tomador não informado", pedida em 30/11.
 
 ### DIV-068 · NF 58 da GoCrazy recebida com retenções que a planilha não prevê
@@ -762,8 +766,9 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   Arredondando cada imposto, 436.231,60 − 49.948,53 = 386.283,07, igual ao banco no centavo.
 - **Qual vale:** o banco (386.283,07 líquidos); a nota continua de 436.231,60.
 - **Para zerar na planilha:** lançar as retenções da NF 58 e trocar a previsão de +436.231,60 em 30/11 pela entrada de +386.283,07 em 27/11.
+- **O que a nota diz (XML de Santo André, recebido em 30/11):** a tomadora é a Caixa Econômica Federal, filial de Santo André, e não o CNPJ que estava no sistema (pelo OK do Tiago, só o tomador será corrigido). A nota substitui a 54, cancelada em 29/10, que por sua vez substituiu a 53. Ela declara retenção de IR de 1,5% (6.543,47), CSLL de 1% (4.362,32), PIS de 0,65% (2.835,51), COFINS de 3% (13.086,95) e ISS de 2% (8.724,63), num total de 35.552,88, com líquido de 400.678,72. O banco recebeu 14.395,65 a menos que esse líquido: exatamente 3,3% da nota, a diferença entre o IR de 4,8% retido pelo pagador e o de 1,5% declarado.
 - **Falta conferir:**
-  - O comprovante de retenção da SECOM, para confirmar a divisão entre os impostos.
+  - O comprovante de retenção do pagador, para confirmar a divisão entre os impostos.
   - IR em dobro: a planilha tem "IRRF NF 58 Creators - Aon Loterias Influs 3T 2026", −6.543,47 (1,5% da nota), pago pela GoCrazy em 19/11 (Santander Go Crazy, linha 4189). Se o órgão também reteve 4,8% de IR, o IR da NF 58 foi pago duas vezes (R$ 6.543,47 a recuperar ou compensar). A NF 50 tem o mesmo par: IRRF de 1,5% (R$ 10.950,00) pago pela GoCrazy em 19/11 (linha 4186).
 
 ### DIV-070 · Um job da planilha e dois jobs no sistema com o mesmo nome: Deezer - Sessions Pacubra
