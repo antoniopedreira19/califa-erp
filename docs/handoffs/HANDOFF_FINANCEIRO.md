@@ -9516,7 +9516,7 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Banco:** `20261130990003_fluxo_de_caixa_so_do_proprio_tenant.sql` — a view passa a ser a mesma consulta, embrulhada em `tenant_id in (select current_tenant_ids())` para quem entra pela API (`authenticated`/`anon`); `service_role` e o banco direto seguem vendo tudo. `vw_fluxo_caixa_job_totais` e `_job_datas` herdam o filtro. Pedido do Tiago ("prepare a correção com a prova por usuário").
 - **Prova por usuário (antes de aplicar, transações desfeitas, uma foto por lote):** as 226 identidades (224 vínculos, o perfil sem vínculo e um usuário inventado) leram a view atual e a nova como elas mesmas: zero divergências dentro dos próprios tenants; fora deles, nada. Perderam acesso só o Sandbox (às ~7.450 linhas da California), os 7 vínculos inativos e quem não tem vínculo. Tempo igual (RPC da página ~1,6 s, views do job ~0,3 s).
 - **Dentro do tenant a view já varia por usuário, e continua igual:** ela usa `vw_itens_orcado_financeiro` e `vw_titulo_partes` (security_invoker). Em 30/11: colaborador 7.459 linhas, GP e produtor 7.724, administrador, financeiro e freelancer 7.725.
-- **Fica para decidir:** freelancer e colaborador leem o fluxo de caixa da empresa inteira pela API (é o que a view entrega a qualquer vínculo ativo). As outras views do mesmo alerta do Supabase foram olhadas no mesmo dia (nota abaixo).
+- **Fica para decidir (decidido no mesmo dia, nota "só para quem tem o financeiro"):** freelancer e colaborador leem o fluxo de caixa da empresa inteira pela API (é o que a view entrega a qualquer vínculo ativo). As outras views do mesmo alerta do Supabase foram olhadas no mesmo dia (nota abaixo).
 
 ## ⚠️ Nota de 2026-11-30 — Contas a pagar, Faturamento pendente e consumos de save só do próprio tenant
 
@@ -9525,3 +9525,10 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Prova por usuário (antes de aplicar):** as 226 identidades leram a versão atual e a nova de cinco views — as três e as duas que leem a de saves por dentro (`vw_fluxo_caixa`, `vw_job_rentabilidade`): zero divergências dentro dos próprios tenants; fora deles, nada. Tempo igual ou menor. As cinco funções que leem a `vw_faturamento_pendente` (recebimento antes da NF, `emitir_faturamento`, NF da planilha) seguem iguais no tenant de quem chama.
 - **Telas conferidas na produção (Tiago):** Contas a pagar, Contas a receber, Central financeira e Home abrem iguais; todas já filtravam por `tenant_id`.
 - **Já não vazavam:** `vw_lancamento_origens` e `vw_equipe_do_lider`. As demais do alerta são de outra frente e foram levadas ao Tiago na conversa.
+
+## ⚠️ Nota de 2026-11-30 — o fluxo de caixa só para quem tem o financeiro
+
+- **Decisão do Tiago (30/11):** "O fluxo de caixa fica no módulo financeiro, então só deve poder ser lido àqueles que têm acesso a ele." No sistema, o acesso ao financeiro é o papel: administrador e financeiro (`financeiro.fluxo_caixa`, `sidebar.financeiro`); todas as páginas que leem o fluxo ficam em `/financeiro` e já redirecionavam os outros papéis.
+- **Banco:** `20261130990005_fluxo_de_caixa_so_para_quem_tem_o_financeiro.sql` — no embrulho da 990003, `current_tenant_ids()` virou os tenants em que quem lê é administrador ou financeiro (`current_tenant_ids_com_papel`). As views do job (`_job_totais`, `_job_datas`) herdam; a RPC `fluxo_caixa_do_periodo` checa o mesmo. `service_role` e banco direto seguem vendo tudo.
+- **Prova por usuário (antes de aplicar):** as 226 identidades: os 12 administradores e os 3 do financeiro ativos com as mesmas linhas de antes nos tenants em que têm o papel; os outros 207 vínculos ativos (GP, produtor, colaborador, RH, freelancer), os inativos e quem não tem vínculo passam a ler 0. Nenhuma tela muda.
+- **Conferido na produção (Tiago):** Fluxo de caixa, financeiro do job e Abertura de job abrem com os dados.
