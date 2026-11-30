@@ -682,7 +682,8 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **O que acerta na planilha (30/11):** a coluna de tipo de serviço da aba Faturamento (ATV, ATVN, PUBLI) bate com o item da nota em todas as 117 notas do XML de 10/11 a 27/11: ATV é 12.08 (15 notas), ATVN é 17.10 (59) e PUBLI é 17.06, CNAE 73.11-4-00 (43). Com o OK do Tiago, ela passou a valer para as notas de 01/10 a 09/11, que ainda não têm XML.
 - **Notas de 01/10 a 09/11 corrigidas por essa coluna (30/11):** 11 estavam com outro CNAE. Oito foram canceladas e reemitidas: 6388, 6408, 6416 e 6419 (de 17.10 para 12.08), 6401, 6402 e 6423 (de 12.08 para 73.11) e 6413 (de 73.11 para 17.10). A 6398 (12.08 → 73.11), a 6404 e a 6405 (17.10 → 12.08) foram corrigidas no mesmo dia, depois que a conciliação desfez as baixas; a 6404 voltou com as duas parcelas da planilha (linhas 6444 e 6445).
 - **GoCrazy (XML de Santo André, 48 a 67, recebido em 30/11):** a coluna de tipo de serviço não basta, porque a GoCrazy também emite item 17.01 (consultoria, CNAE 70.20-4-00), que a planilha marca como PUBLI (48 e 60 a 63). Pelo XML, a 48 passou de 12.08 para 70.20-4-00, e a 55 e a 65 de 12.08 para 17.10. A 56 e a 57 (12.08 → 73.11, com a matriz da Gocase como tomadora) foram corrigidas no mesmo dia, depois que a conciliação desfez a baixa.
-- **Falta conferir:** o item das notas de 01/10 a 09/11 pelo XML, quando ele chegar, e se a DRE da planilha usa as colunas O a T da aba Faturamento.
+- **XML de Salvador de 01/10 a 10/11 (recebido em 30/11):** o CNAE das 144 notas válidas da faixa 6276 a 6434 bate com o sistema, já corrigido pela coluna de tipo de serviço.
+- **Falta conferir:** se a DRE da planilha usa as colunas O a T da aba Faturamento.
 
 ### DIV-060 · Valor da NF errado na aba Faturamento
 
@@ -696,6 +697,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - A 6470 e a 6471 estão com os valores trocados entre si; a soma das duas não muda. A 6439 tem dígitos trocados (R$ 0,99). A 6504 divide o job por 2 e a nota saiu com o centavo para baixo.
 - **Sistema:** corrigido pelo XML em 30/11.
 - **Para zerar na planilha:** corrigir as células L6481, L6516, L6517 e L6551.
+- **Também pelo XML (30/11):** a 146 de Fortaleza é R$ 53.501,93 (na aba Faturamento Cali Fortaleza, linha 163: R$ 53.501,92); o sistema foi registrado com o valor da nota. A 6303 (Beach Park) é R$ 50.026,41 na nota; a planilha (linha 6330) e o sistema têm R$ 50.026,44, e o banco recebeu R$ 50.026,42. Como a 6303 tem baixa, a correção espera a decisão sobre as notas com baixa.
 
 ### DIV-061 · Data de emissão em 2027 na aba Faturamento
 
@@ -723,7 +725,8 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **"NF 6284" no lugar da 6302:** Conta California BB, linha 44777 (previsão de R$ 253.800,18 em 10/12, Ifood - Corrida Pão de Açúcar 3T 2026). A nota desse valor e desse job é a 6302, no sistema e na aba Faturamento.
 - **"NF 20650" no lugar da 6526:** Conta California BB, linha 44955 (previsão de R$ 10.440,00 em 25/12, Pátria - Campanha Crédito Prev Veículo 4T 2026). A nota é a 6526.
 - **"NF 4698" junto da 145 de Fortaleza:** Conta California BB, linhas 44465 (previsão de R$ 28.560,00 em 03/12, Montenegro - Mídia On Veículo 3T 2026) e 44366 (R$ 5.712,00). A 4698 é uma nota de junho de 2025; a do Mídia On é a 145 de Fortaleza, de 16/09, que ainda não está no sistema (falta o cadastro da Montenegro).
-- **Número repetido:** a linha 6421 da aba Faturamento (R$ 340,00, Hitlab - Royalts Conteúdo 4T 2026) usa o número 6282, que é da Nacional Gás (linhas 6307 e 6309).
+- **Número repetido:** a linha 6421 da aba Faturamento (R$ 340,00, Hitlab - Royalts Conteúdo 4T 2026) usa o número 6282, que é da Nacional Gás (linhas 6307 e 6309). Pelo XML, essa nota é a 6382 (30/10, tomadora OneRPM), registrada no sistema em 30/11.
+- **Fortaleza, setembro:** a aba Faturamento Cali Fortaleza tem as notas 128 a 136 com emissão em 25/08. Pelo XML, as notas desses valores são as NFS-e 137 a 144, de 15 e 16/09 (128 = 137, 129 = 138, 130 = 139, 131 = 140, 134 = 141, 136 = 142, 132 = 143, 135 = 144). As entradas de 06/10 no Santander (linhas 56612 a 56626) já citam 137 a 144. Recebidas antes de 03/11, ficam só no histórico.
 
 ### DIV-065 · Previsão de recebimento diferente do valor da nota
 
@@ -749,6 +752,8 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   - Gocase (GoCrazy 56, 57): a nota sai para a matriz; no sistema estava a filial.
   - Ambev (GoCrazy 65): a nota sai para a filial 0006-14.
   - Creators - Aon Loterias (GoCrazy 58, "Gov. Federal" na planilha): a tomadora é a Caixa Econômica Federal (ver DIV-068).
+  - Pelo XML de outubro (30/11), mais 32 notas saíram para outra empresa do grupo ou outra filial: Ambev pela CRBS e filiais (6362, 6365 a 6369, 6419), Natura matriz (6342), QPC (6323), 2GB (6357, 6358), Pernod (6411), Mercado Livre (6413), cada instituição da Ânima (6304 a 6321, 6332, 6333) e a Hitlab Royalts 3T sem tomador (6393). As 13 sem baixa foram corrigidas em 30/11 (com o ISS retido da 6388, que o XML mostra); as que têm baixa esperam decisão.
+  - Montenegro (Fortaleza 137 a 151): a nota sai para Villa dos Pássaros Empreendimento Imobiliário SPE, cliente já cadastrado no sistema; o ISS de 5% é retido em todas.
   - Hitlab (6539, 6540): a nota sai com o tomador "não informado" no XML, e a planilha põe o Paypal como cliente (linhas 6596 a 6599). O sistema exige o CNPJ do tomador; as duas NFs esperam a opção "tomador não informado", pedida em 30/11.
 
 ### DIV-068 · NF 58 da GoCrazy recebida com retenções que a planilha não prevê
