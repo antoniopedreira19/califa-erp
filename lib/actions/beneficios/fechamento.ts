@@ -178,6 +178,7 @@ export async function previsualizarAplicacao(args: {
     valor_integral: number;
     valor_empresa: number;
     valor_colaborador: number;
+    valor_colaborador_folha_pj: number;
   }>;
 
   const { data: beneficios } = await supabase
@@ -210,7 +211,10 @@ export async function previsualizarAplicacao(args: {
 
   for (const l of items) {
     totalEmpresa += Number(l.valor_empresa);
-    totalColaborador += Number(l.valor_colaborador);
+    // Reflete o que realmente desce pra linha PJ (respeita regime do
+    // colaborador: 'clt' nao desconta, split desconta so a proporcao dos
+    // deps). totalIntegral e totalEmpresa seguem cheios (fatura da operadora).
+    totalColaborador += Number(l.valor_colaborador_folha_pj);
     totalIntegral += Number(l.valor_integral);
     const venc = vencPorBeneficio.get(l.beneficio_id);
     const prev = porOperadoraMap.get(l.beneficio_operadora);

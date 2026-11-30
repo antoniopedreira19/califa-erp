@@ -182,10 +182,10 @@ export async function obterResumoCardsFolha(args: {
       previewQtdVinculos = null;
     } else {
       const items = (previewLinhas ?? []) as Array<{
-        valor_colaborador: number;
+        valor_colaborador_folha_pj: number;
       }>;
       previewDescontoBeneficios = items.reduce(
-        (s, l) => s + Number(l.valor_colaborador),
+        (s, l) => s + Number(l.valor_colaborador_folha_pj),
         0,
       );
       previewQtdVinculos = items.length;
