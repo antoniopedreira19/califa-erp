@@ -118,6 +118,7 @@ import {
   type TextosDoDocumento,
 } from "@/app/(app)/jobs/[jobId]/realizado/anexos-da-pp";
 import { criarContaAvulsa, editarContaAvulsa, signedUrlAnexoAvulsa } from "./actions-avulsas";
+import { avisar } from "@/components/ui/aviso-flutuante";
 import {
   contextoDoLancamentoAvulso,
   regimeDoFornecedorDoAvulso,
@@ -648,7 +649,14 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
     const chaves = nfs.map((a) => chaveDoNumeroDaNf(a.nf.numero));
     if (chaves.some((c, i) => c !== null && chaves.indexOf(c) !== i)) return "A mesma NF aparece duas vezes nesta conta.";
     const soma = r2(nfs.reduce((t, a) => t + parteDaNf(a.nf), 0));
-    if ((valor ?? 0) > 0 && soma > (valor ?? 0) + 0.004) return `As NFs somam ${brl(soma)} nesta conta, mais que o valor dela (${brl(valor ?? 0)}).`;
+    // Parcela de compra no cartão: a NF é da compra inteira (vale o total dela,
+    // menos as NFs que já estão nas outras parcelas).
+    const compra = ctx?.compraParcelada ?? null;
+    if (compra) {
+      const cabe = r2(compra.total - compra.nfsNasOutrasParcelas);
+      if (soma > cabe + 0.004)
+        return `As NFs somam ${brl(soma)}, mais que o que cabe na compra em ${compra.parcelas}x (${brl(compra.total)}${compra.nfsNasOutrasParcelas > 0 ? `, com ${brl(compra.nfsNasOutrasParcelas)} já nas outras parcelas` : ""}).`;
+    } else if ((valor ?? 0) > 0 && soma > (valor ?? 0) + 0.004) return `As NFs somam ${brl(soma)} nesta conta, mais que o valor dela (${brl(valor ?? 0)}).`;
     for (const a of nfs) {
       const ex = notaExistenteDe(existentes, a.nf.numero);
       if (!ex || ex.pps.length === 0) continue;
@@ -663,7 +671,9 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
   function salvar() {
     setErro(null);
     if (!descricao.trim()) return setErro("Escreva a descrição.");
+    if (descricao.trim().length < 3) return setErro("A descrição precisa de pelo menos 3 caracteres.");
     if (!(valor && valor > 0)) return setErro("Informe o valor.");
+    if (!forma) return setErro("Escolha a forma de pagamento.");
     if (!ehCartao && !dataPrevista) return setErro("Escolha a data prevista de pagamento.");
     if (ehCartao && !cartaoId) return setErro("Escolha o cartão.");
     if (!empresaId) return setErro("Escolha a empresa.");
@@ -715,6 +725,14 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
       if (!res.ok) {
         setErro(res.message);
         return;
+      }
+      if (!conta) {
+        const criada = res as { codigo?: string | null; notas?: string[] };
+        const notas = criada.notas ?? [];
+        avisar(
+          `${criada.codigo ?? "Conta avulsa"} lançado em Títulos a Pagar` +
+            (notas.length ? ` · NF ${notas.join(", ")} no cadastro de notas (Notas Fiscais › Tomadas).` : "."),
+        );
       }
       fechar();
       if (props.mode === "criar" && naLinha && res.id) props.onCriadaNaLinha?.(res.id);

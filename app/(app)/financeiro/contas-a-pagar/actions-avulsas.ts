@@ -144,7 +144,10 @@ async function conferirRetencoes(
   );
 }
 
-export async function criarContaAvulsa(input: unknown): Promise<Result> {
+/** O que volta ao criar: o código (para o aviso na tela) e as NFs que entraram no cadastro. */
+export type AvulsaCriada = { id: string; codigo: string | null; notas: string[] };
+
+export async function criarContaAvulsa(input: unknown): Promise<Result<AvulsaCriada>> {
   const parsed = criarContaAvulsaSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -311,9 +314,16 @@ export async function criarContaAvulsa(input: unknown): Promise<Result> {
     },
   });
 
+  const { data: criada } = await supabase.from("contas_avulsas").select("codigo").eq("id", conta.id).maybeSingle<{ codigo: string | null }>();
+
   revalidatePath("/financeiro/contas-a-pagar");
   revalidatePath("/financeiro/notas-fiscais");
-  return { ok: true, id: conta.id };
+  return {
+    ok: true,
+    id: conta.id,
+    codigo: criada?.codigo ?? null,
+    notas: d.anexos.filter((a) => a.documento_tipo === "nota_fiscal" && a.documento_numero).map((a) => String(a.documento_numero)),
+  };
 }
 
 export async function editarContaAvulsa(
@@ -348,7 +358,16 @@ export async function editarContaAvulsa(
     };
   }
 
-  const d = parsed.data;
+  // No cartão, o formulário não tem data prevista (é o vencimento da fatura,
+  // que o banco calcula ao criar) e manda nula. Ao editar, fica a que está:
+  // gravar o nulo apagava a data e a de pagamento (30/11/2026).
+  const d = {
+    ...parsed.data,
+    data_prevista_pagamento:
+      parsed.data.forma_pagamento === "cartao_credito" && parsed.data.data_prevista_pagamento == null
+        ? (atual.data_prevista_pagamento as string | null)
+        : parsed.data.data_prevista_pagamento,
+  };
 
   // Com baixa parcial (decisão 125), o valor não desce ao que já foi pago:
   // igual, a conta ficaria quitada sem virar baixada; abaixo, pago a mais.

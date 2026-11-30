@@ -9606,3 +9606,19 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - `20261130993001_financeiro_le_a_tabela_de_rateio.sql` (aplicada e conferida em 30/11): o financeiro passa a ler a tabela; gravar continua com administrador e rh.
 - Conferido no Sandbox: avulso sem nenhum anexo cria normalmente (AV-00014).
 
+## ⚠️ Nota de 2026-11-30 — os achados do avulso (285) e o recebimento avulso (decisão 293)
+
+- **Avulso a pagar (285):**
+  - editar no cartão não apaga mais a data;
+  - a NF da compra parcelada vale pelo total da compra (`20261130993002`, aplicada e conferida);
+  - a forma de pagamento é conferida na tela;
+  - aviso "AV-x lançado em Títulos a Pagar" ao criar.
+- **Recebimento avulso (293):**
+  - regional = uma ou Todas (TD), também no rendimento, sem rateio livre;
+  - centro de custo com qualquer tipo ativo: a devolução de fornecedor reduz o custo;
+  - o servidor confere o centro de custo e a regional da empresa;
+  - auditoria com regional, rateio, centro de custo e "Recebido de";
+  - trocar de cartão não apaga o que veio da linha do banco.
+- **Conferido no Sandbox:** AV-00015 (recebimento, TD, tipo 02) e AV-00016 (aviso de sucesso).
+- **Não exercitados pela tela:** o cartão (sem cartão ativo no Sandbox), o rendimento e a troca de cartão pela linha do banco.
+

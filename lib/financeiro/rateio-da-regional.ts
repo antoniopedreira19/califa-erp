@@ -74,3 +74,45 @@ export function mesmoRateio(a: Rateio, b: Rateio): boolean {
   if (a.length !== b.length) return false;
   return a.every((x) => b.some((y) => y.regional_id === x.regional_id && Math.abs(Number(y.percentual) - Number(x.percentual)) < 0.01));
 }
+
+/** A tabela de TD vigente de uma empresa, com o nome de cada regional. */
+export interface TabelaDoTdComNomes {
+  ano: number;
+  partes: Array<{ regional_id: string; nome: string; percentual: number }>;
+}
+
+/**
+ * As tabelas de TD vigentes de todas as empresas do tenant (o ano atual, ou
+ * o último antes dele), só as completas (soma 100%). Para o formulário que
+ * mostra a opção "Todas (TD)" e o rateio que ela grava.
+ */
+export async function tabelasDoTd(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<{ ok: true; td: Record<string, TabelaDoTdComNomes> } | { ok: false; message: string }> {
+  const ano = Number(hojeEmSaoPauloIso().slice(0, 4));
+  const { data, error } = await supabase
+    .from("empresas_rateios_regionais")
+    .select("empresa_id, ano_vigencia, regional_id, percentual, regional:regionais(nome)")
+    .eq("tenant_id", tenantId)
+    .lte("ano_vigencia", ano);
+  if (error) return { ok: false, message: `Falha ao ler a tabela de rateio: ${error.message}` };
+  const td: Record<string, TabelaDoTdComNomes> = {};
+  for (const l of (data ?? []) as unknown as Array<{
+    empresa_id: string;
+    ano_vigencia: number;
+    regional_id: string;
+    percentual: number | string;
+    regional: { nome: string } | null;
+  }>) {
+    const atual = td[l.empresa_id];
+    if (atual && atual.ano > l.ano_vigencia) continue;
+    if (!atual || atual.ano < l.ano_vigencia) td[l.empresa_id] = { ano: l.ano_vigencia, partes: [] };
+    td[l.empresa_id].partes.push({ regional_id: l.regional_id, nome: l.regional?.nome ?? "—", percentual: Number(l.percentual) });
+  }
+  for (const [empresa, t] of Object.entries(td)) {
+    t.partes.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    if (Math.abs(t.partes.reduce((s, p) => s + p.percentual, 0) - 100) > 0.01) delete td[empresa];
+  }
+  return { ok: true, td };
+}

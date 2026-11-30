@@ -7,15 +7,18 @@
  *
  * - **Recebimento avulso** — dinheiro que entra sem nota fiscal (reembolso,
  *   devolução de fornecedor, juros). Empresa, descrição, valor, "Recebido
- *   de" opcional, rateio por regional e centro de custo. Sem job: a receita
- *   fica nas regionais do rateio. Nas notas de sócio (decisão 231), o número
- *   da nota no lugar do rateio: a regional é TD.
+ *   de" opcional, regional e centro de custo. Sem job. Nas notas de sócio
+ *   (decisão 231), o número da nota no lugar da regional: ela é TD.
+ *   Revisão de 30/11/2026 (como o avulso a pagar da decisão 285): a regional
+ *   é uma delas ou "Todas (TD)", pela tabela da empresa, sem rateio livre; o
+ *   centro de custo aceita qualquer tipo ativo (a devolução de fornecedor
+ *   volta no tipo do custo e o reduz).
  * - **Transferência entre contas** — dinheiro que só muda de conta. Sem
  *   empresa, regional nem plano (D17.2), só entre contas do mesmo CNPJ
  *   (D4 pendente), fora do DRE e do fluxo consolidado. Aqui "Criar e dar
  *   baixa" é uma chamada só: a transferência já nasce feita, na data.
  * - **Rendimento de aplicação** — o líquido do mês numa conta de aplicação
- *   (tipo Investimento). Empresa e rateio (D3 b), centro de custo fixo, um
+ *   (tipo Investimento). Empresa e regional (uma ou TD), centro de custo fixo, um
  *   por conta e por mês.
  *
  * - **Recebimento antes da NF** (decisão 260, pedido do Tiago) — o cliente
@@ -64,7 +67,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { RateioRegionalEditor } from "../contas-a-pagar/rateio-regional-editor";
 import { cn, formatCurrency } from "@/lib/utils";
 import { MutuoFormComDados, type InicialDoMutuo } from "../mutuos/mutuo-form";
 import { centroDasNotasDeSocio, DESCRICAO_DAS_NOTAS, ehNotasDeSocio } from "@/lib/financeiro/notas-de-socio";
@@ -72,12 +74,13 @@ import type {
   ContaBancaria,
   PlanoContaSubtipo,
   PlanoContaTipo,
-  RateioLinhaInput,
 } from "@/lib/types";
+import type { TabelaDoTdComNomes } from "@/lib/financeiro/rateio-da-regional";
 import {
   criarRecebimentoAvulso,
   criarTransferenciaEntreContas,
   saldoDaContaNoDia,
+  tabelasDoTdDoRecebimento,
 } from "./actions-recebimento-avulso";
 import {
   CamposDoRecebimentoAntesNf,
@@ -148,7 +151,7 @@ const TIPOS: Array<{
 
 const EXPLICA: Record<TipoDoRecebimentoAvulso, string> = {
   recebimento_avulso:
-    "Reembolso, devolução de fornecedor, juros ou qualquer entrada que não passa por nota fiscal. Entra em Títulos a Receber sem job: a receita fica nas regionais do rateio.",
+    "Reembolso, devolução de fornecedor, juros ou qualquer entrada que não passa por nota fiscal. Entra em Títulos a Receber sem job. O centro de custo diz onde entra no resultado: a devolução volta no tipo do custo e o reduz.",
   transferencia:
     "Não é receita nem despesa: fica fora do DRE e do fluxo de caixa consolidado. Aparece no extrato das duas contas, e cancelar desfaz as duas linhas juntas. Não pede empresa: a conta já diz de qual CNPJ é o dinheiro.",
   antes_da_nf:
@@ -187,14 +190,8 @@ function hoje(): string {
   return format(new Date(), "yyyy-MM-dd");
 }
 
-const RATEIO_INICIAL: RateioLinhaInput[] = [{ regional_id: "", percentual: 100 }];
-
-function rateioValido(linhas: RateioLinhaInput[]): boolean {
-  if (linhas.length === 0) return false;
-  if (linhas.some((l) => !l.regional_id)) return false;
-  const soma = linhas.reduce((s, l) => s + l.percentual, 0);
-  return Math.abs(soma - 100) < 0.01;
-}
+/** "td" = Todas, pela tabela da empresa; um id = aquela regional, a 100%. */
+const TD = "td";
 
 function Campo({
   rotulo,
@@ -277,7 +274,9 @@ export function RecebimentoAvulsoDialog({
   // Comuns
   const [empresaId, setEmpresaId] = React.useState("");
   const [centavos, setCentavos] = React.useState("");
-  const [rateio, setRateio] = React.useState<RateioLinhaInput[]>(RATEIO_INICIAL);
+  const [regionalSel, setRegionalSel] = React.useState("");
+  /** As tabelas de TD das empresas (null = carregando; sem chave = sem tabela). */
+  const [td, setTd] = React.useState<Record<string, TabelaDoTdComNomes> | null>(null);
   // Recebimento avulso
   const [descricao, setDescricao] = React.useState("");
   const [dataPrevista, setDataPrevista] = React.useState(hoje());
@@ -382,7 +381,7 @@ export function RecebimentoAvulsoDialog({
       setDataPrevista(inicial.data);
     }
     setEmpresaId(empresas.length === 1 ? empresas[0].id : "");
-    setRateio(RATEIO_INICIAL);
+    setRegionalSel("");
     const notas = inicial?.notasDeSocio;
     const centro = notas ? centroDasNotasDeSocio(tipos, subtipos) : null;
     if (notas && centro) {
@@ -394,6 +393,26 @@ export function RecebimentoAvulsoDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // A tabela de TD de cada empresa, ao abrir: muda pouco, mas muda no ano.
+  React.useEffect(() => {
+    if (!open || td) return;
+    let vivo = true;
+    tabelasDoTdDoRecebimento()
+      .then((r) => vivo && setTd(r.ok ? r.td : {}))
+      .catch(() => vivo && setTd({}));
+    return () => {
+      vivo = false;
+    };
+  }, [open, td]);
+
+  /** O que veio da linha do banco (descrição, valor e data) volta depois de limpar. */
+  function reaplicarInicial() {
+    if (!inicial) return;
+    setDescricao(inicial.descricao);
+    setCentavos(String(Math.round(inicial.valor * 100)));
+    setDataPrevista(inicial.data);
+  }
 
   function limpar() {
     setErro(null);
@@ -423,6 +442,8 @@ export function RecebimentoAvulsoDialog({
     if (t === tipo) return;
     setTipo(t);
     limpar();
+    // Trocar de cartão não apaga o que veio da linha do banco (30/11/2026).
+    reaplicarInicial();
   }
 
   const contasAplicacao = contas.filter((c) => c.ativo && c.tipo === "investimento");
@@ -434,9 +455,9 @@ export function RecebimentoAvulsoDialog({
     destinoObj !== null &&
     origemObj.empresa_contabil_id !== destinoObj.empresa_contabil_id;
   const regionaisDaEmpresa = regionais.filter((r) => r.empresa_id === empresaId);
-  const tiposDeEntrada = tipos.filter(
-    (t) => t.ativo && (t.natureza_padrao === "entrada" || t.natureza_padrao === "ambos"),
-  );
+  // Qualquer tipo ativo, como no avulso a pagar (30/11/2026): a devolução de
+  // fornecedor volta no tipo do custo e o reduz, em vez de virar receita.
+  const tiposDoCentro = tipos.filter((t) => t.ativo);
   const subtiposDoTipo = tipoId
     ? subtipos.filter((s) => s.tipo_id === tipoId && s.ativo)
     : [];
@@ -497,8 +518,8 @@ export function RecebimentoAvulsoDialog({
 
   function trocarEmpresa(id: string) {
     setEmpresaId(id);
-    // As regionais são da empresa: trocar a empresa zera o rateio.
-    setRateio(RATEIO_INICIAL);
+    // As regionais são da empresa: trocar a empresa zera a regional.
+    setRegionalSel("");
     setErro(null);
   }
 
@@ -548,11 +569,7 @@ export function RecebimentoAvulsoDialog({
           : "Informe o valor.",
       );
     }
-    if (!ehNotas && !rateioValido(rateio)) {
-      return setErro(
-        "Rateio de regional: escolha a regional de cada linha, e a soma dos percentuais deve ser 100,00.",
-      );
-    }
+    if (!ehNotas && !regionalSel) return setErro("Escolha a regional: uma delas ou Todas (TD).");
 
     let payload: Record<string, unknown>;
     let resumo: string;
@@ -572,7 +589,7 @@ export function RecebimentoAvulsoDialog({
         plano_conta_tipo_id: tipoId,
         plano_conta_subtipo_id: subtipoId,
         numero_nf: ehNotas ? numeroNf.trim() : null,
-        rateio: ehNotas ? [] : rateio,
+        regional: ehNotas ? null : regionalSel,
       };
       resumo = ehNotas
         ? `Nota de sócio de ${formatCurrency(valor, "BRL")} criada`
@@ -592,7 +609,7 @@ export function RecebimentoAvulsoDialog({
         data_prevista: dataRendimento,
         conta_bancaria_prevista_id: contaAplicacao,
         competencia: `${competencia}-01`,
-        rateio,
+        regional: regionalSel,
       };
       resumo = `Rendimento de ${formatCurrency(valor, "BRL")} criado`;
     }
@@ -811,11 +828,15 @@ export function RecebimentoAvulsoDialog({
                   <span className="font-medium">Todas (TD), como na planilha</span>
                 </div>
               ) : (
-                <RateioDaEmpresa
+                <RegionalDaEmpresa
                   empresaId={empresaId}
-                  rateio={rateio}
-                  setRateio={setRateio}
+                  valor={regionalSel}
+                  onChange={(v) => {
+                    setRegionalSel(v);
+                    setErro(null);
+                  }}
                   regionais={regionaisDaEmpresa}
+                  td={td}
                   pending={pending}
                 />
               )}
@@ -825,12 +846,12 @@ export function RecebimentoAvulsoDialog({
                 ajuda={
                   ehNotas
                     ? "Não é receita: fica na Distribuição de lucro, abaixo do Lucro líquido."
-                    : "Define onde a receita entra no DRE."
+                    : "Define onde entra no DRE: na receita, ou no custo que a devolução reduz."
                 }
               >
                 <div className="grid grid-cols-2 gap-3">
                   <Combobox
-                    items={tiposDeEntrada.map((t) => ({
+                    items={tiposDoCentro.map((t) => ({
                       value: t.id,
                       label: `${t.codigo} · ${t.nome}`,
                     }))}
@@ -1119,11 +1140,15 @@ export function RecebimentoAvulsoDialog({
                   </SelectContent>
                 </Select>
               </Campo>
-              <RateioDaEmpresa
+              <RegionalDaEmpresa
                 empresaId={empresaId}
-                rateio={rateio}
-                setRateio={setRateio}
+                valor={regionalSel}
+                onChange={(v) => {
+                  setRegionalSel(v);
+                  setErro(null);
+                }}
                 regionais={regionaisDaEmpresa}
+                td={td}
                 pending={pending}
               />
             </>
@@ -1220,38 +1245,60 @@ export function RecebimentoAvulsoDialog({
   );
 }
 
-/** O rateio só aparece depois da empresa: as regionais são dela. */
-function RateioDaEmpresa({
+/**
+ * A regional, como no avulso a pagar (decisão 285): uma regional da empresa
+ * (100%) ou "Todas (TD)", pela tabela da empresa (Admin › Rateios
+ * regionais). Sem rateio livre.
+ */
+function RegionalDaEmpresa({
   empresaId,
-  rateio,
-  setRateio,
+  valor,
+  onChange,
   regionais,
+  td,
   pending,
 }: {
   empresaId: string;
-  rateio: RateioLinhaInput[];
-  setRateio: (linhas: RateioLinhaInput[]) => void;
+  valor: string;
+  onChange: (v: string) => void;
   regionais: Array<{ id: string; nome: string; ativo: boolean }>;
+  td: Record<string, TabelaDoTdComNomes> | null;
   pending: boolean;
 }) {
-  if (!empresaId) {
-    return (
-      <div className="space-y-1">
-        <label className="text-xs font-semibold">
-          Rateio de regional <span className="text-california-red">*</span>
-        </label>
-        <p className="rounded-lg border border-dashed border-border bg-muted/50 px-3 py-2.5 text-[12.5px] text-muted-foreground">
-          Escolha a empresa para ver as regionais dela.
-        </p>
-      </div>
-    );
-  }
+  const tabela = td?.[empresaId] ?? null;
+  const ativas = regionais.filter((r) => r.ativo).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   return (
-    <RateioRegionalEditor
-      linhas={rateio}
-      onChange={setRateio}
-      regionais={regionais}
-      disabled={pending}
-    />
+    <div className="space-y-1.5">
+      <Campo rotulo="Regional" obrigatorio>
+        <Select value={valor || undefined} onValueChange={onChange} disabled={!empresaId || pending}>
+          <SelectTrigger>
+            <SelectValue placeholder={empresaId ? "Selecione a regional" : "Escolha a empresa primeiro"} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TD} disabled={!tabela}>
+              Todas (TD, pelo rateio){!tabela && td ? " · sem tabela" : ""}
+            </SelectItem>
+            {ativas.map((r) => (
+              <SelectItem key={r.id} value={r.id}>
+                {r.nome}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Campo>
+      {valor === TD && tabela && (
+        <p className="rounded-lg bg-muted/60 px-3 py-2 text-[12px] text-muted-foreground">
+          Rateio da empresa · tabela {tabela.ano}:{" "}
+          <span className="font-medium text-foreground">
+            {tabela.partes.map((p) => `${p.nome} ${p.percentual.toLocaleString("pt-BR")}%`).join(" · ")}
+          </span>
+        </p>
+      )}
+      {empresaId && td && !tabela && (
+        <p className="text-[11px] text-muted-foreground">
+          Esta empresa não tem a tabela de rateio (TD) completa: escolha uma regional. A tabela fica em Admin › Rateios regionais.
+        </p>
+      )}
+    </div>
   );
 }

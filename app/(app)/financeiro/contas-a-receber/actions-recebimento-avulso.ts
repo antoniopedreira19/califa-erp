@@ -22,6 +22,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { calcularSaldoAnterior } from "@/lib/calculos/saldo-conta";
+import { rateioDaRegional, tabelasDoTd, type Rateio, type TabelaDoTdComNomes } from "@/lib/financeiro/rateio-da-regional";
 
 type Result<T extends object = object> =
   | ({ ok: true } & T)
@@ -68,26 +69,17 @@ function revalidar() {
 // Criar
 // ---------------------------------------------------------------------
 
-const linhasDoRateio = z.array(
-  z.object({
-    regional_id: z.string().uuid("Escolha a regional de cada linha do rateio."),
-    percentual: z.number().positive("Percentual do rateio precisa ser maior que zero."),
-  }),
-);
-const somaCem = (linhas: Array<{ percentual: number }>) =>
-  Math.abs(linhas.reduce((s, l) => s + l.percentual, 0) - 100) < 0.01;
-const semRepetir = (linhas: Array<{ regional_id: string }>) =>
-  new Set(linhas.map((l) => l.regional_id)).size === linhas.length;
-
-const rateioSchema = linhasDoRateio
-  .min(1, "Informe o rateio de regional: ao menos uma regional.")
-  .refine(somaCem, "Rateio de regional: a soma dos percentuais deve ser 100,00.")
-  .refine(semRepetir, "A mesma regional aparece duas vezes no rateio.");
-
-/** A nota de sócio vem sem rateio (decisão 231). Só ela: o banco recusa as outras. */
-const rateioOuTd = linhasDoRateio
-  .refine((l) => l.length === 0 || somaCem(l), "Rateio de regional: a soma dos percentuais deve ser 100,00.")
-  .refine(semRepetir, "A mesma regional aparece duas vezes no rateio.");
+/**
+ * A regional (revisão de 30/11/2026, como o avulso a pagar da decisão 285):
+ * "td" = Todas, pelo rateio da tabela da empresa; um id = aquela regional, a
+ * 100%. Sem rateio livre. Null só na nota de sócio (decisão 231), que vai
+ * sem rateio — o banco recusa as outras.
+ */
+const regionalSchema = z
+  .string()
+  .trim()
+  .min(1, "Escolha a regional: uma delas ou Todas (TD).")
+  .refine((v) => v === "td" || /^[0-9a-f-]{36}$/i.test(v), "Escolha a regional: uma delas ou Todas (TD).");
 
 const criarSchema = z.discriminatedUnion("tipo_entrada", [
   z.object({
@@ -101,7 +93,7 @@ const criarSchema = z.discriminatedUnion("tipo_entrada", [
     plano_conta_tipo_id: z.string().uuid("Selecione o centro de custo."),
     plano_conta_subtipo_id: z.string().uuid("Selecione o subtipo do centro de custo."),
     numero_nf: z.string().trim().max(30, "Número da nota muito longo.").nullable(),
-    rateio: rateioOuTd,
+    regional: regionalSchema.nullable(),
   }),
   z.object({
     tipo_entrada: z.literal("rendimento"),
@@ -110,9 +102,23 @@ const criarSchema = z.discriminatedUnion("tipo_entrada", [
     data_prevista: dataIso,
     conta_bancaria_prevista_id: z.string().uuid("Escolha a conta de aplicação."),
     competencia: dataIso,
-    rateio: rateioSchema,
+    regional: regionalSchema,
   }),
 ]);
+
+/** As tabelas de TD das empresas, para a opção "Todas (TD)" do formulário. */
+export async function tabelasDoTdDoRecebimento(): Promise<
+  { ok: true; td: Record<string, TabelaDoTdComNomes> } | { ok: false; message: string }
+> {
+  const gate = await gateFinanceiro("conta_avulsa.contexto");
+  if (!gate.ok) return gate;
+  const r = await tabelasDoTd(gate.supabase, gate.session.activeTenant.id);
+  if (!r.ok) {
+    console.error("[recebimento_avulso.td]", r.message);
+    return { ok: false, message: "Não foi possível carregar a tabela de rateio (TD). Feche e abra de novo." };
+  }
+  return r;
+}
 
 export async function criarRecebimentoAvulso(
   input: unknown,
@@ -130,7 +136,36 @@ export async function criarRecebimentoAvulso(
   if (!gate.ok) return gate;
   const { session, supabase } = gate;
 
-  const { rateio, ...dados } = d;
+  const tenantId = session.activeTenant.id;
+
+  // A regional vira o rateio que o banco grava (a mesma regra do avulso a
+  // pagar): o TD pela tabela da empresa, ou uma regional desta empresa.
+  let rateio: Rateio = [];
+  if (d.regional) {
+    const r = await rateioDaRegional(supabase, tenantId, d.empresa_id, d.regional, null);
+    if (!r.ok) return { ok: false, message: r.message };
+    rateio = r.rateio ?? [];
+  }
+
+  // O centro de custo: o subtipo é do tipo e os dois estão ativos. Desde
+  // 30/11/2026, qualquer tipo ativo (como no avulso a pagar): a devolução de
+  // fornecedor volta no tipo do custo e o reduz, em vez de virar receita.
+  if (d.tipo_entrada === "recebimento_avulso") {
+    const [tipoRes, subRes] = await Promise.all([
+      supabase.from("plano_contas_tipos").select("ativo").eq("id", d.plano_conta_tipo_id).eq("tenant_id", tenantId).maybeSingle<{ ativo: boolean }>(),
+      supabase
+        .from("plano_contas_subtipos")
+        .select("tipo_id, ativo")
+        .eq("id", d.plano_conta_subtipo_id)
+        .eq("tenant_id", tenantId)
+        .maybeSingle<{ tipo_id: string; ativo: boolean }>(),
+    ]);
+    if (!tipoRes.data?.ativo || !subRes.data?.ativo || subRes.data.tipo_id !== d.plano_conta_tipo_id) {
+      return { ok: false, message: "Centro de custo inválido: escolha o tipo e um subtipo ativo dele." };
+    }
+  }
+
+  const { regional, ...dados } = d;
   const { data: id, error } = await supabase.rpc("criar_titulo_receber_avulso", {
     p_dados: dados,
     p_rateio: rateio,
@@ -157,9 +192,18 @@ export async function criarRecebimentoAvulso(
       valor: d.valor,
       empresa_id: d.empresa_id,
       data_prevista: d.data_prevista,
+      regional,
+      rateio,
       ...(d.tipo_entrada === "rendimento"
         ? { conta_bancaria_prevista_id: d.conta_bancaria_prevista_id, competencia: d.competencia }
-        : { descricao: d.descricao, numero_nf: d.numero_nf }),
+        : {
+            descricao: d.descricao,
+            numero_nf: d.numero_nf,
+            cliente_id: d.cliente_id,
+            fornecedor_id: d.fornecedor_id,
+            plano_conta_tipo_id: d.plano_conta_tipo_id,
+            plano_conta_subtipo_id: d.plano_conta_subtipo_id,
+          }),
     },
   });
 
