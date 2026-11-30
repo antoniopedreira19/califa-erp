@@ -2,8 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Search, Archive, Undo2, Download, Loader2 } from "lucide-react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import {
+  Search,
+  Archive,
+  Undo2,
+  Download,
+  Loader2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +27,7 @@ import {
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
-import { formatDocumento, formatTelefone } from "@/lib/utils";
+import { formatDocumento, formatTelefone, cn } from "@/lib/utils";
 import { ROTULO_DO_REGIME, formatarCnae } from "@/lib/fiscal/regime-do-fornecedor";
 import type { FornecedorDaLista } from "./colunas-da-lista";
 import { inativarFornecedor, reativarFornecedor } from "./actions";
@@ -34,9 +44,8 @@ function fornecedorIncompleto(f: FornecedorDaLista): boolean {
 
 /**
  * As colunas que filtram e ordenam pelo título, como no Excel (decisão 165 —
- * o mesmo filtro da aba PPs do job). As colunas dependem de quem é veículo
- * (o selo do Nome) e da descrição de cada CNAE; a das ações
- * (Inativar/Reativar) não filtra.
+ * o mesmo filtro da aba PPs do job). Agora agem sobre a página corrente, não
+ * sobre o cadastro inteiro: o filtro do topo é server-side (30/11/2026).
  */
 function colunasDosFornecedores(
   ehVeiculo: Set<string>,
@@ -44,8 +53,6 @@ function colunasDosFornecedores(
 ): ColunaFiltravel<FornecedorDaLista>[] {
   return [
     {
-      // A busca da coluna acha pela razão social e pelos selos da célula:
-      // "incompletos" lista quem falta CEP ou conta/PIX.
       chave: "nome",
       rotulo: "Nome",
       tipo: "texto",
@@ -66,9 +73,6 @@ function colunasDosFornecedores(
       celula: (f) => celulaTexto(f.tipo_pessoa === "fisica" ? "PF" : "PJ"),
     },
     {
-      // Acha com ou sem a pontuação. O título é "CNPJ" desde 12/11/2026
-      // (Tiago); a pessoa física continua mostrando o CPF aqui. A chave
-      // segue "documento": é ela que guarda o filtro de quem já usa.
       chave: "documento",
       rotulo: "CNPJ",
       tipo: "texto",
@@ -78,8 +82,6 @@ function colunasDosFornecedores(
           : celulaTexto(null),
     },
     {
-      // O regime gravado no cadastro (o da consulta do CNPJ ou o trocado à
-      // mão). Pessoa física não tem: fica "(vazio)", e o Tipo separa.
       chave: "regime",
       rotulo: "Regime tributário",
       tipo: "texto",
@@ -87,8 +89,6 @@ function colunasDosFornecedores(
         celulaTexto(f.regime_tributario ? ROTULO_DO_REGIME[f.regime_tributario] : null),
     },
     {
-      // O CNAE principal, ordenado pelo código; a busca acha pelo código
-      // (com ou sem pontuação) e pela atividade.
       chave: "cnae",
       rotulo: "CNAE",
       tipo: "texto",
@@ -103,8 +103,6 @@ function colunasDosFornecedores(
       },
     },
     {
-      // Árvore E-mail ▸ endereço e Telefone ▸ número: os dois da célula. A
-      // ordem é pelo e-mail (o de cima na célula); sem e-mail, pelo telefone.
       chave: "contato",
       rotulo: "Contato",
       tipo: "texto",
@@ -123,11 +121,25 @@ function colunasDosFornecedores(
       chave: "status",
       rotulo: "Status",
       tipo: "texto",
-      // Perto da borda direita: o cartão abre centrado embaixo do título.
       alinhar: "center",
       celula: (x) => celulaTexto(x.status === "ativo" ? "Ativo" : "Inativo"),
     },
   ];
+}
+
+/** Monta os números de página mostrados, com reticências. Até 7 páginas,
+ *  todas. Acima disso, mostra a 1ª, a última, e uma janela de 3 em volta da
+ *  atual, com "…" onde pula. */
+function paginasVisiveis(atual: number, total: number): Array<number | "..."> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const resultado: Array<number | "..."> = [1];
+  const inicio = Math.max(2, atual - 1);
+  const fim = Math.min(total - 1, atual + 1);
+  if (inicio > 2) resultado.push("...");
+  for (let i = inicio; i <= fim; i++) resultado.push(i);
+  if (fim < total - 1) resultado.push("...");
+  resultado.push(total);
+  return resultado;
 }
 
 export function FornecedoresList({
@@ -136,74 +148,115 @@ export function FornecedoresList({
   descricaoDosCnaes,
   podeExportar,
   podeInativar,
+  busca,
+  mostrarInativos,
+  pagina,
+  porPagina,
+  totalFiltrado,
+  totalPaginas,
+  ativosTotal,
+  inativosTotal,
 }: {
-  /** "Exportar Excel": só Admin e Financeiro (12/11/2026) — o arquivo leva
-   *  conta e PIX de todos. Sem a permissão, o botão não aparece. */
   podeExportar: boolean;
   fornecedores: FornecedorDaLista[];
-  /** A atividade de cada CNAE da lista, montada no servidor: a lista
-   *  inteira do CNAE (lib/fiscal/cnaes) é grande demais para ir à tela. */
   descricaoDosCnaes: Record<string, string>;
-  /** Inativar e reativar: só Admin e Financeiro (10/11/2026). Sem a
-   *  permissão, a coluna das ações fica vazia. */
   podeInativar: boolean;
-  /** Quem também é veículo de mídia (decisão 150): ganha o selo "Veículo",
-   *  que leva ao cadastro em Cadastros › Veículos. */
   veiculoIds: string[];
+  busca: string;
+  mostrarInativos: boolean;
+  pagina: number;
+  porPagina: number;
+  totalFiltrado: number;
+  totalPaginas: number;
+  ativosTotal: number;
+  inativosTotal: number;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const ehVeiculo = React.useMemo(() => new Set(veiculoIds), [veiculoIds]);
-  const [busca, setBusca] = React.useState("");
-  const [mostrarInativos, setMostrarInativos] = React.useState(false);
+
+  const [buscaInput, setBuscaInput] = React.useState(busca);
+  const [buscando, setBuscando] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
   const [askInativar, setAskInativar] = React.useState<
     { id: string; nome: string } | null
   >(null);
 
-  /** Os fornecedores que passam nos filtros de CIMA (busca, inativos). Os
-   *  filtros dos títulos vêm depois, sobre esta lista. */
-  const doTopo = React.useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    return fornecedores.filter((f) => {
-      if (!mostrarInativos && f.status !== "ativo") return false;
-      if (!q) return true;
-      return (
-        f.nome.toLowerCase().includes(q) ||
-        (f.razao_social?.toLowerCase().includes(q) ?? false) ||
-        (f.cpf_cnpj?.includes(q.replace(/\D/g, "")) ?? false) ||
-        (f.email?.toLowerCase().includes(q) ?? false)
-      );
-    });
-  }, [fornecedores, busca, mostrarInativos]);
+  /** Sincroniza o input quando a URL muda por outra via (voltar do navegador,
+   *  limpar busca por outro botão). */
+  React.useEffect(() => {
+    setBuscaInput(busca);
+  }, [busca]);
+
+  /** Atualiza a URL preservando os outros params. Reseta a página pra 1
+   *  quando muda a busca ou o "mostrar inativos" — senão a navegação cai
+   *  numa página que pode nem existir no novo filtro. */
+  const atualizarUrl = React.useCallback(
+    (mudancas: Record<string, string | null>) => {
+      const params = new URLSearchParams(searchParams.toString());
+      for (const [chave, valor] of Object.entries(mudancas)) {
+        if (valor === null || valor === "") params.delete(chave);
+        else params.set(chave, valor);
+      }
+      const qs = params.toString();
+      router.push(qs ? `${pathname}?${qs}` : pathname);
+    },
+    [router, pathname, searchParams],
+  );
+
+  /** Debounce 300ms: a tela espera parar de digitar pra bater no servidor. */
+  React.useEffect(() => {
+    if (buscaInput === busca) return;
+    setBuscando(true);
+    const t = setTimeout(() => {
+      atualizarUrl({
+        q: buscaInput.trim() || null,
+        pagina: null,
+      });
+    }, 300);
+    return () => clearTimeout(t);
+    // atualizarUrl muda a cada render (closure sobre searchParams); deixa
+    // de fora pra não disparar o debounce por conta própria.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buscaInput, busca]);
+
+  // Quando a URL (busca) alcança o input, o debounce pode zerar.
+  React.useEffect(() => {
+    setBuscando(false);
+  }, [busca, pagina, mostrarInativos]);
 
   const colunasDaTabela = React.useMemo(
     () => colunasDosFornecedores(ehVeiculo, descricaoDosCnaes),
     [ehVeiculo, descricaoDosCnaes],
   );
-  const colunas = useFiltrosDeColuna(doTopo, colunasDaTabela, { guardarEm: "cadastro-fornecedores" });
+  const colunas = useFiltrosDeColuna(fornecedores, colunasDaTabela, {
+    guardarEm: "cadastro-fornecedores",
+  });
   const filtered = colunas.visiveis;
-
-  const ativos = fornecedores.filter((f) => f.status === "ativo").length;
-  const inativos = fornecedores.length - ativos;
 
   const [exportando, setExportando] = React.useState(false);
   const [erroExportar, setErroExportar] = React.useState<string | null>(null);
-  const filtrado = busca.trim() !== "" || colunas.ativo;
+  const filtrado = busca.trim() !== "" || mostrarInativos || colunas.ativo;
 
   /**
-   * Baixa em Excel os fornecedores da tela, na ordem dela, com todos os
-   * campos do cadastro (pedido do Tiago, 12/11/2026). A rota lê o cadastro
-   * inteiro de cada um: a lista só tem o que mostra.
+   * Baixa em Excel os fornecedores que batem com a busca e o filtro de
+   * inativos atuais (não só a página corrente). A rota lê o cadastro inteiro
+   * de cada um pelos mesmos filtros.
    */
   async function exportar() {
-    if (exportando || filtered.length === 0) return;
+    if (exportando) return;
     setExportando(true);
     setErroExportar(null);
     try {
       const res = await fetch("/api/fornecedores/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: filtered.map((f) => f.id), filtrado }),
+        body: JSON.stringify({
+          busca: busca.trim(),
+          inativos: mostrarInativos,
+          filtrado,
+        }),
       });
       if (!res.ok) {
         const corpo = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -220,7 +273,6 @@ export function FornecedoresList({
       document.body.appendChild(a);
       a.click();
       a.remove();
-      // O clique já entregou o arquivo ao navegador; a URL pode ir embora depois.
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       console.error("[fornecedores.exportar]", e);
@@ -249,28 +301,47 @@ export function FornecedoresList({
     });
   }
 
+  function irParaPagina(destino: number) {
+    const alvo = Math.min(Math.max(1, destino), totalPaginas);
+    if (alvo === pagina) return;
+    atualizarUrl({ pagina: alvo === 1 ? null : String(alvo) });
+  }
+
+  const primeiraLinha = totalFiltrado === 0 ? 0 : (pagina - 1) * porPagina + 1;
+  const ultimaLinha = Math.min(pagina * porPagina, totalFiltrado);
+  const paginas = paginasVisiveis(pagina, totalPaginas);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="relative w-full md:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          {buscando ? (
+            <Loader2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-california-red" />
+          ) : (
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          )}
           <Input
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
+            value={buscaInput}
+            onChange={(e) => setBuscaInput(e.target.value)}
             placeholder="Buscar por nome, documento ou e-mail..."
             className="pl-10"
           />
         </div>
         <div className="flex items-center gap-3 text-sm">
           <span className="text-muted-foreground">
-            {ativos} {ativos === 1 ? "ativo" : "ativos"}
-            {inativos > 0 ? ` · ${inativos} inativos` : ""}
+            {ativosTotal.toLocaleString("pt-BR")} {ativosTotal === 1 ? "ativo" : "ativos"}
+            {inativosTotal > 0 ? ` · ${inativosTotal.toLocaleString("pt-BR")} inativos` : ""}
           </span>
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
               checked={mostrarInativos}
-              onChange={(e) => setMostrarInativos(e.target.checked)}
+              onChange={(e) =>
+                atualizarUrl({
+                  inativos: e.target.checked ? "1" : null,
+                  pagina: null,
+                })
+              }
               className="h-4 w-4 rounded border-border accent-california-red"
             />
             <span className="text-muted-foreground">Mostrar inativos</span>
@@ -281,7 +352,7 @@ export function FornecedoresList({
                 <button
                   type="button"
                   onClick={exportar}
-                  disabled={exportando || filtered.length === 0}
+                  disabled={exportando || totalFiltrado === 0}
                   className="inline-flex h-[34px] items-center gap-1.5 rounded-lg border border-border bg-white px-3.5 text-[12.5px] font-semibold text-foreground transition-colors hover:border-california-red/30 hover:bg-california-red/[0.06] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {exportando ? (
@@ -293,9 +364,9 @@ export function FornecedoresList({
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom" align="end">
-                {filtered.length === 1
-                  ? "O fornecedor da lista"
-                  : `Os ${filtered.length.toLocaleString("pt-BR")} fornecedores da lista`}
+                {totalFiltrado === 1
+                  ? "O fornecedor da busca"
+                  : `Os ${totalFiltrado.toLocaleString("pt-BR")} fornecedores da busca`}
                 {filtrado ? ", com os filtros aplicados" : ""}, com todos os dados do cadastro
               </TooltipContent>
             </Tooltip>
@@ -335,9 +406,11 @@ export function FornecedoresList({
             {filtered.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                  {/* Vazia pelos títulos, a tabela fica (com os títulos,
-                      para desfazer) e diz que foi o filtro. */}
-                  {doTopo.length === 0 ? "Nenhum resultado." : "Nenhum fornecedor com esse filtro."}
+                  {totalFiltrado === 0
+                    ? busca.trim()
+                      ? `Nenhum fornecedor encontrado para “${busca.trim()}”.`
+                      : "Nenhum resultado."
+                    : "Nenhum fornecedor com esse filtro."}
                 </TableCell>
               </TableRow>
             )}
@@ -464,6 +537,75 @@ export function FornecedoresList({
         </Table>
       </div>
 
+      {totalFiltrado > 0 && (
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <p className="text-[12.5px] text-muted-foreground">
+            Mostrando{" "}
+            <span className="font-semibold text-foreground">
+              {primeiraLinha.toLocaleString("pt-BR")}–{ultimaLinha.toLocaleString("pt-BR")}
+            </span>{" "}
+            de{" "}
+            <span className="font-semibold text-foreground">
+              {totalFiltrado.toLocaleString("pt-BR")}
+            </span>{" "}
+            {totalFiltrado === 1 ? "fornecedor" : "fornecedores"}
+          </p>
+          {totalPaginas > 1 && (
+            <nav className="flex items-center gap-1" aria-label="Paginação">
+              <BotaoPaginacao
+                onClick={() => irParaPagina(1)}
+                disabled={pagina === 1}
+                aria-label="Primeira página"
+              >
+                <ChevronsLeft className="h-4 w-4" />
+              </BotaoPaginacao>
+              <BotaoPaginacao
+                onClick={() => irParaPagina(pagina - 1)}
+                disabled={pagina === 1}
+                aria-label="Página anterior"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </BotaoPaginacao>
+              {paginas.map((p, i) =>
+                p === "..." ? (
+                  <span
+                    key={`gap-${i}`}
+                    className="px-2 text-[12.5px] text-muted-foreground"
+                    aria-hidden
+                  >
+                    …
+                  </span>
+                ) : (
+                  <BotaoPaginacao
+                    key={p}
+                    onClick={() => irParaPagina(p)}
+                    ativa={p === pagina}
+                    aria-label={`Página ${p}`}
+                    aria-current={p === pagina ? "page" : undefined}
+                  >
+                    {p}
+                  </BotaoPaginacao>
+                ),
+              )}
+              <BotaoPaginacao
+                onClick={() => irParaPagina(pagina + 1)}
+                disabled={pagina === totalPaginas}
+                aria-label="Próxima página"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </BotaoPaginacao>
+              <BotaoPaginacao
+                onClick={() => irParaPagina(totalPaginas)}
+                disabled={pagina === totalPaginas}
+                aria-label="Última página"
+              >
+                <ChevronsRight className="h-4 w-4" />
+              </BotaoPaginacao>
+            </nav>
+          )}
+        </div>
+      )}
+
       <ConfirmDialog
         open={askInativar !== null}
         onOpenChange={(o) => !o && setAskInativar(null)}
@@ -482,5 +624,36 @@ export function FornecedoresList({
         onConfirm={handleInativarConfirm}
       />
     </div>
+  );
+}
+
+function BotaoPaginacao({
+  children,
+  ativa,
+  disabled,
+  onClick,
+  ...rest
+}: {
+  children: React.ReactNode;
+  ativa?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "disabled" | "children">) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-[12.5px] font-semibold transition-colors",
+        ativa
+          ? "border-california-red bg-california-red text-white"
+          : "border-border bg-white text-foreground hover:border-california-red/30 hover:bg-california-red/[0.06]",
+        disabled && "cursor-not-allowed opacity-40 hover:border-border hover:bg-white",
+      )}
+      {...rest}
+    >
+      {children}
+    </button>
   );
 }
