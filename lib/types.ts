@@ -5754,7 +5754,8 @@ export interface FolhaImportacaoWarning {
     | "linha_ja_promovida"
     | "soma_divergente"
     | "cpf_invalido"
-    | "valor_invalido";
+    | "valor_invalido"
+    | "linha_nao_parseada";
   mensagem: string;
   cpf?: string;
   nome?: string;

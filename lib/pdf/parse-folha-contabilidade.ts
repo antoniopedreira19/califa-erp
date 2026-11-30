@@ -51,6 +51,13 @@ export interface TotalizadoresPdf {
   total_empresa: number;
 }
 
+export interface CpfNaoParseado {
+  /** CPF no formato do PDF (xxx.xxx.xxx-xx). */
+  cpf_formatado: string;
+  /** CPF normalizado — só dígitos, 11 caracteres. */
+  cpf: string;
+}
+
 export interface ParsedFolha {
   /** CNPJ emissor normalizado — só dígitos, 14 caracteres. */
   cnpj_emissor: string;
@@ -58,6 +65,14 @@ export interface ParsedFolha {
   competencia_mes: number;
   linhas: LinhaPdf[];
   totalizadores: TotalizadoresPdf;
+  /**
+   * CPFs que aparecem no texto bruto do PDF mas NÃO viraram linha extraída.
+   * Causa provável: o pdf-parse quebrou a linha num padrão que a regex
+   * `RE_LINHA_CPF_CODIGO_NOME` não reconhece (nome muito comprido estourando
+   * a coluna, encoding diferente, etc). Em 11/2026 isso aconteceu com 12
+   * pessoas silenciosamente — por isso rastreamos e emitimos warning agora.
+   */
+  cpfs_nao_parseados: CpfNaoParseado[];
 }
 
 const RE_CNPJ = /CNPJ[\s:]*([\d./-]+)/i;
@@ -220,11 +235,39 @@ export function parseFolhaContabilidadeTexto(texto: string): ParsedFolha {
     total_empresa: linhas.reduce((acc, l) => acc + l.valor, 0),
   };
 
+  // Rede de segurança: todo CPF no formato xxx.xxx.xxx-xx que apareceu no
+  // texto bruto deveria ter virado uma `LinhaPdf`. Se um CPF presente no
+  // texto não casou com nenhuma linha extraída, o parser perdeu a pessoa
+  // silenciosamente — típico de layout quebrado pelo pdf-parse. Devolvemos
+  // a lista pro caller transformar em warning visível no resultado da
+  // importação.
+  const cpfsNoTexto = new Set<string>();
+  const RE_CPF_SOLTO = /\d{3}\.\d{3}\.\d{3}-\d{2}/g;
+  for (const m of texto.matchAll(RE_CPF_SOLTO)) {
+    cpfsNoTexto.add(m[0]);
+  }
+  const cpfsExtraidos = new Set(
+    linhas.map((l) => {
+      const d = l.cpf;
+      return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9, 11)}`;
+    }),
+  );
+  const cpfs_nao_parseados: CpfNaoParseado[] = [];
+  for (const cpfFmt of cpfsNoTexto) {
+    if (!cpfsExtraidos.has(cpfFmt)) {
+      cpfs_nao_parseados.push({
+        cpf_formatado: cpfFmt,
+        cpf: cpfFmt.replace(/\D/g, ""),
+      });
+    }
+  }
+
   return {
     cnpj_emissor,
     competencia_ano,
     competencia_mes,
     linhas,
     totalizadores,
+    cpfs_nao_parseados,
   };
 }

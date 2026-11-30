@@ -149,3 +149,42 @@ test("fixture com nomes quebrados: soma bate", () => {
   const soma = r.linhas.reduce((acc, l) => acc + l.valor, 0);
   assert.equal(soma, 1110000); // R$ 11.100,00 em centavos
 });
+
+// Regressão: PDF 11/2026 perdeu 12 pessoas silenciosamente porque o layout
+// quebrou em padrão não reconhecido. A rede de segurança agora rastreia CPFs
+// que aparecem no texto mas não viraram linha extraída. Ver conversa de
+// 2026-11-30.
+
+test("rede de segurança: fixture sem perdas devolve lista vazia de CPFs não parseados", () => {
+  const r = parseFolhaContabilidadeTexto(fixture);
+  assert.deepEqual(r.cpfs_nao_parseados, []);
+});
+
+test("rede de segurança: fixture nome-quebrado também não perde CPFs", () => {
+  const r = parseFolhaContabilidadeTexto(fixtureNomeQuebrado);
+  assert.deepEqual(r.cpfs_nao_parseados, []);
+});
+
+test("rede de segurança: detecta CPF presente no texto mas sem linha extraída", () => {
+  // Texto com um CPF cujo valor/data não casa com a estrutura esperada —
+  // simula o padrão "CPF sozinho sem código ou nome na sequência correta"
+  // que fez o parser pular. O CPF está no texto mas não vira LinhaPdf.
+  const texto = [
+    "RELAÇÃO GERAL DOS LÍQUIDOS",
+    "CNPJ: 19.437.976/0001-54",
+    "Competência: 11/2026",
+    "Empregados",
+    "190.000.001-0001 COLABORADOR EXEMPLO 01",
+    "05/12/2026",
+    "1.000,00",
+    "ALGUMA COISA 190.000.099-00 QUEBRADA NO MEIO DA LINHA",
+    "190.000.004-0004 COLABORADOR EXEMPLO 04",
+    "05/12/2026",
+    "4.000,00",
+  ].join("\n");
+  const r = parseFolhaContabilidadeTexto(texto);
+  assert.equal(r.linhas.length, 2);
+  assert.equal(r.cpfs_nao_parseados.length, 1);
+  assert.equal(r.cpfs_nao_parseados[0].cpf_formatado, "190.000.099-00");
+  assert.equal(r.cpfs_nao_parseados[0].cpf, "19000009900");
+});

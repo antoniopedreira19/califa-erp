@@ -155,6 +155,19 @@ export async function importarFolhaContabilidade(input: {
   const warnings: FolhaImportacaoWarning[] = [];
   const preview: ResumoImportacaoLinha[] = [];
 
+  // Rede de segurança contra regressão do parser: CPFs que apareceram no texto
+  // bruto do PDF mas não viraram linha extraída viram warning visível no
+  // resultado da importação. Em 11/2026, 12 pessoas foram perdidas em silêncio
+  // porque `linhas_total == linhas_criadas` e `warnings = []`. Agora qualquer
+  // CPF perdido vira ruído explícito pro RH conferir antes de enviar.
+  for (const perdido of parsed.cpfs_nao_parseados) {
+    warnings.push({
+      tipo: "linha_nao_parseada",
+      mensagem: `CPF ${perdido.cpf_formatado} aparece no PDF mas o parser não conseguiu extrair a linha completa (nome, valor ou data).`,
+      cpf: perdido.cpf,
+    });
+  }
+
   // Match por CPF contra o cadastro.
   // A coluna real no banco é `cpf` (não "cpf_cnpj" como estava antes — bug
   // que fazia a query retornar sempre vazio porque a coluna não existia).
