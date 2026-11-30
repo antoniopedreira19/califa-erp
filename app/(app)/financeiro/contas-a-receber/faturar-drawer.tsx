@@ -1328,7 +1328,8 @@ function FormularioDeFaturar({
     { rotulo: "Emissão", ok: Boolean(dataEmissao) },
     { rotulo: "CNAE", ok: Boolean(cnaeEscolhido) },
     { rotulo: "Descrição da NF", ok: descricao.trim().length >= 3 },
-    { rotulo: "Anexo da NF (PDF)", ok: Boolean(anexoPath) },
+    // Decisão 292: a nota de sócio pode sair sem PDF (o Tiago: não há PDF dessas notas).
+    { rotulo: "Anexo da NF (PDF)", ok: Boolean(anexoPath) || ehNotaDeSocio },
     { rotulo: "Parcelas da NF", ok: totalNf > 0 && somaOk && parcelas.every((p) => p.valor > 0) },
   ];
 
@@ -1382,7 +1383,7 @@ function FormularioDeFaturar({
       setErro("O subtipo Save do 01 · Receita não está no plano de contas. Avise o administrador do sistema.");
       return;
     }
-    if (!estabEscolhido || !cnaeEscolhido || !anexoPath) return;
+    if (!estabEscolhido || !cnaeEscolhido || (!anexoPath && !ehNotaDeSocio)) return;
 
     const itens = adicional
       ? [
@@ -1462,7 +1463,9 @@ function FormularioDeFaturar({
         cnae: codigoDoCnae(cnaeEscolhido),
         estabelecimento_id: estabEscolhido.id,
         fiscal_cnae_id: cnaeEscolhido.id,
-        anexo_nf_path: anexoPath,
+        anexo_nf_path: anexoPath ?? "",
+        // Decisão 292: a nota de sócio sem PDF entra marcada; o PDF se anexa depois.
+        sem_pdf: ehNotaDeSocio && !anexoPath,
         plano_conta_tipo_id: avulso && !adicional ? (ehSave ? (tipoReceita?.id ?? null) : avTipoId) : null,
         plano_conta_subtipo_id: avulso && !adicional ? (ehSave ? (subtipoSave?.id ?? null) : avSubtipoId) : null,
         rateio: rateioDaNota,
@@ -2932,7 +2935,10 @@ function FormularioDeFaturar({
   // O anexo é uma área de arrastar dentro do formulário; anexada, a nota
   // abre à esquerda e o drawer vira o lado a lado.
   const campoAnexo = (
-    <Campo rotulo="Anexo da NF (PDF)" obrigatorio>
+    <Campo
+      rotulo={ehNotaDeSocio ? "Anexo da NF (PDF, opcional)" : "Anexo da NF (PDF)"}
+      obrigatorio={!ehNotaDeSocio}
+    >
       <input
         ref={inputArquivo}
         type="file"

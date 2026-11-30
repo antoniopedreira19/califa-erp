@@ -380,11 +380,15 @@ export async function emitirFaturamento(
   if (d.itens.some((i) => i.job_planilha_chave && i.origem_tipo === "bv")) {
     return { ok: false, message: "O BV não leva job da planilha." };
   }
-  if (d.sem_pdf ? !daPlanilha || d.anexo_nf_path !== "" : d.anexo_nf_path.trim() === "") {
+  // Decisão 292 (231, D4): a nota de sócio (avulsa Sem job no 15.001) sai sem
+  // rateio e pode sair sem PDF — o Tiago: não há PDF dessas notas.
+  const notaDeSocio =
+    d.origem_tipo === "avulso" && !d.save_avulso && (await ehNotaDeSocio(supabase, d.plano_conta_subtipo_id));
+  if (d.sem_pdf ? !(daPlanilha || notaDeSocio) || d.anexo_nf_path !== "" : d.anexo_nf_path.trim() === "") {
     return {
       ok: false,
       message: d.sem_pdf
-        ? "Só a NF da planilha entra sem PDF."
+        ? "Só a NF da planilha e a nota de sócio entram sem PDF."
         : "Anexe o PDF da nota fiscal antes de emitir.",
     };
   }
@@ -431,7 +435,7 @@ export async function emitirFaturamento(
     if (d.rateio.length > 0) {
       return { ok: false, message: "O save avulso não leva rateio de regional: fica na regional do job que consumir." };
     }
-  } else if (d.origem_tipo === "avulso" && (await ehNotaDeSocio(supabase, d.plano_conta_subtipo_id))) {
+  } else if (notaDeSocio) {
     // Decisão 292 (231, D4): a nota de sócio (15.001) é TD, sem rateio.
     if (d.rateio.length > 0) {
       return { ok: false, message: "A nota de sócio não leva rateio de regional: a regional é TD." };
@@ -840,6 +844,8 @@ export async function emitirFaturamento(
         recebidos_associados: d.recebidos_associados,
         valor_cbs: reforma.cbs,
         valor_ibs: reforma.ibs,
+        // Decisão 292: a nota de sócio (15.001), sem rateio e talvez sem PDF.
+        ...(notaDeSocio ? { nota_de_socio: true, sem_pdf: d.sem_pdf } : {}),
         // Decisão 276.
         ...(daPlanilha
           ? { jobs_da_planilha: [...new Set(d.itens.map((i) => i.job_planilha_nome))], sem_pdf: d.sem_pdf }
