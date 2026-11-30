@@ -873,11 +873,7 @@ function LinhaAnexo({
     anexo.arquivo_tamanho_bytes != null
       ? `${(anexo.arquivo_tamanho_bytes / 1024).toFixed(0)} KB`
       : null;
-  const escopo =
-    anexo.escopo_tipo === "ferias_usufruto" ||
-    anexo.escopo_tipo === "ferias_abono"
-      ? "Férias"
-      : "Salário";
+  const dataUpload = new Date(anexo.uploaded_at).toLocaleDateString("pt-BR");
 
   return (
     <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2">
@@ -887,7 +883,7 @@ function LinhaAnexo({
           {anexo.arquivo_nome}
         </p>
         <p className="text-[11px] text-muted-foreground">
-          {escopo}
+          Anexado em {dataUpload}
           {tamanhoKb ? ` · ${tamanhoKb}` : ""}
         </p>
       </div>

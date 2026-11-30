@@ -173,6 +173,8 @@ export default async function FolhaCompetenciaPage({
       : Promise.resolve({ data: [] as any[], error: null }),
     // NFs anexadas pra essa competência — pra badge "NF ✓" na listagem RH e
     // pro bloco "Documentos" no drawer de edição (baixar o anexo).
+    // Filtra escopo: SÓ NF de salário mensal entra aqui (a view lista linhas
+    // `tipo='salario'`); 13º e férias têm seus próprios fluxos.
     colaboradorIds.length > 0
       ? supabase
           .from("colaboradores_nf_anexos")
@@ -183,6 +185,7 @@ export default async function FolhaCompetenciaPage({
           .eq("competencia_ano", ano)
           .eq("competencia_mes", mes)
           .in("colaborador_id", colaboradorIds)
+          .or("escopo_tipo.is.null,escopo_tipo.eq.folha_mensal")
       : Promise.resolve({
           data: [] as {
             id: string;
