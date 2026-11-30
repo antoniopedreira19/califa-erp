@@ -216,23 +216,23 @@ export function RevisarFolhaDrawer({
   const ehFerias =
     linha.escopo_tipo === "ferias_usufruto" ||
     linha.escopo_tipo === "ferias_abono";
-  // clt_recibo (caso híbrido) mostra o bloco de NF pra permitir anexo opcional,
-  // mas NÃO bloqueia a aprovação até 2027. Só pj/mei travam.
-  // Backend também aplica essa mesma regra em actions-folhas.ts (busca por
-  // "clt_recibo (caso híbrido)" ali pra manter em sincronia).
+  // Bloco de NF aparece quando a folha é fluxo California PJ/MEI/híbrido —
+  // o anexo é opcional em todos os casos: aprovação não trava sem NF, a
+  // ausência vira só um aviso amarelo "NF pendente" pra cobrar depois.
+  // Backend (actions-folhas.ts) também segue essa mesma regra.
   const mostraBlocoNf =
     linha.origem === "california" &&
     ["pj", "mei", "clt_recibo"].includes(
       linha.colaborador.tipo_contratacao,
     );
-  const obrigaNfPj =
+  const esperaNf =
     linha.origem === "california" &&
     (linha.colaborador.tipo_contratacao === "pj" ||
       linha.colaborador.tipo_contratacao === "mei");
-  const exigeReciboFeriasContabil = ehFerias && linha.origem === "contabilidade";
-  const exigeDocumento = obrigaNfPj || exigeReciboFeriasContabil;
+  const esperaReciboFeriasContabil = ehFerias && linha.origem === "contabilidade";
+  const esperaDocumento = esperaNf || esperaReciboFeriasContabil;
   const temAnexo = linha.nf != null || linha.folha_anexo_url != null;
-  const exigeDocumentoSemAnexo = exigeDocumento && !temAnexo;
+  const documentoPendente = esperaDocumento && !temAnexo;
 
   const soma = alocacoes.reduce(
     (acc, a) => acc + (Number(String(a.percentual).replace(",", ".")) || 0),
@@ -452,12 +452,12 @@ export function RevisarFolhaDrawer({
             {!temAnexo ? (
               <VazioDoPainel
                 texto={
-                  obrigaNfPj
-                    ? "NF não anexada. O colaborador anexa em /perfil ou o RH em /rh/colaboradores. A aprovação fica bloqueada até isso ser feito."
+                  esperaNf
+                    ? "NF não anexada. O colaborador anexa em /perfil ou o RH em /rh/colaboradores. Aprovação liberada, mas o anexo fica pendente."
                     : mostraBlocoNf
                       ? "Recibo não anexado. O colaborador pode anexar em /perfil. Não é obrigatório para aprovar nesta janela."
-                      : exigeReciboFeriasContabil
-                        ? "Recibo da contabilidade ainda não foi anexado. O RH anexa em /rh/ferias. A aprovação fica bloqueada até isso ser feito."
+                      : esperaReciboFeriasContabil
+                        ? "Recibo da contabilidade ainda não foi anexado. O RH anexa em /rh/ferias. Aprovação liberada, mas o anexo fica pendente."
                         : "Esta linha não exige NF nem recibo (CLT importada da contabilidade)."
                 }
               />
@@ -512,27 +512,27 @@ export function RevisarFolhaDrawer({
                 </div>
               )}
 
-              {exigeDocumentoSemAnexo && (
-                <div className="flex items-start gap-2 rounded-lg border border-california-red/20 bg-california-red/5 px-3 py-2 text-xs text-california-red">
+              {documentoPendente && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                   <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
                   <div>
-                    {exigeReciboFeriasContabil ? (
+                    {esperaReciboFeriasContabil ? (
                       <>
                         <p className="font-medium">
-                          Recibo da contabilidade não anexado — aprovação bloqueada
+                          Recibo da contabilidade pendente
                         </p>
                         <p className="opacity-80">
-                          Peça pro RH anexar em /rh/ferias antes de aprovar.
+                          Pode aprovar sem o recibo; peça pro RH anexar em /rh/ferias
+                          depois pra fechar a pendência.
                         </p>
                       </>
                     ) : (
                       <>
-                        <p className="font-medium">
-                          NF não anexada — aprovação bloqueada
-                        </p>
+                        <p className="font-medium">NF pendente</p>
                         <p className="opacity-80">
-                          Peça pro colaborador anexar em /perfil, ou use o cadastro em
-                          /rh/colaboradores.
+                          Pode aprovar sem a NF; peça pro colaborador anexar em
+                          /perfil, ou use o cadastro em /rh/colaboradores pra fechar
+                          a pendência.
                         </p>
                       </>
                     )}
@@ -753,14 +753,7 @@ export function RevisarFolhaDrawer({
                       <button
                         type="button"
                         onClick={handleAprovar}
-                        disabled={pending || salvandoPagamento || !somaOk || exigeDocumentoSemAnexo}
-                        title={
-                          exigeDocumentoSemAnexo
-                            ? exigeReciboFeriasContabil
-                              ? "Recibo da contabilidade não anexado — RH anexa em /rh/ferias"
-                              : "NF não anexada — colaborador precisa anexar em /perfil"
-                            : undefined
-                        }
+                        disabled={pending || salvandoPagamento || !somaOk}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
                       >
                         <CheckCircle2 className="h-4 w-4" />

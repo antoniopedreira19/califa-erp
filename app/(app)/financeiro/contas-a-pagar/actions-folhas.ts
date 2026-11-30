@@ -541,19 +541,16 @@ export async function aprovarLinhaFolha(
     if (!gravado.ok) return gravado;
   }
 
-  // 5.5) Trava de NF para linhas PJ geradas pela California.
-  // Resolve o escopo (tipo+tipo_folha_ferias+lancamento_ferias_id) para buscar
-  // a NF correta. 13° entra como stub (sem trava por enquanto).
-  // Spec: docs/superpowers/specs/2026-10-26-quadro-nf-colaborador-design.md
-  //
-  // clt_recibo (caso híbrido) fica opcional até 2027: o anexo continua visível
-  // no /perfil e no drawer, mas não bloqueia a aprovação. Em 2027 reativar
-  // incluindo "clt_recibo" na lista abaixo.
+  // 5.5) NF: tenta localizar o anexo pra registrar o nf_anexo_id no audit
+  // log, mas NÃO bloqueia a aprovação. O financeiro pode aprovar sem NF —
+  // o badge "Pendente" na aba People e o aviso amarelo no drawer deixam
+  // claro o que falta, e cobrar o anexo vira trabalho de follow-up em vez
+  // de travar o pagamento.
   let nfAnexoId: string | null = null;
-  const exigeNf =
+  const temEscopoNf =
     folha.origem === "california" &&
     (colab.tipo_contratacao === "pj" || colab.tipo_contratacao === "mei");
-  if (exigeNf) {
+  if (temEscopoNf) {
     const escopo = resolverEscopoDaFolha({
       id: folha.id,
       tipo: folha.tipo,
@@ -562,10 +559,7 @@ export async function aprovarLinhaFolha(
       decimo_terceiro_linha_id: folha.decimo_terceiro_linha_id,
       decimo_terceiro_adiantamento_id: folha.decimo_terceiro_adiantamento_id,
     });
-    if (!escopo) {
-      // Stub: 13° ou férias sem lancamento_id — segue sem trava de NF.
-      console.warn("[folha.aprovar.nf] escopo não resolvido para folha", folha.id, folha.tipo);
-    } else {
+    if (escopo) {
       const { data: nf } = await supabase
         .from("colaboradores_nf_anexos")
         .select("id")
@@ -574,13 +568,7 @@ export async function aprovarLinhaFolha(
         .eq("escopo_tipo", escopo.escopo_tipo)
         .eq("escopo_id", escopo.escopo_id)
         .maybeSingle();
-      if (!nf) {
-        return {
-          ok: false,
-          message: "Anexe a NF antes de aprovar.",
-        };
-      }
-      nfAnexoId = nf.id as string;
+      nfAnexoId = (nf?.id as string | null) ?? null;
     }
   }
 

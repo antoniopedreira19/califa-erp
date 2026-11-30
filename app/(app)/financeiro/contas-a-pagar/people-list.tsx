@@ -3,11 +3,6 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Loader2, Search, XCircle } from "lucide-react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -16,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { PeopleAprovarItem, TipoContratacao } from "@/lib/types";
+import type { FolhaOrigem, PeopleAprovarItem, TipoContratacao } from "@/lib/types";
 import { tipoContratacaoLabel } from "@/lib/types";
 import type { ColaboradorPagamento } from "@/lib/financeiro/colaboradores-pagamento";
 import { RevisarFolhaDrawer } from "./revisar-folha-drawer";
@@ -58,8 +53,18 @@ function categoriaContratacao(tipo: TipoContratacao): CategoriaContratacao {
 }
 
 // Label local que substitui "CLT + Recibo" por "Híbrido" só nesta tela.
-function labelContratacaoLocal(tipo: TipoContratacao): string {
-  return tipo === "clt_recibo" ? "Híbrido" : tipoContratacaoLabel(tipo);
+// Quando a origem é conhecida (linha simples ou filha de grupo), diferencia
+// "Híbrido · CLT" (parte CLT importada da contabilidade) de "Híbrido · PJ"
+// (parte recibo gerada pela California). Sem origem, usa só "Híbrido" (linha
+// pai do grupo, que agrega as duas partes).
+function labelContratacaoLocal(
+  tipo: TipoContratacao,
+  origem?: FolhaOrigem | null,
+): string {
+  if (tipo !== "clt_recibo") return tipoContratacaoLabel(tipo);
+  if (origem === "contabilidade") return "Híbrido · CLT";
+  if (origem === "california") return "Híbrido · PJ";
+  return "Híbrido";
 }
 
 const NOMES_MES = [
@@ -122,17 +127,28 @@ function BadgeTipo({
   );
 }
 
-function BadgeContratacao({ tipo }: { tipo: TipoContratacao }) {
-  const clt = tipo === "clt" || tipo === "estagio";
+function BadgeContratacao({
+  tipo,
+  origem,
+}: {
+  tipo: TipoContratacao;
+  origem?: FolhaOrigem | null;
+}) {
+  // CLT puro e parte CLT do híbrido (origem contabilidade) usam a cor âmbar
+  // pra ficar visualmente ligadas. PJ/MEI e parte PJ do híbrido usam cinza.
+  const amarelo =
+    tipo === "clt" ||
+    tipo === "estagio" ||
+    (tipo === "clt_recibo" && origem === "contabilidade");
   return (
     <span
       className={`inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-semibold ${
-        clt
+        amarelo
           ? "border-amber-200 bg-amber-50 text-amber-800"
           : "border-border text-muted-foreground"
       }`}
     >
-      {labelContratacaoLocal(tipo)}
+      {labelContratacaoLocal(tipo, origem)}
     </span>
   );
 }
@@ -166,32 +182,19 @@ function competenciaLabel(ano: number | null, mes: number | null): string {
   return `${NOMES_MES[mes - 1]}/${ano}`;
 }
 
-// Duas regras repetidas nas linhas simples e nas filhas do grupo híbrido.
-// `mostraNf`  controla EXIBIÇÃO do badge na coluna NF (PJ/MEI/parte PJ).
-// `bloqueado` controla se a linha pode ser aprovada (precisa NF e não tem).
-// Espelha a regra do server (`actions-folhas.ts: exigeNf`) pra UI combinar
-// com o que o backend aceita.
+// `mostraNf` controla EXIBIÇÃO do badge na coluna NF (PJ/MEI/parte PJ).
+// Nunca bloqueia a aprovação: o financeiro pode aprovar mesmo sem anexo,
+// e a NF é só um aviso visual do que ainda falta. A mesma regra vale no
+// server (`actions-folhas.ts`).
 function calcularEstadoLinha(item: PeopleAprovarItem): {
   mostraNf: boolean;
-  bloqueado: boolean;
+  bloqueado: false;
 } {
   const mostraNf =
     item.tipo_contratacao === "pj" ||
     item.tipo_contratacao === "mei" ||
     (item.tipo_contratacao === "clt_recibo" && item.origem === "california");
-
-  const exigeNfLinha =
-    (item.escopo_tipo === "folha_mensal" ||
-      item.escopo_tipo === "decimo_terceiro_adiantamento") &&
-    item.origem === "california" &&
-    ["pj", "mei", "clt_recibo"].includes(item.tipo_contratacao);
-  const exigeNfFerias =
-    (item.escopo_tipo === "ferias_usufruto" ||
-      item.escopo_tipo === "ferias_abono") &&
-    item.origem === "california";
-  const exigeNfParaUI = exigeNfLinha || exigeNfFerias;
-
-  return { mostraNf, bloqueado: exigeNfParaUI && !item.nf_anexada };
+  return { mostraNf, bloqueado: false };
 }
 
 type AlocacaoItem = {
@@ -552,13 +555,7 @@ export function PeopleList({
 
     const alocacoesLinha = alocacoesPorFolha[item.linha_id] ?? [];
 
-    const { mostraNf, bloqueado } = calcularEstadoLinha(item);
-    const tooltipBloqueado = bloqueado
-      ? item.origem === "contabilidade"
-        ? "Aguardando o RH anexar o recibo da contabilidade."
-        : "Aguardando o colaborador anexar a NF."
-      : null;
-
+    const { mostraNf } = calcularEstadoLinha(item);
     const ehFilha = modo === "filha";
     const marcada = selecionados.has(item.linha_id);
 
@@ -573,12 +570,10 @@ export function PeopleList({
           <input
             type="checkbox"
             checked={marcada}
-            disabled={bloqueado}
             onChange={() => alternarSelecao(item.linha_id)}
             onClick={(e) => e.stopPropagation()}
             aria-label={marcada ? "Tirar da seleção" : "Adicionar à seleção"}
-            title={bloqueado ? tooltipBloqueado ?? "Linha bloqueada" : undefined}
-            className="h-4 w-4 cursor-pointer accent-california-red disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-4 w-4 cursor-pointer accent-california-red"
           />
         </td>
         <td className={`px-4 py-3 ${ehFilha ? "pl-6" : ""}`}>
@@ -606,7 +601,7 @@ export function PeopleList({
           <div className="text-xs text-muted-foreground">{item.label}</div>
         </td>
         <td className="px-4 py-3">
-          <BadgeContratacao tipo={item.tipo_contratacao} />
+          <BadgeContratacao tipo={item.tipo_contratacao} origem={item.origem} />
         </td>
         <td className="px-4 py-3 text-xs text-muted-foreground">
           <CelulaAlocacao alocacoes={alocacoesLinha} />
@@ -618,31 +613,13 @@ export function PeopleList({
           {item.valor != null ? formatBRL(Number(item.valor)) : "—"}
         </td>
         <td className="px-4 py-3 text-center">
-          {bloqueado ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-block">
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    className="rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground opacity-50 cursor-not-allowed"
-                  >
-                    Revisar
-                  </button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="left">{tooltipBloqueado}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setRevisandoId(item.linha_id)}
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
-            >
-              Revisar
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setRevisandoId(item.linha_id)}
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+          >
+            Revisar
+          </button>
         </td>
       </tr>
     );
@@ -684,11 +661,9 @@ export function PeopleList({
     // compartilham o mesmo rateio (mesmo colaborador, mesma competência).
     const alocacoesLinha = alocacoesPorFolha[first.linha_id] ?? [];
 
-    // Agrega estado de seleção/bloqueio das partes do híbrido.
-    const partesSelecionaveis = grupo.items.filter(
-      (i) => !calcularEstadoLinha(i).bloqueado,
-    );
-    const idsSelecionaveis = partesSelecionaveis.map((i) => i.linha_id);
+    // Agrega estado de seleção das partes do híbrido — hoje todas são
+    // sempre selecionáveis (a trava de NF foi removida).
+    const idsSelecionaveis = grupo.items.map((i) => i.linha_id);
     const marcadas = idsSelecionaveis.filter((id) => selecionados.has(id));
     const todasMarcadas =
       idsSelecionaveis.length > 0 && marcadas.length === idsSelecionaveis.length;
@@ -733,6 +708,8 @@ export function PeopleList({
           </div>
         </td>
         <td className="px-4 py-3">
+          {/* Pai do grupo: sem `origem` pra mostrar só "Híbrido" (agrega as
+              duas partes); filhas abrem como "Híbrido · CLT" e "Híbrido · PJ". */}
           <BadgeContratacao tipo={first.tipo_contratacao} />
         </td>
         <td className="px-4 py-3 text-xs text-muted-foreground">
@@ -754,10 +731,7 @@ export function PeopleList({
   // Linhas visíveis que podem ser aprovadas (sem NF pendente). É o universo
   // da caixa do cabeçalho e do botão "Aprovar" da barra de seleção.
   const idsSelecionaveisVisiveis = React.useMemo(
-    () =>
-      itemsFiltrados
-        .filter((i) => !calcularEstadoLinha(i).bloqueado)
-        .map((i) => i.linha_id),
+    () => itemsFiltrados.map((i) => i.linha_id),
     [itemsFiltrados],
   );
 
