@@ -9416,6 +9416,14 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Formulário:** campo **Equipe** logo abaixo do Descritivo do Job, opcional, com o "+ Adicionar pessoas" e a chave "Envia PP" de cada produtor. Grava na mesma transação do job (`criar_job_de_pagamentos(p_equipe)`).
 - **Página do job no Financeiro:** o botão Equipe do job de pagamentos ao lado dos selos do cabeçalho; o financeiro vê e muda a equipe e a chave também em jobs já abertos.
 
+## ⚠️ Nota de 2026-11-29 — o avulso pela linha do banco e a retenção no "Quanto e quando" (decisão 286)
+
+- **Conciliação:** pela linha do banco, o "Lançar avulso" (saída) e o "Recebimento avulso" (entrada) só criam; o título volta na linha já escolhido (`aba-banco.tsx` → `noAcerto` → `dia-a-dia-tabela.tsx`, candidato `t:<chave>`), e o "Conciliar" faz a baixa e a conciliação. "Retido R$ X · Editar" na linha reabre o formulário em edição (`contaAvulsaParaEditar`).
+- **Formulário** (`conta-avulsa-drawer.tsx`): "Retenções na fonte" dentro de "Quanto e quando", com a grade da aprovação da PP (`components/financeiro/retencoes-na-fonte.tsx`, usada pelos dois). Com NF: destrinchada (IA ou diferença com o banco). Sem NF: o ajuste `NAO_DESTRINCHADO` (total + motivo), fora do fiscal.
+- **Baixa:** o lote (`montarChamadas`, `aliquotasDasParcelas`) e o diálogo de baixa (`valor-da-baixa.tsx`) aplicam a retenção do lançamento ao avulso; a remessa (`titulos-da-remessa.ts`, `actions-cnab.ts`) paga o avulso com retenção pelo líquido.
+- **Banco** (migrations `20261129950002` e `20261129950003`): `contas_avulsas_retencoes.motivo`, `NAO_DESTRINCHADO` nas duas tabelas de retenção, `salvar_documentos_da_conta_avulsa` refeita, `_retencoes_total_do_avulso` e `baixar_conta_avulsa` com a regra da remessa da PP.
+- Conferido no Sandbox: AV-00012 (ajuste de R$ 245,50, Conta Teste 19/10) e AV-00013 (NF 9281, retenção de R$ 393,19, Conta Teste 20/10; guias 5952 e 1708 no Fiscal de out/2026).
+
 ## ⚠️ Nota de 2026-11-23 — o lançamento avulso em pop-up, com documentos e retenção (decisão 285)
 
 - **Formulário** (`conta-avulsa-drawer.tsx`, mesmo componente para criar e editar): pop-up centralizado como o Faturar; regional obrigatória (uma regional ou TD pela `empresas_rateios_regionais`, em `lib/financeiro/rateio-da-regional.ts`; "Rateio antigo (manter)" na edição); documentos com tipo e leitura pela IA (`useAnexosEmEdicao` com o bucket `contas-avulsas`); a seção de retenção só aparece com "+ A NF tem retenção". O contexto (tomadores, TD, anexos e retenções gravados) vem de `contextoDoLancamentoAvulso`.

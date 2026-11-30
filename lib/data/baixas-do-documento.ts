@@ -14,7 +14,7 @@ import type {
   BaixaDoTitulo,
   EstornoDaBaixa,
 } from "@/components/financeiro/baixa-registrada-dialog";
-import type { ImpostoRetido } from "@/lib/types";
+import type { ImpostoDaRetencao, ImpostoRetido } from "@/lib/types";
 
 /** Colunas da baixa. Quem consulta acrescenta a coluna do documento
  *  (`titulo_receber_id`, `pedido_compra_parcela_id`, `conta_avulsa_id`). */
@@ -37,7 +37,7 @@ type BaixaRaw = {
   tipo: { codigo: string; nome: string } | null;
   subtipo: { nome: string } | null;
   retencoes: Array<{
-    imposto: ImpostoRetido;
+    imposto: ImpostoDaRetencao;
     aliquota: string | number | null;
     valor: string | number;
   }> | null;
@@ -46,7 +46,9 @@ type BaixaRaw = {
   antes_nf: Array<{ id: string }> | null;
 } & Record<string, unknown>;
 
-const ORDEM_DOS_IMPOSTOS: Record<ImpostoRetido, number> = {
+const ORDEM_DOS_IMPOSTOS: Record<ImpostoDaRetencao, number> = {
+  // Decisão 286: o ajuste sem NF vem por último.
+  NAO_DESTRINCHADO: 9,
   ISS: 0,
   PIS: 1,
   COFINS: 2,

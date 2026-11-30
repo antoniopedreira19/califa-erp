@@ -132,6 +132,12 @@ export function useValorDaBaixa(
   const [retem, setRetemBruto] = React.useState(partida.retem);
   const [aliquotas, setAliquotas] = React.useState(partida.aliquotas);
   const [valores, setValores] = React.useState(partida.valores);
+  // Decisão 286: o ajuste sem NF do lançamento avulso (só o valor, sem
+  // destrinchar; grava sem alíquota, fora do fiscal).
+  const aliquotaDoAjuste = daAprovacao?.ajuste?.aliquota ?? null;
+  const [ajuste, setAjuste] = React.useState(() =>
+    aliquotaDoAjuste ? valorDaAliquota(abreParcial ? arredondar(parcialInicial ?? 0) : aberto, aliquotaDoAjuste) : 0,
+  );
 
   const valor = parcial ? editado : aberto;
 
@@ -146,10 +152,12 @@ export function useValorDaBaixa(
     if (!daAprovacao || aprovacaoAplicada.current === conteudoDaAprovacao) return;
     aprovacaoAplicada.current = conteudoDaAprovacao;
     const p = retencaoInicial(valor, daAprovacao);
-    if (!p.retem) return;
+    const aj = daAprovacao.ajuste?.aliquota ?? null;
+    if (!p.retem && !aj) return;
     setRetemBruto(true);
     setAliquotas(p.aliquotas);
     setValores(p.valores);
+    setAjuste(aj ? valorDaAliquota(valor, aj) : 0);
     // Só a chegada decide; a base é o valor a dar baixa de agora.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conteudoDaAprovacao]);
@@ -172,7 +180,7 @@ export function useValorDaBaixa(
   }, [valor, aliquotas]);
 
   const retido = retem
-    ? arredondar(IMPOSTOS_RETIDOS.reduce((s, { imposto }) => s + valores[imposto], 0))
+    ? arredondar(IMPOSTOS_RETIDOS.reduce((s, { imposto }) => s + valores[imposto], 0) + ajuste)
     : 0;
   const liquido = arredondar(valor - retido);
   const resta = arredondar(aberto - valor);
@@ -188,6 +196,12 @@ export function useValorDaBaixa(
     liquido,
     resta,
     ultima,
+    /** Decisão 286: o lançamento avulso trouxe o ajuste sem NF. */
+    temAjuste: aliquotaDoAjuste !== null,
+    ajuste,
+    setAjuste(x: number) {
+      setAjuste(arredondar(x));
+    },
     setParcial(x: boolean) {
       setParcialBruto(x);
       if (!x) setEditado(aberto);
@@ -200,12 +214,14 @@ export function useValorDaBaixa(
       if (!x) {
         setAliquotas(SEM_ALIQUOTA);
         setValores(SEM_VALOR);
+        setAjuste(0);
       } else if (daAprovacao) {
         // Módulo fiscal: religar a chave traz de volta as alíquotas da
         // aprovação da PP, e não a tabela em branco.
         const p = retencaoInicial(valor, daAprovacao);
         setAliquotas(p.aliquotas);
         setValores(p.valores);
+        setAjuste(aliquotaDoAjuste ? valorDaAliquota(valor, aliquotaDoAjuste) : 0);
       }
     },
     porAliquota(imposto: ImpostoRetido, aliquota: number | null) {
@@ -237,13 +253,16 @@ export function useValorDaBaixa(
     /** O que vai para o servidor: só os impostos com valor. */
     retencoes(): RetencaoDaBaixa[] {
       if (!retem) return [];
-      return IMPOSTOS_RETIDOS.filter(({ imposto }) => valores[imposto] > 0).map(
+      const lista: RetencaoDaBaixa[] = IMPOSTOS_RETIDOS.filter(({ imposto }) => valores[imposto] > 0).map(
         ({ imposto }) => ({
           imposto,
           aliquota: aliquotas[imposto],
           valor: valores[imposto],
         }),
       );
+      // Decisão 286: o ajuste sem NF vai pelo valor, sem alíquota.
+      if (ajuste > 0) lista.push({ imposto: "NAO_DESTRINCHADO", aliquota: null, valor: ajuste });
+      return lista;
     },
     erro(): string | null {
       if (!valor || valor <= 0) return "Informe o valor a dar baixa.";
@@ -528,6 +547,21 @@ export function BlocoValorDaBaixa({
               />
             </div>
           ))}
+          {v.temAjuste && (
+            <div className="grid grid-cols-[1fr_110px_170px] items-center gap-3">
+              <span className="text-[13px]" title="Decisão 286: a retenção sem NF, só pelo total. Não gera guia nem entra na Apuração.">
+                <b className="font-semibold">Ajuste sem NF</b>
+                <span className="text-[11px] text-muted-foreground"> · sem destrinchar, fora do fiscal</span>
+              </span>
+              <span className="text-right text-[12px] text-muted-foreground">—</span>
+              <MoneyInput
+                value={v.ajuste}
+                onValueChange={(x) => v.setAjuste(x)}
+                aria-label="Valor do ajuste sem NF"
+                className="h-9 text-right"
+              />
+            </div>
+          )}
           <div className="grid grid-cols-[1fr_auto] gap-y-1 border-t border-border pt-2.5 text-[13px]">
             <span className="text-muted-foreground">Valor total</span>
             <span className="text-right font-mono">{formatCurrency(v.valor, "BRL")}</span>

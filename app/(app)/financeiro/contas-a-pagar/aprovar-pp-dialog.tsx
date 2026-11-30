@@ -98,6 +98,7 @@ import {
   type RegimeTributarioFornecedor,
 } from "@/lib/types";
 import { AprovarForaDoCadastro } from "@/components/financeiro/pagamento-fora-do-cadastro";
+import { Chave, GradeDeRetencoes } from "@/components/financeiro/retencoes-na-fonte";
 import {
   arredondar,
   useValorDaBaixa,
@@ -841,10 +842,15 @@ export function AprovarPPDialog({
                         </button>
                       </div>
                     )}
-                    <GradeDeAliquotas
-                      v={v}
+                    <GradeDeRetencoes
+                      aliquotas={v.aliquotas}
+                      valores={v.valores}
                       base={base}
                       regime={regime}
+                      onAliquota={(imposto, x) => v.porAliquota(imposto, x)}
+                      onValor={(imposto, x) => v.porValor(imposto, arredondar(x))}
+                      retido={v.retido}
+                      liquido={v.liquido}
                       issTravadoPor={
                         issTravado !== undefined
                           ? `ISS da NF já registrado com a ${registroComIss?.na_pp ?? "outra PP"}`
@@ -1127,182 +1133,5 @@ function Dica({ texto, className }: { texto: string; className?: string }) {
         {texto}
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-/** Módulo fiscal: a chave liga/desliga, com o desenho da chave da baixa
- *  (`components/financeiro/valor-da-baixa.tsx`). */
-function Chave({
-  id,
-  ligada,
-  onChange,
-  rotulo,
-  desligada,
-}: {
-  id: string;
-  ligada: boolean;
-  onChange: (x: boolean) => void;
-  rotulo: string;
-  desligada: boolean;
-}) {
-  return (
-    <button
-      id={id}
-      type="button"
-      role="switch"
-      aria-checked={ligada}
-      aria-label={rotulo}
-      title={rotulo}
-      disabled={desligada}
-      onClick={() => onChange(!ligada)}
-      className={cn(
-        "relative inline-flex h-5 w-9 flex-none items-center rounded-full border-2 border-transparent transition-colors disabled:cursor-not-allowed",
-        ligada ? "bg-california-red" : "bg-muted-foreground/30",
-        desligada && !ligada && "bg-[#e5e5e5]",
-      )}
-    >
-      <span
-        className={cn(
-          "inline-block h-4 w-4 rounded-full bg-white shadow transition-transform",
-          ligada ? "translate-x-4" : "translate-x-0",
-        )}
-      />
-    </button>
-  );
-}
-
-/**
- * Módulo fiscal: a grade das alíquotas — imposto, alíquota e valor, um
- * calcula o outro (como na baixa, decisão 125), sobre o valor da NF. Aberta
- * sempre que a chave está ligada, com o retido e o líquido embaixo.
- */
-function GradeDeAliquotas({
-  v,
-  base,
-  regime,
-  issTravadoPor,
-}: {
-  v: EstadoDoValorDaBaixa;
-  base: number;
-  /** Decisão 180: no Simples, só o ISS se edita. */
-  regime: RegimeTributarioFornecedor | null;
-  /** Decisão 152: a NF já registrada por outra PP trava o ISS (o motivo). */
-  issTravadoPor: string | null;
-}) {
-  return (
-    <div className="overflow-hidden rounded-lg border border-border">
-      <div className="grid grid-cols-[minmax(0,1fr)_88px_128px] gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-        <span>Imposto</span>
-        <span className="text-right">Alíquota</span>
-        <span className="text-right">Valor</span>
-      </div>
-      <div className="space-y-1 px-2.5 py-2">
-        {IMPOSTOS_RETIDOS.map(({ imposto, dica }) => {
-          const travadoPor = (imposto === "ISS" ? issTravadoPor : null) ?? travaDoRegime(regime, imposto);
-          return (
-            <div key={imposto} className="grid grid-cols-[minmax(0,1fr)_88px_128px] items-center gap-2">
-              <span
-                className={cn(
-                  "flex items-center gap-1 text-[12.5px] font-semibold",
-                  travadoPor && imposto !== "ISS" && "text-muted-foreground",
-                )}
-                title={dica}
-              >
-                {imposto}
-                {travadoPor && <Lock className="h-3 w-3 text-muted-foreground" aria-label={travadoPor} />}
-              </span>
-              <PercentualCompacto
-                valor={v.aliquotas[imposto]}
-                onChange={(x) => v.porAliquota(imposto, x)}
-                rotulo={`Alíquota de ${imposto}`}
-                travadoPor={travadoPor}
-              />
-              <MoneyInput
-                value={v.valores[imposto]}
-                onValueChange={(x) => v.porValor(imposto, arredondar(x))}
-                aria-label={`Valor retido de ${imposto}`}
-                disabled={travadoPor !== null}
-                title={travadoPor ?? undefined}
-                className="h-8 px-2 text-right text-xs"
-              />
-            </div>
-          );
-        })}
-      </div>
-      <div className="space-y-0.5 border-t border-border bg-muted/30 px-2.5 py-2 text-[12px] tabular-nums">
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">
-            Retido{v.retido > 0 && base > 0 ? ` (${percentual((v.retido / base) * 100)})` : ""}
-          </span>
-          <span className="font-mono font-semibold text-california-red">− {formatCurrency(v.retido, "BRL")}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="font-semibold">Líquido ao fornecedor</span>
-          <span className="font-mono font-bold">{formatCurrency(v.liquido, "BRL")}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Módulo fiscal: percentual pt-BR controlado ("0,65"), o mesmo
- * comportamento do campo de alíquota da baixa, na altura compacta. O texto
- * é do campo enquanto se digita; só se reescreve quando o número muda por
- * fora (o "Repetir", ou o valor informado à mão recalculando a alíquota).
- */
-function PercentualCompacto({
-  valor,
-  onChange,
-  rotulo,
-  travadoPor = null,
-}: {
-  valor: number | null;
-  onChange: (x: number | null) => void;
-  rotulo: string;
-  /** O motivo da trava (vira o `title`); null = editável. */
-  travadoPor?: string | null;
-}) {
-  const paraTexto = (n: number | null) =>
-    n === null ? "" : n.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
-  const [texto, setTexto] = React.useState(paraTexto(valor));
-
-  React.useEffect(() => {
-    // "0," a meio caminho de "0,65" vale nulo, como o `onChange` mandou:
-    // não pode reescrever o que a pessoa ainda está digitando.
-    const n = Number(texto.replace(",", "."));
-    const digitado = texto.trim() === "" || !Number.isFinite(n) || n <= 0 ? null : n;
-    if (digitado !== valor) setTexto(paraTexto(valor));
-    // Só o número de fora reescreve o texto.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [valor]);
-
-  return (
-    <div className="relative">
-      <input
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        aria-label={rotulo}
-        value={texto}
-        disabled={travadoPor !== null}
-        title={travadoPor ?? undefined}
-        placeholder="0,00"
-        onChange={(e) => {
-          const limpo = e.target.value.replace(/[^\d,]/g, "");
-          setTexto(limpo);
-          if (limpo.trim() === "") {
-            onChange(null);
-            return;
-          }
-          const n = Number(limpo.replace(",", "."));
-          if (Number.isFinite(n)) onChange(n > 0 ? n : null);
-        }}
-        className="flex h-8 w-full rounded-lg border border-border bg-white py-1 pl-2 pr-6 text-right font-mono text-xs tabular-nums transition-colors placeholder:text-muted-foreground/60 hover:border-california-red/40 focus-visible:border-california-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-california-red/15 disabled:cursor-not-allowed disabled:bg-muted/50 disabled:hover:border-border"
-      />
-      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
-        %
-      </span>
-    </div>
   );
 }

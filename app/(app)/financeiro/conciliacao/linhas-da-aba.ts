@@ -13,7 +13,7 @@
 
 import type { TituloParaLote } from "@/components/financeiro/baixa-em-lote";
 import type { ExtrasDaPlanilha, IdsDaPlanilha } from "@/lib/data/planilha-de-titulos";
-import type { ImpostoRetido } from "@/lib/types";
+import type { ImpostoDaRetencao } from "@/lib/types";
 import {
   centrosDosItens,
   jobsDosItens,
@@ -120,7 +120,9 @@ function centroDaBaixa(centro: string | null, subtipo: string | null): CentroDaL
   return { tipo: "plano", rotulo: centro, completo: subtipo ? `${centro} · ${subtipo}` : centro };
 }
 
-const NOME_DO_IMPOSTO: Record<ImpostoRetido, string> = {
+const NOME_DO_IMPOSTO: Record<ImpostoDaRetencao, string> = {
+  // Decisão 286: o ajuste sem NF, sem destrinchar.
+  NAO_DESTRINCHADO: "Ajuste sem NF",
   ISS: "ISS",
   PIS: "PIS",
   COFINS: "COFINS",
@@ -134,7 +136,7 @@ function percentual(a: number): string {
 
 /** As retenções das baixas já feitas, somadas por imposto. */
 function retencoesDasBaixas(
-  baixas: ReadonlyArray<{ retencoes: ReadonlyArray<{ imposto: ImpostoRetido; aliquota: number | null; valor: number }> }>,
+  baixas: ReadonlyArray<{ retencoes: ReadonlyArray<{ imposto: ImpostoDaRetencao; aliquota: number | null; valor: number }> }>,
 ): Array<{ rotulo: string; valor: number }> {
   const soma = new Map<string, number>();
   for (const b of baixas) {
@@ -210,10 +212,11 @@ export function linhaAPagar(t: TituloAPagar, ctx: ContextoDasLinhas): Linha {
 
   // O valor: o bruto; em aberto e sem baixa, a retenção da aprovação da PP
   // já sai do que vai para a conta (o título fica pelo líquido).
-  const aliquotas = t.origem === "pp" && !t.eh_verba && t.baixas.length === 0 && !pago ? ctx.extras.retencaoDaAprovacao[t.id] : undefined;
+  // Decisão 286: também a do lançamento avulso (decisão 285).
+  const aliquotas = ((t.origem === "pp" && !t.eh_verba) || t.origem === "avulso") && t.baixas.length === 0 && !pago ? ctx.extras.retencaoDaAprovacao[t.id] : undefined;
   const daAprovacao = aliquotas
-    ? (Object.entries(aliquotas) as Array<[ImpostoRetido, number]>).map(([imposto, a]) => ({
-        rotulo: `${NOME_DO_IMPOSTO[imposto]} ${percentual(a)}`,
+    ? (Object.entries(aliquotas) as Array<[ImpostoDaRetencao, number]>).map(([imposto, a]) => ({
+        rotulo: imposto === "NAO_DESTRINCHADO" ? NOME_DO_IMPOSTO[imposto] : `${NOME_DO_IMPOSTO[imposto]} ${percentual(a)}`,
         valor: r2((t.valor * a) / 100),
       }))
     : [];

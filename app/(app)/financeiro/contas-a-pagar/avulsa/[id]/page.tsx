@@ -14,7 +14,7 @@ import type {
   PlanoContaSubtipo,
   BandeiraCartao,
 } from "@/lib/types";
-import { contaAvulsaStatusLabel } from "@/lib/types";
+import { contaAvulsaStatusLabel, rotuloDoImpostoRetido } from "@/lib/types";
 import type { CartaoOption } from "@/components/financeiro/forma-pagamento-field";
 import {
   EditarAvulsaButton,
@@ -509,7 +509,7 @@ export default async function AvulsaDetalhesPage({
                 </span>
                 {b.retencoes.length > 0 && (
                   <span className="block text-xs text-muted-foreground">
-                    Retidos: {b.retencoes.map((r) => `${r.imposto} ${formatCurrency(r.valor, "BRL")}`).join(" · ")}
+                    Retidos: {b.retencoes.map((r) => `${rotuloDoImpostoRetido(r.imposto)} ${formatCurrency(r.valor, "BRL")}`).join(" · ")}
                   </span>
                 )}
               </li>

@@ -147,12 +147,12 @@ export async function lerRetencaoDoLancamentoAvulso(contaAvulsaId: unknown): Pro
 
   const { data, error } = await createClient()
     .from("contas_avulsas")
-    .select("codigo, retencoes:contas_avulsas_retencoes(imposto, aliquota, created_at)")
+    .select("codigo, retencoes:contas_avulsas_retencoes(imposto, aliquota, motivo, created_at)")
     .eq("id", id.data)
     .eq("tenant_id", session.activeTenant.id)
     .maybeSingle<{
       codigo: string | null;
-      retencoes: Array<{ imposto: string; aliquota: number | string; created_at: string }> | null;
+      retencoes: Array<{ imposto: string; aliquota: number | string; motivo: string | null; created_at: string }> | null;
     }>();
   if (error) {
     console.error("[contas-a-pagar.retencoes-do-avulso]", error.message);
@@ -165,12 +165,17 @@ export async function lerRetencaoDoLancamentoAvulso(contaAvulsaId: unknown): Pro
     const a = l ? Number(l.aliquota) : NaN;
     if (Number.isFinite(a) && a > 0) aliquotas[imposto] = a;
   }
-  if (Object.keys(aliquotas).length === 0) return { ok: true, retencao: null };
+  // Decisão 286: o ajuste sem NF (sem destrinchar).
+  const linhaDoAjuste = linhas.find((x) => x.imposto === "NAO_DESTRINCHADO");
+  const aliquotaDoAjuste = linhaDoAjuste ? Number(linhaDoAjuste.aliquota) : NaN;
+  const ajuste = Number.isFinite(aliquotaDoAjuste) && aliquotaDoAjuste > 0 ? { aliquota: aliquotaDoAjuste, motivo: linhaDoAjuste?.motivo ?? null } : null;
+  if (Object.keys(aliquotas).length === 0 && !ajuste) return { ok: true, retencao: null };
   return {
     ok: true,
     retencao: {
       data: diaEmSaoPaulo(linhas[0]?.created_at ?? null),
       aliquotas,
+      ajuste,
       remessa: null,
       origem: { tipo: "avulsa", codigo: data?.codigo ?? null },
     },

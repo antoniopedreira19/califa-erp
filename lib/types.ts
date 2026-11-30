@@ -4682,6 +4682,15 @@ export type TipoEntradaAvulsa = "recebimento_avulso" | "rendimento";
 /** Os impostos que podem ser retidos na fonte numa baixa (sem INSS, D6 1a). */
 export type ImpostoRetido = "ISS" | "PIS" | "COFINS" | "CSLL" | "IRRF";
 
+/** Decisão 286: o ajuste sem NF — o total retido, sem destrinchar, fora do
+ *  fiscal. Só no lançamento avulso sem NF e na baixa dele. */
+export const NAO_DESTRINCHADO = "NAO_DESTRINCHADO" as const;
+export type ImpostoDaRetencao = ImpostoRetido | typeof NAO_DESTRINCHADO;
+/** O nome na tela: o ajuste sem NF não é um imposto. */
+export function rotuloDoImpostoRetido(imposto: string): string {
+  return imposto === NAO_DESTRINCHADO ? "Ajuste sem NF" : imposto;
+}
+
 /** Decisão 256: a retenção que o cliente faz, informada no Faturar
  *  (`faturamentos.retencoes_previstas`). O valor se refaz: o ISS sobre a
  *  base de cálculo (o total menos as deduções), os federais sobre o total. */
@@ -4693,7 +4702,8 @@ export interface RetencaoPrevista {
 
 /** Uma linha de `baixas_retencoes`: o imposto retido numa baixa. */
 export interface RetencaoDaBaixa {
-  imposto: ImpostoRetido;
+  /** Decisão 286: `NAO_DESTRINCHADO` é o ajuste sem NF (só o valor; sem alíquota). */
+  imposto: ImpostoDaRetencao;
   /** Em %, com até 4 casas. Nula quando só o valor foi informado. */
   aliquota: number | null;
   valor: number;
@@ -4800,8 +4810,10 @@ export interface ContaAvulsaRetencao {
   id: string;
   tenant_id: string;
   conta_avulsa_id: string;
-  imposto: ImpostoRetido;
+  imposto: ImpostoDaRetencao;
   aliquota: number;
+  /** Decisão 286: o motivo do ajuste sem NF (`NAO_DESTRINCHADO`). */
+  motivo: string | null;
   criado_por: string;
   created_at: string;
 }

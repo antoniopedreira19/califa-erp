@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { rateioDaRegional } from "@/lib/financeiro/rateio-da-regional";
 import { retencaoForaDoRegime } from "@/lib/fiscal/nf-da-pp";
-import type { RegimeTributarioFornecedor } from "@/lib/types";
+import { NAO_DESTRINCHADO, type RegimeTributarioFornecedor } from "@/lib/types";
 import {
   criarContaAvulsaSchema,
   editarContaAvulsaSchema,
@@ -125,13 +125,23 @@ async function conferirRetencoes(
   retencoes: RetencaoDoForm[] | null,
 ): Promise<string | null> {
   if (!retencoes || retencoes.length === 0) return null;
-  if (!fornecedorId) return "A retenção na fonte precisa do fornecedor e da NF.";
+  // Decisão 286: o ajuste sem NF (um valor só, com motivo) não precisa de
+  // fornecedor; o MEI continua sem retenção.
+  const ajuste = retencoes.some((r) => r.imposto === NAO_DESTRINCHADO);
+  if (ajuste && retencoes.length > 1) return "O ajuste sem NF é um valor só, sem destrinchar.";
+  if (ajuste && (retencoes[0].motivo ?? "").trim().length < 10) return "Registre o motivo do ajuste sem NF (pelo menos 10 caracteres).";
+  if (!fornecedorId) return ajuste ? null : "A retenção na fonte precisa do fornecedor e da NF.";
   const { data } = await supabase
     .from("fornecedores")
     .select("regime_tributario")
     .eq("id", fornecedorId)
     .maybeSingle<{ regime_tributario: RegimeTributarioFornecedor | null }>();
-  return retencaoForaDoRegime(data?.regime_tributario ?? null, retencoes.map((r) => r.imposto));
+  const regime = data?.regime_tributario ?? null;
+  if (ajuste) return regime === "mei" ? "MEI: sem retenção na fonte." : null;
+  return retencaoForaDoRegime(
+    regime,
+    retencoes.flatMap((r) => (r.imposto === NAO_DESTRINCHADO ? [] : [r.imposto])),
+  );
 }
 
 export async function criarContaAvulsa(input: unknown): Promise<Result> {

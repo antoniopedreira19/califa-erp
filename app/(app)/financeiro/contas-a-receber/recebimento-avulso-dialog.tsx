@@ -231,6 +231,7 @@ export function RecebimentoAvulsoDialog({
   contas,
   rendimentosLancados,
   onCriado,
+  onCriadoNaLinha,
   tipoInicial = "recebimento_avulso",
   inicial,
 }: {
@@ -248,6 +249,8 @@ export function RecebimentoAvulsoDialog({
    *  seguida (o "Criar e dar baixa" do recebimento avulso e do
    *  rendimento); `mensagem` é o aviso para quando não abre. */
   onCriado: (id: string, abrirBaixa: boolean, mensagem: string) => void;
+  /** Decisão 286: o recebimento avulso lançado pela linha do banco entra nela, já escolhido. */
+  onCriadoNaLinha?: (id: string) => void;
   /** O tipo com que o formulário abre (o menu "Novo lançamento" da
    *  conciliação abre o rendimento e a transferência direto, decisão 195). */
   tipoInicial?: TipoDoRecebimentoAvulso;
@@ -310,6 +313,8 @@ export function RecebimentoAvulsoDialog({
   const escolha = alvos?.find((a) => a.chave === escolhido) ?? null;
 
   const linhaDoBanco = inicial?.linhaDoBanco ?? null;
+  // Decisão 286: o recebimento avulso pela linha do banco só cria (o título entra nela).
+  const pelaLinhaDoBanco = linhaDoBanco !== null && tipo === "recebimento_avulso" && Boolean(onCriadoNaLinha);
 
   function registrarAntes(dados: RecebidoAntesPayload, cambio: CambioPayload | null) {
     const a = escolha;
@@ -598,7 +603,9 @@ export function RecebimentoAvulsoDialog({
         setErro(res.message);
         return;
       }
-      onCriado(res.id, darBaixa, `${resumo} em Títulos a Receber.`);
+      // Decisão 286: pela linha do banco, o recebimento avulso entra nela.
+      if (pelaLinhaDoBanco && onCriadoNaLinha) onCriadoNaLinha(res.id);
+      else onCriado(res.id, darBaixa, `${resumo} em Títulos a Receber.`);
     });
   }
 
@@ -1153,6 +1160,12 @@ export function RecebimentoAvulsoDialog({
           )
         ) : (
         <div className="space-y-2 border-t border-border pt-4">
+          {pelaLinhaDoBanco ? (
+            <p className="text-[11px] text-muted-foreground text-pretty">
+              <strong className="font-semibold text-foreground">Criar</strong> lança o título e o põe na linha do banco
+              {linhaDoBanco ? ` de ${linhaDoBanco.data.slice(8, 10)}/${linhaDoBanco.data.slice(5, 7)}` : ""}: lá, é só conciliar (o recebimento sai com a data e a conta da linha).
+            </p>
+          ) : (
           <p className="text-[11px] text-muted-foreground text-pretty">
             <strong className="font-semibold text-foreground">Criar</strong> lança o título
             em aberto em Títulos a Receber.{" "}
@@ -1161,6 +1174,7 @@ export function RecebimentoAvulsoDialog({
               ? "registra a transferência agora, com as duas linhas no extrato."
               : "registra o recebimento agora e envia para a conciliação."}
           </p>
+          )}
           <div className="flex items-center justify-end gap-3">
             <button
               type="button"
@@ -1174,11 +1188,16 @@ export function RecebimentoAvulsoDialog({
               type="button"
               onClick={() => registrar(false)}
               disabled={pending}
-              className="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+              className={
+                pelaLinhaDoBanco
+                  ? "inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                  : "inline-flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+              }
             >
               <CalendarPlus className="h-4 w-4" />
-              Criar
+              {pending && pelaLinhaDoBanco ? "Criando..." : "Criar"}
             </button>
+            {!pelaLinhaDoBanco && (
             <button
               type="button"
               onClick={() => registrar(true)}
@@ -1188,6 +1207,7 @@ export function RecebimentoAvulsoDialog({
               <Banknote className="h-4 w-4" />
               {pending ? "Criando..." : "Criar e dar baixa"}
             </button>
+            )}
           </div>
         </div>
         )}

@@ -82,8 +82,12 @@ import {
   vencimentoDasGuiasFederais,
 } from "@/lib/fiscal/nf-da-pp";
 import { dataBr } from "@/lib/fiscal/datas";
+import { RETENCOES_COMUNS } from "@/lib/conciliacao/motor";
+import { rotuloCurtoDoRegime } from "@/lib/fiscal/nf-da-pp";
+import { AVISO_RETENCAO_SO_EM_SERVICO, Chave, GradeDeRetencoes } from "@/components/financeiro/retencoes-na-fonte";
 import {
   IMPOSTOS_RETIDOS,
+  NAO_DESTRINCHADO,
   type ContaAvulsa,
   type DocumentoTipo,
   type FormaPagamento,
@@ -118,6 +122,7 @@ import {
   contextoDoLancamentoAvulso,
   regimeDoFornecedorDoAvulso,
   type ContextoDoLancamentoAvulso,
+  type UltimaRetencaoDoAvulso,
 } from "./actions-lancamento-avulso";
 
 // ---------------------------------------------------------------------------
@@ -146,6 +151,10 @@ type Props =
       onOpenChange?: (b: boolean) => void;
       onCriadaParaBaixa?: (contaAvulsaId: string) => void;
       inicial?: { descricao: string; valor: number; data: string };
+      /** Decisão 286: lançado pela linha do banco da conciliação (o banco pagou o líquido). */
+      naLinha?: LinhaDoBancoDoAvulso;
+      /** Decisão 286: o título criado entra na linha, já escolhido. */
+      onCriadaNaLinha?: (contaAvulsaId: string) => void;
     }
   | {
       mode: "editar";
@@ -162,7 +171,15 @@ type Props =
       open: boolean;
       onOpenChange: (b: boolean) => void;
       trigger?: React.ReactNode;
+      /** Decisão 286: editado pela linha do banco antes de conciliar. */
+      naLinha?: LinhaDoBancoDoAvulso;
     };
+
+/** Decisão 286: a linha do banco que deu origem ao avulso (a conciliação). */
+export type LinhaDoBancoDoAvulso = { data: string; valor: number; historico: string };
+
+/** O líquido de um bruto com as alíquotas (o mesmo cálculo do motor). */
+const liquidoCom = (v: number, al: Record<string, number>) => r2(v - Object.values(al).reduce((s, a) => s + r2((v * a) / 100), 0));
 
 const TD = "td";
 /** O rateio gravado que não é uma regional nem a tabela de TD (anterior a esta regra). */
@@ -459,11 +476,18 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
   // O avulso não gera crédito de PIS/COFINS (Tiago, 23/11/2026; regra de 02/10:
   // o crédito vem só de custo de job): só a retenção o leva ao fiscal.
   const [regime, setRegime] = React.useState<RegimeTributarioFornecedor | null>(null);
+  // "Repetir as do X (mesmo fornecedor)", como na aprovação da PP: a última
+  // retenção numa baixa do mesmo fornecedor, que vem com o regime dele.
+  const [ultima, setUltima] = React.useState<UltimaRetencaoDoAvulso | null>(null);
   React.useEffect(() => {
     setRegime(null);
     if (!fornecedorId) return;
     let vivo = true;
-    regimeDoFornecedorDoAvulso(fornecedorId).then((r) => vivo && r.ok && setRegime(r.regime));
+    regimeDoFornecedorDoAvulso(fornecedorId).then((r) => {
+      if (!vivo || !r.ok) return;
+      setRegime(r.regime);
+      setUltima(r.ultima);
+    });
     return () => {
       vivo = false;
     };
@@ -473,9 +497,13 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
   /** Os impostos que vieram da leitura da NF (selo IA até alguém mexer). */
   const [aliquotasDaIA, setAliquotasDaIA] = React.useState<ImpostoRetido[]>([]);
   const retencaoTocada = React.useRef(false);
+  // Decisão 286: sem NF, a retenção é o ajuste não destrinchado (o total e o motivo).
+  const [ajusteValor, setAjusteValor] = React.useState<number | null>(null);
+  const [ajusteMotivo, setAjusteMotivo] = React.useState("");
   const base = r2(nfs.reduce((s, a) => s + parteDaNf(a.nf), 0));
   const travaDaRetencao = ehCartao ? "No cartão, sem retenção na fonte (como na baixa)." : retencaoDoRegime(regime) === "nenhuma" ? "MEI: sem retenção na fonte." : null;
   const comRetencao = retem && !travaDaRetencao && nfs.length > 0;
+  const comAjuste = retem && !travaDaRetencao && nfs.length === 0;
   const aliquotasValidas: Partial<Record<ImpostoRetido, number>> = {};
   if (comRetencao)
     for (const { imposto } of IMPOSTOS_RETIDOS) {
@@ -483,7 +511,8 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
       if (a && a > 0 && !travaDoRegime(regime, imposto)) aliquotasValidas[imposto] = a;
     }
   const retido = valoresRetidos(base, aliquotasValidas);
-  const liquido = r2((valor ?? 0) - retido.total);
+  const retidoTotal = comRetencao ? retido.total : comAjuste ? r2(ajusteValor ?? 0) : 0;
+  const liquido = r2((valor ?? 0) - retidoTotal);
   const tomadorDaPrimeira = nfs[0]?.nf.tomador || tomadorPadrao || "";
   const pagamento = ehCartao ? dataCompra : dataPrevista;
   // A leitura da NF traz as retenções destacadas na nota: o bloco abre sozinho,
@@ -502,14 +531,50 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
     }
     return null;
   })();
+  // ---- Decisão 286: o banco pagou o líquido (a linha da conciliação) ----
+  const naLinha = props.naLinha ?? null;
+  const bancoPagou = naLinha ? r2(Math.abs(naLinha.valor)) : null;
+  // Pela diferença entre a NF e o banco: a combinação comum que explica.
+  const pelaDiferenca =
+    bancoPagou != null && !lidasDaNf && base > bancoPagou + 0.004
+      ? RETENCOES_COMUNS.find((c) => Math.abs(liquidoCom(base, c.aliquotas) - bancoPagou) <= 0.01) ?? null
+      : null;
+  const [destrinchadaPor, setDestrinchadaPor] = React.useState<string | null>(null);
+  const valorTocado = React.useRef(false);
+  // O valor do título passa ao da NF quando ainda é o que veio do banco.
+  // Fora da conciliação, o valor vazio passa ao da NF.
+  React.useEffect(() => {
+    if (conta || valorTocado.current || !(base > 0)) return;
+    if (bancoPagou == null) {
+      if (!(valor && valor > 0)) setValor(base);
+      return;
+    }
+    if (base > bancoPagou + 0.004 && Math.abs((valor ?? 0) - bancoPagou) <= 0.004) setValor(base);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base]);
+  const chaveDaDiferenca = pelaDiferenca ? pelaDiferenca.nome + base : "";
+  React.useEffect(() => {
+    if (!pelaDiferenca || retencaoTocada.current || retem) return;
+    setAliquotas({ ...pelaDiferenca.aliquotas } as Partial<Record<ImpostoRetido, number>>);
+    setDestrinchadaPor(pelaDiferenca.nome);
+    setRetem(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveDaDiferenca]);
+
   // Na edição, as retenções já decididas no lançamento.
   React.useEffect(() => {
     if (!ctx || !conta || ctx.retencoes.length === 0) return;
-    const al: Partial<Record<ImpostoRetido, number>> = {};
-    for (const r of ctx.retencoes) al[r.imposto] = r.aliquota;
     retencaoTocada.current = true;
-    setAliquotas(al);
     setRetem(true);
+    const ajuste = ctx.retencoes.find((r) => r.imposto === NAO_DESTRINCHADO);
+    if (ajuste) {
+      setAjusteValor(r2((Number(conta.valor) * ajuste.aliquota) / 100));
+      setAjusteMotivo(ajuste.motivo ?? "");
+      return;
+    }
+    const al: Partial<Record<ImpostoRetido, number>> = {};
+    for (const r of ctx.retencoes) if (r.imposto !== NAO_DESTRINCHADO) al[r.imposto] = r.aliquota;
+    setAliquotas(al);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx]);
   const chaveDaLeitura = lidasDaNf ? JSON.stringify(lidasDaNf) : "";
@@ -525,15 +590,53 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
   function ligarRetencao(v: boolean) {
     retencaoTocada.current = true;
     setRetem(v);
-    if (v && ctx && Object.keys(aliquotas).length === 0)
-      setAliquotas(retencoesPadrao(regime === "simples" || regime === "mei" ? regime : null, parametrosDeRetencao(ctx.cadastro, hoje)));
+    setAliquotasDaIA([]);
+    if (!v) {
+      setAliquotas({});
+      setDestrinchadaPor(null);
+      setAjusteValor(null);
+      return;
+    }
+    // Sem NF, o ajuste: pela linha do banco, começa pela diferença com o banco.
+    if (nfs.length === 0) {
+      if (bancoPagou != null && (valor ?? 0) > bancoPagou + 0.004) setAjusteValor(r2((valor ?? 0) - bancoPagou));
+      return;
+    }
+    // Como na aprovação da PP (que volta às alíquotas da aprovação): volta ao
+    // que a NF destaca; sem isso, pela linha do banco, a diferença entre a NF
+    // e o banco destrinchada; sem nada, a grade em branco.
+    if (lidasDaNf) {
+      const al: Partial<Record<ImpostoRetido, number>> = {};
+      for (const r of lidasDaNf.retencoes) al[r.imposto] = r.aliquota;
+      setAliquotas(al);
+      setAliquotasDaIA(Object.keys(al) as ImpostoRetido[]);
+    } else if (pelaDiferenca) {
+      setAliquotas({ ...pelaDiferenca.aliquotas } as Partial<Record<ImpostoRetido, number>>);
+      setDestrinchadaPor(pelaDiferenca.nome);
+    } else setAliquotas({});
+  }
+  /** A grade: a alíquota calcula o valor; o valor (como está na NF) calcula a alíquota. */
+  function porAliquota(imposto: ImpostoRetido, a: number | null) {
+    setAliquotas((x) => ({ ...x, [imposto]: a }));
+    setAliquotasDaIA((x) => x.filter((i) => i !== imposto));
+    setDestrinchadaPor(null);
+  }
+  function porValor(imposto: ImpostoRetido, reais: number) {
+    porAliquota(imposto, reais > 0 && base > 0 ? Math.round((reais / base) * 1000000) / 10000 : null);
+  }
+  function repetir() {
+    if (!ultima) return;
+    retencaoTocada.current = true;
+    setAliquotas({ ...ultima.aliquotas });
+    setAliquotasDaIA([]);
+    setDestrinchadaPor(null);
   }
 
   // ---- Validação e envio ---------------------------------------------------------
   const [erro, setErro] = React.useState<string | null>(null);
   const [pendente, startTransition] = React.useTransition();
   const acaoRef = React.useRef<"criar" | "criar_e_baixar">("criar");
-  const ofereceBaixaDireta = props.mode === "criar" && typeof props.onCriadaParaBaixa === "function";
+  const ofereceBaixaDireta = props.mode === "criar" && typeof props.onCriadaParaBaixa === "function" && !props.naLinha;
 
   function faltaNosDocumentos(): string | null {
     if (subindo) return "Aguarde os arquivos terminarem de subir.";
@@ -569,6 +672,11 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
     if (prontos.some((x) => !x.tipo)) setFaltouTipo(true);
     const falta = faltaNosDocumentos();
     if (falta) return setErro(falta);
+    if (comAjuste) {
+      if (!(ajusteValor && ajusteValor > 0)) return setErro("Informe o valor retido do ajuste sem NF, ou desligue “Reter na fonte”.");
+      if (ajusteValor >= (valor ?? 0)) return setErro("O valor retido não pode ser maior que o valor do título.");
+      if (ajusteMotivo.trim().length < 10) return setErro("Registre o motivo do ajuste sem NF (pelo menos 10 caracteres).");
+    }
 
     const input = {
       empresa_id: empresaId,
@@ -590,7 +698,17 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
       rateio: regionalSel === LEGADO ? rateioInicial : [],
       sem_rateio: ehNotas,
       anexos: prontos.map(paraEnvio),
-      retencoes: retencoesParaRegistrar(comRetencao, aliquotasValidas, retido.porImposto, base),
+      retencoes: comAjuste
+        ? [
+            {
+              imposto: NAO_DESTRINCHADO,
+              // O total como alíquota sobre o valor do título (4 casas): a baixa e a
+              // remessa o refazem sobre o que pagam.
+              aliquota: Math.round(((ajusteValor ?? 0) / (valor ?? 1)) * 1000000) / 10000,
+              motivo: ajusteMotivo.trim(),
+            },
+          ]
+        : retencoesParaRegistrar(comRetencao, aliquotasValidas, retido.porImposto, base),
     };
     startTransition(async () => {
       const res = conta ? await editarContaAvulsa(conta.id, input) : await criarContaAvulsa(input);
@@ -599,7 +717,8 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
         return;
       }
       fechar();
-      if (props.mode === "criar" && acaoRef.current === "criar_e_baixar" && res.id) props.onCriadaParaBaixa?.(res.id);
+      if (props.mode === "criar" && naLinha && res.id) props.onCriadaNaLinha?.(res.id);
+      else if (props.mode === "criar" && acaoRef.current === "criar_e_baixar" && res.id) props.onCriadaParaBaixa?.(res.id);
       acaoRef.current = "criar";
       router.refresh();
     });
@@ -655,63 +774,6 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
             </button>
           )}
         </div>
-      </div>
-    </Secao>
-  );
-
-  const s2 = (
-    <Secao n={2} titulo="Quanto e quando">
-      <div className="grid grid-cols-2 items-start gap-x-5 gap-y-3.5">
-        <Campo rotulo="Valor" obrigatorio htmlFor="av-valor" ajuda={ehCartao ? "O total da compra: as parcelas dividem." : undefined}>
-          <MoneyInput id="av-valor" value={valor} onValueChange={(v) => setValor(v)} />
-        </Campo>
-        {ehCartao ? (
-          <Campo rotulo="Data da compra" obrigatorio htmlFor="av-compra" ajuda="É ela que escolhe a fatura.">
-            <input
-              id="av-compra"
-              type="date"
-              value={dataCompra}
-              onChange={(e) => setDataCompra(e.target.value)}
-              className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm outline-none focus:border-california-red"
-            />
-          </Campo>
-        ) : (
-          <Campo rotulo="Data prevista de pagamento" obrigatorio>
-            <DatePicker
-              name="av_data_prevista"
-              defaultValue={dataPrevista || undefined}
-              placeholder="Selecione a data"
-              onDateChange={(d) => setDataPrevista(d ? iso(d) : "")}
-            />
-          </Campo>
-        )}
-        <div className="col-span-2">
-          <FormaPagamentoField
-            cartoes={props.cartoes ?? []}
-            value={{ forma_pagamento: forma, cartao_credito_id: cartaoId }}
-            onChange={(v) => {
-              setForma(v.forma_pagamento);
-              setCartaoId(v.cartao_credito_id);
-              if (v.forma_pagamento === "cartao_credito") setDataPrevista("");
-            }}
-          />
-        </div>
-        {ehCartao && (
-          <Campo rotulo="Parcelas" htmlFor="av-parcelas">
-            <Combobox
-              id="av-parcelas"
-              items={Array.from({ length: 24 }, (_, i) => i + 1).map((n) => ({
-                value: String(n),
-                label: (n === 1 ? "À vista" : `${n}x`) + (n > 1 && (valor ?? 0) > 0 ? ` de ${brl((valor ?? 0) / n)}` : ""),
-              }))}
-              value={parcelas}
-              onChange={(v) => setParcelas(v ?? "1")}
-              placeholder="À vista"
-              buscaPlaceholder="Escreva o número de parcelas"
-              className={COMBOBOX_COMO_SELECT}
-            />
-          </Campo>
-        )}
       </div>
     </Secao>
   );
@@ -883,7 +945,7 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
         />
         <ResumoDasNfs valores={nfs.map((x) => parteDaNf(x.nf))} valorPP={valor ?? 0} />
       </TextosDoDocumentoDaNf.Provider>
-      {nfs.length > 0 && (
+      {(numerosNovos.length > 0 || daPropriaConta.length > 0) && (
         <div className="space-y-1.5 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-[12px] leading-snug">
           {numerosNovos.length > 0 && (
             <p className="flex items-start gap-2">
@@ -902,120 +964,246 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
               </span>
             </p>
           )}
-          {!comRetencao && (
-            <p className="flex items-center gap-2 text-muted-foreground">
-              {travaDaRetencao ? (
-                <>
-                  <Lock className="h-3.5 w-3.5 shrink-0" />
-                  {travaDaRetencao}
-                </>
-              ) : (
-                <>
-                  <span>Sem retenção na fonte.</span>
-                  <button type="button" onClick={() => ligarRetencao(true)} className="inline-flex items-center gap-1 font-semibold text-california-red hover:underline">
-                    <Plus className="h-3.5 w-3.5" />A NF tem retenção
-                  </button>
-                </>
-              )}
-            </p>
-          )}
         </div>
       )}
     </Secao>
   );
 
   // A retenção: só aparece quando há (a NF destaca, ou o financeiro liga).
-  const s5 = comRetencao ? (
-    <Secao
-      n={5}
-      titulo="Retenções na fonte"
-      extra={
-        <button type="button" onClick={() => ligarRetencao(false)} className="ml-auto text-xs font-medium text-muted-foreground hover:text-california-red hover:underline">
-          Sem retenção
-        </button>
-      }
-    >
-      {(aliquotasDaIA.length > 0 || regime === "simples") && (
-        <div className="-mt-1 space-y-0.5 text-[11.5px] text-muted-foreground">
-          {aliquotasDaIA.length > 0 && <p>Destacadas na NF {lidasDaNf?.numero}, lidas pela IA: confira com a nota ao lado. Só valem para serviço.</p>}
-          {regime === "simples" && <p>Optante do Simples: só o ISS pode ser retido.</p>}
-        </div>
-      )}
-      <div className="grid grid-cols-5 gap-2">
-        {IMPOSTOS_RETIDOS.map(({ imposto }) => {
-          const trava = travaDoRegime(regime, imposto);
-          return (
-            <div key={imposto} className={cn("rounded-lg border border-border px-2.5 py-2", trava ? "bg-muted/40" : "bg-white")}>
-              <div className="flex h-4 items-center justify-between text-[11px] font-semibold">
-                {imposto}
-                {trava ? <Lock className="h-3 w-3 text-muted-foreground" /> : aliquotasDaIA.includes(imposto) ? <SeloIA /> : null}
-              </div>
-              <div className="mt-1.5 flex items-center gap-1">
-                <Input
-                  aria-label={`Alíquota de ${imposto}`}
-                  disabled={Boolean(trava)}
-                  inputMode="decimal"
-                  value={aliquotas[imposto] == null ? "" : String(aliquotas[imposto]).replace(".", ",")}
-                  onChange={(e) => {
-                    const t = e.target.value.replace(/[^\d,]/g, "");
-                    const n = t ? Number(t.replace(",", ".")) : null;
-                    setAliquotas((x) => ({ ...x, [imposto]: n }));
-                    setAliquotasDaIA((x) => x.filter((i) => i !== imposto));
-                  }}
-                  className="h-7 px-1.5 text-right text-[12px]"
-                />
-                <span className="text-[12px] text-muted-foreground">%</span>
-              </div>
-              <div className="mt-1 text-right font-mono text-[11.5px] tabular-nums">{retido.porImposto[imposto] ? brl(retido.porImposto[imposto]!) : "—"}</div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="grid grid-cols-[1fr_200px] gap-4">
-        <div>
-          <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-            Guias que geram
-            <Dica texto="As DARF entram na Apuração do mês do pagamento, pelo CNPJ tomador da NF; a guia do ISS retido, no mês da emissão, no município do tomador." />
-          </p>
-          {guias.length === 0 ? (
-            <p className="text-[12px] text-muted-foreground">Informe as alíquotas.</p>
+  const fornecedorNome = props.fornecedores.find((f) => f.id === fornecedorId)?.nome ?? null;
+  const semNf = nfs.length === 0;
+  // O bloco da retenção na fonte, dentro de "Quanto e quando", como na
+  // aprovação da PP: o título é o rótulo da chave; ligada, a grade abre.
+  const blocoDaRetencao = (
+    <div className="col-span-2 rounded-xl border border-border">
+      <div className="flex items-start gap-3 px-3.5 py-2.5">
+        <div className="min-w-0 flex-1 space-y-1">
+          {travaDaRetencao ? (
+            <p className="text-sm font-bold">Retenções na fonte</p>
           ) : (
-            <table className="w-full table-fixed text-[12px] tabular-nums">
-              <colgroup>
-                <col />
-                <col className="w-[96px]" />
-                <col className="w-[86px]" />
-              </colgroup>
-              <tbody>
-                {guias.map((gu) => (
-                  <tr key={gu.nome} className="border-t border-border/60">
-                    <td className="py-1 pr-1">{gu.nome}</td>
-                    <td className="py-1 text-right font-mono">{brl(gu.valor)}</td>
-                    <td className="py-1 text-right text-muted-foreground">vence {gu.vence ? dataBr(gu.vence).slice(0, 5) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <label htmlFor="av-reter" className="block w-fit cursor-pointer text-sm font-bold">
+              Retenções na fonte
+            </label>
           )}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+        <span className="min-w-0">{fornecedorNome ? `${fornecedorNome} · ${rotuloCurtoDoRegime(regime)}` : "Escolha o fornecedor: o regime dele diz o que pode ser retido."}</span>
+        {comAjuste && (
+          <span className="inline-flex flex-none items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
+            Ajuste sem NF · fora do fiscal
+            <Dica texto="Sem NF, a retenção entra só pelo total, sem destrinchar, para acertar os valores com o banco. Não gera guia nem entra na Apuração. Com a NF anexada, ela se destrincha imposto a imposto." />
+          </span>
+        )}
+        {comRetencao && (
+          <span className="inline-flex flex-none items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
+            Só para serviço
+            <Dica texto={AVISO_RETENCAO_SO_EM_SERVICO} />
+          </span>
+        )}
+        {travaDaRetencao && (
+          <span className="inline-flex flex-none items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
+            <Lock className="h-2.5 w-2.5" />
+            {ehCartao ? "Cartão: sem retenção" : "Retenção travada"}
+            <Dica texto={travaDaRetencao} />
+          </span>
+        )}
+      </div>
         </div>
-        <div className="space-y-1 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-[12.5px]">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Retido</span>
-            <span className="font-mono tabular-nums">{brl(retido.total)}</span>
+        <div className={cn("flex-none pt-0.5", travaDaRetencao && "opacity-60")}>
+          <Chave id="av-reter" ligada={comRetencao || comAjuste} desligada={Boolean(travaDaRetencao)} onChange={ligarRetencao} rotulo="Reter na fonte" />
+        </div>
+      </div>
+      {semNf && !travaDaRetencao && !comAjuste && (
+        <p className="border-t border-border px-3.5 py-2 text-[12px] leading-snug text-muted-foreground">
+          Com a NF anexada em Documentos (abaixo), a retenção se destrincha imposto a imposto; lida pela IA, a que ela destaca já vem destrinchada. Sem NF, “Reter na fonte” registra só o total, como ajuste.
+        </p>
+      )}
+      {comAjuste && (
+        <div className="space-y-2 border-t border-border px-3.5 py-2.5">
+          <div className="grid grid-cols-[180px_minmax(0,1fr)] items-start gap-3">
+            <Campo rotulo="Valor retido (sem destrinchar)" obrigatorio htmlFor="av-ajuste-valor">
+              <MoneyInput id="av-ajuste-valor" value={ajusteValor} onValueChange={(v) => setAjusteValor(v)} />
+            </Campo>
+            <Campo rotulo="Motivo do ajuste" obrigatorio htmlFor="av-ajuste-motivo" ajuda="Fica no lançamento: por que a retenção entra sem NF.">
+              <Textarea
+                id="av-ajuste-motivo"
+                rows={2}
+                maxLength={500}
+                value={ajusteMotivo}
+                onChange={(e) => setAjusteMotivo(e.target.value)}
+                placeholder="Ex.: retenção feita pelo tomador, conforme a planilha de outubro; NF ainda não localizada"
+              />
+            </Campo>
           </div>
-          <div className="flex justify-between font-semibold">
-            <span>Título paga</span>
-            {/* Sem o valor da conta ainda, o líquido não existe: traço, não negativo. */}
-            {valor != null && valor > 0 ? (
-              <span className="font-mono tabular-nums text-emerald-800">{brl(liquido)}</span>
-            ) : (
-              <span className="font-normal text-muted-foreground">—</span>
+          <div className="space-y-0.5 rounded-lg border border-border bg-muted/30 px-2.5 py-2 text-[12px] tabular-nums">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Retido (ajuste)</span>
+              <span className="font-mono font-semibold text-california-red">− {brl(retidoTotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="font-semibold">Líquido ao fornecedor</span>
+              <span className="font-mono font-bold">{valor != null && valor > 0 ? brl(liquido) : "—"}</span>
+            </div>
+            {bancoPagou != null && valor != null && valor > 0 && (
+              <div className={cn("flex justify-between border-t border-border pt-1", Math.abs(liquido - bancoPagou) <= 0.004 ? "text-emerald-800" : "text-amber-800")}>
+                <span>Banco pagou</span>
+                <span className="font-mono">
+                  {brl(bancoPagou)}{" "}
+                  {Math.abs(liquido - bancoPagou) <= 0.004 ? "✓" : `· ${liquido > bancoPagou ? "sobra" : "falta"} ${brl(Math.abs(liquido - bancoPagou))}`}
+                </span>
+              </div>
             )}
           </div>
         </div>
+      )}
+      {comRetencao && (
+        <div className="space-y-2 border-t border-border px-3.5 py-2.5">
+          {(ultima || aliquotasDaIA.length > 0 || destrinchadaPor) && (
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+              <p className="min-w-0 text-[11.5px] text-muted-foreground">
+                {aliquotasDaIA.length > 0
+                  ? `Destacadas na NF ${lidasDaNf?.numero ?? ""}, lidas pela IA: confira com a nota.`
+                  : destrinchadaPor
+                    ? `Pré-destrinchada pela diferença entre a NF e o banco: ${destrinchadaPor}. Confira com a nota.`
+                    : null}
+              </p>
+              {ultima && (
+                <button type="button" onClick={repetir} className="flex-none text-[11.5px] font-semibold text-california-red underline-offset-2 hover:underline">
+                  Repetir as do {ultima.referencia} (mesmo fornecedor)
+                </button>
+              )}
+            </div>
+          )}
+          <GradeDeRetencoes
+            aliquotas={aliquotas}
+            valores={retido.porImposto}
+            base={base}
+            regime={regime}
+            onAliquota={porAliquota}
+            onValor={porValor}
+            retido={retido.total}
+            liquido={valor != null && valor > 0 ? liquido : null}
+            bancoPagou={bancoPagou}
+          />
+          {guias.length > 0 && (
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5">
+                <p className="text-[11px] font-semibold text-muted-foreground">Guias que geram</p>
+                <Dica texto="As DARF entram na Apuração do mês do pagamento, pelo CNPJ tomador da NF; a guia do ISS retido, no mês da emissão, no município do tomador." />
+              </div>
+              <table className="w-full table-fixed text-[11.5px] tabular-nums">
+                <colgroup>
+                  <col />
+                  <col className="w-[92px]" />
+                  <col className="w-[78px]" />
+                </colgroup>
+                <thead>
+                  <tr className="text-[10px] uppercase tracking-wider text-muted-foreground/80">
+                    <th className="pb-1 text-left font-semibold">Guia</th>
+                    <th className="pb-1 text-right font-semibold">Valor</th>
+                    <th className="pb-1 text-right font-semibold">Vence</th>
+                  </tr>
+                </thead>
+                <tbody className="[&_td]:border-t [&_td]:border-border [&_td]:py-1">
+                  {guias.map((gu) => (
+                    <tr key={gu.nome}>
+                      <td className="truncate pr-2">{gu.nome}</td>
+                      <td className="text-right font-mono font-semibold">{brl(gu.valor)}</td>
+                      <td className="text-right">{gu.vence ? dataBr(gu.vence) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const s2 = (
+    <Secao n={2} titulo="Quanto e quando">
+      <div className="grid grid-cols-2 items-start gap-x-5 gap-y-3.5">
+        <Campo
+          rotulo={bancoPagou != null ? "Valor do título (bruto)" : "Valor"}
+          obrigatorio
+          htmlFor="av-valor"
+          ajuda={ehCartao ? "O total da compra: as parcelas dividem." : bancoPagou != null ? `O banco pagou ${brl(bancoPagou)}.` : undefined}
+        >
+          <MoneyInput
+            id="av-valor"
+            value={valor}
+            onValueChange={(v) => {
+              valorTocado.current = true;
+              setValor(v);
+            }}
+          />
+        </Campo>
+        {ehCartao ? (
+          <Campo rotulo="Data da compra" obrigatorio htmlFor="av-compra" ajuda="É ela que escolhe a fatura.">
+            <input
+              id="av-compra"
+              type="date"
+              value={dataCompra}
+              onChange={(e) => setDataCompra(e.target.value)}
+              className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm outline-none focus:border-california-red"
+            />
+          </Campo>
+        ) : (
+          <Campo rotulo="Data prevista de pagamento" obrigatorio>
+            <DatePicker
+              name="av_data_prevista"
+              defaultValue={dataPrevista || undefined}
+              placeholder="Selecione a data"
+              onDateChange={(d) => setDataPrevista(d ? iso(d) : "")}
+            />
+          </Campo>
+        )}
+        {bancoPagou != null && !comRetencao && !comAjuste && (valor ?? 0) > bancoPagou + 0.004 && (
+          <div className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+            <span>
+              O título tem {brl((valor ?? 0) - bancoPagou)} a mais que o banco.
+              {nfs.length === 0 ? " Se for retenção, anexe a NF para destrinchá-la, ou registre o ajuste sem NF:" : " Se for retenção na fonte:"}
+            </span>
+            {!travaDaRetencao && (
+              <button type="button" onClick={() => ligarRetencao(true)} className="inline-flex items-center gap-1 font-semibold text-california-red hover:underline">
+                <Plus className="h-3.5 w-3.5" />
+                {nfs.length === 0 ? "Reter na fonte (ajuste sem NF)" : "Reter na fonte (destrinchar)"}
+              </button>
+            )}
+          </div>
+        )}
+        <div className="col-span-2">
+          <FormaPagamentoField
+            cartoes={props.cartoes ?? []}
+            value={{ forma_pagamento: forma, cartao_credito_id: cartaoId }}
+            onChange={(v) => {
+              setForma(v.forma_pagamento);
+              setCartaoId(v.cartao_credito_id);
+              if (v.forma_pagamento === "cartao_credito") setDataPrevista("");
+            }}
+          />
+        </div>
+        {ehCartao && (
+          <Campo rotulo="Parcelas" htmlFor="av-parcelas">
+            <Combobox
+              id="av-parcelas"
+              items={Array.from({ length: 24 }, (_, i) => i + 1).map((n) => ({
+                value: String(n),
+                label: (n === 1 ? "À vista" : `${n}x`) + (n > 1 && (valor ?? 0) > 0 ? ` de ${brl((valor ?? 0) / n)}` : ""),
+              }))}
+              value={parcelas}
+              onChange={(v) => setParcelas(v ?? "1")}
+              placeholder="À vista"
+              buscaPlaceholder="Escreva o número de parcelas"
+              className={COMBOBOX_COMO_SELECT}
+            />
+          </Campo>
+        )}
+        {blocoDaRetencao}
       </div>
     </Secao>
-  ) : null;
+  );
+
 
   // ---- O documento aberto ao lado ------------------------------------------------
   const aberto = vendo ? anexos.find((a) => a.id === vendo) ?? null : null;
@@ -1113,11 +1301,20 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
             )}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">{subtitulo}</DialogDescription>
-          {inicial && (
+          {naLinha ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-800">
+              <span className="font-semibold">Linha do banco de {dataBr(naLinha.data).slice(0, 5)}</span>
+              <span className="font-mono text-[11px]">{naLinha.historico}</span>
+              <span className="font-mono font-semibold tabular-nums">{naLinha.valor < 0 ? "− " : "+ "}{brl(Math.abs(naLinha.valor))}</span>
+              <span className="basis-full text-[11.5px] text-blue-700">
+                {conta ? "Ainda não conciliado: o que mudar aqui vale na linha." : "A descrição, o valor e a data vêm dela. Ao criar, o título entra nesta linha, já escolhido: é só conferir e conciliar."}
+              </span>
+            </div>
+          ) : inicial ? (
             <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-800">
               Da linha do extrato: a descrição, o valor e a data já vêm dela.
             </div>
-          )}
+          ) : null}
         </DialogHeader>
         <div className="flex min-h-0 flex-1">
           <div
@@ -1130,7 +1327,6 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
             {s2}
             {s3}
             {s4}
-            {s5}
           </div>
         </div>
         <div className="flex flex-col gap-2 border-t border-border px-5 py-3">
@@ -1142,7 +1338,12 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
           )}
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11.5px] text-muted-foreground text-pretty">
-              {ofereceBaixaDireta ? (
+              {naLinha && !conta ? (
+                <>
+                  <strong className="font-semibold text-foreground">Criar</strong> lança o título e o põe na linha do banco de {dataBr(naLinha.data).slice(0, 5)}: lá, é só
+                  conciliar (a baixa sai com a data e a conta da linha{comRetencao ? " e com a retenção" : ""}).
+                </>
+              ) : ofereceBaixaDireta ? (
                 <>
                   <strong className="font-semibold text-foreground">Criar</strong> lança a previsão em Títulos a Pagar.{" "}
                   <strong className="font-semibold text-foreground">Criar e dar baixa</strong> registra o pagamento agora e envia para a conciliação.

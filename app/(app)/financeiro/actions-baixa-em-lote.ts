@@ -50,6 +50,7 @@ import {
   type ResultadoDaBaixaEmLote,
 } from "@/lib/financeiro/baixa-em-lote";
 import { montarRetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
+import { IMPOSTOS_RETIDOS, NAO_DESTRINCHADO } from "@/lib/types";
 import { darBaixaTitulo as darBaixaTituloPagar } from "./contas-a-pagar/actions-titulos";
 import { darBaixaTitulo as darBaixaTituloReceber } from "./contas-a-receber/actions";
 import { darBaixaRecebimentoAvulso } from "./contas-a-receber/actions-recebimento-avulso";
@@ -126,6 +127,14 @@ async function aliquotasDasParcelas(
   const respostas = await Promise.all(
     fatias.map((fatia) =>
       Promise.all([
+        // Decisão 286: o avulso, com a retenção decidida no lançamento (e o
+        // ajuste sem NF); id que não é avulso não volta daqui.
+        supabase
+          .from("contas_avulsas")
+          .select("id, retencoes:contas_avulsas_retencoes(imposto, aliquota)")
+          .in("id", fatia)
+          .eq("tenant_id", tenantId)
+          .returns<Array<{ id: string; retencoes: Array<{ imposto: string; aliquota: number | string }> | null }>>(),
         supabase
           .from("pedidos_compra_parcelas")
           .select(
@@ -147,13 +156,22 @@ async function aliquotasDasParcelas(
     ),
   );
 
-  for (const [parcelas, remessas] of respostas) {
-    if (parcelas.error || remessas.error) {
+  for (const [avulsas, parcelas, remessas] of respostas) {
+    if (avulsas.error || parcelas.error || remessas.error) {
       console.error(
         "[baixa_em_lote.retencoes]",
-        parcelas.error?.message ?? remessas.error?.message,
+        avulsas.error?.message ?? parcelas.error?.message ?? remessas.error?.message,
       );
       return null;
+    }
+    for (const a of avulsas.data ?? []) {
+      const aliquotas: AliquotasDaAprovacao = {};
+      for (const r of a.retencoes ?? []) {
+        const x = Number(r.aliquota);
+        const ok = IMPOSTOS_RETIDOS.some((i) => i.imposto === r.imposto) || r.imposto === NAO_DESTRINCHADO;
+        if (ok && x > 0 && x < 100) aliquotas[r.imposto as keyof AliquotasDaAprovacao] = x;
+      }
+      mapa.set(a.id, Object.keys(aliquotas).length ? aliquotas : null);
     }
     // A parcela numa remessa ativa repete o que ela descontou (decisão 145).
     const daRemessa = new Map<string, { aliquotas: AliquotasDaAprovacao | null }>();
@@ -231,8 +249,9 @@ export async function darBaixaEmLote(input: unknown): Promise<ResultadoDaBaixaEm
   }
 
   // A retenção de cada parcela de PP, relida aqui (não vem da tela).
+  // Decisão 286: o avulso também (a retenção do lançamento).
   const parcelasDePP = parsed.data.itens.flatMap((i) =>
-    i.alvo.modulo === "pagar" && i.alvo.origem === "pp" ? [i.alvo.id] : [],
+    i.alvo.modulo === "pagar" && (i.alvo.origem === "pp" || i.alvo.origem === "avulso") ? [i.alvo.id] : [],
   );
   const aliquotas = await aliquotasDasParcelas(
     trava.supabase,

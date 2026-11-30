@@ -1101,6 +1101,17 @@ export function TabelaDeComposicoes({
     if (outra && outra !== c.r.mov.id && comps.porLinha.has(outra)) setMovendo({ destino: c, id, trocarDe });
     else aplicar(c, id, trocarDe);
   };
+  // Decisão 286: o avulso lançado pela linha entra nela, já escolhido,
+  // quando o título chega do servidor (o acerto da linha, decisão 262).
+  const noAcerto = p.noAcerto ?? null;
+  React.useEffect(() => {
+    if (!noAcerto) return;
+    const c = comps.porLinha.get(noAcerto.linhaId);
+    if (!c || !porId.has(noAcerto.candidatoId)) return;
+    editar(c, [...c.itens.map((i) => i.id).filter((id) => id !== noAcerto.candidatoId), noAcerto.candidatoId], null);
+    p.onNoAcertoFeito?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noAcerto, comps, porId]);
   /** O centro de custo trocado na linha (a baixa sai com ele). */
   const editarCentro = (_c: Comp, itemId: string, centro: CentroEscolhido) => setCentros((m) => ({ ...m, [itemId]: centro }));
   const desfazerEdicao = (c: Comp) =>
@@ -2441,7 +2452,10 @@ function CelulasDoItem({
   campo,
   centro = null,
   onCentro,
+  linhaDoBanco = null,
 }: {
+  /** Decisão 286: a linha do banco, para o "Editar retenção" do avulso. */
+  linhaDoBanco?: ResultadoDaLinha | null;
   c: Candidato;
   p: PropsDaFila;
   dataDoBanco: string;
@@ -2493,6 +2507,7 @@ function CelulasDoItem({
           </button>
           {campo}
         </span>
+        <RetidoDoAvulso c={c} p={p} linha={linhaDoBanco} />
       </td>
       <td onClick={onAbrir} className={cn("text-xs", SIS, CEL)}>
         <TxtPassivo t={c.quem} />
@@ -2506,6 +2521,32 @@ function CelulasDoItem({
       </td>
       <CelulaDaRegional c={c} p={p} e={e} onAbrir={onAbrir} className={SIS} />
     </>
+  );
+}
+
+/** Decisão 286: o avulso com retenção na linha — o bruto, o retido e o
+ *  "Editar retenção" (o formulário em edição, ainda antes de conciliar). */
+function RetidoDoAvulso({ c, p, linha }: { c: Candidato; p: PropsDaFila; linha: ResultadoDaLinha | null }) {
+  if (c.k !== "titulo" || c.t.origem !== "avulso" || !((c.t.retencao ?? 0) > 0)) return null;
+  const l = p.contexto.linhaPorChave.get(c.t.id);
+  const contaId = l?.lado === "pagar" ? l.t.id : null;
+  const editar = p.onEditarAvulso;
+  return (
+    <span
+     
+      className="mt-0.5 flex flex-wrap items-center gap-x-1.5 pl-6 text-[10.5px] leading-tight text-violet-800"
+      title={`Bruto ${moeda(c.t.valor)} − retido na fonte ${moeda(c.t.retencao ?? 0)} = ${moeda(c.t.liquido)}, o que o banco pagou.`}
+      onClick={(ev) => ev.stopPropagation()}
+    >
+      <span className="whitespace-nowrap">
+        Retido <span className="font-mono tabular-nums">{moeda(c.t.retencao ?? 0)}</span>
+      </span>
+      {contaId && linha && editar && (
+        <button type="button" onClick={() => editar(contaId, linha)} className="font-semibold underline-offset-2 hover:underline">
+          Editar
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -3149,6 +3190,7 @@ function LinhaDoBanco({
             <CelulasDoItem
               c={i}
               p={p}
+              linhaDoBanco={r}
               dataDoBanco={r.mov.data}
               centro={c.centros[i.id] ?? null}
               onCentro={(centro) => onCentro(i.id, centro)}

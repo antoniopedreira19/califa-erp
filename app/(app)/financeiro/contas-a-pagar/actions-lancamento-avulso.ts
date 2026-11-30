@@ -19,7 +19,14 @@ import { createClient } from "@/lib/supabase/server";
 import { carregarCadastroFiscal, formatarCnpj, type CadastroFiscal } from "@/lib/fiscal/cadastro";
 import { tomadoresPadrao } from "@/lib/fiscal/nf-da-pp";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
-import type { DocumentoTipo, ImpostoRetido, RegimeTributarioFornecedor } from "@/lib/types";
+import {
+  IMPOSTOS_RETIDOS,
+  type ContaAvulsa,
+  type DocumentoTipo,
+  type ImpostoDaRetencao,
+  type ImpostoRetido,
+  type RegimeTributarioFornecedor,
+} from "@/lib/types";
 
 export interface TabelaDoTd {
   ano: number;
@@ -50,7 +57,7 @@ export interface ContextoDoLancamentoAvulso {
   /** Na edição: os documentos (na NF, com os dados do registro atual da nota). */
   anexos: DocumentoGravadoDoAvulso[];
   /** Na edição: as retenções decididas no lançamento. */
-  retencoes: Array<{ imposto: ImpostoRetido; aliquota: number }>;
+  retencoes: Array<{ imposto: ImpostoDaRetencao; aliquota: number; motivo: string | null }>;
 }
 
 type Resultado = { ok: true; contexto: ContextoDoLancamentoAvulso } | { ok: false; message: string };
@@ -96,7 +103,7 @@ export async function contextoDoLancamentoAvulso(contaId: string | null): Promis
           .order("created_at")
       : Promise.resolve({ data: [], error: null }),
     id
-      ? supabase.from("contas_avulsas_retencoes").select("imposto, aliquota").eq("conta_avulsa_id", id).eq("tenant_id", tenantId)
+      ? supabase.from("contas_avulsas_retencoes").select("imposto, aliquota, motivo").eq("conta_avulsa_id", id).eq("tenant_id", tenantId)
       : Promise.resolve({ data: [], error: null }),
   ]);
   for (const [nome, r] of [
@@ -181,26 +188,74 @@ export async function contextoDoLancamentoAvulso(contaId: string | null): Promis
       td,
       cadastro,
       anexos,
-      retencoes: ((retencoesRes.data ?? []) as Array<{ imposto: ImpostoRetido; aliquota: number | string }>).map((r) => ({
+      retencoes: ((retencoesRes.data ?? []) as Array<{ imposto: ImpostoDaRetencao; aliquota: number | string; motivo: string | null }>).map((r) => ({
         imposto: r.imposto,
         aliquota: Number(r.aliquota),
+        motivo: r.motivo ?? null,
       })),
     },
   };
 }
 
-/** O regime do fornecedor escolhido (as travas da retenção: Simples, MEI). */
+/** A última retenção numa baixa do mesmo fornecedor, para o "Repetir" (a
+ *  mesma de onde a aprovação da PP repete: `vw_retencao_mais_recente`). */
+export interface UltimaRetencaoDoAvulso {
+  referencia: string;
+  aliquotas: Partial<Record<ImpostoRetido, number>>;
+}
+
+/** O regime do fornecedor escolhido (as travas da retenção: Simples, MEI) e,
+ *  decisão 286, a última retenção dele, para o "Repetir". */
 export async function regimeDoFornecedorDoAvulso(
   fornecedorId: string,
-): Promise<{ ok: true; regime: RegimeTributarioFornecedor | null } | { ok: false }> {
+): Promise<{ ok: true; regime: RegimeTributarioFornecedor | null; ultima: UltimaRetencaoDoAvulso | null } | { ok: false }> {
   const session = await requireSession();
   if (!/^[0-9a-f-]{36}$/i.test(fornecedorId)) return { ok: false };
-  const { data, error } = await createClient()
-    .from("fornecedores")
-    .select("regime_tributario")
-    .eq("id", fornecedorId)
-    .eq("tenant_id", session.activeTenant.id)
-    .maybeSingle<{ regime_tributario: RegimeTributarioFornecedor | null }>();
-  if (error) return { ok: false };
-  return { ok: true, regime: data?.regime_tributario ?? null };
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  const [fornecedorRes, ultimaRes] = await Promise.all([
+    supabase
+      .from("fornecedores")
+      .select("regime_tributario")
+      .eq("id", fornecedorId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle<{ regime_tributario: RegimeTributarioFornecedor | null }>(),
+    supabase
+      .from("vw_retencao_mais_recente")
+      .select("referencia, aliquotas")
+      .eq("tenant_id", tenantId)
+      .eq("natureza", "saida")
+      .eq("parte_id", fornecedorId)
+      .maybeSingle<{ referencia: string | null; aliquotas: Record<string, number | string> | null }>(),
+  ]);
+  if (fornecedorRes.error) return { ok: false };
+  const aliquotas: Partial<Record<ImpostoRetido, number>> = {};
+  for (const [imposto, a] of Object.entries(ultimaRes.data?.aliquotas ?? {})) {
+    const x = Number(a);
+    if (IMPOSTOS_RETIDOS.some((i) => i.imposto === imposto) && x > 0 && x < 100) aliquotas[imposto as ImpostoRetido] = x;
+  }
+  const ultima = ultimaRes.data?.referencia && Object.keys(aliquotas).length > 0 ? { referencia: ultimaRes.data.referencia, aliquotas } : null;
+  return { ok: true, regime: fornecedorRes.data?.regime_tributario ?? null, ultima };
+}
+
+/** Decisão 286: a conta avulsa para o formulário de edição aberto pela
+ *  linha da conciliação (a mesma leitura da página do avulso). */
+export async function contaAvulsaParaEditar(
+  contaAvulsaId: string,
+): Promise<{ ok: true; conta: ContaAvulsa; rateio: Array<{ regional_id: string; percentual: number }> } | { ok: false; message: string }> {
+  const session = await requireSession();
+  if (!/^[0-9a-f-]{36}$/i.test(contaAvulsaId)) return { ok: false, message: "Conta avulsa não encontrada." };
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  const [contaRes, rateioRes] = await Promise.all([
+    supabase.from("contas_avulsas").select("*").eq("id", contaAvulsaId).eq("tenant_id", tenantId).maybeSingle<ContaAvulsa>(),
+    supabase.from("contas_avulsas_regionais").select("regional_id, percentual").eq("conta_avulsa_id", contaAvulsaId).eq("tenant_id", tenantId),
+  ]);
+  if (contaRes.error || rateioRes.error) return { ok: false, message: "Não foi possível abrir a conta. Tente de novo." };
+  if (!contaRes.data) return { ok: false, message: "Conta avulsa não encontrada." };
+  const rateio = ((rateioRes.data ?? []) as Array<{ regional_id: string; percentual: number | string }>).map((r) => ({
+    regional_id: r.regional_id,
+    percentual: Number(r.percentual),
+  }));
+  return { ok: true, conta: contaRes.data, rateio };
 }

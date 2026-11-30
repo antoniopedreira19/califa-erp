@@ -15,7 +15,7 @@
  */
 
 import type { createClient } from "@/lib/supabase/server";
-import type { ImpostoRetido } from "@/lib/types";
+import type { ImpostoDaRetencao, ImpostoRetido } from "@/lib/types";
 import { carregarExtratoDaFatura, type ExtratoDaFatura } from "@/lib/data/fatura-cartao-extrato";
 import { limparDescricaoDaFatura } from "@/lib/cartoes/descricao-fatura";
 import { ehCentroDasNotas, REGIONAL_DAS_NOTAS } from "@/lib/financeiro/notas-de-socio";
@@ -31,7 +31,9 @@ export interface ExtrasDaPlanilha {
   /** Chave do título (`pagar|pp|<id>`…) → rateio de regional. */
   rateio: Record<string, ParteDoRateio[]>;
   /** Parcela de PP → as alíquotas da retenção informada na aprovação. */
-  retencaoDaAprovacao: Record<string, Partial<Record<ImpostoRetido, number>>>;
+  /** A retenção da aprovação da PP e, decisão 286, a do lançamento avulso
+   *  (com o ajuste sem NF, `NAO_DESTRINCHADO`). */
+  retencaoDaAprovacao: Record<string, Partial<Record<ImpostoDaRetencao, number>>>;
   /** Título a receber (nota) → o centro de custo da nota, quando ela tem. */
   centroDaNota: Record<string, { tipoId: string; subtipoId: string | null }>;
   /** Fatura do cartão → os itens dela. */
@@ -168,7 +170,9 @@ export async function carregarExtrasDaPlanilha(
         .select(
           "id, regional:regionais!regional_id(nome), " +
             "subtipo:plano_contas_subtipos!plano_conta_subtipo_id(codigo, tipo:plano_contas_tipos!tipo_id(codigo)), " +
-            "rateio:contas_avulsas_regionais!conta_avulsa_id(percentual, regional:regionais!regional_id(nome))",
+            "rateio:contas_avulsas_regionais!conta_avulsa_id(percentual, regional:regionais!regional_id(nome)), " +
+            // Decisão 286: a retenção decidida no lançamento (decisão 285), como a da aprovação da PP.
+            "retencoes:contas_avulsas_retencoes!conta_avulsa_id(imposto, aliquota)",
         )
         .eq("tenant_id", tenantId)
         .in("id", lote),
@@ -263,6 +267,16 @@ export async function carregarExtrasDaPlanilha(
     const rateio = doRateio(a.rateio);
     const ehNotas = ehCentroDasNotas(a.subtipo?.tipo?.codigo, a.subtipo?.codigo);
     extras.rateio[chave] = rateio.length ? rateio : daRegional(a.regional?.nome ?? (ehNotas ? REGIONAL_DAS_NOTAS : null));
+    // Decisão 286: o avulso a pagar com retenção sai pelo líquido, como a PP.
+    if (chave.startsWith("pagar|avulso|")) {
+      const aliquotas: Partial<Record<ImpostoDaRetencao, number>> = {};
+      for (const r of (a.retencoes ?? []) as Array<{ imposto: string; aliquota: number | string | null }>) {
+        const x = Number(r.aliquota);
+        const ok = IMPOSTOS_RETIDOS.includes(r.imposto as ImpostoRetido) || r.imposto === "NAO_DESTRINCHADO";
+        if (ok && Number.isFinite(x) && x > 0) aliquotas[r.imposto as ImpostoDaRetencao] = x;
+      }
+      if (Object.keys(aliquotas).length > 0) extras.retencaoDaAprovacao[a.id] = aliquotas;
+    }
   }
 
   // ---- Desembolso: a regional do job, senão o rateio ----

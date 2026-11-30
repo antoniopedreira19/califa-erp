@@ -476,8 +476,14 @@ function ehParcelaDePP(t: TituloParaLote): boolean {
   return t.alvo.modulo === "pagar" && t.alvo.origem === "pp";
 }
 
+/** Decisão 286: o que retém na fonte no lote — a parcela de PP (as alíquotas
+ *  da aprovação) e o avulso (as do lançamento, com o ajuste sem NF). */
+function retemNoLote(t: TituloParaLote): boolean {
+  return t.alvo.modulo === "pagar" && (t.alvo.origem === "pp" || t.alvo.origem === "avulso");
+}
+
 const ERRO_DAS_RETENCOES =
-  "Não foi possível buscar as retenções informadas na aprovação das PPs. Feche e abra o lote de novo, ou dê baixa nas PPs uma a uma.";
+  "Não foi possível buscar as retenções informadas na aprovação das PPs e no lançamento dos avulsos. Feche e abra o lote de novo, ou dê baixa neles um a um.";
 
 type RetencoesDoLote =
   | { estado: "buscando" }
@@ -693,7 +699,7 @@ function FormularioDoLote({
   // com as alíquotas da aprovação. Buscadas uma vez, ao abrir; enquanto não
   // chegam, a confirmação espera — o lote não pode pagar o bruto.
   const parcelasDePP = React.useMemo(
-    () => lista.flatMap((t) => (ehParcelaDePP(t) ? [t.alvo.id] : [])),
+    () => lista.flatMap((t) => (retemNoLote(t) ? [t.alvo.id] : [])),
     [lista],
   );
   const [aprovacao, setAprovacao] = React.useState<RetencoesDoLote>(() =>
@@ -725,7 +731,7 @@ function FormularioDoLote({
       vivo = false;
     };
   }, [parcelasDePP]);
-  const comPP = pagar.some(ehParcelaDePP);
+  const comPP = pagar.some(retemNoLote);
   const buscandoRetencoes = comPP && aprovacao.estado === "buscando";
   const erroDasRetencoes = comPP && aprovacao.estado === "erro" ? aprovacao.mensagem : null;
 
@@ -735,7 +741,7 @@ function FormularioDoLote({
     if (t.tipo === "imposto") return { retido: 0, liquido: r2(t.aberto + (multa[t.chave] ?? 0)) };
     // No cartão, o item entra inteiro na fatura, sem retenção.
     if (noCartao) return { retido: 0, liquido: r2(t.aberto) };
-    if (!ehParcelaDePP(t)) return { retido: 0, liquido: r2(t.aberto) };
+    if (!retemNoLote(t)) return { retido: 0, liquido: r2(t.aberto) };
     if (aprovacao.estado !== "pronto") return null;
     const r = retencoesPelaAprovacao(r2(t.aberto), aprovacao.aliquotas[t.alvo.id] ?? null);
     return { retido: r.retido, liquido: r.liquido };
@@ -1387,7 +1393,10 @@ function FormularioDoLote({
             parcelaId: t.alvo.id,
             retencoes:
               aprovacao.estado === "pronto"
-                ? retencoesPelaAprovacao(r2(t.aberto), aprovacao.aliquotas[t.alvo.id] ?? null).retencoes
+                ? retencoesPelaAprovacao(r2(t.aberto), aprovacao.aliquotas[t.alvo.id] ?? null).retencoes.flatMap((r) =>
+                    // O ajuste sem NF não vai ao fiscal (decisão 286).
+                    r.imposto === "NAO_DESTRINCHADO" ? [] : [{ imposto: r.imposto, valor: r.valor }],
+                  )
                 : [],
           }))}
           titulosDeNota={receber.flatMap((t) => (t.alvo.modulo === "receber" && t.alvo.origem === "nf" ? [t.alvo.id] : []))}
