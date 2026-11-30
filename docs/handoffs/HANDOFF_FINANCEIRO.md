@@ -9539,3 +9539,11 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **O total vai até o lucro líquido**, o corte da consolidada do Fechamento (linha 187). Um botão expande o que vem abaixo em cada empresa, até o reinvestimento no caixa, sem total (decidido pelo Tiago em 30/11: a versão híbrida). Regra na decisão 211, seção "A DRE consolidada em Relatórios".
 - Sem migration: lê `historico_dre`, como a DRE do histórico; a conta fica em `lib/historico-financeiro/consolidada.ts` (teste em `consolidada.test.ts`).
 - Conferido na produção, 3T de 2026 com previsões: total de R$ 5.403.537,24, cada empresa igual à DRE do histórico dela. A diferença para o Fechamento (R$ 5.635.280,40) está na DIV-054.
+
+## ⚠️ Nota de 2026-11-30 — os relatórios do Fechamento em Relatórios
+
+- Cinco cartões novos em Relatórios, depois da DRE consolidada (admin e financeiro): Consolidada por regional, Faturamento por serviço, Imposto e benefício por regional, SG&A por regional e Projetos proprietários do histórico. O Tiago aprovou o protótipo com as opções recomendadas ("Seguir as recomendadas"). Regra na decisão 211, seção "Os relatórios do Fechamento em Relatórios".
+- **O Resultado por regional também muda:** na California, a despesa de marketing, a administrativa, a comercial, a receita financeira e os juros vão todos pelo percentual do ano, mesmo com regional, como o Fechamento. O total de cada linha não muda; muda a divisão entre as regionais.
+- **Imposto da Hitlab:** pela alíquota de cada job na planilha (IMPOSTO ÷ TOTAL RECEITA das abas Res. Jobs HTLB), como o Fechamento; Ventura pelo imposto pago.
+- Banco (aditivo): `20261130980004_historico_imposto_da_planilha_por_job.sql` (coluna `historico_jobs.imposto_planilha_percentual`, preenchida nas cargas ativas pela planilha de 29/11, e gravada pela carga daqui em diante) e `20261130980005_historico_fechamento.sql` (função `historico_fechamento`, só `authenticated`). O pacote das próximas cargas leva a coluna nova: pacote montado antes precisa ser remontado.
+- Conferido na produção, 3T de 2026 com previsões: Total R$ 5.403.537,24; cada coluna bate com a linha 187 do Fechamento, menos as divergências já registradas (DIV-054, 055, 057 e 058).

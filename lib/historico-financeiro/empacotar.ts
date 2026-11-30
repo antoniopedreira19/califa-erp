@@ -203,7 +203,16 @@ export function linhaDeJob(j: LinhaLida): ValorDoPacote[] {
     rateio_regional: texto(j.rateio_regional),
     imposto_teorico_percentual: numero(j.imposto_teorico_percentual),
     fee_percentual: numero(j.fee_percentual),
+    imposto_planilha_percentual: aliquotaDaPlanilha(j.planilha_imposto, j.planilha_receita),
   });
+}
+
+/** A alíquota do job na planilha: a coluna IMPOSTO ÷ a TOTAL RECEITA da aba Res. Jobs; nula sem receita. */
+export function aliquotaDaPlanilha(imposto: string | undefined, receita: string | undefined): number | null {
+  const i = numero(imposto);
+  const r = numero(receita);
+  if (i === null || r === null || !Number.isFinite(i) || !Number.isFinite(r) || r === 0) return null;
+  return Math.round((i / r) * 1e10) / 1e10;
 }
 
 // ---------------------------------------------------------------- rateio

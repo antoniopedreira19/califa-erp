@@ -162,8 +162,10 @@ function ConteudoDoPeriodo({
           O faturamento e o custo operacional se dividem pelas partes de cada job nas abas Res. Jobs. O imposto é o teórico,
           pela alíquota do job; o benefício do ISS e do PERSE (o teórico menos o imposto pago) entra depois do lucro, rateado
           pelo faturamento de cada regional no trimestre. Os demais lançamentos entram na regional deles; o TD, pelo percentual
-          do ano da planilha; o que não tem regional fica em &quot;Sem regional&quot;. A coluna Total fecha com a DRE do
-          histórico na última linha.{" "}
+          do ano da planilha; o que não tem regional fica em &quot;Sem regional&quot;.
+          {empresa === "Agência California" &&
+            " Na California, a despesa de marketing, a administrativa, a comercial, a receita financeira e os juros vão todos pelo percentual do ano, mesmo com regional, como o Fechamento."}{" "}
+          A coluna Total fecha com a DRE do histórico na última linha.{" "}
           {comPrevisoes
             ? "Com as previsões da planilha que ainda não aconteceram, como o Fechamento soma."
             : "As previsões entram só depois de ligadas ao banco."}

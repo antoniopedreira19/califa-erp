@@ -75,7 +75,10 @@ marcas, plano de contas, serviços, regionais, contas e os jobs abertos. O
     A4, a divisão do job entre as regionais, `rateio_regional`, do grupo
     "RATEIO %", a alíquota teórica, `imposto_teorico_percentual`, da coluna
     "Imp Real %", e o percentual de fee, `fee_percentual`, da coluna logo
-    depois de "FEE LÍQUIDO");
+    depois de "FEE LÍQUIDO"). O pacote leva também a alíquota do job na
+    planilha, `imposto_planilha_percentual` (`planilha_imposto` ÷
+    `planilha_receita`), o imposto da Hitlab nos relatórios do Fechamento
+    (30/11/2026); pacote montado antes disso precisa ser remontado;
   - `pendencias.csv` — o que não fecha nas cargas que vão ao banco (a
     primeira e o 3T), com a carga de cada pendência; as dos jobs e as de data
     inválida ficam sem carga;

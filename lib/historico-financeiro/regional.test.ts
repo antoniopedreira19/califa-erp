@@ -171,11 +171,11 @@ test("a conta própria da Hitlab não entra na California", () => {
     "Agência California",
     2025,
     null,
-    [g("DA", 1, "NE", 0, 10), g("DA", 1, "NE", 0, 99, { aba: "Santander Hitlab" })],
+    [g("CF", 1, "NE", 0, 10), g("CF", 1, "NE", 0, 99, { aba: "Santander Hitlab" })],
     [],
     RATEIO_2025,
   );
-  assert.equal(daRegional(r, "DA", "NE"), -10);
+  assert.equal(daRegional(r, "CFR", "NE"), -10);
 });
 
 test("a CCH usa a sigla dela, as regionais dela e a Doca e a Makkna", () => {
@@ -220,8 +220,8 @@ test("o código da planilha vale quando o sistema não tem a regional, e o de ou
   assert.deepEqual(r.colunas, ["Doca", "Urbia"]);
   assert.equal(daRegional(r, "CFR", "Urbia"), -30);
   assert.equal(linha(r, "CFR").semRegional, -70);
-  const california = montarRegional("Agência California", 2025, null, [g("DA", 1, "N", 0, 5), g("DA", 1, "SSA", 0, 6)], [], RATEIO_2025);
-  assert.equal(linha(california, "DA").semRegional, -11);
+  const california = montarRegional("Agência California", 2025, null, [g("CF", 1, "N", 0, 5), g("CF", 1, "SSA", 0, 6)], [], RATEIO_2025);
+  assert.equal(linha(california, "CFR").semRegional, -11);
 });
 
 test("nas linhas da CMH, NE é a Doca e SP é a Agency; na divisão de um job, não", () => {
@@ -341,4 +341,75 @@ test("o imposto teórico e o benefício, com os dos projetos, fecham o imposto p
     const dre = montarDre("Agência California", somas, []);
     assert.equal(linha(r, "LLI").total, dre.find((l) => l.chave === "LL")!.ano, `caso ${caso}`);
   }
+});
+
+test("na California, marketing, administrativa, comercial, receita financeira e juros vão todos pelo percentual, como o Fechamento", () => {
+  const somas = [
+    g("DA", 1, "NE", 0, 100), g("DA", 1, null, 0, 20), td("DA", 1, 0, 80),
+    g("DC", 1, "SP", 0, 40), g("DM", 1, "RJ", 0, 10),
+    g("RF", 1, "SS", 60, 0), g("DJ", 1, null, 0, 200), g("EMP", 1, null, 500, 500),
+    g("CF", 1, "NE", 0, 30),
+  ];
+  const r = montarRegional("Agência California", 2025, null, somas, [], RATEIO_2025);
+  // 200 de administrativa, todos pelo percentual (NE 25, NO 20, SP 30, RJ 25), e nada sem regional.
+  assert.deepEqual(linha(r, "DA").regionais, [-50, -40, -60, -50]);
+  assert.equal(linha(r, "DA").semRegional, 0);
+  assert.deepEqual(linha(r, "DC").regionais, [-10, -8, -12, -10]);
+  assert.deepEqual(linha(r, "RF").regionais, [15, 12, 18, 15]);
+  assert.deepEqual(linha(r, "OUT").regionais, [-50, -40, -60, -50]);
+  // O custo fixo continua na regional do lançamento.
+  assert.equal(daRegional(r, "CFR", "NE"), -30);
+  // A parte própria fica vazia; tudo é rateado.
+  assert.equal(r.partes.DA.proprio.total, 0);
+  assert.deepEqual(r.partes.DA.rateio.regionais, [-50, -40, -60, -50]);
+  // A CCH continua com a parte própria na regional.
+  const cch = montarRegional("CCH", 2026, null, [g("DA", 1, "Doca", 0, 30, { sigla: "CMH" }), td("DA", 1, 0, 10, { sigla: "CMH" })], [], [
+    { ano: 2026, trimestre: null, empresa: "CCH", grupo: null, regional: "Agency", percentual: 50, origem: "exemplo" },
+    { ano: 2026, trimestre: null, empresa: "CCH", grupo: null, regional: "Doca", percentual: 50, origem: "exemplo" },
+  ]);
+  assert.deepEqual(linha(cch, "DA").regionais, [-5, -35]);
+  assert.deepEqual(cch.partes.DA.proprio.regionais, [0, -30]);
+  assert.deepEqual(cch.partes.DA.rateio.regionais, [-5, -5]);
+});
+
+test("os serviços: faturamento, imposto teórico e custo pela divisão do job, sem os projetos", () => {
+  const somas = [
+    job("REC", 1, "NE", 1000, 0, 195.3, { servico: "Atv/Cont" }),
+    job("REC", 1, "SP", 500, 0, 97.65, { servico: "Mídia" }),
+    job("CO", 1, "NE", 0, 400, 0, { servico: "Atv/Cont" }),
+    job("REC", 1, "RJ", 50, 0, 0, { servico: "2026-10-01" }),
+    g("REC", 1, "SP", 300, 0, { regionalDoJob: "COPA", servico: "Atv/Cont" }),
+  ];
+  const r = montarRegional("Agência California", 2025, null, somas, [], RATEIO_2025);
+  assert.deepEqual(r.servicos.map((sv) => sv.chave), ["ATV", "MID", "SEM"]);
+  const atv = r.servicos[0];
+  assert.equal(atv.faturamento.total, 1000);
+  assert.equal(atv.imposto.total, -195.3);
+  assert.equal(atv.custo.total, -400);
+  assert.equal(r.servicos[2].rotulo, "Sem serviço");
+  // A soma dos serviços é o faturamento das linhas de cima (a Copa fica de fora).
+  assert.equal(r.servicos.reduce((s, sv) => s + sv.faturamento.total, 0), linha(r, "REC").total);
+});
+
+test("a lista de projetos: a Copa inteira, cada job da CCH, com a parte do benefício do trimestre", () => {
+  const RATEIO_2026 = rateio(2026, { NE: 15, NO: 15, SP: 40, RJ: 25, SS: 5 });
+  const somas = [
+    job("REC", 2, "NE", 1000, 0, 195.3),
+    g("REC", 2, "SP", 400, 0, { regionalDoJob: "COPA", teorico: 78.12, job: "Copa Geral" }),
+    g("CO", 2, "NE", 0, 600, { regionalDoJob: "COPA", job: "Copa Pagamentos" }),
+    g("CT", 2, null, 0, 100),
+  ];
+  const r = montarRegional("Agência California", 2026, null, somas, [], RATEIO_2026);
+  assert.equal(r.projetos.length, 1);
+  const copa = r.projetos[0];
+  assert.deepEqual([copa.nome, copa.jobs, copa.trimestre], ["Copa", 2, 2]);
+  assert.deepEqual(copa.divisao, { NE: 0.5, SP: 0.5 });
+  assert.deepEqual([copa.faturamento, copa.imposto, copa.custo, copa.beneficio], [400, -78.12, -600, 49.55]);
+  assert.equal(copa.resultado, -228.57);
+  const cch = montarRegional("CCH", 2026, null, [
+    g("CO", 1, "Doca", 0, 50, { sigla: "CMH", regionalDoJob: "CMH", job: "Projeto A" }),
+    g("CO", 3, "Doca", 0, 70, { sigla: "CMH", regionalDoJob: "CMH", job: "Projeto B" }),
+  ], [], []);
+  assert.deepEqual(cch.projetos.map((p) => [p.nome, p.trimestre, p.custo]), [["Projeto A", 1, -50], ["Projeto B", 3, -70]]);
+  assert.deepEqual(cch.projetos[1].divisao, { Agency: 1 });
 });
