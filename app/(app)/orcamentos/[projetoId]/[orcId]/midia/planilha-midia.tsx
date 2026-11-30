@@ -57,6 +57,7 @@ import {
   PR_CALHA_MIDIA,
   PR_CALHA_MIDIA_DO_JOB,
   ProvedorDaPlanilha,
+  SecaoDigital,
   SecaoGrade,
   SecaoPeriodo,
   TotalDaMidia,
@@ -64,7 +65,8 @@ import {
   type SelecaoDeDias,
   type VeiculoDaLista,
 } from "./secoes";
-import { AbasDosMeios, BotaoNovoMeio, FormatosUsados, type EdicaoDoMeio } from "./abas";
+import { AbasDosMeios, BotaoNovoMeio, FormatosUsados, MeiosDaPlanilha, type EdicaoDoMeio } from "./abas";
+import { meiosDaCategoria, MEIO_PLATAFORMAS, MEIO_PROGRAMATICA, type CategoriaDaMidia } from "@/lib/midia/meios";
 import { TotaisMidia } from "./totais";
 import { ResumoDeInvestimentos } from "./resumo";
 import { VeiculoDialog } from "./veiculo-dialog";
@@ -95,6 +97,9 @@ interface Props {
   /** `?mes=` da URL: `campanha`, `2026-07` ou ausente. */
   mesPedido: string | undefined;
   readOnly: boolean;
+  /** Decisão 287: Mídia On ou Mídia Off — decide os meios do "Novo meio".
+   *  Obrigatória: prop opcional esquecida some em silêncio (CLAUDE.md). */
+  categoria: CategoriaDaMidia;
   /** A planilha dentro do JOB (decisão 167), só leitura: os links da régua
    *  vão para a página do job, a régua se chama "Meses do job" e cada mês
    *  diz a situação do faturamento dele. `null` no orçamento. */
@@ -137,8 +142,10 @@ export function PlanilhaMidiaOff({
   params,
   mesPedido,
   readOnly,
+  categoria,
   doJob = null,
 }: Props) {
+  const meiosDaPlanilha = React.useMemo(() => meiosDaCategoria(categoria), [categoria]);
   const router = useRouter();
   const base = doJob ? doJob.hrefBase : `/orcamentos/${projetoId}/${orcamentoId}?v=${versaoId}`;
   // No pop-up da abertura o mês mora aqui, não na URL.
@@ -474,7 +481,8 @@ export function PlanilhaMidiaOff({
     const meio = linha ? infoDoGrupo.get(linha.grupoId)?.meio.meio : undefined;
     const antes = veiculos.find((v) => v.id === f.id)?.meios ?? [];
     const meios = Array.from(new Set([...antes, ...(meio ? [meio] : [])]));
-    setVeiculosNovos((vs) => [...vs.filter((x) => x.id !== f.id), { id: f.id, nome: f.nome, meios }]);
+    // O veículo novo não tem % retido até o cadastro dizer (decisão 287).
+    setVeiculosNovos((vs) => [...vs.filter((x) => x.id !== f.id), { id: f.id, nome: f.nome, meios, retido: null }]);
     atualizarLinha(dialogVeiculo.linhaId, { veiculoId: f.id });
     setDialogVeiculo(null);
   }
@@ -626,6 +634,11 @@ export function PlanilhaMidiaOff({
             onRemover: readOnly ? undefined : () => removerMeioDoMes(g.id),
             edicao: readOnly ? undefined : edicaoDe(meio),
           };
+          // Decisão 287: plataformas e programática têm a seção do digital
+          // (verba + honorários); o resto, a grade ou o período de sempre.
+          if (meio.meio === MEIO_PLATAFORMAS || meio.meio === MEIO_PROGRAMATICA) {
+            return <SecaoDigital key={chave} {...props} />;
+          }
           return meio.forma === "grade" ? <SecaoGrade key={chave} {...props} /> : <SecaoPeriodo key={chave} {...props} />;
         })}
         {/* As teclas da planilha, uma vez embaixo dos meios (decisão 046). */}
@@ -651,6 +664,7 @@ export function PlanilhaMidiaOff({
 
   return (
     <ProvedorDaPlanilha valor={api}>
+      <MeiosDaPlanilha.Provider value={meiosDaPlanilha}>
       <FormatosUsados.Provider value={formatosUsados}>
         <div className="space-y-6">
           <ReguaMeses
@@ -871,6 +885,7 @@ export function PlanilhaMidiaOff({
           }}
         />
       </FormatosUsados.Provider>
+      </MeiosDaPlanilha.Provider>
     </ProvedorDaPlanilha>
   );
 }

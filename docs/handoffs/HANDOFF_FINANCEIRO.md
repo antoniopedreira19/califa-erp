@@ -9484,3 +9484,10 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
   945 das previsões passaram.
 - Quem recarregar as previsões (conciliação) recarrega também a cauda e o só
   DRE pela mesma versão, para as cargas não ficarem em versões misturadas.
+
+## ⚠️ Nota de 2026-11-30 — abertura e rentabilidade do job de mídia digital (decisão 287)
+
+- **Modelo da abertura:** `dados.ts` traz `modelo_efetivo_orcamento` (pela planilha escolhida); `modelo_planilha_orcamento` fica para os combos de categoria. Imposto previsto, envio em lote, contas a receber e a exportação leem o efetivo.
+- **Previsões:** custo previsto = notas dos veículos em A · Repasse e das plataformas em B; imposto previsto com o do digital por fora (`imposto_do_digital`). Textos dos cards ajustados.
+- **`vw_job_rentabilidade`:** o modelo efetivo no lugar de `cat.modelo_planilha`; imposto previsto e realizado do digital linha a linha; custo realizado das linhas B das plataformas pelas PPs, como o A · Repasse.
+- **Conferido no Sandbox (TET-1009/26):** recebimento previsto R$ 8.178,58, custo previsto R$ 5.000,00, impostos R$ 1.597,28, rentabilidade R$ 1.581,30 (8,70%).

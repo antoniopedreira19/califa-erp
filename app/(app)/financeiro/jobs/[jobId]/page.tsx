@@ -894,6 +894,7 @@ export default async function JobNoFinanceiroPage({
               // na visão do financeiro.
               comHistorico
               interno={detalhe.interno}
+              midiaTradicional={detalhe.midiaTradicional}
               pagamentos={detalhe.pagamentos}
               savePorItem={detalhe.savePorItem}
               saldosDeSave={[]}

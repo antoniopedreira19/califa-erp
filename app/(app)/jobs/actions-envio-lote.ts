@@ -19,6 +19,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import { createClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
@@ -229,7 +230,7 @@ interface JobLido {
   cliente_id: string;
   cliente: { nome_fantasia: string | null; razao_social: string | null; cnpj: string | null } | null;
   empresa: { nome_fantasia: string | null; razao_social: string | null } | null;
-  orcamento: { categoria: { modelo_planilha: string } | null } | null;
+  orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: string } | null } | null;
   versao: { percentual_honorarios: number | string; percentual_imposto: number | string } | null;
 }
 
@@ -274,7 +275,7 @@ async function lerJobs(supabase: ReturnType<typeof createClient>, tenantId: stri
       "id, codigo, nome, status, empresa_id, data_prevista_faturamento, versao_orcamento_aprovada_id, " +
         "cliente_id, cliente:clientes!jobs_cliente_id_fkey(nome_fantasia, razao_social, cnpj), " +
         "empresa:empresas(nome_fantasia, razao_social), " +
-        "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+        "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
         "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto), " +
         // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
         SELECT_PARAMETROS_DO_JOB,
@@ -329,7 +330,7 @@ export async function carregarEnvioEmLote(jobIds: string[]): Promise<CarregarLot
 
   // Mídia Off fica fora: o envio dela tem a trava da veiculação do mês
   // (decisão 167), só pela página do job.
-  const modelo = (j: JobLido) => j.orcamento?.categoria?.modelo_planilha ?? null;
+  const modelo = (j: JobLido) => modeloDoOrcamentoEmbutido(j.orcamento) ?? null;
   const candidatos = jobs.filter((j) => {
     if (modelo(j) === "midia_off") {
       foraDoLote.push({
@@ -497,7 +498,7 @@ export async function enviarLoteParaFaturamento(input: EnvioEmLoteInput): Promis
   }
   const recusa = conferirClienteEEmpresa(lidos);
   if (recusa) return { ok: false, message: recusa };
-  const modelo = (j: JobLido) => j.orcamento?.categoria?.modelo_planilha ?? null;
+  const modelo = (j: JobLido) => modeloDoOrcamentoEmbutido(j.orcamento) ?? null;
   const midia = lidos.find((j) => modelo(j) === "midia_off");
   if (midia) return { ok: false, message: `${midia.codigo}: Mídia Off é enviada mês a mês pela página do job.` };
   const temMensal = lidos.some((j) => modelo(j) === "mensal");

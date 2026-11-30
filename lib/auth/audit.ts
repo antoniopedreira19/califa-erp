@@ -67,6 +67,7 @@ export type AuditAction =
   // Troca de categoria que entra ou sai do modelo mensal: muda a estrutura
   // de todas as versões, e saindo apaga os meses depois do primeiro.
   | "orcamento.modelo_planilha_trocado"
+  | "orcamento.planilha_trocada"
   // Mídia Off (decisão 147). Trocar o meio apaga as linhas dele em todos
   // os meses; remover o meio de um mês apaga as linhas do mês. O metadata
   // guarda quantas — é o único rastro delas.

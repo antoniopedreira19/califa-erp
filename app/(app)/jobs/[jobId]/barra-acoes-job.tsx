@@ -862,8 +862,9 @@ function pendenciasDoEncerramento(
     partes.push(
       midiaOff
         ? itensSemMarcacao.length === 1
-          ? "1 linha A · Repasse com a PP do repasse por fechar"
-          : `${itensSemMarcacao.length} linhas A · Repasse com a PP do repasse por fechar`
+          ? // Decisão 287: o B das plataformas também tem PP do repasse.
+            "1 linha com a PP do repasse por fechar"
+          : `${itensSemMarcacao.length} linhas com a PP do repasse por fechar`
         : itensSemMarcacao.length === 1
           ? "1 item de custo ainda não disse se sai mais PP"
           : `${itensSemMarcacao.length} itens de custo ainda não disseram se sai mais PP`,

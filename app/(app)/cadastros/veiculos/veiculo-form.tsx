@@ -12,7 +12,15 @@ import { FornecedorForm } from "@/app/(app)/fornecedores/fornecedor-form";
 import { marcarFornecedorComoVeiculo } from "@/app/(app)/fornecedores/actions";
 import type { Fornecedor } from "@/lib/types";
 
-export function VeiculoForm({ fornecedor }: { fornecedor?: Fornecedor }) {
+export function VeiculoForm({
+  fornecedor,
+  retido,
+}: {
+  fornecedor?: Fornecedor;
+  /** Decisão 287: o % retido pela plataforma gravado no veículo (fração;
+   *  `null` = sem %, e também o do veículo novo). */
+  retido: number | null;
+}) {
   const router = useRouter();
   const [erro, setErro] = React.useState<string | null>(null);
 
@@ -27,6 +35,7 @@ export function VeiculoForm({ fornecedor }: { fornecedor?: Fornecedor }) {
       <FornecedorForm
         fornecedor={fornecedor}
         variante="veiculo"
+        retidoDoVeiculo={retido}
         onSelecionarExistente={async (f) => {
           setErro(null);
           const r = await marcarFornecedorComoVeiculo(f.id);

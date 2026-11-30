@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { ItemDaMidia } from "@/lib/calculos/midia-off";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { createClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
@@ -252,7 +254,7 @@ async function tentarEnviarJobParaAbertura(
       // erro permanente no banco.
       // Os dois últimos são as condições da Mídia Off (decisão 167): a
       // parte do veículo e a base dos honorários.
-      "id, status, orcamento_id, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios",
+      "id, status, orcamento_id, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios, comissao_digital_base",
     )
     .eq("id", versaoId)
     .eq("tenant_id", session.activeTenant.id)
@@ -270,6 +272,7 @@ async function tentarEnviarJobParaAbertura(
       percentual_imposto: number;
       percentual_veiculo: number | string | null;
       base_honorarios: string | null;
+      comissao_digital_base?: string | null;
     }>();
 
   if (!versao) return { ok: false, message: "Versão não encontrada." };
@@ -285,7 +288,7 @@ async function tentarEnviarJobParaAbertura(
       // derruba a query inteira em silêncio.
       // `!servico_id` pelo mesmo motivo: o Interno não tem recebimento
       // (decisão 149), e é o serviço que diz se o orçamento é Interno.
-      "id, status, versao_aprovada_id, projeto_id, gp_responsavel_id, produtor_id, data_inicio_prevista, data_fim_prevista, cliente_id, produto_id, categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno)",
+      "id, status, versao_aprovada_id, projeto_id, gp_responsavel_id, produtor_id, data_inicio_prevista, data_fim_prevista, cliente_id, produto_id, planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno)",
     )
     .eq("id", versao.orcamento_id)
     .eq("tenant_id", session.activeTenant.id)
@@ -300,6 +303,7 @@ async function tentarEnviarJobParaAbertura(
       produtor_id: string | null;
       data_inicio_prevista: string | null;
       data_fim_prevista: string | null;
+      planilha_midia: string | null;
       categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
       servico: { investimento_interno: boolean } | null;
     }>();
@@ -309,18 +313,19 @@ async function tentarEnviarJobParaAbertura(
   // honorários) e fatura por mês, como o Fee e o Always On. Gravar aqui o
   // fechamento nacional deixaria `valor_total` e os `_abertura` errados para
   // sempre — por isso a conta troca logo abaixo, no passo 4.
-  const midiaOff = orc.categoria?.modelo_planilha === "midia_off";
+  const midiaOff = modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) === "midia_off";
   const paramsMidia = midiaOff
     ? parametrosDaVersao({
         percentual_honorarios: versao.percentual_honorarios ?? 0,
         percentual_imposto: versao.percentual_imposto ?? 0,
         base_honorarios: versao.base_honorarios,
         percentual_veiculo: versao.percentual_veiculo,
+        comissao_digital_base: versao.comissao_digital_base ?? null,
       })
     : null;
   // "Fatura por mês": uma data de recebimento por mês, sem data de evento e
   // com as datas do job travadas no período do orçamento.
-  const mensal = orc.categoria?.modelo_planilha === "mensal" || midiaOff;
+  const mensal = modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha) === "mensal" || midiaOff;
   const servicoInterno = orc.servico?.investimento_interno === true;
   // Fee, Always On e Mídia Off não têm data de evento (decisões 149 e
   // 167): o que vier do formulário é descartado. Nos outros modelos ela
@@ -546,7 +551,8 @@ async function tentarEnviarJobParaAbertura(
   const [itensRes, mesesRes, gruposRes] = await Promise.all([
     supabase
       .from("versoes_orcamento_itens")
-      .select("id, grupo_id, tipo_custo, total_orcado, em_save, save_consumido")
+      // Decisão 287: e a conta e o % retido das linhas digitais.
+      .select("id, grupo_id, tipo_custo, total_orcado, em_save, save_consumido, conta_midia, percentual_retido")
       .eq("versao_orcamento_id", versaoId)
       .eq("tenant_id", session.activeTenant.id),
     mensal
@@ -582,7 +588,7 @@ async function tentarEnviarJobParaAbertura(
     (itensBrutos ?? []) as unknown as VersaoOrcamentoItem[],
     Number(versao.percentual_honorarios ?? 0),
     Number(versao.percentual_imposto ?? 0),
-    configDaPlanilha(orc.categoria?.modelo_planilha, versao).internacional,
+    configDaPlanilha(modeloEfetivoDaPlanilha(orc.planilha_midia, orc.categoria?.modelo_planilha), versao).internacional,
   );
   // Mídia Off (decisão 167): valor do job = Σ (veículo + honorários) e
   // faturamento = honorários + veículos em A · Repasse. A mídia não tem
@@ -591,7 +597,7 @@ async function tentarEnviarJobParaAbertura(
     ? comAContaDaMidia(
         totaisNacionais,
         fechamentoDosItens(
-          (itensBrutos ?? []) as { tipo_custo: string; total_orcado: number | null }[],
+          (itensBrutos ?? []) as ItemDaMidia[],
           paramsMidia,
         ),
       )
@@ -1039,7 +1045,8 @@ async function tentarEnviarJobParaAbertura(
       "id, grupo_id, ordem, item, tipo_custo, categoria_id, valor_unitario_orcado, quantidade_orcada, dias_meses_orcado, valor_unitario_planejado, quantidade_planejada, dias_meses_planejado, bv_liquido_planejado, em_save, save_consumido, save_marcado_por, save_marcado_em, planejado_antes_save, " +
         // As colunas da Mídia Off (decisões 147 e 167): o veículo, a praça,
         // a grade e o período da linha. Nulas nos outros modelos.
-        "fornecedor_id, praca, peca, formato, insercoes_por_dia, data_inicio, data_fim, unidade_periodo, valor_unitario_tabela, percentual_desconto, detalhe",
+        // Decisão 287: e a conta, o % retido, o CPM e o CTR do digital.
+        "fornecedor_id, praca, peca, formato, insercoes_por_dia, data_inicio, data_fim, unidade_periodo, valor_unitario_tabela, percentual_desconto, detalhe, conta_midia, percentual_retido, cpm, ctr",
     )
     .eq("versao_orcamento_id", versaoId)
     .eq("tenant_id", session.activeTenant.id);
@@ -1134,6 +1141,10 @@ async function tentarEnviarJobParaAbertura(
         praca: i.praca ?? null,
         peca: i.peca ?? null,
         formato: i.formato ?? null,
+        // Decisão 287: o % retido, o CPM e o CTR da linha digital.
+        percentual_retido: i.percentual_retido ?? null,
+        cpm: i.cpm ?? null,
+        ctr: i.ctr ?? null,
         insercoes_por_dia: i.insercoes_por_dia ?? null,
         data_inicio: i.data_inicio ?? null,
         data_fim: i.data_fim ?? null,

@@ -63,6 +63,9 @@ interface LinhaLida {
   data_inicio: string | null;
   data_fim: string | null;
   cancelada_em: string | null;
+  /** Decisão 287: a conta da linha digital e o % retido. */
+  conta_midia: string | null;
+  percentual_retido: number | string | null;
   /** `YYYY-MM-01`. */
   mes: string;
 }
@@ -100,7 +103,7 @@ async function carregar(jobId: string): Promise<{ ok: true; c: Contexto } | { ok
     supabase
       .from("jobs_itens_orcado")
       .select(
-        "id, item, grupo_id, tipo_custo, em_save, save_consumido, valor_unitario_orcado, quantidade_orcada, dias_meses_orcado, total_orcado, insercoes_por_dia, data_inicio, data_fim, cancelada_em, " +
+        "id, item, grupo_id, tipo_custo, em_save, save_consumido, valor_unitario_orcado, quantidade_orcada, dias_meses_orcado, total_orcado, insercoes_por_dia, data_inicio, data_fim, cancelada_em, conta_midia, percentual_retido, " +
           "grupo:versoes_orcamento_grupos!jobs_itens_orcado_grupo_id_fkey(mes:versoes_orcamento_meses!versoes_orcamento_grupos_mes_da_mesma_versao_fkey(mes))",
       )
       .eq("job_id", jobId)
@@ -175,7 +178,17 @@ function faturamentoPorMes(linhas: LinhaLida[], p: ParametrosMidia): Map<string,
   return new Map(
     [...porMes.entries()].map(([mes, ls]) => [
       mes,
-      r2(fechamentoDosItens(ls.map((l) => ({ tipo_custo: l.tipo_custo, total_orcado: l.total_orcado })), p).faturamentoPrevisto),
+      r2(
+        fechamentoDosItens(
+          ls.map((l) => ({
+            tipo_custo: l.tipo_custo,
+            total_orcado: l.total_orcado,
+            conta_midia: l.conta_midia,
+            percentual_retido: l.percentual_retido,
+          })),
+          p,
+        ).faturamentoPrevisto,
+      ),
     ]),
   );
 }
@@ -213,6 +226,8 @@ function contasDaMudanca(c: Contexto, depois: LinhaLida[]) {
       valor_unitario_orcado: Number(l.valor_unitario_orcado ?? 0),
       em_save: l.em_save === true,
       save_consumido: Number(l.save_consumido ?? 0),
+      conta_midia: l.conta_midia,
+      percentual_retido: l.percentual_retido === null ? null : Number(l.percentual_retido),
     }));
   const totaisAntes = totaisDoFinanceiro(comoEspelho(c.linhas), c.base.base);
   const totaisDepois = totaisDoFinanceiro(comoEspelho(depois), c.base.base);
@@ -429,6 +444,7 @@ export async function estenderVeiculacao(
       valor_unitario_orcado: base.valor_unitario_orcado,
       quantidade_orcada: nova.quantidade_orcada,
       dias_meses_orcado: nova.dias_meses_orcado,
+      conta_midia: base.conta_midia,
     },
     c.params,
   );

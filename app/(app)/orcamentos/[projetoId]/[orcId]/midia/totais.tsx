@@ -59,7 +59,11 @@ export function TotaisMidia({
             <div className="ml-1 space-y-1 border-l-2 border-border pl-3">
               <Linha parte label="Veículos · A · Direto" value={f.veiculosDireto} />
               <Linha parte label="Veículos · A · Repasse" value={f.veiculosRepasse} />
+              {/* Decisão 287: as plataformas em B (a California fatura a
+                  nota) e o imposto por fora do digital. */}
+              {f.faturadoB > 0 && <Linha parte label="Plataformas · B (pela California)" value={f.faturadoB} />}
               <Linha parte label={`Honorários (${pctHonorarios}%)`} value={f.honorarios} />
+              {f.impostoDigital > 0 && <Linha parte label="Impostos do digital (por fora)" value={f.impostoDigital} />}
             </div>
             <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-border pt-3.5">
               <span className="text-sm font-semibold">Faturamento previsto</span>
@@ -79,7 +83,15 @@ export function TotaisMidia({
           <p className="mb-3.5 text-[13px] font-bold uppercase tracking-[0.07em] text-foreground">Resultado</p>
           <div className="space-y-1.5">
             <Linha label="Valor do Job" value={f.valorJob} />
-            <Linha label="− Impostos" detalhe={`(${formatarAliquota(p.imposto)}% dos honorários)`} value={f.imposto} />
+            <Linha
+                label="− Impostos"
+                detalhe={
+                  f.impostoDigital > 0
+                    ? `(${formatarAliquota(p.imposto)}% dos honorários; no digital, por fora)`
+                    : `(${formatarAliquota(p.imposto)}% dos honorários)`
+                }
+                value={f.imposto}
+              />
             <Linha label="− Custo planejado" detalhe="(veículos)" value={f.custoPlanejado} />
             <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-border pt-3">
               <span className="text-sm font-semibold">Resultado operacional</span>
@@ -141,7 +153,14 @@ export function TotaisMidia({
             <strong className="text-foreground">Veículos</strong> = {String(p.veiculo).replace(".", ",")}% do negociado ·{" "}
             <strong className="text-foreground">Honorários</strong> = {pctHonorarios}% {base} ·{" "}
             <strong className="text-foreground">Impostos</strong> saem dos honorários ·{" "}
-            <strong className="text-foreground">Faturamento previsto</strong> = honorários + veículos em A · Repasse ·{" "}
+            {f.honorariosDigital > 0 && (
+              <>
+                <strong className="text-foreground">Digital</strong> (plataformas e programática): a verba vai inteira
+                para a plataforma, e honorários e imposto entram por fora ·{" "}
+              </>
+            )}
+            <strong className="text-foreground">Faturamento previsto</strong> = honorários + veículos em A · Repasse
+            {f.honorariosDigital > 0 && " + plataformas em B + imposto do digital"} ·{" "}
             <strong className="text-foreground">Valor do Job</strong> = o total orçado ·{" "}
             <strong className="text-foreground">Resultado operacional</strong> = valor do job − impostos − custo
             planejado (as notas dos veículos) · <strong className="text-foreground">Resultado geral</strong> = resultado

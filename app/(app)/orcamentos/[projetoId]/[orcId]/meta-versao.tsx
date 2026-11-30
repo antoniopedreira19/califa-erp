@@ -103,7 +103,16 @@ export interface MetaMidia {
   /** A parte do negociado que fica com o veículo, em %. */
   percentualVeiculo: number;
   base: "negociado" | "liquido";
+  /** Decisão 287: a base dos honorários nos meios digitais (plataformas e
+   *  programática) — na Mídia On; `null` na Mídia Off, que não tem esses
+   *  meios. */
+  comissaoDigital: "nota" | "veiculado" | null;
 }
+
+const BASES_DO_DIGITAL: Array<{ value: "nota" | "veiculado"; rotulo: string }> = [
+  { value: "nota", rotulo: "sobre a nota da plataforma" },
+  { value: "veiculado", rotulo: "sobre o veiculado" },
+];
 
 const BASES_DOS_HONORARIOS: Array<{ value: MetaMidia["base"]; rotulo: string }> = [
   { value: "negociado", rotulo: "do negociado" },
@@ -208,21 +217,24 @@ export function MetaVersao({
 
   // Mídia Off: a base dos honorários mora num Select, fora do FormData.
   const [base, setBase] = React.useState<MetaMidia["base"]>(midia?.base ?? "negociado");
+  const [baseDigital, setBaseDigital] = React.useState<"nota" | "veiculado">(midia?.comissaoDigital ?? "nota");
 
   // Trocar de aba remonta os valores: o estado do seletor tem que
   // acompanhar, senão a alíquota da versão anterior fica na tela.
   React.useEffect(() => {
     setImposto(valorInicialAliquota(percentualImposto));
     setBase(midia?.base ?? "negociado");
+    setBaseDigital(midia?.comissaoDigital ?? "nota");
     setEditando(false);
     setErro(null);
-  }, [versaoId, percentualImposto, midia?.base]);
+  }, [versaoId, percentualImposto, midia?.base, midia?.comissaoDigital]);
 
   function fechar() {
     setEditando(false);
     setErro(null);
     setImposto(valorInicialAliquota(percentualImposto));
     setBase(midia?.base ?? "negociado");
+    setBaseDigital(midia?.comissaoDigital ?? "nota");
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -238,6 +250,8 @@ export function MetaVersao({
     // Mídia Off: a base vai com os honorários, sob a mesma trava.
     if (midia && podeEditarHonorarios) {
       formData.set("base_honorarios", base);
+      // Decisão 287: a base da comissão do digital, sob a mesma trava.
+      if (midia.comissaoDigital) formData.set("comissao_digital_base", baseDigital);
     }
 
     startTransition(async () => {
@@ -320,6 +334,17 @@ export function MetaVersao({
               <span className="text-foreground/60">do negociado</span>
             </span>
             <Separador />
+            {midia.comissaoDigital && (
+              <>
+                <span>
+                  <span className="text-foreground/60">Comissão do digital:</span>{" "}
+                  <span className="font-medium text-foreground">
+                    {BASES_DO_DIGITAL.find((b) => b.value === midia.comissaoDigital)?.rotulo}
+                  </span>
+                </span>
+                <Separador />
+              </>
+            )}
             <Campo
               rotulo="Impostos"
               valor={`${formatarPercentual(percentualImposto)}%`}
@@ -476,6 +501,37 @@ export function MetaVersao({
               </span>
             )}
             <span className="text-foreground/60">% do negociado</span>
+          </CampoEdicao>
+        )}
+
+        {midia?.comissaoDigital && (
+          <CampoEdicao
+            rotulo="Comissão do digital"
+            travado={!podeEditarHonorarios}
+            dica={
+              podeEditarHonorarios
+                ? "A base dos honorários nas plataformas e na programática."
+                : "Só administrador ou gerente de projeto altera a comissão do digital."
+            }
+          >
+            {podeEditarHonorarios ? (
+              <Select value={baseDigital} onValueChange={(v) => setBaseDigital(v as "nota" | "veiculado")}>
+                <SelectTrigger className="h-7 w-[214px] bg-white text-sm" aria-label="Comissão do digital">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BASES_DO_DIGITAL.map((b) => (
+                    <SelectItem key={b.value} value={b.value}>
+                      {b.rotulo}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <span className="inline-flex h-7 items-center rounded-md border border-border bg-muted/50 px-2 text-sm font-medium text-muted-foreground">
+                {BASES_DO_DIGITAL.find((b) => b.value === midia.comissaoDigital)?.rotulo}
+              </span>
+            )}
           </CampoEdicao>
         )}
 

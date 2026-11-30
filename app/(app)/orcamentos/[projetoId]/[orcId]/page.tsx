@@ -45,7 +45,7 @@ import {
   type VersaoOrcamentoItem,
   nomeDoCartaoCorporativo,
 } from "@/lib/types";
-import type { CategoriaModeloPlanilha } from "@/lib/types";
+import { modeloEfetivoDaPlanilha, type CategoriaModeloPlanilha } from "@/lib/types";
 import {
   erroDoParServicoCategoria,
   type CategoriaParaServico,
@@ -82,9 +82,12 @@ import { PlanilhaMidiaOff } from "./midia/planilha-midia";
 import type { VeiculoDaLista } from "./midia/secoes";
 import {
   fechamentoDosItens,
+  linhaSemRetido,
+  type ItemDaMidia,
   meioDoGrupo,
   parametrosDaVersao,
 } from "@/lib/calculos/midia-off";
+import { categoriaDaMidia } from "@/lib/midia/meios";
 import { AprovacaoActions } from "./versoes/[versaoId]/aprovacao-actions";
 import { AvisoArquivado } from "../../aviso-arquivado";
 import {
@@ -292,7 +295,7 @@ export default async function OrcamentoDetailPage({
     supabase
       .from("orcamentos")
       .select(
-        "id, tenant_id, projeto_id, codigo, nome, status, arquivado_em, arquivado_por, categoria_id, servico_id, descritivo, regional_id, cidade_id, gp_responsavel_id, produtor_id, data_inicio_prevista, data_fim_prevista, versao_aprovada_id, created_by, created_at, updated_at, " +
+        "id, tenant_id, projeto_id, codigo, nome, status, arquivado_em, arquivado_por, categoria_id, servico_id, descritivo, regional_id, cidade_id, gp_responsavel_id, produtor_id, data_inicio_prevista, data_fim_prevista, versao_aprovada_id, planilha_midia, created_by, created_at, updated_at, " +
           // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`
           // desde 02/09/2026 (categoria e servico).
           "categoria:categorias_dominio!categoria_id(nome, modelo_planilha), regional:regionais(nome), cidade:cidades(id, nome), " +
@@ -622,8 +625,12 @@ export default async function OrcamentoDetailPage({
   const versaoIds = versoesTodas.map((v) => v.id);
   // Mídia Off (decisão 147): a planilha tem a conta e a lista de veículos
   // dela.
-  const modeloDoOrcamento: CategoriaModeloPlanilha =
-    orcamentoRaw?.categoria?.modelo_planilha ?? "nacional";
+  // Decisão 287: o modelo efetivo — a planilha escolhida no serviço Mídia
+  // e, sem ela, a da categoria.
+  const modeloDoOrcamento: CategoriaModeloPlanilha = modeloEfetivoDaPlanilha(
+    orcamentoRaw?.planilha_midia,
+    orcamentoRaw?.categoria?.modelo_planilha,
+  );
   const midiaOff = modeloDoOrcamento === "midia_off";
   // Decisão 226: a versão aprovada de job aberto mostra a planilha do job —
   // com as erratas, que são combinadas com o cliente.
@@ -674,7 +681,8 @@ export default async function OrcamentoDetailPage({
           .from("versoes_orcamento_itens")
           // `tipo_custo`: na Mídia Off o valor da aba é o da conta da mídia,
           // que separa o A · Repasse.
-          .select("versao_orcamento_id, total_orcado, tipo_custo")
+          // Decisão 287: e a conta e o % retido das linhas digitais.
+          .select("versao_orcamento_id, total_orcado, tipo_custo, conta_midia, percentual_retido")
           .in("versao_orcamento_id", versaoIds)
           .eq("tenant_id", session.activeTenant.id)
       : Promise.resolve({ data: [], error: null }),
@@ -734,10 +742,17 @@ export default async function OrcamentoDetailPage({
     midiaOff && versaoAtiva
       ? supabase
           .from("veiculos_midia")
-          .select("fornecedor_id, fornecedor:fornecedores!inner(nome, status)")
+          // Decisão 287: o % retido do cadastro, que a linha digital herda.
+          .select("fornecedor_id, percentual_retido, fornecedor:fornecedores!inner(nome, status)")
           .eq("tenant_id", session.activeTenant.id)
           .eq("fornecedor.status", "ativo")
-          .returns<{ fornecedor_id: string; fornecedor: { nome: string; status: string } }[]>()
+          .returns<
+            {
+              fornecedor_id: string;
+              percentual_retido: number | string | null;
+              fornecedor: { nome: string; status: string };
+            }[]
+          >()
       : Promise.resolve({ data: [], error: null }),
     // E os meios em que cada um já foi usado nas planilhas (decisão 150):
     // a lista da célula mostra primeiro os já usados no meio da linha.
@@ -810,6 +825,7 @@ export default async function OrcamentoDetailPage({
       id: v.fornecedor_id,
       nome: v.fornecedor.nome,
       meios: (meiosUsados.get(v.fornecedor_id) ?? []).sort((a, b) => a.localeCompare(b, "pt-BR")),
+      retido: v.percentual_retido === null ? null : Number(v.percentual_retido) / 100,
     }))
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const ppsQueTravam: PPQueTravaOEnvio[] = (ppsRes.data ?? []).map((pp) => ({
@@ -887,7 +903,7 @@ export default async function OrcamentoDetailPage({
     : savePorItem;
 
   const agregadoPorVersao = new Map<string, { count: number; total: number }>();
-  const itensPorVersaoMidia = new Map<string, { tipo_custo: any; total_orcado: number }[]>();
+  const itensPorVersaoMidia = new Map<string, ItemDaMidia[]>();
   for (const it of (agregadoRes.data ?? []) as any[]) {
     const atual = agregadoPorVersao.get(it.versao_orcamento_id) ?? {
       count: 0,
@@ -898,10 +914,25 @@ export default async function OrcamentoDetailPage({
     agregadoPorVersao.set(it.versao_orcamento_id, atual);
     if (midiaOff) {
       const lista = itensPorVersaoMidia.get(it.versao_orcamento_id) ?? [];
-      lista.push({ tipo_custo: it.tipo_custo, total_orcado: Number(it.total_orcado ?? 0) });
+      lista.push({
+        tipo_custo: it.tipo_custo,
+        total_orcado: Number(it.total_orcado ?? 0),
+        conta_midia: it.conta_midia ?? null,
+        percentual_retido: it.percentual_retido ?? null,
+      });
       itensPorVersaoMidia.set(it.versao_orcamento_id, lista);
     }
   }
+  // Decisão 287: o "Editar" troca a planilha do serviço Mídia — com itens,
+  // pedindo confirmação (são apagados) — até a versão ser aprovada.
+  const itensNaPlanilha = [...agregadoPorVersao.values()].reduce((s, a) => s + a.count, 0);
+  const planilhaTravada =
+    Boolean(job) ||
+    Boolean(reservado) ||
+    orcamento.status === "aprovado" ||
+    orcamento.status === "job_criado" ||
+    versoesTodas.some((v) => v.status === "aprovada");
+
   // Na Mídia Off o total gravado é o NEGOCIADO; o valor da aba é o do job,
   // pela conta da mídia de cada versão (decisão 147).
   if (midiaOff) {
@@ -993,9 +1024,9 @@ export default async function OrcamentoDetailPage({
               projetoId={params.projetoId}
               orcamento={orcamento}
               categorias={categoriasOrcamento}
-              modeloPlanilhaAtual={
-                orcamentoRaw?.categoria?.modelo_planilha ?? "nacional"
-              }
+              modeloPlanilhaAtual={modeloDoOrcamento}
+              itensNaPlanilha={itensNaPlanilha}
+              planilhaTravada={planilhaTravada}
               servicos={servicos}
               regionaisDoProjeto={regionaisDoProjeto}
               cidadesIniciais={cidadesIniciais}
@@ -1156,10 +1187,10 @@ export default async function OrcamentoDetailPage({
         motivoBloqueio={motivoBloqueioAgora}
         honorariosCliente={honorariosCliente}
         clienteNome={clienteNome}
-        modeloPlanilha={orcamentoRaw?.categoria?.modelo_planilha ?? "nacional"}
+        modeloPlanilha={modeloDoOrcamento}
         interno={orcamentoRaw?.servico?.investimento_interno === true}
         travarImpostos={
-          (orcamentoRaw?.categoria?.modelo_planilha ?? "nacional") === "internacional" &&
+          (modeloDoOrcamento) === "internacional" &&
           !pode(session.activeRole, "orcamentos.editar_impostos")
         }
       />
@@ -1241,10 +1272,10 @@ export default async function OrcamentoDetailPage({
         <SemVersoes
           projetoId={params.projetoId}
           orcamentoId={orcamento.id}
-          modeloPlanilha={orcamentoRaw?.categoria?.modelo_planilha ?? "nacional"}
+          modeloPlanilha={modeloDoOrcamento}
           interno={orcamentoRaw?.servico?.investimento_interno === true}
           travarImpostos={
-            (orcamentoRaw?.categoria?.modelo_planilha ?? "nacional") === "internacional" &&
+            (modeloDoOrcamento) === "internacional" &&
           !pode(session.activeRole, "orcamentos.editar_impostos")
           }
           honorariosCliente={honorariosCliente}
@@ -1452,7 +1483,7 @@ function VersaoSelecionada({
   // mesmo objeto que desce para a planilha, para o card de Totais e para
   // o cabeçalho da versão: um só lugar decide, e os três concordam.
   const planilha = configDaPlanilha(
-    orcamentoRaw.categoria?.modelo_planilha,
+    modeloEfetivoDaPlanilha(orcamentoRaw.planilha_midia, orcamentoRaw.categoria?.modelo_planilha),
     versao,
   );
 
@@ -1722,6 +1753,13 @@ function VersaoSelecionada({
                 ? {
                     percentualVeiculo: Number(versao.percentual_veiculo ?? 80),
                     base: versao.base_honorarios === "liquido" ? "liquido" : "negociado",
+                    // Decisão 287: só a Mídia On tem os meios digitais.
+                    comissaoDigital:
+                      categoriaDaMidia(orcamentoRaw.categoria?.modelo_planilha) === "on"
+                        ? versao.comissao_digital_base === "veiculado"
+                          ? "veiculado"
+                          : "nota"
+                        : null,
                   }
                 : null
             }
@@ -1828,6 +1866,8 @@ function VersaoSelecionada({
           veiculos={veiculos}
           params={paramsMidia}
           mesPedido={mesPedido}
+          // Decisão 287: os meios do "Novo meio" pela categoria (On × Off).
+          categoria={categoriaDaMidia(orcamentoRaw.categoria?.modelo_planilha)}
           // A mesma trava das actions da Mídia Off: além da versão, o
           // orçamento com job ou cancelado (o aprovado edita a versão nova).
           readOnly={
@@ -1950,6 +1990,7 @@ function VersaoSelecionada({
           internacional={planilha.internacional}
           moedaEstrangeira={planilha.moedaEstrangeira}
           interno={interno}
+          midiaTradicional={orcamentoRaw.planilha_midia === "tradicional"}
           linhasEmExcecao={linhasEmExcecao}
         />
       </div>
@@ -2033,6 +2074,11 @@ function VersaoSelecionada({
         }
         mesesSemItens={mesesVazios}
         linhasSemVeiculo={midiaOff ? itens.filter((i) => !i.fornecedor_id).length : null}
+        // Decisão 287: com a comissão do digital sobre o veiculado, a linha
+        // digital sem % retido trava a aprovação, como a sem veículo.
+        linhasSemRetido={
+          midiaOff && paramsMidia ? itens.filter((i) => linhaSemRetido(i, paramsMidia)).length : null
+        }
         parServicoCategoria={parServicoCategoria}
         midiaOff={midiaOff}
         periodoTravado={planilha.modeloPlanilha === "mensal" || midiaOff}

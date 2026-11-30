@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { nomeVersao } from "@/lib/nome-versao";
@@ -79,7 +80,7 @@ export async function GET(
       .from("orcamentos")
       // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`.
       .select(
-        "id, nome, versao_aprovada_id, cliente:clientes!orcamentos_cliente_id_fkey(nome_fantasia), categoria:categorias_dominio!categoria_id(modelo_planilha)",
+        "id, nome, versao_aprovada_id, cliente:clientes!orcamentos_cliente_id_fkey(nome_fantasia), planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)",
       )
       .eq("id", params.orcId)
       .eq("projeto_id", params.projetoId)
@@ -89,6 +90,7 @@ export async function GET(
         nome: string;
         versao_aprovada_id: string | null;
         cliente: { nome_fantasia: string } | null;
+        planilha_midia: string | null;
         categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
       }>(),
     supabase
@@ -115,7 +117,7 @@ export async function GET(
   }
   // Mídia Off (decisão 147): a exportação dela fica para depois do desenho —
   // a planilha nacional sairia com o negociado no lugar do valor do job.
-  if (orcRes.data.categoria?.modelo_planilha === "midia_off") {
+  if (modeloEfetivoDaPlanilha(orcRes.data.planilha_midia, orcRes.data.categoria?.modelo_planilha) === "midia_off") {
     return NextResponse.json(
       { error: "A exportação de planilha da Mídia Off ainda não está disponível." },
       { status: 400 },
@@ -142,7 +144,7 @@ export async function GET(
       versaoId: versao.id,
       versaoAprovadaId: orcamento.versao_aprovada_id,
       jobStatus: jobVivo.status,
-      modelo: orcamento.categoria?.modelo_planilha ?? "nacional",
+      modelo: modeloEfetivoDaPlanilha(orcamento.planilha_midia, orcamento.categoria?.modelo_planilha) ?? "nacional",
     })
   ) {
     const doJob = await planilhaDoJobNaVersao(supabase, session.activeTenant.id, jobVivo.id, versao.id);
@@ -185,8 +187,8 @@ export async function GET(
   // O modelo vem da categoria do ORÇAMENTO (decisão 072). Internacional
   // sai no layout da planilha que a California já usa; nacional, como
   // sempre foi.
-  const config = configDaPlanilha(orcamento.categoria?.modelo_planilha, versao);
-  const mensal = orcamento.categoria?.modelo_planilha === "mensal";
+  const config = configDaPlanilha(modeloEfetivoDaPlanilha(orcamento.planilha_midia, orcamento.categoria?.modelo_planilha), versao);
+  const mensal = modeloEfetivoDaPlanilha(orcamento.planilha_midia, orcamento.categoria?.modelo_planilha) === "mensal";
   const mesesDaVersao = mensal
     ? ((
         await mesesDaVersaoQuery(supabase, session.activeTenant.id, versao.id)

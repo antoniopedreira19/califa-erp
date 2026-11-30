@@ -12,15 +12,18 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import {
   desembolsoDaMidia,
   fechamentoDosItens,
+  linhaComRepasse,
   listaDoQueFalta,
   parametrosDaVersao,
   situacaoDoRepasse,
   ultimaVeiculacaoDoMes,
   veiculosNoMes,
   type FechamentoMidia,
+  type ItemDaMidia,
   type LinhaDoVeiculoNoMes,
   type ParametrosMidia,
 } from "@/lib/calculos/midia-off";
@@ -40,9 +43,9 @@ export async function lerMidiaDoJob(
     .from("jobs")
     .select(
       "id, " +
-        "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_veiculo, base_honorarios), " +
+        "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_veiculo, base_honorarios, comissao_digital_base), " +
         // `!categoria_id`: `orcamentos` tem duas FKs para `categorias_dominio`.
-        "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+        "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
         // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
         SELECT_PARAMETROS_DO_JOB,
     )
@@ -56,14 +59,15 @@ export async function lerMidiaDoJob(
         percentual_imposto: number | string | null;
         percentual_veiculo: number | string | null;
         base_honorarios: string | null;
+        comissao_digital_base?: string | null;
       } | null;
-      orcamento: { categoria: { modelo_planilha: string } | null } | null;
+      orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: string } | null } | null;
     }>();
   if (error || !data) {
     if (error) console.error("[midia-do-job]", error.message);
     return { ok: false };
   }
-  if (data.orcamento?.categoria?.modelo_planilha !== "midia_off") {
+  if (modeloDoOrcamentoEmbutido(data.orcamento) !== "midia_off") {
     return { ok: true, midia: null };
   }
   if (!data.versao) return { ok: false };
@@ -75,6 +79,7 @@ export async function lerMidiaDoJob(
       percentual_imposto: data.versao.percentual_imposto ?? 0,
       base_honorarios: data.versao.base_honorarios,
       percentual_veiculo: data.versao.percentual_veiculo,
+      comissao_digital_base: data.versao.comissao_digital_base ?? null,
     }),
   };
 }
@@ -228,7 +233,7 @@ export async function lerFaltaDosVeiculosNoMes(
       .returns<{ id: string; mes_id: string | null; meio: string | null }[]>(),
     supabase
       .from("jobs_itens_orcado")
-      .select("id, grupo_id, fornecedor_id, tipo_custo, total_orcado, ordem, midia_extensao_id, created_at")
+      .select("id, grupo_id, fornecedor_id, tipo_custo, total_orcado, ordem, midia_extensao_id, created_at, conta_midia")
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
       .is("cancelada_em", null)
@@ -242,6 +247,7 @@ export async function lerFaltaDosVeiculosNoMes(
           total_orcado: number | string | null;
           midia_extensao_id: string | null;
           created_at: string;
+          conta_midia: string | null;
         }[]
       >(),
     supabase
@@ -285,9 +291,11 @@ export async function lerFaltaDosVeiculosNoMes(
         tipo: l.tipo_custo,
         negociado: Number(l.total_orcado ?? 0),
         meio: grupoDoMes.get(l.grupo_id) ?? null,
+        conta: l.conta_midia,
         extensaoEm: l.midia_extensao_id ? l.created_at : null,
+        // Decisão 287: o B das plataformas também tem PP do repasse.
         repasse:
-          l.tipo_custo === "AR"
+          linhaComRepasse(l.tipo_custo, l.conta_midia)
             ? situacaoDoRepasse(
                 (ppsRes.data ?? []).filter((p) => r && p.item_realizado_id === r.id),
                 r?.pps_concluidas_em != null,
@@ -328,10 +336,10 @@ export async function lerFechamentoMidiaDoJob(
     lerMidiaDoJob(supabase, tenantId, jobId),
     supabase
       .from("jobs_itens_orcado")
-      .select("tipo_custo, total_orcado")
+      .select("tipo_custo, total_orcado, conta_midia, percentual_retido")
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
-      .returns<{ tipo_custo: string; total_orcado: number | string | null }[]>(),
+      .returns<ItemDaMidia[]>(),
   ]);
   if (!lida.ok || itensRes.error) {
     if (itensRes.error) console.error("[midia-do-job.fechamento]", itensRes.error.message);

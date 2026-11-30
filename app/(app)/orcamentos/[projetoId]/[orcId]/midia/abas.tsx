@@ -37,6 +37,10 @@ const LABEL = "text-[12px] font-semibold text-foreground/70";
  *  linhas —, para o campo de formato sugerir primeiro. */
 export const FormatosUsados = React.createContext<(meio: string) => string[]>(() => []);
 
+/** Decisão 287: os meios que o "Novo meio" e o lápis oferecem — os da
+ *  categoria do orçamento (`meiosDaCategoria`). */
+export const MeiosDaPlanilha = React.createContext<typeof MEIOS>(MEIOS);
+
 /** Campo de texto livre com a lista de sugestões embaixo. ↓ ↑ andam na
  *  lista, Enter escolhe (sem item marcado, Enter salva o pop-up), Esc fecha
  *  só a lista. */
@@ -213,7 +217,8 @@ function FormularioDoMeio({
   const [formato, setFormato] = React.useState(inicial.formato);
   const [mes, setMes] = React.useState(inicial.mes ?? meses?.[0]?.mes ?? "");
   const [erro, setErro] = React.useState<string | null>(null);
-  const escolhido = MEIOS.find((m) => m.nome === meio);
+  const meios = React.useContext(MeiosDaPlanilha);
+  const escolhido = meios.find((m) => m.nome === meio);
   const erroVisivel = erro ?? erroDeFora ?? null;
 
   function salvar() {
@@ -248,7 +253,7 @@ function FormularioDoMeio({
               <SelectValue placeholder="Escolha o meio" />
             </SelectTrigger>
             <SelectContent>
-              {MEIOS.map((m) => (
+              {meios.map((m) => (
                 <SelectItem key={m.nome} value={m.nome}>
                   {m.nome}
                 </SelectItem>

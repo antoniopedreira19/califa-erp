@@ -81,7 +81,7 @@ import { LARGURA_CALHA } from "@/app/(app)/_planilha/calha-acoes";
 import { ERRATA, HISTORICO, LINHA_NOVO_GRUPO, SAVE } from "@/app/(app)/_planilha/blocos";
 import { BotaoRecolherTodos } from "@/app/(app)/_planilha/recolher-grupos";
 import { usePlanilhaColada } from "@/app/(app)/_planilha/lugar-da-barra";
-import { TIPOS_CALHA_PP, TIPOS_CUSTO } from "@/lib/calculos/versao-totais";
+import { TIPOS_CALHA_PP, TIPOS_CUSTO, TIPOS_DA_MIDIA_TRADICIONAL } from "@/lib/calculos/versao-totais";
 import {
   parseNumero,
   type CampoErrata,
@@ -2136,6 +2136,9 @@ export function JobItemRealizadoTable({
                                   // Decisão 259: a linha vermelha nova do job
                                   // fechado e já faturado não aceita AR.
                                   .filter((t) => !(soLinhaVermelha && pagamentosAtrasados?.jaFaturado && t === "AR"))
+                                  // Decisão 287: na tradicional da mídia,
+                                  // só A, A · Repasse, B e D.
+                                  .filter((t) => !errata?.midiaTradicional || TIPOS_DA_MIDIA_TRADICIONAL.includes(t))
                                   .map((t) => (
                                     <SelectItem key={t} value={t}>
                                       {t}

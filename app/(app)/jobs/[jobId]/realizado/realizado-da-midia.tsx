@@ -97,6 +97,9 @@ export interface LinhaDoRealizado {
   insercoes_por_dia: Record<string, number> | null;
   data_inicio: string | null;
   data_fim: string | null;
+  /** Decisão 287: a conta da linha digital e o % retido. */
+  conta_midia: string | null;
+  percentual_retido: number | null;
 }
 
 /** Uma mudança no registro. */

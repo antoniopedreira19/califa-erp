@@ -66,6 +66,7 @@ import {
   type ParametrosMidia,
 } from "@/lib/calculos/midia-off";
 import { EditarMeio, type EdicaoDoMeio } from "./abas";
+import { MEIO_PROGRAMATICA } from "@/lib/midia/meios";
 
 // ---- Contexto de edição ---------------------------------------------------
 
@@ -77,6 +78,9 @@ export interface VeiculoDaLista {
   /** Os meios em que o veículo já foi usado nas planilhas (decisão 150):
    *  vêm do uso, e não do cadastro. */
   meios: string[];
+  /** Decisão 287: o % retido pela plataforma no cadastro (fração), que a
+   *  linha digital herda ao ganhar o veículo; `null` = sem %. */
+  retido: number | null;
 }
 
 export interface ApiDaPlanilha {
@@ -643,6 +647,11 @@ const EDITOR: Record<string, TipoEditor> = {
   unitNegociado: "numero",
   qtde: "numero",
   periodos: "numero",
+  // Decisão 287: as colunas digitadas dos meios digitais.
+  verba: "numero",
+  cpm: "numero",
+  ctr: "numero",
+  retido: "numero",
 };
 
 const COLUNAS_VALOR: ColunaDaGrade[] = [
@@ -936,7 +945,14 @@ function CelulaVeiculo({ linha, className }: { linha: LinhaMidia; className: str
         items={itens}
         value={naLista ? linha.veiculoId : null}
         onChange={(v) => {
-          api.atualizarLinha(linha.id, { veiculoId: v });
+          // Decisão 287: a linha digital herda o % retido do cadastro do
+          // veículo (o servidor faz o mesmo; aqui é para a tela já mostrar).
+          api.atualizarLinha(
+            linha.id,
+            linha.conta
+              ? { veiculoId: v, retido: api.veiculos.find((x) => x.id === v)?.retido ?? null }
+              : { veiculoId: v },
+          );
           nav?.depoisDaLista(linha.id, "veiculo");
         }}
         // "Escolher veículo" cortava na coluna: o título já diz o quê.
@@ -1819,7 +1835,7 @@ export function TotalDaMidia({
           <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
             <tr className="bg-muted/40">
               <th className="px-4 py-2 text-left font-semibold" />
-              <CabecalhosValor />
+              {conta.honorariosDigital > 0 ? <CabecalhosDoTotalComDigital /> : <CabecalhosValor />}
             </tr>
           </thead>
           <tbody>
@@ -1835,6 +1851,353 @@ export function TotalDaMidia({
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Decisão 287: os meios digitais da Mídia On — plataformas e programática.
+// "Verba + honorários": a verba vai inteira para a plataforma, os honorários
+// correm sobre a nota ou sobre o veiculado (configuração da versão) e o
+// imposto é por fora, pelo tipo da linha (A: sobre os honorários; B: sobre
+// verba + honorários; programática: sem imposto). CPM, impressões, CTR e
+// cliques só informam. Protótipo aprovado em 29/11/2026 (v7).
+// ---------------------------------------------------------------------------
+
+/** O % retido do cadastro do veículo da linha bate com o da linha? */
+function retidoDoCadastroIgual(api: ApiDaPlanilha, linha: LinhaMidia, retido: number): boolean {
+  const doCadastro = api.veiculos.find((v) => v.id === linha.veiculoId)?.retido ?? null;
+  return doCadastro !== null && Math.abs(doCadastro - retido) < 1e-9;
+}
+
+/** Impressões estimadas (o veiculado ÷ CPM × 1.000) e cliques (× CTR). */
+function estimativasDigitais(
+  veiculado: number,
+  cpm: number | null,
+  ctr: number | null,
+): { impressoes: number; cliques: number } {
+  const impressoes = cpm && cpm > 0 ? (veiculado * 1000) / cpm : 0;
+  return { impressoes, cliques: impressoes * (ctr ?? 0) };
+}
+
+/** O total do mês ou da campanha com meio digital: a coluna do veículo soma
+ *  as notas dos veículos (80%) e as verbas das plataformas (100%), e o total
+ *  leva o imposto do digital. */
+function CabecalhosDoTotalComDigital() {
+  const api = useApi();
+  const th = "text-right font-semibold px-1.5 py-2 leading-tight whitespace-normal";
+  return (
+    <>
+      <th className={cn(th, ORCADO.cabecalhoAbre)}>Unit. tabela</th>
+      <th className={cn(th, ORCADO.cabecalhoMeio)}>Desc.</th>
+      <th className={cn(th, ORCADO.cabecalhoMeio)}>Unit. negociado</th>
+      <th className={cn(th, ORCADO.cabecalhoMeio)}>Negociado e verbas</th>
+      <th className={cn(th, ORCADO.cabecalhoMeio)}>Veículos e plataformas</th>
+      <th className={cn(th, ORCADO.cabecalhoMeio)}>
+        Honorários <span className="font-mono normal-case">{formatarPct(api.params.honorarios)}%</span>
+      </th>
+      <th className={cn(th, ORCADO.cabecalhoFim)}>Total (com imposto do digital)</th>
+    </>
+  );
+}
+
+const TIPOS_DO_DIGITAL = [
+  { value: "A", rotulo: "A · Direto", dica: "Imposto só sobre os honorários" },
+  { value: "B", rotulo: "B · Bi-tributação", dica: "Imposto sobre verba + honorários" },
+] as const;
+
+function CelulaTipoDoDigital({ linha, programatica }: { linha: LinhaMidia; programatica: boolean }) {
+  const api = useApi();
+  const nav = React.useContext(NavCtx);
+  const [aberta, setAberta] = React.useState(false);
+  if (programatica) {
+    return (
+      <Cel linhaId={linha.id} coluna="tipo" className="px-1 py-1 align-top">
+        <span title="Programática: honorários por fora, sem imposto" className="inline-flex h-6 items-center px-1">
+          <Badge variant="outline" className="px-1">A</Badge>
+        </span>
+      </Cel>
+    );
+  }
+  return (
+    <Cel linhaId={linha.id} coluna="tipo" className="px-1 py-1 align-top">
+      <Select
+        value={linha.tipo as string}
+        open={aberta}
+        onOpenChange={setAberta}
+        onValueChange={(v) => {
+          api.atualizarLinha(linha.id, { tipo: v as any });
+          nav?.depoisDaLista(linha.id, "tipo");
+        }}
+        disabled={api.readOnly}
+      >
+        <SelectTrigger
+          aria-label="Tipo de custo da linha"
+          title={(linha.tipo as string) === "B" ? "B: imposto sobre verba + honorários" : "A: imposto só sobre os honorários"}
+          className="h-6 w-full justify-start gap-1 rounded-md border-transparent bg-transparent px-1 py-0 shadow-none hover:border-border hover:bg-white focus:ring-0 focus:ring-offset-0 [&>svg]:hidden"
+        >
+          <SelectValue>
+            <Badge variant="outline" className="px-1">
+              {linha.tipo as string}
+            </Badge>
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {TIPOS_DO_DIGITAL.map((t) => (
+            <SelectItem key={t.value} value={t.value}>
+              {t.rotulo}
+              <span className="ml-2 text-[11px] text-muted-foreground">{t.dica}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Cel>
+  );
+}
+
+export function SecaoDigital({ meio, grupoId, mes, linhas, aberta, onAlternar, onNovaLinha, onRemover, edicao }: PropsDoMeio) {
+  const api = useApi();
+  const programatica = meio.meio === MEIO_PROGRAMATICA;
+  const comVeiculado = api.params.comissaoDigital === "veiculado";
+  // O % retido só pesa com a comissão sobre o veiculado.
+  const comRetido = comVeiculado;
+  const wrapperRef = React.useRef<HTMLDivElement>(null);
+  const posicoes = usePosicoesDaCalha(wrapperRef, [linhas, aberta, comVeiculado, comRetido]);
+  const contas = new Map(linhas.map((l) => [l.id, contaDaLinha(l, api.params)]));
+  const lista = [...contas.values()];
+  const soma = (f: (c: ContaDaLinha) => number) => lista.reduce((s, c) => s + f(c), 0);
+  const est = new Map(linhas.map((l) => [l.id, estimativasDigitais(contas.get(l.id)!.veiculado, l.cpm, l.ctr)]));
+  const nOrcado = 4 + (comVeiculado ? 1 : 0) + (comRetido ? 1 : 0);
+  const colunas = 4 + 2 + 4 + nOrcado;
+  const linhasIds = aberta ? linhas.map((l) => l.id) : [];
+  const mesNome = nomeDoMesMidia(mes).split(" ")[0].toLowerCase();
+  const colunasNav = React.useMemo<ColunaDaGrade[]>(
+    () => [
+      { chave: "praca", rotulo: "Praça" },
+      { chave: "veiculo", rotulo: "Plataforma" },
+      { chave: "tipo", rotulo: "Tipo" },
+      { chave: "formato", rotulo: "Formato" },
+      { chave: "inicio", rotulo: "Início", bloco: "Veiculação" },
+      { chave: "fim", rotulo: "Fim", bloco: "Veiculação" },
+      { chave: "cpm", rotulo: "CPM", bloco: "Estimativa" },
+      { chave: "impressoes", rotulo: "Impressões", bloco: "Estimativa" },
+      { chave: "ctr", rotulo: "CTR", bloco: "Estimativa" },
+      { chave: "cliques", rotulo: "Cliques", bloco: "Estimativa" },
+      { chave: "verba", rotulo: "Verba", bloco: "Orçado" },
+      ...(comRetido ? [{ chave: "retido", rotulo: "Retido", bloco: "Orçado" }] : []),
+      ...(comVeiculado ? [{ chave: "veiculado", rotulo: "Veiculado", bloco: "Orçado" }] : []),
+      { chave: "honorarios", rotulo: "Honorários", bloco: "Orçado" },
+      { chave: "imposto", rotulo: "Imposto", bloco: "Orçado" },
+      { chave: "total", rotulo: "Total", bloco: "Orçado" },
+    ],
+    [comRetido, comVeiculado],
+  );
+  const nav = useNavDoMeio(linhasIds, colunasNav, wrapperRef);
+  const thV = "text-right font-semibold px-1.5 py-2 leading-tight whitespace-normal";
+  const thE = "px-1.5 py-2 text-right font-semibold leading-tight bg-muted/60 text-muted-foreground";
+  const tdE = "px-1.5 py-1.5 text-right align-top whitespace-nowrap font-mono text-[11px] text-muted-foreground bg-muted/25";
+  const td = "px-1.5 py-1.5 text-right align-top whitespace-nowrap font-mono text-[11px]";
+  const txt = "px-2 py-1.5 text-[11.5px] text-foreground align-top";
+  const tdT = "px-1.5 py-2 text-right whitespace-nowrap font-mono text-[11.5px] font-bold";
+  const pct = (f: number) => `${String(Number((f * 100).toFixed(2))).replace(".", ",")}%`;
+  return (
+    <div ref={wrapperRef} tabIndex={0} onKeyDown={nav.selecao.onKeyDown} {...nav.card} className="relative outline-none">
+      <NavCtx.Provider value={nav}>
+        <div className="rounded-2xl border border-border bg-card shadow-soft">
+          <div className="overflow-hidden rounded-2xl">
+            <table className="w-full table-fixed border-collapse text-sm">
+              <colgroup>
+                <col style={{ width: 128 }} />
+                <col style={{ width: 112 }} />
+                <col style={{ width: 38 }} />
+                <col />
+                <col style={{ width: 86 }} />
+                <col style={{ width: 86 }} />
+                <col style={{ width: 70 }} />
+                <col style={{ width: 92 }} />
+                <col style={{ width: 62 }} />
+                <col style={{ width: 76 }} />
+                <col style={{ width: 106 }} />
+                {comRetido && <col style={{ width: 66 }} />}
+                {comVeiculado && <col style={{ width: 106 }} />}
+                <col style={{ width: 98 }} />
+                <col style={{ width: 90 }} />
+                <col style={{ width: 106 }} />
+              </colgroup>
+              <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                <tr data-calha={`g:${grupoId}`}>
+                  <th colSpan={4} className={cn(FAIXA_GRUPO, "px-4")}>
+                    <TituloDoMeio meio={meio} qtdLinhas={linhas.length} aberta={aberta} onAlternar={onAlternar} edicao={edicao} />
+                  </th>
+                  <th colSpan={2} className={cn(FAIXA_ROTULO, VEICULACAO.faixa)}>
+                    VEICULAÇÃO · {nomeDoMesMidia(mes)}
+                  </th>
+                  <th colSpan={4} className={cn(FAIXA_ROTULO, "bg-muted text-muted-foreground")}>
+                    ESTIMATIVA · só informa
+                  </th>
+                  <th colSpan={nOrcado} className={cn(FAIXA_ROTULO, ORCADO.faixa)}>
+                    ORÇADO · VERBA + HONORÁRIOS{programatica ? " · SEM IMPOSTO" : ""}
+                  </th>
+                </tr>
+                {aberta && (
+                  <tr className="bg-muted/40">
+                    <th className="px-3 py-2 text-left font-semibold">Praça</th>
+                    <th className="px-2 py-2 text-left font-semibold">Plataforma</th>
+                    <th className="px-1.5 py-2 text-left font-semibold">Tipo</th>
+                    <th className="px-2 py-2 text-left font-semibold">Formato</th>
+                    <th className={cn("px-2 py-2 text-left font-semibold", VEICULACAO.cabecalho)}>Início</th>
+                    <th className={cn("px-2 py-2 text-left font-semibold", VEICULACAO.cabecalho)}>Fim</th>
+                    <th className={thE}>CPM</th>
+                    <th className={thE}>Impressões</th>
+                    <th className={thE}>CTR</th>
+                    <th className={thE}>Cliques</th>
+                    <th className={cn(thV, ORCADO.cabecalhoAbre)}>Verba (nota da plataforma)</th>
+                    {comRetido && <th className={cn(thV, ORCADO.cabecalhoMeio)}>Retido</th>}
+                    {comVeiculado && <th className={cn(thV, ORCADO.cabecalhoMeio)}>Veiculado</th>}
+                    <th className={cn(thV, ORCADO.cabecalhoMeio)}>
+                      Honorários <span className="font-mono normal-case">{formatarPct(api.params.honorarios)}%</span>
+                    </th>
+                    <th className={cn(thV, ORCADO.cabecalhoMeio)}>
+                      Imposto{" "}
+                      {!programatica && <span className="font-mono normal-case">{formatarPct(api.params.imposto)}%</span>}
+                    </th>
+                    <th className={cn(thV, ORCADO.cabecalhoFim)}>Total</th>
+                  </tr>
+                )}
+              </thead>
+              {aberta && (
+                <tbody>
+                  {linhas.map((linha) => {
+                    const c = contas.get(linha.id)!;
+                    const x = { cpm: linha.cpm ?? 0, ctr: linha.ctr ?? 0, retido: linha.retido };
+                    const e = est.get(linha.id)!;
+                    const k = (col: string) => `${linha.id}:${col}`;
+                    return (
+                      <tr key={linha.id} data-calha={`l:${linha.id}`} className="border-t border-t-border/70 hover:bg-[#fcfcfb]">
+                        <Cel linhaId={linha.id} coluna="praca" className={cn(txt, "px-3")}>
+                          <Editavel quebra chave={k("praca")} valor={linha.praca} tipo="texto" placeholder="Praça" onSalvar={(v) => api.atualizarLinha(linha.id, { praca: String(v) })} />
+                        </Cel>
+                        <CelulaVeiculo linha={linha} className={cn(txt, "font-medium")} />
+                        <CelulaTipoDoDigital linha={linha} programatica={programatica} />
+                        <Cel linhaId={linha.id} coluna="formato" className={cn(txt, "text-muted-foreground")}>
+                          <Editavel quebra chave={k("formato")} valor={linha.formato} tipo="texto" placeholder="Formato" onSalvar={(v) => api.atualizarLinha(linha.id, { formato: String(v) })} />
+                        </Cel>
+                        <CelulasDatas linha={linha} />
+                        <Cel linhaId={linha.id} coluna="cpm" className={tdE}>
+                          <Editavel
+                            chave={k("cpm")}
+                            valor={x.cpm}
+                            tipo="moeda"
+                            exibir={x.cpm ? brl(x.cpm) : <span className="text-muted-foreground/50">—</span>}
+                            onSalvar={(v) => api.atualizarLinha(linha.id, { cpm: Number(v) })}
+                          />
+                        </Cel>
+                        <Cel linhaId={linha.id} coluna="impressoes" className={tdE}>
+                          {e.impressoes ? inteiro(e.impressoes) : <span className="text-muted-foreground/50">—</span>}
+                        </Cel>
+                        <Cel linhaId={linha.id} coluna="ctr" className={tdE}>
+                          <Editavel
+                            chave={k("ctr")}
+                            valor={x.ctr}
+                            tipo="pct"
+                            exibir={x.ctr ? pct(x.ctr) : <span className="text-muted-foreground/50">—</span>}
+                            onSalvar={(v) => api.atualizarLinha(linha.id, { ctr: Number(v) })}
+                          />
+                        </Cel>
+                        <Cel linhaId={linha.id} coluna="cliques" className={tdE}>
+                          {e.cliques ? inteiro(e.cliques) : <span className="text-muted-foreground/50">—</span>}
+                        </Cel>
+                        <Cel linhaId={linha.id} coluna="verba" className={cn(td, ORCADO.celulaAbre, "font-semibold")}>
+                          <Editavel
+                            chave={k("verba")}
+                            valor={c.totalNegociado}
+                            tipo="moeda"
+                            exibir={c.totalNegociado ? brl(c.totalNegociado) : <span className="text-muted-foreground/50">—</span>}
+                            onSalvar={(v) => api.atualizarLinha(linha.id, { unitNegociado: Number(v), qtde: 1, periodos: 1 })}
+                          />
+                        </Cel>
+                        {comRetido && (
+                          <Cel linhaId={linha.id} coluna="retido" className={cn(td, ORCADO.celulaMeio)}>
+                            {api.readOnly ? (
+                              x.retido === null ? <span className="text-muted-foreground/50">—</span> : pct(x.retido)
+                            ) : (
+                              <span className="block">
+                                <Editavel
+                                  chave={k("retido")}
+                                  valor={x.retido ?? 0}
+                                  tipo="pct"
+                                  exibir={
+                                    x.retido === null ? (
+                                      <span
+                                        className="inline-block w-full rounded border border-dashed border-california-red/50 px-1 text-center text-california-red"
+                                        title="A plataforma não tem % retido no cadastro. Digite o % desta linha."
+                                      >
+                                        %
+                                      </span>
+                                    ) : (
+                                      <span title={retidoDoCadastroIgual(api, linha, x.retido) ? "% do cadastro do veículo" : "% ajustado nesta linha"}>{pct(x.retido)}</span>
+                                    )
+                                  }
+                                  onSalvar={(v) => api.atualizarLinha(linha.id, { retido: Number(v) })}
+                                />
+                              </span>
+                            )}
+                          </Cel>
+                        )}
+                        {comVeiculado && (
+                          <Cel linhaId={linha.id} coluna="veiculado" className={cn(td, ORCADO.celulaMeio, "text-muted-foreground")}>
+                            {x.retido === null ? <span className="text-muted-foreground/50">—</span> : brl(c.veiculado)}
+                          </Cel>
+                        )}
+                        <Cel linhaId={linha.id} coluna="honorarios" className={cn(td, ORCADO.celulaMeio, "text-muted-foreground")}>
+                          {brl(c.notaAgencia)}
+                        </Cel>
+                        <Cel linhaId={linha.id} coluna="imposto" className={cn(td, ORCADO.celulaMeio, "text-muted-foreground")}>
+                          {programatica ? <span className="text-muted-foreground/50" title="Programática: sem imposto">—</span> : brl(c.impostoDigital)}
+                        </Cel>
+                        <Cel linhaId={linha.id} coluna="total" className={cn(td, ORCADO.celulaTotal, "font-semibold")}>
+                          {brl(c.total)}
+                        </Cel>
+                      </tr>
+                    );
+                  })}
+                  {!api.readOnly && (
+                    <LinhaDeAcao colSpan={colunas}>
+                      <button type="button" onClick={onNovaLinha} className={BOTAO_NOVO_GRUPO}>
+                        <Plus className="h-3.5 w-3.5" />
+                        Nova linha
+                      </button>
+                    </LinhaDeAcao>
+                  )}
+                </tbody>
+              )}
+              <tfoot>
+                <tr>
+                  <td colSpan={4} className={LINHA_TOTAL_ROTULO}>
+                    Total · {meio.meio}
+                  </td>
+                  <td colSpan={2} className={VEICULACAO.peForte} />
+                  <td className="bg-muted/60" />
+                  <td className={cn(tdT, "bg-muted/60 font-semibold text-muted-foreground")}>
+                    {inteiro([...est.values()].reduce((s, e) => s + e.impressoes, 0))}
+                  </td>
+                  <td className="bg-muted/60" />
+                  <td className={cn(tdT, "bg-muted/60 font-semibold text-muted-foreground")}>
+                    {inteiro([...est.values()].reduce((s, e) => s + e.cliques, 0))}
+                  </td>
+                  <td className={cn(tdT, ORCADO.subtotalValor)}>{brl(soma((c) => c.totalNegociado))}</td>
+                  {comRetido && <td className={ORCADO.subtotalValor} />}
+                  {comVeiculado && <td className={cn(tdT, ORCADO.subtotalValor, "font-semibold")}>{brl(soma((c) => c.veiculado))}</td>}
+                  <td className={cn(tdT, ORCADO.subtotalValor, "font-semibold")}>{brl(soma((c) => c.notaAgencia))}</td>
+                  <td className={cn(tdT, ORCADO.subtotalValor, "font-semibold")}>{brl(soma((c) => c.impostoDigital))}</td>
+                  <td className={cn(tdT, ORCADO.subtotalValor)}>{brl(soma((c) => c.total))}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </NavCtx.Provider>
+      <CalhaDoMeio posicoes={posicoes} meio={meio} grupoId={grupoId} linhas={aberta ? linhas : []} onRemover={onRemover} mesNome={mesNome} />
     </div>
   );
 }

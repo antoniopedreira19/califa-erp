@@ -110,6 +110,10 @@ interface Props {
   /** Orçamento de serviço Interno (decisão 105): tipo F · Interno travado,
    *  planejado igual ao orçado e nenhum controle de save. Obrigatória. */
   interno: boolean;
+  /** Decisão 287: o orçamento na planilha tradicional do serviço Mídia —
+   *  o planejado é o orçado, travado (como no Interno), e os tipos são A,
+   *  A · Repasse, B e D. Obrigatória. */
+  midiaTradicional: boolean;
   // ---- MODELO MENSAL (docs/decisions/078)
   /** O mês desta planilha: o "Novo grupo" nasce dentro dele. Ausente fora
    *  do modelo mensal. */
@@ -180,6 +184,7 @@ function PlanilhaVersaoBase({
   internacional,
   moedaEstrangeira,
   interno,
+  midiaTradicional,
   linhasEmExcecao,
   mes,
   semTotais,
@@ -299,6 +304,7 @@ function PlanilhaVersaoBase({
           onAlternarSave={interno ? undefined : () => setSaveVisivel((v) => !v)}
           moedaEstrangeira={moedaEstrangeira}
           interno={interno}
+          midiaTradicional={midiaTradicional}
           rotuloTotal={mes ? `Total de ${mes.nome}` : undefined}
           controleDoSave={
             editavel && !interno ? (

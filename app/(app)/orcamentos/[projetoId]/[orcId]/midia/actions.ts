@@ -16,11 +16,12 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { modeloEfetivoDaPlanilha } from "@/lib/types";
 import { createClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { checarPermissao } from "@/lib/permissoes-server";
-import { MEIOS } from "@/lib/midia/meios";
+import { categoriaDaMidia, meiosDaCategoria, type CategoriaDaMidia } from "@/lib/midia/meios";
 import type { CategoriaModeloPlanilha, FormaDeCompraMidia } from "@/lib/types";
 
 export type ResultadoMidia =
@@ -33,6 +34,8 @@ interface Versao {
   versaoId: string;
   orcamentoId: string;
   projetoId: string;
+  /** Decisão 287: Mídia On ou Mídia Off — decide os meios do "Novo meio". */
+  categoria: CategoriaDaMidia;
 }
 
 /** A versão é de Mídia Off e aceita escrita? Devolve a frase da recusa. */
@@ -48,7 +51,7 @@ async function versaoEditavel(
         // `!orcamento_id`: há duas FKs entre versão e orçamento (a da versão
         // aprovada volta). `!categoria_id`: o orçamento tem duas FKs para
         // `categorias_dominio`. Sem as dicas o embed é ambíguo (HTTP 300).
-        "orcamento:orcamentos!orcamento_id!inner(projeto_id, status, arquivado_em, categoria:categorias_dominio!categoria_id(modelo_planilha))",
+        "orcamento:orcamentos!orcamento_id!inner(projeto_id, status, arquivado_em, planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha))",
     )
     .eq("id", versaoId)
     .eq("tenant_id", tenantId)
@@ -60,12 +63,13 @@ async function versaoEditavel(
         projeto_id: string;
         status: string;
         arquivado_em: string | null;
+        planilha_midia: string | null;
         categoria: { modelo_planilha: CategoriaModeloPlanilha } | null;
       };
     }>();
   if (!data) return { ok: false, message: "Versão não encontrada." };
-  if (data.orcamento.categoria?.modelo_planilha !== "midia_off") {
-    return { ok: false, message: "Esta versão não é de Mídia Off." };
+  if (modeloEfetivoDaPlanilha(data.orcamento.planilha_midia, data.orcamento.categoria?.modelo_planilha) !== "midia_off") {
+    return { ok: false, message: "Esta versão não está na planilha de mídia." };
   }
   if (data.status === "aprovada" || data.status === "cancelada") {
     return { ok: false, message: "Versão aprovada ou cancelada não aceita alteração nas linhas." };
@@ -78,7 +82,12 @@ async function versaoEditavel(
   }
   return {
     ok: true,
-    v: { versaoId, orcamentoId: data.orcamento_id, projetoId: data.orcamento.projeto_id },
+    v: {
+      versaoId,
+      orcamentoId: data.orcamento_id,
+      projetoId: data.orcamento.projeto_id,
+      categoria: categoriaDaMidia(data.orcamento.categoria?.modelo_planilha),
+    },
   };
 }
 
@@ -110,7 +119,8 @@ function mensagemDoBanco(error: { message: string; code?: string }, padrao: stri
 export interface PatchDaLinha {
   praca?: string;
   veiculoId?: string | null;
-  tipo?: "A" | "AR";
+  /** "B" só nas plataformas digitais (decisão 287; o banco confere). */
+  tipo?: "A" | "AR" | "B";
   descricao?: string;
   formato?: string;
   peca?: string;
@@ -125,6 +135,11 @@ export interface PatchDaLinha {
   unitNegociado?: number;
   /** Grade: inserções por dia do mês. */
   dias?: Record<number, number>;
+  /** Decisão 287, linhas digitais: o % retido pela plataforma (fração;
+   *  `null` = sem %), CPM (R$) e CTR (fração). */
+  retido?: number | null;
+  cpm?: number | null;
+  ctr?: number | null;
 }
 
 const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -154,8 +169,34 @@ function colunasDoPatch(
   if ("peca" in patch) c.peca = texto(patch.peca, 20) || null;
   if ("detalhe" in patch) c.detalhe = texto(patch.detalhe, 500) || null;
   if ("tipo" in patch) {
-    if (patch.tipo !== "A" && patch.tipo !== "AR") return recusa("Tipo inválido.");
+    if (patch.tipo !== "A" && patch.tipo !== "AR" && patch.tipo !== "B") return recusa("Tipo inválido.");
     c.tipo_custo = patch.tipo;
+  }
+  // Decisão 287: as colunas das linhas digitais (o banco recusa o tipo
+  // errado para a conta da linha).
+  if ("retido" in patch) {
+    if (patch.retido === null) c.percentual_retido = null;
+    else {
+      const n = numero(patch.retido, { max: 1 });
+      if (n === null) return recusa("O % retido vai de 0% a 100%.");
+      c.percentual_retido = Math.round(n * 100 * 10000) / 10000;
+    }
+  }
+  if ("cpm" in patch) {
+    if (patch.cpm === null) c.cpm = null;
+    else {
+      const n = numero(patch.cpm, { max: 1e9 });
+      if (n === null) return recusa("CPM inválido.");
+      c.cpm = Math.round(n * 100) / 100;
+    }
+  }
+  if ("ctr" in patch) {
+    if (patch.ctr === null) c.ctr = null;
+    else {
+      const n = numero(patch.ctr, { max: 1 });
+      if (n === null) return recusa("O CTR vai de 0% a 100%.");
+      c.ctr = Math.round(n * 100 * 10000) / 10000;
+    }
   }
   if ("veiculoId" in patch) {
     if (patch.veiculoId !== null && typeof patch.veiculoId !== "string") {
@@ -235,7 +276,7 @@ export async function atualizarLinhaMidia(
   const { data: item } = await supabase
     .from("versoes_orcamento_itens")
     .select(
-      "id, versao_orcamento_id, data_inicio, data_fim, " +
+      "id, versao_orcamento_id, data_inicio, data_fim, conta_midia, " +
         "grupo:versoes_orcamento_grupos!inner(forma_compra, mes_id)",
     )
     .eq("id", itemId)
@@ -245,6 +286,7 @@ export async function atualizarLinhaMidia(
       versao_orcamento_id: string;
       data_inicio: string | null;
       data_fim: string | null;
+      conta_midia: string | null;
       grupo: { forma_compra: FormaDeCompraMidia | null; mes_id: string | null };
     }>();
   if (!item) return { ok: false, message: "Linha não encontrada." };
@@ -262,11 +304,18 @@ export async function atualizarLinhaMidia(
   if (typeof colunas.fornecedor_id === "string") {
     const { data: veiculo } = await supabase
       .from("veiculos_midia")
-      .select("id")
+      .select("id, percentual_retido")
       .eq("fornecedor_id", colunas.fornecedor_id)
       .eq("tenant_id", tenantId)
-      .maybeSingle<{ id: string }>();
+      .maybeSingle<{ id: string; percentual_retido: number | string | null }>();
     if (!veiculo) return { ok: false, message: "Escolha um veículo do cadastro de veículos." };
+    // Decisão 287: a linha digital que ganha o veículo herda o % retido do
+    // cadastro dele (sem % no cadastro, a célula fica vazia). Mudar o
+    // cadastro depois não mexe nesta linha.
+    if (item.conta_midia && !("percentual_retido" in colunas)) {
+      colunas.percentual_retido =
+        veiculo.percentual_retido === null ? null : Number(veiculo.percentual_retido);
+    }
   }
 
   // A linha por período mora no mês dela: o início fica nesse mês.
@@ -430,8 +479,11 @@ export async function removerLinhaMidia(itemId: string): Promise<ResultadoMidia>
 // O meio
 // ---------------------------------------------------------------------------
 
-function meioValido(meio: string): { nome: string; forma: FormaDeCompraMidia } | null {
-  return MEIOS.find((m) => m.nome === meio) ?? null;
+function meioValido(
+  meio: string,
+  categoria: CategoriaDaMidia,
+): { nome: string; forma: FormaDeCompraMidia } | null {
+  return meiosDaCategoria(categoria).find((m) => m.nome === meio) ?? null;
 }
 
 function formatoLimpo(formato: string | null | undefined): string {
@@ -482,10 +534,10 @@ export async function criarMeioMidia(
   if (!gate.ok) return gate;
   const tenantId = session.activeTenant.id;
   const supabase = createClient();
-  const escolhido = meioValido(meio);
-  if (!escolhido) return { ok: false, message: "Escolha o meio na lista." };
   const edit = await versaoEditavel(supabase, tenantId, versaoId);
   if (!edit.ok) return edit;
+  const escolhido = meioValido(meio, edit.v.categoria);
+  if (!escolhido) return { ok: false, message: "Escolha o meio na lista." };
 
   const { data, error } = await supabase.rpc("midia_criar_meio", {
     p_versao_id: versaoId,
@@ -518,10 +570,10 @@ export async function editarMeioMidia(
   if (!gate.ok) return gate;
   const tenantId = session.activeTenant.id;
   const supabase = createClient();
-  const escolhido = meioValido(novo.meio);
-  if (!escolhido) return { ok: false, message: "Escolha o meio na lista." };
   const edit = await versaoEditavel(supabase, tenantId, versaoId);
   if (!edit.ok) return edit;
+  const escolhido = meioValido(novo.meio, edit.v.categoria);
+  if (!escolhido) return { ok: false, message: "Escolha o meio na lista." };
 
   const formatoNovo = formatoLimpo(novo.formato);
   if (igual(atual.meio, escolhido.nome) && igual(atual.formato, formatoNovo)) {

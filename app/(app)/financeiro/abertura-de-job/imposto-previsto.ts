@@ -27,6 +27,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import { calcularTotaisVersao } from "@/lib/calculos/versao-totais";
 import { fechamentoDosItens, parametrosDaVersao } from "@/lib/calculos/midia-off";
 import { configDaPlanilha } from "@/app/(app)/_planilha/modelo-planilha";
@@ -59,8 +60,8 @@ export async function impostoDoJob(
     supabase
       .from("jobs")
       .select(
-        "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios), " +
-          "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+        "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios, comissao_digital_base), " +
+          "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
           // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
           SELECT_PARAMETROS_DO_JOB,
       )
@@ -69,7 +70,8 @@ export async function impostoDoJob(
       .maybeSingle(),
     supabase
       .from("jobs_itens_orcado")
-      .select("id, tipo_custo, total_orcado, em_save, save_consumido")
+      // Decisão 287: e a conta e o % retido das linhas digitais.
+      .select("id, tipo_custo, total_orcado, em_save, save_consumido, conta_midia, percentual_retido")
       .eq("tenant_id", tenantId)
       .eq("job_id", jobId),
     pedidosParaFinanceiroDoJob(supabase, tenantId, jobId).catch((e: Error) => {
@@ -93,11 +95,13 @@ export async function impostoDoJob(
   const versao = comParametrosDoJob(job?.versao ?? null, job?.parametros);
   if (!versao) return null;
 
-  if (job?.orcamento?.categoria?.modelo_planilha === "midia_off") {
+  if (modeloDoOrcamentoEmbutido(job?.orcamento) === "midia_off") {
     const f = fechamentoDosItens(
       ((itensRes.data ?? []) as any[]).map((i) => ({
         tipo_custo: i.tipo_custo as string,
         total_orcado: Number(i.total_orcado ?? 0),
+        conta_midia: (i.conta_midia as string | null) ?? null,
+        percentual_retido: (i.percentual_retido as number | string | null) ?? null,
       })),
       parametrosDaVersao(versao),
     );
@@ -113,7 +117,7 @@ export async function impostoDoJob(
   // Qual fechamento: pela categoria do ORÇAMENTO, nunca a do job
   // (decisão 072) — a mesma função da planilha interna.
   const planilha = configDaPlanilha(
-    job?.orcamento?.categoria?.modelo_planilha,
+    modeloDoOrcamentoEmbutido(job?.orcamento),
     versao,
   );
   const vistos = itensParaOFinanceiro(

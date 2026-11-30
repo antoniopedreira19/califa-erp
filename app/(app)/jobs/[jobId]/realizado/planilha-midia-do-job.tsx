@@ -98,6 +98,9 @@ export function PlanilhaMidiaDoJob({
         params={midia.params}
         mesPedido={mesPedido}
         readOnly
+        // Só leitura: os meios não se criam no job (decisão 287 só pede a
+        // categoria para a lista do "Novo meio").
+        categoria={midia.categoria}
         doJob={{ hrefBase: hrefPlanilha, detalheDoMes, detalheCampanha, noLugar, calha, veiculosDoMes, realizado }}
       />
     </div>

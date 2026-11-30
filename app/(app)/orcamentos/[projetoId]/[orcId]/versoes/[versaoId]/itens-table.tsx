@@ -99,7 +99,7 @@ import {
   BvActionButton,
   LARGURA_CALHA_BV,
 } from "@/app/(app)/_bv/bv-action-button";
-import { aceitaBV, TIPOS_CUSTO } from "@/lib/calculos/versao-totais";
+import { aceitaBV, TIPOS_CUSTO, TIPOS_DA_MIDIA_TRADICIONAL } from "@/lib/calculos/versao-totais";
 import {
   blocosDoItem,
   rotuloColunaTotal,
@@ -239,6 +239,11 @@ interface Props {
    *
    *  **Obrigatória**, pelo mesmo motivo da `moedaEstrangeira`. */
   interno: boolean;
+  /** Decisão 287: o orçamento na planilha tradicional do serviço Mídia. O
+   *  planejado é o orçado, travado como no Interno (o banco grava assim),
+   *  mas o tipo é escolhido — só A, A · Repasse, B e D — e o save segue.
+   *  **Obrigatória**, pelo mesmo motivo. */
+  midiaTradicional: boolean;
 }
 
 /** Campos que a grade edita — espelha o allowlist do server action. */
@@ -564,6 +569,7 @@ export function ItensTable({
   rentabilidadeVisivel = true,
   moedaEstrangeira,
   interno,
+  midiaTradicional,
 }: Props) {
   const historico = useHistoricoDoOrcamento();
   // Na vista Total do mensal a linha do mês fecha o topo do card.
@@ -572,7 +578,11 @@ export function ItensTable({
   // abre — mesmo que a tela de cima esqueça de desligar.
   const saveVisivel = saveVisivelProp && !interno;
   const onAlternarSave = interno ? undefined : onAlternarSaveProp;
-  const tipoPadrao: TipoCusto = interno ? "FI" : "B";
+  // O planejado acompanha o orçado no Interno (decisão 105) e na
+  // tradicional da mídia (decisão 287).
+  const espelha = interno || midiaTradicional;
+  const tipoPadrao: TipoCusto = interno ? "FI" : midiaTradicional ? "A" : "B";
+  const tiposOferecidos: readonly TipoCusto[] = midiaTradicional ? TIPOS_DA_MIDIA_TRADICIONAL : TIPOS_CUSTO;
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
 
@@ -821,7 +831,7 @@ export function ItensTable({
 
     // Orçamento Interno (decisão 105): o planejado É o orçado. Lido do
     // orçado em edição, para não piscar atrasado enquanto o banco regrava.
-    if (interno) return { orcado, planejado: orcado };
+    if (espelha) return { orcado, planejado: orcado };
 
     // ⚠️ O espelho de `A`/`D` saiu em 08/09/2026 (decisão 062): os dois
     // tipos voltaram a ter planejado digitado, como todos os outros.
@@ -898,12 +908,12 @@ export function ItensTable({
     (rowId: string): boolean => {
       // Orçamento Interno (decisão 105): o planejado espelha o orçado em
       // toda linha, inclusive na nova.
-      if (interno) return true;
+      if (espelha) return true;
       const item = itensPorId.get(rowId);
       if (!item) return false;
       return item.em_save === true;
     },
-    [itensPorId, interno],
+    [itensPorId, espelha],
   );
 
   /** A linha provisória ainda sem id real não abre célula: qualquer
@@ -937,12 +947,12 @@ export function ItensTable({
       if ((CAMPOS_LISTA as readonly string[]).includes(coluna)) return "lista";
       if ((CAMPOS_ORCADO as readonly string[]).includes(coluna)) return "numero";
       if ((CAMPOS_PLANEJADO as readonly string[]).includes(coluna)) {
-        if (interno) return null;
+        if (espelha) return null;
         return rowId !== DRAFT_ID && planejadoTravadoEm(rowId) ? null : "numero";
       }
       return null;
     },
-    [editavel, soPlanejado, provisoriaTravada, planejadoTravadoEm, interno],
+    [editavel, soPlanejado, provisoriaTravada, planejadoTravadoEm, interno, espelha],
   );
 
   const selecao: Selecao = useSelecaoPlanilha({
@@ -1303,7 +1313,7 @@ export function ItensTable({
   function confirmarDraft(campo: Campo, valor: ValorCampo, destino?: Direcao) {
     if (!draft) return;
     const editado = { ...draft, [campo]: valor } as Draft;
-    const atualizado = interno ? espelharPlanejado(editado) : editado;
+    const atualizado = espelha ? espelharPlanejado(editado) : editado;
     setErro(null);
     // Sem descrição o banco recusa: a linha fica local até ter texto, e a
     // navegação segue dentro do próprio rascunho.
@@ -1903,7 +1913,7 @@ export function ItensTable({
                             <CelulaSelect
                               editando={ativaAqui("tipo_custo")}
                               valor={String(valorAtual(item, "tipo_custo"))}
-                              opcoes={TIPOS_CUSTO.map((t) => ({
+                              opcoes={tiposOferecidos.map((t) => ({
                                 value: t,
                                 label: tipoCustoLabel(t),
                               }))}
@@ -2043,7 +2053,7 @@ export function ItensTable({
                               valor={num(
                                 valorAtual(
                                   item,
-                                  interno
+                                  espelha
                                     ? "valor_unitario_orcado"
                                     : "valor_unitario_planejado",
                                 ),
@@ -2069,7 +2079,7 @@ export function ItensTable({
                               valor={num(
                                 valorAtual(
                                   item,
-                                  interno ? "quantidade_orcada" : "quantidade_planejada",
+                                  espelha ? "quantidade_orcada" : "quantidade_planejada",
                                 ),
                               )}
                               editando={ativaAqui("quantidade_planejada")}
@@ -2091,7 +2101,7 @@ export function ItensTable({
                               valor={num(
                                 valorAtual(
                                   item,
-                                  interno ? "dias_meses_orcado" : "dias_meses_planejado",
+                                  espelha ? "dias_meses_orcado" : "dias_meses_planejado",
                                 ),
                               )}
                               editando={ativaAqui("dias_meses_planejado")}
@@ -2150,6 +2160,7 @@ export function ItensTable({
                     {aberto && draft?.grupoId === grupo.id && (
                       <LinhaDraft
                         draft={draft}
+                        tiposOferecidos={tiposOferecidos}
                         moedaEstrangeira={moedaEstrangeira}
                         saveVisivel={saveVisivel}
                         orcadoVisivel={orcadoVisivel}
@@ -2819,6 +2830,7 @@ function CelulaSelect({
 /** Linha em branco da grade: vive no cliente até ter descrição. */
 function LinhaDraft({
   draft,
+  tiposOferecidos,
   moeda,
   categorias,
   ativa,
@@ -2834,6 +2846,9 @@ function LinhaDraft({
   moedaEstrangeira,
 }: {
   draft: Draft;
+  /** Os tipos da tabela (decisão 287: na tradicional da mídia, só A, AR,
+   *  B e D). */
+  tiposOferecidos: readonly TipoCusto[];
   moeda: string;
   /** A mesma da tabela: a linha nova tem que ter as MESMAS colunas das
    *  linhas de item, senão ela escorrega uma casa. */
@@ -2896,7 +2911,7 @@ function LinhaDraft({
       <CelulaSelect
         editando={ativaAqui("tipo_custo")}
         valor={draft.tipo_custo}
-        opcoes={TIPOS_CUSTO.map((t) => ({ value: t, label: tipoCustoLabel(t) }))}
+        opcoes={tiposOferecidos.map((t) => ({ value: t, label: tipoCustoLabel(t) }))}
         nav={selecao.celulaProps(DRAFT_ID, "tipo_custo")}
         moldura={selecao.moldura(DRAFT_ID, "tipo_custo")}
         onConfirmar={(v) => onConfirmarTexto("tipo_custo", v)}

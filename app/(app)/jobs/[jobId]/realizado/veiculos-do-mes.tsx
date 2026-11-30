@@ -495,7 +495,7 @@ export function VeiculosDoMes({
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
           <h3 className="text-[13.5px] font-bold tracking-[-0.01em]">Veículos de {nomeMes}</h3>
           <span className="text-[11.5px] text-muted-foreground">
-            AP, PI e a NF de cada veículo liberam o envio de {nomeMes} ao faturamento. O BV é por veículo, no mês.
+            AP, PI e a NF de cada veículo liberam o envio de {nomeMes} ao faturamento; nas plataformas e na programática, só a NF. O BV é por veículo, no mês.
           </span>
         </div>
         {leituraFalhou ? (
@@ -551,6 +551,9 @@ export function VeiculosDoMes({
               const cel = "px-3 py-2.5 align-top text-[12px]";
               const slot = (tipo: "ap" | "pi") => {
                 const doc = v[tipo];
+                // Decisão 287 (decisão 6 do Tiago): a plataforma digital só
+                // pede a NF — AP e PI não se aplicam.
+                if (v.soNF) return <span className="text-[11.5px] text-muted-foreground">Não se aplica</span>;
                 if (semVeiculacao && !doc) return <span className="text-[11.5px] text-muted-foreground">—</span>;
                 if (!doc) {
                   return editavel ? (
@@ -596,7 +599,7 @@ export function VeiculosDoMes({
                     <div className="flex flex-wrap gap-1">
                       {v.tipos.map((t) => (
                         <Badge key={t} variant="outline" className="whitespace-nowrap px-1.5 text-[10.5px]">
-                          {t === "AR" ? "A · Repasse" : "A · Direto"}
+                          {t === "AR" ? "A · Repasse" : t === "B" ? "B · Bi-tributação" : "A · Direto"}
                         </Badge>
                       ))}
                     </div>

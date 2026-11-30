@@ -76,6 +76,9 @@ export { camposDaAlteracao };
 export interface ItemDosParametros {
   tipo_custo: TipoCusto;
   total_orcado: number;
+  /** Decisão 287: a conta da linha digital e o % retido. */
+  conta_midia: string | null;
+  percentual_retido: number | null;
   em_save: boolean;
   save_consumido: number;
 }

@@ -164,6 +164,7 @@ import { VeiculosDoMes, type BvDoVeiculo } from "./veiculos-do-mes";
 import {
   alvoDoRepasse,
   decomposicaoDoRepasse,
+  linhaComRepasse,
   fechamentoDosItens,
   nomeDoMesMidia,
   notaDoVeiculo,
@@ -386,6 +387,10 @@ interface Props {
    *  planejado, e o save não existe — nem coluna, nem pedido. Obrigatória:
    *  prop opcional esconde a fronteira em que o campo some. */
   interno: boolean;
+  /** Decisão 287: o job da planilha tradicional da mídia — o planejado
+   *  acompanha o orçado (como no Interno) e os tipos são A, A · Repasse, B
+   *  e D. Obrigatória pelo mesmo motivo de `interno`. */
+  midiaTradicional: boolean;
   /** Job de pagamentos (decisão 266): o planejado não acompanha o orçado,
    *  o orçado fica em zero e linha nova, linha vermelha e planejado entram
    *  no "Salvar", sem errata. Não há versão aprovada para ver nem "Editar
@@ -714,6 +719,7 @@ function PlanilhaDoJob({
   hrefPlanilha,
   faturamentoMensal = SEM_FATURAMENTO_MENSAL,
   interno,
+  midiaTradicional,
   pagamentos,
   confirmarSaidaParaOrcamento,
   edicaoDoFinanceiro,
@@ -767,7 +773,10 @@ function PlanilhaDoJob({
     !modoFinanceiro && liberacaoAberta !== null && pagamentosAtrasados?.podeCriarLinha === true;
   const modoAtrasado = podeAbrirAtrasado && atrasadoAtivo;
   const planejadoNaFila = modoFinanceiro && job.status === "aguardando_abertura";
-  const rascunho = useRascunhoErrata(itens, interno, grupos, pagamentos);
+  const rascunho = useRascunhoErrata(itens, interno, grupos, pagamentos, midiaTradicional);
+  // Interno (decisão 105) e tradicional da mídia (decisão 287): o planejado
+  // acompanha o orçado — o banco grava assim.
+  const planejadoEspelha = (interno && !pagamentos) || midiaTradicional;
   const errata = React.useMemo(
     () =>
       modoFinanceiro && !planejadoNaFila
@@ -777,12 +786,12 @@ function PlanilhaDoJob({
             // No Interno o planejado acompanha o orçado (decisão 105): vale o
             // texto do rascunho, que diz isso.
             motivoPlanejadoTravado: (chave: string) =>
-              interno && !pagamentos
+              planejadoEspelha
                 ? rascunho.motivoPlanejadoTravado(chave)
                 : MOTIVO_PLANEJADO_DO_FINANCEIRO,
           }
         : rascunho,
-    [modoFinanceiro, planejadoNaFila, rascunho, interno, pagamentos],
+    [modoFinanceiro, planejadoNaFila, rascunho, planejadoEspelha],
   );
 
   // Os parâmetros do job abrem junto com o "Editar planilha" (revisão de
@@ -1042,7 +1051,7 @@ function PlanilhaDoJob({
         tipo_custo: l.tipoCustoPara,
         // Só com o job na fila e fora do Interno, em que o banco faz o
         // planejado seguir o orçado (revisão de 14/10/2026).
-        ...(planejadoNaFila && !interno
+        ...(planejadoNaFila && !interno && !midiaTradicional
           ? {
               valor_unitario_planejado: l.planUnitarioPara,
               quantidade_planejada: l.planQuantidadePara,
@@ -1999,12 +2008,14 @@ function PlanilhaDoJob({
   function sugestaoDaPPDoRepasse(itemId: string): SugestaoDaPP | null {
     if (!midia) return null;
     const l = midia.linhas.find((x) => x.id === itemId);
-    if (!l || l.tipo_custo !== "AR") return null;
+    // Decisão 287 (decisão 7 do Tiago): o B das plataformas também tem a
+    // PP do repasse, no valor da nota da plataforma (a verba inteira).
+    if (!l || !linhaComRepasse(l.tipo_custo, l.conta_midia)) return null;
     const realizado = realizadosMap.get(itemId);
     const pps = realizado ? (ppsPorItemId.get(realizado.id) ?? []) : [];
     const falta = faltaParaFecharOOrcado(
       somaDasPPsNaoCanceladas(pps),
-      alvoDoRepasse(l.total_orcado, midia.params),
+      alvoDoRepasse(l.total_orcado, midia.params, l.conta_midia),
     );
     if (falta <= 0) return null;
     const primeira = pps.length === 0;
@@ -2090,6 +2101,8 @@ function PlanilhaDoJob({
       itens={itens.map((i) => ({
         tipo_custo: i.tipo_custo,
         total_orcado: Number(i.total_orcado ?? 0),
+        conta_midia: i.conta_midia,
+        percentual_retido: i.percentual_retido,
         em_save: i.em_save,
         save_consumido: Number(i.save_consumido ?? 0),
       }))}
@@ -2128,7 +2141,8 @@ function PlanilhaDoJob({
           notaPlanejada={(v) =>
             v.linhaIds.reduce((s, id) => {
               const plan = midia.realizado.info[id]?.contaPlanejada;
-              return s + (plan ? notaDoVeiculo(plan.totalNegociado, midia.params) : 0);
+              const conta = midia.linhas.find((x) => x.id === id)?.conta_midia ?? null;
+              return s + (plan ? notaDoVeiculo(plan.totalNegociado, midia.params, conta) : 0);
             }, 0)
           }
           podeAnexar={podeAnexarDocumentosDaMidia}
@@ -2174,12 +2188,21 @@ function PlanilhaDoJob({
           insercoes_por_dia: (l.insercoes_por_dia as Record<string, number> | null) ?? null,
           data_inicio: l.data_inicio ?? null,
           data_fim: l.data_fim ?? null,
+          conta_midia: l.conta_midia,
+          percentual_retido: l.percentual_retido,
         },
       ];
     });
-    const fecharMidia = (ls: Array<{ tipo: string; total_orcado: number }>) =>
+    const fecharMidia = (
+      ls: Array<{ tipo: string; total_orcado: number; conta_midia: string | null; percentual_retido: number | null }>,
+    ) =>
       fechamentoDosItens(
-        ls.map((l) => ({ tipo_custo: l.tipo, total_orcado: l.total_orcado })),
+        ls.map((l) => ({
+          tipo_custo: l.tipo,
+          total_orcado: l.total_orcado,
+          conta_midia: l.conta_midia,
+          percentual_retido: l.percentual_retido,
+        })),
         midia.params,
       );
     const mesesEnviadosMidia = faturamentoMensal
@@ -2944,7 +2967,7 @@ function PlanilhaDoJob({
         recebimentoSemPrevisao={emRevisao ? [] : acompanhamDoFinanceiro.semPrevisao}
         parametros={camposDosParametros}
         revisao={emRevisao ? registroDaRevisao.current : null}
-        planejadoAcompanha={interno && !pagamentos}
+        planejadoAcompanha={planejadoEspelha}
         salvando={salvando}
         erro={erroErrata}
         onConfirmar={confirmarEdicaoDoFinanceiro}

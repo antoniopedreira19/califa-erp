@@ -30,6 +30,7 @@
  */
 
 import { z } from "zod";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -126,7 +127,7 @@ export async function alterarParametrosDoJob(
     supabase
       .from("jobs")
       .select(
-        "id, status, data_abertura_financeiro, orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha))",
+        "id, status, data_abertura_financeiro, orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha))",
       )
       .eq("id", jobId)
       .eq("tenant_id", tenantId)
@@ -168,7 +169,7 @@ export async function alterarParametrosDoJob(
     id: string;
     status: JobStatus;
     data_abertura_financeiro: string | null;
-    orcamento: { categoria: { modelo_planilha: string } | null } | null;
+    orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: string } | null } | null;
   } | null;
   if (jobRes.error || !job) return { ok: false, message: "Job não encontrado." };
   if (atualRes.error || !atualRes.data) {
@@ -225,7 +226,7 @@ export async function alterarParametrosDoJob(
   };
 
   // ---- O retrato novo: só o que o modelo do job tem muda ----
-  const modelo = job.orcamento?.categoria?.modelo_planilha ?? "nacional";
+  const modelo = modeloDoOrcamentoEmbutido(job.orcamento) ?? "nacional";
   const internacional = modelo === "internacional";
   const midiaOff = modelo === "midia_off";
   const p = parsed.data.para;

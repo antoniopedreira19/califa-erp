@@ -69,6 +69,7 @@ const base = {
   qtdItensComValor: 1,
   mesesSemItens: null,
   linhasSemVeiculo: null,
+  linhasSemRetido: null,
 };
 
 test("aprovação: fora do padrão sem exceção é barrada, com exceção passa", () => {

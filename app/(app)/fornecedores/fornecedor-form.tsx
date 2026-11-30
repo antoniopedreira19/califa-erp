@@ -387,6 +387,11 @@ interface Props {
    *  o botão "Salvar alterações" acender depois de completar e-mail,
    *  telefone, regime e CNAE. A pessoa desmarca se quiser lançar a conta. */
   preMarcarSemConta?: boolean;
+  /** Decisão 287, só na variante "veiculo": o % retido pela plataforma
+   *  gravado no veículo (fração; `null` = sem %). Ausente = o formulário não
+   *  mostra o campo, e o servidor não mexe no % — é o caso de quem abre o
+   *  cadastro sem conhecê-lo. */
+  retidoDoVeiculo?: number | null;
 }
 
 export function FornecedorForm({
@@ -401,6 +406,7 @@ export function FornecedorForm({
   onSalvo,
   variante = "fornecedor",
   preMarcarSemConta = false,
+  retidoDoVeiculo,
 }: Props) {
   const router = useRouter();
   const isEdit = Boolean(fornecedor);
@@ -1480,6 +1486,48 @@ export function FornecedorForm({
               </Campo>
             </div>
           </Secao>
+
+          {/* Decisão 287: o % retido pela plataforma digital — só quando
+              quem abre o formulário conhece o valor (o pop-up da planilha de
+              mídia); sem o campo, o servidor não mexe no % gravado. */}
+          {ehVeiculo && retidoDoVeiculo !== undefined && (
+            <>
+              <div className="h-px bg-border" />
+              <Secao
+                titulo="Plataforma digital"
+                descricao="O % que a plataforma retém da verba. As linhas novas da planilha herdam este %."
+                descricaoNoDialog="As linhas novas da planilha herdam este %."
+                selo="opcional"
+                emDialog={emDialog}
+              >
+                <div className="grid grid-cols-12 gap-4">
+                  <Campo
+                    label="% retido pela plataforma"
+                    name="retido_plataforma"
+                    errors={fieldErrors}
+                    className="col-span-12 sm:col-span-4"
+                  >
+                    <div className="relative">
+                      <Input
+                        name="retido_plataforma"
+                        inputMode="decimal"
+                        defaultValue={
+                          retidoDoVeiculo === null
+                            ? ""
+                            : String(Number((retidoDoVeiculo * 100).toFixed(4))).replace(".", ",")
+                        }
+                        placeholder="Ex.: 12,15"
+                        className="pr-8"
+                      />
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                        %
+                      </span>
+                    </div>
+                  </Campo>
+                </div>
+              </Secao>
+            </>
+          )}
 
           <div className="h-px bg-border" />
 

@@ -125,6 +125,9 @@ interface Props {
   /** Mídia Off (decisão 147): quantas linhas estão sem veículo — bloqueia a
    *  aprovação. `null` fora da Mídia Off. */
   linhasSemVeiculo: number | null;
+  /** Decisão 287: linhas digitais sem o % retido (com a comissão sobre o
+   *  veiculado) — bloqueia a aprovação. `null` fora da planilha de mídia. */
+  linhasSemRetido: number | null;
   /** Serviço × categoria do orçamento que não combinam (revisão da 149,
    *  07/10/2026): a frase do motivo, que bloqueia a aprovação. `null` com o
    *  par válido. Obrigatória. */
@@ -234,6 +237,7 @@ export function FluxoAbertura({
   fechamentoInternacional,
   mesesSemItens,
   linhasSemVeiculo,
+  linhasSemRetido,
   parServicoCategoria,
   midiaOff,
   periodoTravado,
@@ -320,6 +324,7 @@ export function FluxoAbertura({
     qtdItensComValor,
     mesesSemItens,
     linhasSemVeiculo,
+    linhasSemRetido,
   });
   const aprovada = versaoStatus === "aprovada";
   // Comitê de Aprovações (decisão 223). O que barra a aprovação por outro

@@ -76,6 +76,10 @@ export const TIPOS_CALHA_PP: readonly TipoCusto[] = TIPOS_CUSTO.filter(
   (t) => REGRAS_TIPO_CUSTO[t].calha === "PP",
 );
 
+/** Decisão 287 (Tiago, 29/11/2026): os tipos da planilha TRADICIONAL do
+ *  serviço Mídia — o banco recusa os outros (`planejado_espelha_orcado`). */
+export const TIPOS_DA_MIDIA_TRADICIONAL: readonly TipoCusto[] = ["A", "AR", "B", "D"];
+
 /** O planejado deste item sai do caixa da California? */
 export function tipoGeraDesembolso(tipo: TipoCusto): boolean {
   return REGRAS_TIPO_CUSTO[tipo].calha === "PP";

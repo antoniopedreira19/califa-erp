@@ -135,6 +135,7 @@ async function lerPlanilha(jobId: string, paraFaturar: boolean): Promise<Resulta
       midia: detalhe.midia,
       comHistorico: false,
       interno: detalhe.interno,
+      midiaTradicional: detalhe.midiaTradicional,
       pagamentos: detalhe.pagamentos,
       savePorItem: detalhe.savePorItem,
       saldosDeSave: [],

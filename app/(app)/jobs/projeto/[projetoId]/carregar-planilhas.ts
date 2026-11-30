@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { calcularTotaisVersao } from "@/lib/calculos/versao-totais";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import { configDaPlanilha } from "@/app/(app)/_planilha/modelo-planilha";
 import {
   comAContaDaMidia,
@@ -63,8 +64,8 @@ export async function carregarPlanilhasDosJobs(
         // ORÇAMENTO (decisão 072): cada job do projeto fecha pela sua
         // cadeia, e o consolidado soma os fechamentos.
         // Os dois últimos são as condições da Mídia Off (decisão 167).
-        "versao:versoes_orcamento!versao_orcamento_aprovada_id(moeda, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios), " +
-          "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+        "versao:versoes_orcamento!versao_orcamento_aprovada_id(moeda, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, percentual_veiculo, base_honorarios, comissao_digital_base), " +
+          "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
           // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
           SELECT_PARAMETROS_DO_JOB,
     )
@@ -108,7 +109,7 @@ export async function carregarPlanilhasDosJobs(
         "id, job_id, item_versao_id, grupo_id, job_grupo_id, ordem, item, tipo_custo, categoria_id, " +
           "valor_unitario_orcado, quantidade_orcada, dias_meses_orcado, total_orcado, " +
           "valor_unitario_planejado, quantidade_planejada, dias_meses_planejado, total_planejado, " +
-          "bv_liquido_planejado, em_save, save_consumido",
+          "bv_liquido_planejado, em_save, save_consumido, conta_midia, percentual_retido",
       )
       .eq("tenant_id", tenantId)
       .in("job_id", jobIds)
@@ -252,12 +253,12 @@ export async function carregarPlanilhasDosJobs(
     const jobAberto =
       j.status !== "aguardando_abertura" && j.status !== "rejeitado_financeiro";
     const gruposDoJob = gruposPorJob.get(j.id) ?? [];
-    // O modelo é o da categoria do ORÇAMENTO que originou o job (decisão 072).
-    const modeloPlanilha: CategoriaModeloPlanilha =
-      ((j as { orcamento?: { categoria?: { modelo_planilha?: string } } })
-        .orcamento?.categoria?.modelo_planilha as
-        | CategoriaModeloPlanilha
-        | undefined) ?? "nacional";
+    // O modelo é o do ORÇAMENTO que originou o job (decisão 072): a planilha
+    // escolhida no serviço Mídia e, sem ela, a da categoria (decisão 287).
+    const modeloPlanilha: CategoriaModeloPlanilha = modeloDoOrcamentoEmbutido(
+      (j as { orcamento?: { planilha_midia?: string | null; categoria?: { modelo_planilha?: string } } })
+        .orcamento,
+    );
     // Mídia Off (decisão 167): na linha, o planejado é a nota do veículo, e
     // o realizado é a nota no A · Direto e as PPs no A · Repasse (Tiago,
     // 13/10/2026). A mídia ainda não tem BV.
@@ -268,6 +269,7 @@ export async function carregarPlanilhasDosJobs(
             percentual_imposto: j.versao.percentual_imposto ?? 0,
             base_honorarios: j.versao.base_honorarios ?? null,
             percentual_veiculo: j.versao.percentual_veiculo ?? null,
+            comissao_digital_base: j.versao.comissao_digital_base ?? null,
           })
         : null;
     const blocoDe = (bruto: number) => ({
@@ -391,7 +393,12 @@ export async function carregarPlanilhasDosJobs(
     // cabeçalho dele.
     const fechamentoMidia = paramsMidia
       ? fechamentoDosItens(
-          itensDoJob.map((it) => ({ tipo_custo: it.tipo_custo, total_orcado: it.total_orcado })),
+          itensDoJob.map((it) => ({
+            tipo_custo: it.tipo_custo,
+            total_orcado: it.total_orcado,
+            conta_midia: it.conta_midia ?? null,
+            percentual_retido: it.percentual_retido ?? null,
+          })),
           paramsMidia,
         )
       : null;

@@ -26,12 +26,14 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Lock } from "lucide-react";
 import { format } from "date-fns";
 import { OBSERVACOES_MAX } from "@/lib/validations/abertura-job";
-import type {
-  CategoriaDominio,
-  CategoriaModeloPlanilha,
-  Orcamento,
-  Profile,
-  Regional,
+import {
+  modeloEfetivoDaPlanilha,
+  type CategoriaDominio,
+  type CategoriaModeloPlanilha,
+  type Orcamento,
+  type PlanilhaDaMidia,
+  type Profile,
+  type Regional,
 } from "@/lib/types";
 import { orcamentoSchema } from "@/lib/validations/orcamentos";
 import {
@@ -75,6 +77,10 @@ export interface DadosOrcamento {
   produtor_id: string;
   data_inicio_prevista: string | null;
   data_fim_prevista: string | null;
+  /** Decisão 287: a planilha escolhida no serviço Mídia; `null` nos
+   *  outros serviços. Obrigatória no tipo: campo opcional em dado montado à
+   *  mão some em silêncio (CLAUDE.md). */
+  planilha_midia: PlanilhaDaMidia | null;
 }
 
 interface Props {
@@ -93,6 +99,11 @@ interface Props {
    *  e é comparando com ele que o formulário pede a confirmação da troca
    *  de planilha. Ausente na criação. */
   modeloPlanilhaAtual?: CategoriaModeloPlanilha;
+  /** Decisão 287, na edição: quantos itens a planilha tem (todas as
+   *  versões) — com itens, trocar a planilha pede confirmação, porque os
+   *  apaga — e se ela já está travada (versão aprovada ou job). */
+  itensNaPlanilha?: number;
+  planilhaTravada?: boolean;
   /** Nome do projeto de origem. O campo aparece travado no formulário:
    *  quem chegou aqui já escolheu o projeto. Sem o código do projeto, que
    *  não aparece para o usuário (pedido do Tiago, 27/10/2026). */
@@ -163,6 +174,8 @@ export function OrcamentoForm({
   categorias,
   servicos,
   modeloPlanilhaAtual,
+  itensNaPlanilha = 0,
+  planilhaTravada = false,
   projetoNome,
   regionaisDoProjeto,
   clientes,
@@ -252,6 +265,19 @@ export function OrcamentoForm({
   const [inicio, setInicio] = React.useState(orcamento?.data_inicio_prevista ?? "");
   const [fim, setFim] = React.useState(orcamento?.data_fim_prevista ?? "");
 
+  // Decisão 287: a planilha do serviço Mídia. Na edição, a de hoje (a
+  // gravada ou a que a categoria dá ao orçamento de antes); no novo,
+  // nenhuma até alguém escolher — sem padrão (Tiago, 25/11/2026).
+  const planilhaDeHoje: PlanilhaDaMidia | null = isEdit
+    ? modeloPlanilhaAtual === "midia_off"
+      ? "midia"
+      : "tradicional"
+    : null;
+  const [planilha, setPlanilha] = React.useState<PlanilhaDaMidia | null>(planilhaDeHoje);
+  // Trocar a planilha de um orçamento com itens apaga os itens: o FormData
+  // espera aqui até o "Sim".
+  const [trocaDaPlanilha, setTrocaDaPlanilha] = React.useState<FormData | null>(null);
+
   // Confirmação da troca de planilha — o FormData espera aqui até o "Sim".
   const [confirmacao, setConfirmacao] = React.useState<Confirmacao | null>(null);
   const troca = confirmacao?.planilha ?? null;
@@ -303,9 +329,14 @@ export function OrcamentoForm({
     isEdit &&
     servicos.find((s) => s.id === orcamento!.servico_id)?.investimento_interno ===
       true;
+  // Decisão 287: o serviço Mídia (o da categoria exclusiva na planilha de
+  // mídia) pede a escolha da planilha, e o modelo sai dela.
+  const ehServicoDeMidia = opcoesDeCategoria.some((c) => c.modelo_planilha === "midia_off");
   const modeloEscolhido: CategoriaModeloPlanilha =
-    categoriaEscolhida?.modelo_planilha ??
-    (parOriginal ? (modeloPlanilhaAtual ?? "nacional") : "nacional");
+    ehServicoDeMidia && planilha
+      ? modeloEfetivoDaPlanilha(planilha, null)
+      : (categoriaEscolhida?.modelo_planilha ??
+        (parOriginal ? (modeloPlanilhaAtual ?? "nacional") : "nacional"));
   const ehMensal = modeloEscolhido === "mensal";
   // Mídia Off (decisão 147): o período é a campanha inteira, e é dele que
   // os meses da planilha nascem.
@@ -384,6 +415,14 @@ export function OrcamentoForm({
     formData.set("cidade_id", cidade?.id ?? "");
     formData.set("gp_responsavel_id", gpId);
     formData.set("produtor_id", produtorId);
+    if (ehServicoDeMidia) {
+      if (!planilha) {
+        setError("Verifique os campos destacados.");
+        setFieldErrors({ planilha: ["Escolha a planilha."] });
+        return;
+      }
+      formData.set("planilha", planilha);
+    }
 
     // Fee e Always On: o período é obrigatório e cabe num trimestre, porque
     // é dele que os meses nascem (decisão 078). O servidor confere de novo.
@@ -414,6 +453,7 @@ export function OrcamentoForm({
     if (
       isEdit &&
       categoriaEscolhida &&
+      !ehServicoDeMidia &&
       (modeloPlanilhaAtual === "midia_off") !== ehMidiaOff
     ) {
       const msg =
@@ -450,7 +490,11 @@ export function OrcamentoForm({
         return;
       }
       const { codigo: _semCodigo, ...dados } = parsed.data;
-      const retorno = onRascunho({ ...dados, cidade_nome: cidade?.nome ?? "" });
+      const retorno = onRascunho({
+        ...dados,
+        cidade_nome: cidade?.nome ?? "",
+        planilha_midia: ehServicoDeMidia ? planilha : null,
+      });
       if (retorno) {
         startTransition(async () => {
           const res = await retorno;
@@ -483,6 +527,14 @@ export function OrcamentoForm({
         setConfirmacao({ planilha, entraNoInterno });
         return;
       }
+    }
+
+    // Decisão 287: trocar a planilha de mídia ↔ tradicional apaga os itens
+    // de todas as versões. Só pergunta quando há itens; vazia, troca direto.
+    if (isEdit && ehServicoDeMidia && planilha !== planilhaDeHoje && itensNaPlanilha > 0) {
+      formData.set("confirmar_troca_planilha", "1");
+      setTrocaDaPlanilha(formData);
+      return;
     }
 
     enviar(formData);
@@ -659,6 +711,37 @@ export function OrcamentoForm({
             </p>
           )}
         </Field>
+
+        {/* Decisão 287: no serviço Mídia, a planilha — a de mídia ou a
+            tradicional —, num seletor como os outros campos, numa linha
+            própria logo depois de Serviço e Categoria. Na edição ela troca
+            (com itens, o salvar pede confirmação: eles são apagados) até a
+            versão ser aprovada. */}
+        {ehServicoDeMidia && (
+          <div className="grid gap-4 md:col-span-2 md:grid-cols-2">
+            <Field label="Planilha" name="planilha" required errors={fieldErrors}>
+              <Select
+                value={planilha ?? ""}
+                onValueChange={(v) => setPlanilha(v as PlanilhaDaMidia)}
+                disabled={planilhaTravada}
+              >
+                <SelectTrigger className={erroClasses("planilha")}>
+                  <SelectValue placeholder="Selecione a planilha" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="midia">Planilha de mídia</SelectItem>
+                  <SelectItem value="tradicional">Planilha tradicional</SelectItem>
+                </SelectContent>
+              </Select>
+              {planilhaTravada && (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  Com versão aprovada, a planilha não muda.
+                </p>
+              )}
+            </Field>
+          </div>
+        )}
 
         <Field label="Regional" name="regional_id" required errors={fieldErrors}>
           <Select
@@ -913,6 +996,32 @@ export function OrcamentoForm({
           const dados = formPendente.current;
           setConfirmacao(null);
           formPendente.current = null;
+          if (dados) enviar(dados);
+        }}
+      />
+
+      {/* Decisão 287: a troca da planilha de um orçamento com itens. */}
+      <ConfirmDialog
+        open={trocaDaPlanilha !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto) setTrocaDaPlanilha(null);
+        }}
+        variant="destructive"
+        title="Trocar a planilha?"
+        description={
+          <>
+            A planilha {planilhaDeHoje === "midia" ? "de mídia" : "tradicional"} tem{" "}
+            <strong>
+              {itensNaPlanilha} {itensNaPlanilha === 1 ? "item" : "itens"}
+            </strong>
+            . Ao trocar, <strong>todos são apagados</strong>, em todas as versões. Não dá para desfazer.
+          </>
+        }
+        confirmLabel="Sim, trocar e apagar os itens"
+        pending={pending}
+        onConfirm={() => {
+          const dados = trocaDaPlanilha;
+          setTrocaDaPlanilha(null);
           if (dados) enviar(dados);
         }}
       />

@@ -244,6 +244,10 @@ function paraLinha(o: {
   em_save: boolean | null;
   save_consumido: Numero;
   cancelada_em: string | null;
+  /** Decisão 287: a conta e o % retido da linha digital (o histórico de
+   *  antes deles não os tem). */
+  conta_midia?: string | null;
+  percentual_retido?: Numero | null;
 }): ItemPlanilhaJob {
   return comTotais({
     id: o.id,
@@ -273,6 +277,9 @@ function paraLinha(o: {
     // abertura e sem o caso da linha que virou save depois dela.
     orcado_abertura: null,
     save_depois_da_abertura: false,
+    // Decisão 287: a conta e o % retido da linha digital.
+    conta_midia: (o.conta_midia ?? null) as ItemPlanilhaJob["conta_midia"],
+    percentual_retido: o.percentual_retido === null || o.percentual_retido === undefined ? null : Number(o.percentual_retido),
   });
 }
 

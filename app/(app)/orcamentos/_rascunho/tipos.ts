@@ -158,6 +158,9 @@ export interface OrcamentoRascunho extends JobRascunho {
    *  os fechamentos — a mesma ideia que o card já usa para taxas
    *  diferentes. */
   modeloPlanilha: CategoriaModeloPlanilha;
+  /** Decisão 287: o orçamento na planilha tradicional do serviço Mídia —
+   *  o planejado é o orçado e os tipos são A, A · Repasse, B e D. */
+  midiaTradicional: boolean;
   /** Os meses da versão, no orçamento de Fee ou Always On (decisão 078):
    *  o card os empilha, cada um com a sua planilha. Vazio nos outros
    *  modelos. Na agregada eles não mudam — criar, apagar e copiar mês é da

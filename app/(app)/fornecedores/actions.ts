@@ -708,6 +708,38 @@ export async function buscarFornecedoresParaEscolha(
 /** Quem chama: o pop-up da planilha de mídia ou a tela Cadastros › Veículos. */
 type OrigemDoVeiculo = "midia" | "cadastro";
 
+/**
+ * Decisão 287: o % que a plataforma digital retém da verba, no cadastro do
+ * veículo (`veiculos_midia.percentual_retido`). Só conta quando o formulário
+ * mostrou o campo: sem ele, a coluna fica como está — um formulário que não
+ * conhece o campo não pode apagá-lo.
+ */
+function retidoDoFormulario(
+  formData: FormData,
+): { presente: false } | { presente: true; valor: number | null } | { erro: string } {
+  if (!formData.has("retido_plataforma")) return { presente: false };
+  const bruto = formData.get("retido_plataforma")?.toString().trim() ?? "";
+  if (bruto === "") return { presente: true, valor: null };
+  const n = Number(bruto.includes(",") ? bruto.replace(/\./g, "").replace(",", ".") : bruto);
+  if (!Number.isFinite(n) || n < 0 || n > 100) return { erro: "O % retido vai de 0 a 100." };
+  return { presente: true, valor: Math.round(n * 10000) / 10000 };
+}
+
+async function gravarRetidoDoVeiculo(
+  tenantId: string,
+  fornecedorId: string,
+  valor: number | null,
+): Promise<boolean> {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("veiculos_midia")
+    .update({ percentual_retido: valor })
+    .eq("fornecedor_id", fornecedorId)
+    .eq("tenant_id", tenantId);
+  if (error) console.error("[fornecedores.veiculo.retido]", error.message);
+  return !error;
+}
+
 function revalidarVeiculos(id?: string) {
   revalidatePath("/cadastros");
   revalidatePath("/cadastros/veiculos");
@@ -743,6 +775,10 @@ export async function criarVeiculoFornecedor(
   origem: OrigemDoVeiculo = "midia",
 ): Promise<ActionResult> {
   const deOnde: OrigemDoVeiculo = origem === "cadastro" ? "cadastro" : "midia";
+  const retido = retidoDoFormulario(formData);
+  if ("erro" in retido) {
+    return { ok: false, message: retido.erro, fieldErrors: { retido_plataforma: [retido.erro] } };
+  }
   const res = await inserirFornecedor(formData, fornecedorVeiculoSchema, deOnde === "midia" ? "midia" : "cadastro");
   if (!res.ok || !res.id) return res;
 
@@ -754,6 +790,9 @@ export async function criarVeiculoFornecedor(
       message:
         "O fornecedor foi cadastrado, mas não foi marcado como veículo. Busque-o pelo CNPJ no cadastro de veículos para marcar de novo.",
     };
+  }
+  if (retido.presente && retido.valor !== null) {
+    await gravarRetidoDoVeiculo(session.activeTenant.id, res.id, retido.valor);
   }
   await logAuditEvent({
     acao: "veiculo_midia.criado",
@@ -787,12 +826,24 @@ export async function atualizarVeiculoFornecedor(
     return { ok: false, message: "Este fornecedor não é um veículo de mídia." };
   }
 
+  const retido = retidoDoFormulario(formData);
+  if ("erro" in retido) {
+    return { ok: false, message: retido.erro, fieldErrors: { retido_plataforma: [retido.erro] } };
+  }
   const res = await atualizarComSchema(
     id,
     formData,
     confirmarComPPsNoFinanceiro,
     fornecedorVeiculoSchema,
   );
+  // O % retido vale para as linhas NOVAS da planilha: as que já existem
+  // guardam o delas (decisão 287).
+  if (res.ok && retido.presente) {
+    const gravou = await gravarRetidoDoVeiculo(session.activeTenant.id, id, retido.valor);
+    if (!gravou) {
+      return { ok: false, message: "O cadastro foi salvo, mas o % retido não. Tente de novo." };
+    }
+  }
   if (res.ok) revalidarVeiculos(id);
   return res;
 }

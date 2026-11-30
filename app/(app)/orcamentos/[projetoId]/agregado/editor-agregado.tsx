@@ -28,14 +28,15 @@ import {
   isCampoItemEditavel,
   itemSchema,
 } from "@/lib/validations/itens";
-import type {
-  Categoria,
-  CategoriaDominio,
-  ItemBv,
-  Profile,
-  Regional,
-  TipoCusto,
-  VersaoOrcamentoItem,
+import {
+  modeloEfetivoDaPlanilha,
+  type Categoria,
+  type CategoriaDominio,
+  type ItemBv,
+  type Profile,
+  type Regional,
+  type TipoCusto,
+  type VersaoOrcamentoItem,
 } from "@/lib/types";
 import type { CidadeOption } from "../../cidade-combobox";
 import type { CategoriaParaServico } from "@/lib/categorias-do-servico";
@@ -544,6 +545,8 @@ export function EditorAgregado({
     fd.set("produtor_id", dados.produtor_id);
     fd.set("data_inicio_prevista", dados.data_inicio_prevista ?? "");
     fd.set("data_fim_prevista", dados.data_fim_prevista ?? "");
+    // Decisão 287: a planilha escolhida no serviço Mídia.
+    if (dados.planilha_midia) fd.set("planilha", dados.planilha_midia);
 
     const res = await gravar(() => criarOrcamentoDaAgregada(projeto.id, fd));
     if (!res.ok) return res;
@@ -551,9 +554,10 @@ export function EditorAgregado({
     // A cadeia vem da categoria escolhida no formulário (decisão 072).
     // Categoria não encontrada cai em nacional — o fechamento que todo
     // orçamento sempre teve.
-    const modeloPlanilha =
-      categorias.find((c) => c.id === dados.categoria_id)?.modelo_planilha ??
-      "nacional";
+    const modeloPlanilha = modeloEfetivoDaPlanilha(
+      dados.planilha_midia,
+      categorias.find((c) => c.id === dados.categoria_id)?.modelo_planilha,
+    );
     const id = res.orcamentoId;
     setClientesDaTela((atual) => ({
       ...atual,
@@ -614,6 +618,7 @@ export function EditorAgregado({
           : {}),
       },
       modeloPlanilha,
+      midiaTradicional: dados.planilha_midia === "tradicional",
     };
     // O recém-criado sempre aparece, mesmo com a tela filtrada: ninguém
     // cria um orçamento para não vê-lo.
@@ -1273,6 +1278,7 @@ export function EditorAgregado({
               interno={
                 orc.servico_id !== null && servicosInternos.has(orc.servico_id)
               }
+              midiaTradicional={orc.midiaTradicional}
               savePorItem={savePorItem}
               saveVisivel={saveVisivel}
               onAlternarSave={() => setSaveVisivel((v) => !v)}
