@@ -292,9 +292,13 @@ function montarFornecedorSchema(exigirPagamento: boolean) {
     // começou mas não terminou um bloco, os erros de campo parcial já guiam.
     // O veículo de mídia (decisão 147) passa sem nenhum dos dois.
     if (exigirPagamento && !bancoParcial && !pixParcial) {
+      // Path sintético: o form procura `data-field="pagamento"` no DOM; não
+      // acha e manda a mensagem pro aviso geral, em vez de destacar o
+      // seletor de banco em vermelho quando a pessoa queria preencher o
+      // PIX (caminho inverso valia igual).
       ctx.addIssue({
         code: "custom",
-        path: ["banco_codigo"],
+        path: ["pagamento"],
         message: "Preencha os dados bancários OU o PIX, ou marque “Sem conta nem PIX”.",
       });
     }

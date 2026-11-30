@@ -871,6 +871,22 @@ export function FornecedorForm({
     return () => clearTimeout(t);
   }, [pixTipo, pixChave, fornecedor?.id]);
 
+  /** Trocar PJ ↔ PF em criação: o PIX pré-selecionado pelo tipo antigo
+   *  (decisão 283) fica preso no dropdown e a máscara desalinha. A troca
+   *  reseta o PIX para o padrão do novo tipo. Edição não entra aqui: a
+   *  prop `tipoPessoa` fica travada quando `isEdit`. */
+  const tipoPessoaAnterior = React.useRef(tipoPessoa);
+  React.useEffect(() => {
+    if (tipoPessoaAnterior.current === tipoPessoa) return;
+    tipoPessoaAnterior.current = tipoPessoa;
+    if (isEdit) return;
+    const novoPadrao: PixTipoChave | "" =
+      tipoPessoa === "juridica" ? "cnpj" : tipoPessoa === "fisica" ? "cpf" : "";
+    setPixTipo(novoPadrao);
+    setPixChave("");
+    setPixWarning(null);
+  }, [tipoPessoa, isEdit]);
+
   // Valor inicial do documento (zera quando o tipo de pessoa muda)
   const initialDoc =
     fornecedor?.cpf_cnpj && fornecedor.tipo_pessoa === tipoPessoa
@@ -1675,6 +1691,21 @@ export function FornecedorForm({
                   name="pix_tipo"
                   errors={fieldErrors}
                   className="col-span-12 sm:col-span-4"
+                  acao={
+                    (pixTipo || pixChave) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPixTipo("");
+                          setPixChave("");
+                          setPixWarning(null);
+                        }}
+                        className="flex-none whitespace-nowrap text-[11.5px] text-california-red hover:underline"
+                      >
+                        Limpar PIX
+                      </button>
+                    )
+                  }
                 >
                   {/* Lista do sistema, não o `<select>` nativo: dentro do
                       dialog de cadastro rápido (o "+" da PP) o menu do
@@ -1752,7 +1783,27 @@ export function FornecedorForm({
               <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-dashed border-border bg-white px-4 py-3 hover:border-california-red/40">
                 <Checkbox
                   checked={semDadosPagamento}
-                  onCheckedChange={(v) => setSemDadosPagamento(v === true)}
+                  onCheckedChange={(v) => {
+                    const marcar = v === true;
+                    setSemDadosPagamento(marcar);
+                    // Zerar os states controlados e os inputs
+                    // uncontrolled (agência, conta, dígitos) evita que
+                    // desmarcar "ressuscite" o PIX com tipo preenchido e
+                    // chave vazia, e tira a confusão visual de ver "CNPJ"
+                    // ainda selecionado com o bloco apagado.
+                    if (marcar) {
+                      setBancoCodigo(null);
+                      setTipoConta("");
+                      setPixTipo("");
+                      setPixChave("");
+                      setPixWarning(null);
+                      const nomesUncontrolled = ["agencia", "agencia_dv", "conta", "conta_dv"] as const;
+                      for (const nome of nomesUncontrolled) {
+                        const el = formRef.current?.elements.namedItem(nome);
+                        if (el instanceof HTMLInputElement) el.value = "";
+                      }
+                    }
+                  }}
                   className="mt-0.5"
                   aria-label="Sem conta nem PIX no cadastro"
                 />

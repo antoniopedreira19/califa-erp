@@ -615,6 +615,17 @@ async function atualizarComSchema(
       regime_tributario: parsed.data.regime_tributario,
       regime_consulta: parsed.data.regime_consulta,
       cnae: parsed.data.cnae,
+      // Pagamento (banco + PIX): guarda o estado após o update para o
+      // histórico mostrar quando foi trocado, limpo ou mantido. O
+      // número da conta e a chave PIX NÃO entram no audit: a comparação
+      // entre entradas basta, e dado bancário cru não precisa viver no
+      // log. `tipo_conta` e `pix_tipo` são enums curtos, podem ficar.
+      banco_codigo: parsed.data.banco_codigo ?? null,
+      tipo_conta: parsed.data.tipo_conta ?? null,
+      tem_agencia: Boolean(parsed.data.agencia),
+      tem_conta: Boolean(parsed.data.conta),
+      pix_tipo: parsed.data.pix_tipo ?? null,
+      tem_pix_chave: Boolean(pix_chave_normalizada),
       // Decisão 161 (ausente = a tela não mandou, a marcação não mudou).
       ...(parsed.data.sem_dados_pagamento !== undefined && {
         sem_dados_pagamento: parsed.data.sem_dados_pagamento,
