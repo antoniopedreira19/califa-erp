@@ -98,6 +98,29 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 
 ---
 
+## O fechamento do 3T de 2026: a lista (30/11/2026)
+
+Pedido do Tiago para o fechamento: todas as divergências do 3T de 2026 com a Fin. Conta e o Fechamento, cada uma no modelo da DIV-055. Planilhas exportadas em 29/11 (as duas são iguais no 3T); sistema com previsões, conferido em 30/11 no banco, na DRE e no resultado por regional do histórico. As linhas citadas são da versão de 29/11. A página para apresentar e repassar a quem mantém a planilha é privada (claude.ai, "Divergências do 3T 2026").
+
+| Código | Divergência | Onde aparece | Valor (R$) | Efeito | Qual vale | O que corrigir (para quem mantém a planilha) |
+|---|---|---|---:|---|---|---|
+| DIV-056 | Tipo `CO  3T 2026`, com espaço duplo | DRE da California | 4.800,00 | Lucro líquido | Sistema | Conta Santander Califórnia, linha 59481: Tipo `CO 3T 2026` |
+| DIV-057 | Custo de SP com o Tipo do 3T num job do 4T | DRE da California | 1.872,85 | Lucro líquido | 4T, o do job (exceção) | Linha 41884: confirmar a troca de `DA 1T 2026`; se intencional, Tipo `CO 4T 2026`; se não, voltar a `DA 1T 2026` |
+| DIV-001 | Distribuição de lucro sem a entrada da Santander GoCrazy | DRE da California | 270.000,00 | Abaixo do lucro | Sistema | Aba DRE, linha 630: somar o crédito na coluna SS SANTANDER (F, T, AH, AV) |
+| DIV-007 | Empréstimo à Hitlab sem a Santander GoCrazy | DRE da California | 832.077,28 | Abaixo do lucro | Sistema | Aba DRE, linha 633: trocar o `n/a` da coluna SS SANTANDER (F, T, AH, AV) pela soma das outras contas |
+| DIV-015 | Empréstimo à CCH com o Job `CMH 3T 2026 ` | DRE da California | 9.660,03 | Abaixo do lucro | Sistema | Linhas 53794, 55295, 55845, 55847 e 58665: tirar o espaço do fim do Job |
+| DIV-055 | Custo da CCH pago pela XP California | Regional da CCH (Doca) e consolidada | 242.299,11 | Regional | Sistema | Res. Jobs CMH 2026: coluna "DESP. XP" somada no TOTAL CO |
+| DIV-058 | Regional da CCH só na coluna Reg | Regional da CCH e consolidada | 24.892,35 | Regional | Sistema | Coluna M: "TD" nas linhas 56504 e 56518; "DOC" nas 56542, 56550 e 56552 |
+| DIV-057 | Custo do RJ com o Tipo do 4T num job do 3T | Regional da California (RJ) e consolidada | 945,15 | Regional | 4T, o do Tipo | Nada na DRE; no regional, só zera com o custo num job do 4T |
+| DIV-020 | Coluna BH da Gerencial 26 | Regional (só a coluna BH) | 97.604,35 | Regional | Sistema | Nada: o sistema não tem a coluna BH |
+| DIV-054 | Consolidada diferente da soma das DREs | Consolidada | 228.815,95 | Consolidada | Soma das DREs | AK134 sem o sinal de menos; receita financeira da CCH na linha 244 da DRE CMH Regional; o resto pelas linhas acima |
+
+- **Lucro líquido do 3T:** California R$ 2.944.073,96 no sistema e R$ 2.947.001,11 no Fechamento (−R$ 2.927,15: DIV-056 e DIV-057); CCH R$ 648.015,44 e R$ 648.015,49 (frações de centavo da planilha); Hitlab e Ventura iguais. Corrigidos os dois Tipos da California, o 3T bate nas quatro empresas.
+- **Frações de centavo:** a aba DRE guarda valores com mais de duas casas (AG632 = −2.397.373,639; AH632 = 1.960.764,818), e por isso há diferenças de até R$ 0,05 por linha. Por isso o empréstimo à CCH difere R$ 9.660,08, e não R$ 9.660,03.
+- **Já resolvidas no 3T:** os projetos da CCH na Agency, R$ 73.615,51 (DIV-018); a receita da Agency dos jobs das linhas 178 e 180 da Res. Jobs CMH 2026, que passaram a "4T" na planilha de 29/11 (DIV-057).
+
+---
+
 ## Mútuo e distribuição de lucro
 
 ### DIV-001 · Distribuição de lucro: a entrada que paga o repasse aos sócios
@@ -286,7 +309,8 @@ As abas Gerencial são as da planilha de 01/11. As linhas de faturamento, impost
 ### DIV-020 · Gerencial 26: coluna BH e CMH
 
 - **Por quê:** a coluna BH soma por uma coluna que só existe em 2026 e que o histórico não guarda como regional: R$ 96.140,46 de pessoal por trimestre. O imobilizado TD da CMH não entra na planilha: no 2T a linha sai zerada, e no 4T ficam de fora as duas previsões de R$ 50.000,00. R$ 7.000,00 de pessoal da CMH marcados SP no 4T ficam fora da Agency.
-- **No 3T de 2026 (planilha de 23/11, 19:40):** a coluna BH da Gerencial 26 tem R$ 96.140,46 de pessoal (linha 73) e R$ 1.463,89 de custo fixo (linha 72); no sistema, os dois ficam em "Sem regional". O imobilizado TD do 4T está também na DIV-058.
+- **No 3T de 2026 (planilha de 23/11, 19:40):** a coluna BH da Gerencial 26 tem R$ 96.140,46 de pessoal (linha 73) e R$ 1.463,89 de custo fixo (linha 72). O imobilizado TD do 4T está também na DIV-058.
+- **⚠️ Corrigido em 30/11/2026:** esta entrada dizia que, no sistema, os dois valores ficavam em "Sem regional". Não ficam. São linhas marcadas "BH" na coluna extra da DRE da Fin. Conta, que só existe em 2026: os R$ 96.140,46 são despesa com pessoal da CCH, na Doca, e os R$ 1.463,89 são custo fixo da California, no NE. O sistema e a Gerencial 26 os contam na Doca e no NE, e os totais batem; a Gerencial 26 os mostra também na coluna BH, que o sistema não tem.
 - **Qual vale:** o sistema. O valor da coluna BH fica em "Sem regional".
 
 ### DIV-021 · Coluna Doc. da BB Go Crazy
@@ -579,7 +603,7 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
 - **Para a gestão:** é a única diferença que muda o lucro líquido do 3T. O custo foi pago e está no resultado do job; um espaço a mais no Tipo faz a DRE da planilha não o enxergar.
 - **O que muda no Fechamento com a correção:** o lucro líquido do 3T da California passa de R$ 3.118.078,41 para R$ 3.113.278,41 (planilha de 23/11), igual ao sistema. Na planilha de 30/11 a linha é a 59481, e o lucro passa de R$ 2.947.001,11 para R$ 2.942.201,11. O regional e a consolidada não mudam (já contam o custo pelo job); a diferença da California na DIV-054 passa de −R$ 2.927,15 para +R$ 1.872,85.
 - **Situação:** aguarda a correção na planilha, por quem a mantém (Tiago, 30/11/2026: "Precisamos, por enquanto, apenas deixá-los registrados").
-- **O que corrigir (para quem mantém a planilha):** na aba Conta Santander Califórnia, trocar o Tipo da linha 59450 de `CO  3T 2026` para `CO 3T 2026` (um espaço). No 4T, o mesmo nas linhas 59433, 59836 a 59839 e 60406 (`CO  4T 2026` → `CO 4T 2026`).
+- **O que corrigir (para quem mantém a planilha):** na aba Conta Santander Califórnia, trocar o Tipo da linha 59450 (59481 na planilha de 29/11) de `CO  3T 2026` para `CO 3T 2026` (um espaço). No 4T, o mesmo nas linhas 59433, 59836 a 59839 e 60406 (`CO  4T 2026` → `CO 4T 2026`).
 
 ### DIV-057 · Trimestre do Tipo diferente do trimestre do job
 
