@@ -9600,3 +9600,9 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **O subtipo "998 · Pagamento a maior" fica fora da regra do subtipo único (decisão 251)** pela coluna `plano_contas_subtipos.uso_especifico`. Ele nasceu **inativo** (`995003`): ativar com `20261130995006` **só depois do deploy** do código; ativo antes, o código antigo deixaria as PPs sem o "Geral (provisório)" automático.
 - **Quem mexer no `desfazer_conciliacao`:** o pagamento a maior sai DEPOIS de listar as baixas a cancelar; apagar a saída antes aciona `trg_lancamento_desliga_a_linha` e a baixa do título fica sem cancelar (o topo da `995005` explica).
 
+## ⚠️ Nota de 2026-11-30 — o TD do lançamento avulso para o financeiro (decisão 285)
+
+- "Todas (TD)" aparecia desabilitada para o papel financeiro no lançamento avulso: a tabela `empresas_rateios_regionais` só era legível por administrador e rh. O mesmo valia para o TD das recorrências e para a regional na linha da Conciliação.
+- `20261130993001_financeiro_le_a_tabela_de_rateio.sql` (aplicada e conferida em 30/11): o financeiro passa a ler a tabela; gravar continua com administrador e rh.
+- Conferido no Sandbox: avulso sem nenhum anexo cria normalmente (AV-00014).
+
