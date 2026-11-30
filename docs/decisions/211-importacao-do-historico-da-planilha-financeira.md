@@ -2025,3 +2025,28 @@ perto de zero quando tudo entrar.
   3T com previsões: California R$ 2.716.612,18, CCH R$ 589.661,00, Hitlab
   R$ 1.926.208,67; o 2T e o 4T sobem pelo custo que sai. Ajuste de abertura da
   Santander GoCrazy: R$ 366.779,75.
+- **As 10 transferências de outubro que faltavam (30/11/2026, migration
+  `20261130980010`):** no Extrato dia a dia (banco × sistema), a corrente só
+  não fechava de 26 a 30/10 pelas varreduras de aplicação e resgate (California
+  Santander ↔ ContaMax, 5; BB California ↔ Rende Fácil, 2; Santander GoCrazy ↔
+  ContaMax, 2) e pelo resgate da XP GoCrazy de 30/10 (R$ 500.174,86). As outras
+  70 de outubro foram lançadas entre 28/10 e 02/11, antes de o início das contas
+  passar para 03/11; desde então `_efetivar_transferencia` recusa data anterior
+  ao saldo inicial, e a tela não tinha caminho. Decidido pelo Tiago ("Migration
+  única"): criar as 10 uma vez, como a regra do banco cria (transferência, duas
+  pernas, a perna da conta ligada à linha do banco, linha conciliada pela regra;
+  a da XP como "baixa", igual às outras da XP), com a auditoria da tela, sem a
+  trava da data. A regra não mudou. TR-00124 a TR-00133. Ajuste de abertura:
+  California Santander R$ 1.551.697,80 (ContaMax R$ 14.648,13), BB California
+  R$ 1.102.015,66 (Rende Fácil R$ 132.975,94), Santander GoCrazy
+  −R$ 101.488,64 (ContaMax R$ 68.516,98); conferido na tela.
+- **O que falta de outubro, conta a conta (banco − Extrato, 01/10 a 02/11):**
+  California Santander R$ 1.559.093,49 (NF 6354 R$ 1.595.697,28 em 26/10, à
+  espera da sessão das NFs; o resto, −R$ 36.603,79, são pagamentos só no DRE,
+  como as PPs não baixadas de 28/10, recebimentos de 29/10 só no DRE e resíduos
+  pequenos de lote); BB California R$ 1.234.991,60 (NF 6222 R$ 1.234.292,23 em
+  23/10 e NF 6233 R$ 720,54; o par BB + Rende Fácil antes de outubro fecha em
+  zero); Santander GoCrazy −R$ 24.878,13 (pagamentos pequenos de 01, 08 e
+  14/10); Santander Hitlab zero (só a data trocada 23↔26/10). As contas de
+  aplicação não têm extrato de outubro: a diferença delas por dia é a das
+  próprias transferências.

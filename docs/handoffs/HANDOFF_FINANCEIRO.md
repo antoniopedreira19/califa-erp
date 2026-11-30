@@ -9569,3 +9569,12 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
   O lucro do 3T caiu R$ 227.461,78 na California, R$ 58.354,44 na CCH e
   R$ 46.256,32 na Hitlab; o Fechamento segue com a cópia até a planilha ser
   corrigida.
+
+## ⚠️ Nota de 2026-11-30 — as 10 transferências de outubro que a tela recusava
+
+- Migration `20261130980010`: varreduras de 26 a 30/10 (corrente ↔ ContaMax e
+  Rende Fácil) e o resgate da XP GoCrazy de 30/10, criadas como a regra do
+  banco cria, sem a trava de data anterior ao início da conta (decisão do
+  Tiago, "Migration única"). TR-00124 a TR-00133, ligadas às linhas do banco.
+  `_efetivar_transferencia` segue recusando data antes do início: a exceção foi
+  só esta. Detalhe e o que falta de outubro na decisão 211.
