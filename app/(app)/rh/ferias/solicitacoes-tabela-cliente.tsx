@@ -7,6 +7,9 @@ import {
   X,
   CalendarClock,
   ClipboardList,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
 } from "lucide-react";
 import { tipoContratacaoLabel } from "@/lib/types";
 import type {
@@ -30,6 +33,10 @@ const ORDEM_STATUS: Partial<Record<FeriasLancamentoStatus, number>> = {
   reprovado: 6,
   cancelado: 7,
 };
+
+type SortCol = "default" | "nome" | "periodo" | "dias" | "created_at" | "status";
+type SortDir = "asc" | "desc";
+type SortState = { col: SortCol; dir: SortDir };
 
 type FiltroStatus =
   | "todos"
@@ -82,8 +89,20 @@ export function SolicitacoesTabelaCliente({ rows }: Props) {
   const router = useRouter();
   const [busca, setBusca] = React.useState("");
   const [filtro, setFiltro] = React.useState<FiltroStatus>("todos");
+  const [sort, setSort] = React.useState<SortState>({
+    col: "default",
+    dir: "asc",
+  });
   const [selecionada, setSelecionada] =
     React.useState<SolicitacaoRow | null>(null);
+
+  const toggleSort = React.useCallback((col: Exclude<SortCol, "default">) => {
+    setSort((atual) => {
+      if (atual.col !== col) return { col, dir: "asc" };
+      if (atual.dir === "asc") return { col, dir: "desc" };
+      return { col: "default", dir: "asc" };
+    });
+  }, []);
 
   // Contagens por status pros chips mostrarem badge
   const contagens = React.useMemo(() => {
@@ -109,16 +128,37 @@ export function SolicitacoesTabelaCliente({ rows }: Props) {
       if (termo && !r.nome.toLowerCase().includes(termo)) return false;
       return true;
     });
-    // Ordena pelo fluxo do pipeline (pendentes no topo, concluídos no fim).
-    // Status fora do fluxo (reprovado, cancelado, aguardando_financeiro
-    // legado) vão pro fim. Dentro do mesmo status, mais recente primeiro.
+    const mult = sort.dir === "asc" ? 1 : -1;
+    // Ordem padrão: fluxo do pipeline (pendentes no topo, concluídos no fim);
+    // dentro do mesmo status, data de início mais próxima primeiro.
+    if (sort.col === "default") {
+      return base.sort((a, b) => {
+        const oa = ORDEM_STATUS[a.status] ?? 99;
+        const ob = ORDEM_STATUS[b.status] ?? 99;
+        if (oa !== ob) return oa - ob;
+        return (a.data_inicio ?? "").localeCompare(b.data_inicio ?? "");
+      });
+    }
     return base.sort((a, b) => {
-      const oa = ORDEM_STATUS[a.status] ?? 99;
-      const ob = ORDEM_STATUS[b.status] ?? 99;
-      if (oa !== ob) return oa - ob;
-      return (b.created_at ?? "").localeCompare(a.created_at ?? "");
+      switch (sort.col) {
+        case "nome":
+          return a.nome.localeCompare(b.nome, "pt-BR") * mult;
+        case "periodo":
+          return (a.data_inicio ?? "").localeCompare(b.data_inicio ?? "") * mult;
+        case "dias":
+          return (a.dias - b.dias) * mult;
+        case "created_at":
+          return (a.created_at ?? "").localeCompare(b.created_at ?? "") * mult;
+        case "status": {
+          const oa = ORDEM_STATUS[a.status] ?? 99;
+          const ob = ORDEM_STATUS[b.status] ?? 99;
+          return (oa - ob) * mult;
+        }
+        default:
+          return 0;
+      }
     });
-  }, [rows, busca, filtro]);
+  }, [rows, busca, filtro, sort]);
 
   if (rows.length === 0) {
     return (
@@ -203,13 +243,50 @@ export function SolicitacoesTabelaCliente({ rows }: Props) {
             <table className="w-full text-xs">
               <thead className="bg-muted/20 border-b border-border">
                 <tr>
-                  <Th>Colaborador</Th>
+                  <Th>
+                    <SortBtn
+                      label="Colaborador"
+                      col="nome"
+                      sort={sort}
+                      onToggle={toggleSort}
+                    />
+                  </Th>
                   <Th>Alocação</Th>
-                  <Th>Período</Th>
-                  <Th align="center">Dias</Th>
+                  <Th>
+                    <SortBtn
+                      label="Período"
+                      col="periodo"
+                      sort={sort}
+                      onToggle={toggleSort}
+                    />
+                  </Th>
+                  <Th align="center">
+                    <SortBtn
+                      label="Dias"
+                      col="dias"
+                      sort={sort}
+                      onToggle={toggleSort}
+                      align="center"
+                    />
+                  </Th>
                   <Th>Tipo</Th>
-                  <Th>Solicitado em</Th>
-                  <Th align="center">Status</Th>
+                  <Th>
+                    <SortBtn
+                      label="Solicitado em"
+                      col="created_at"
+                      sort={sort}
+                      onToggle={toggleSort}
+                    />
+                  </Th>
+                  <Th align="center">
+                    <SortBtn
+                      label="Status"
+                      col="status"
+                      sort={sort}
+                      onToggle={toggleSort}
+                      align="center"
+                    />
+                  </Th>
                 </tr>
               </thead>
               <tbody>
@@ -355,6 +432,38 @@ function Th({
     >
       {children}
     </th>
+  );
+}
+
+function SortBtn({
+  label,
+  col,
+  sort,
+  onToggle,
+  align = "left",
+}: {
+  label: string;
+  col: Exclude<SortCol, "default">;
+  sort: SortState;
+  onToggle: (col: Exclude<SortCol, "default">) => void;
+  align?: "left" | "center";
+}) {
+  const ativo = sort.col === col;
+  const Icon = !ativo ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
+  const justify = align === "center" ? "justify-center" : "justify-start";
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(col)}
+      className={`inline-flex items-center gap-1 ${justify} w-full text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+        ativo
+          ? "text-foreground"
+          : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      <span>{label}</span>
+      <Icon className={`h-3 w-3 ${ativo ? "" : "opacity-50"}`} />
+    </button>
   );
 }
 
