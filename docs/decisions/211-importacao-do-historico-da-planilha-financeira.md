@@ -1822,3 +1822,28 @@ na planilha.
   previsões" (`historico_regional` com `p_previsoes`, migration
   `20261130980001_regional_do_historico_com_previsoes.sql`), para o
   fechamento do trimestre ler por competência, como o Fechamento.
+- **Recarregado em 30/11/2026 (02:45 a 02:48, pela tela, sessão do Tiago):**
+  as cinco cargas trocadas pela versão de 29/11 da planilha financeira,
+  porque o 3T mudou de novo nela.
+  1ª carga 56.715 movimentos, 3T 7.342, cauda 2.024, só DRE 419, previsões
+  5.166. Antes, a troca passava a ligação com a baixa só pela digital; a
+  migration `20261130980002_troca_passa_a_baixa_pelo_conteudo.sql` a passa
+  também pelo conteúdo (conta, valor, as 8 primeiras letras do fornecedor e
+  até 31 dias), como a ligação com o banco, porque a versão nova mudou a
+  digital de linhas com baixa e a troca seria recusada. As 88 ligações com
+  baixa passaram. Cauda: as 1.642 ligações com o banco ficaram (1.635 pela
+  digital e 7 pelo conteúdo). Previsões: 945 (935 pela digital, 6 pelo
+  conteúdo e 4 mantidas). No 3T, com previsões, o lucro líquido é de
+  R$ 2.942.201,11 na California (o Fechamento de 30/11 dá R$ 2.947.001,11:
+  só a DIV-056), R$ 648.015,44 na CCH (R$ 648.015,49 no Fechamento),
+  R$ 1.972.464,99 na Hitlab e −R$ 161.017,15 na Ventura, iguais. O
+  resultado por regional da CCH, com previsões, fecha com a DRE. As
+  diferenças com o regional e a consolidada do Fechamento estão no registro
+  (DIV-020, 054, 055, 057 e 058).
+- **As 4 previsões mantidas são do 4T** e não estão na planilha de 29/11: as
+  2 de 23/11 (crédito de R$ 254.003,51 em despesa administrativa e
+  R$ 90,43 de receita da CCH) e dois custos de 09/11 (R$ 4.830,00 e
+  R$ 14.030,57). Ficam até a conciliação decidir.
+- **Recarga das previsões leva a cauda e o só DRE junto:** a planilha muda o
+  3T e outubro entre versões; trocar só as previsões deixa as cargas em
+  versões diferentes, e a DRE do sistema deixa de bater com a da planilha.

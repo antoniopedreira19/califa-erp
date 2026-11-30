@@ -9472,3 +9472,15 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
   `authenticated`). Conferido com o dado real: CCH 3T com previsões, receita
   igual à DRE e projetos na Agency.
 
+## ⚠️ Nota de 2026-11-30 — o histórico recarregado pela planilha de 29/11 (fechamento do 3T)
+
+- As cinco cargas do histórico agora são da versão de 29/11 da planilha
+  financeira (decisão 211, "Recarregado em 30/11"). A DRE do 3T com
+  previsões bate com o Fechamento de 30/11 nas quatro empresas, menos os
+  R$ 4.800,00 da California (DIV-056, a corrigir na planilha).
+- Banco: migration `20261130980002_troca_passa_a_baixa_pelo_conteudo.sql`
+  (`historico_concluir_carga` passa a ligação com a baixa também pelo
+  conteúdo). As 88 ligações com baixa, as 1.642 da cauda com o banco e as
+  945 das previsões passaram.
+- Quem recarregar as previsões (conciliação) recarrega também a cauda e o só
+  DRE pela mesma versão, para as cargas não ficarem em versões misturadas.

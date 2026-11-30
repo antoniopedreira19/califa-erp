@@ -93,8 +93,8 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-054 | Fechamento 3T · A consolidada não fecha com as DREs | Omissão da planilha com prova | R$ 238.887,78 no lucro após investimentos | Decidido: a consolidada é a soma das DREs |
 | DIV-055 | Regional e Fechamento 3T · Custo da CCH pago pela XP California | Omissão da planilha com prova | R$ 242.299,11 no custo da Doca | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
 | DIV-056 | DRE 3T · Custo da California com o Tipo "CO  3T 2026" | Omissão da planilha com prova | R$ 4.800,00 no lucro líquido da California | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
-| DIV-057 | Regional e Fechamento 3T · Trimestre do Tipo diferente do trimestre do job | Omissão da planilha com prova | R$ 1.872,85 no custo de SP e R$ 10.388,96 na receita da Agency | Vale o Tipo; um caso pede decidir o trimestre |
-| DIV-058 | Regional e Fechamento 3T · Custo fixo TD da CCH marcado só na coluna Reg | Omissão da planilha com prova | R$ 23.630,07 no custo fixo geral da CCH | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
+| DIV-057 | Regional e Fechamento 3T · Trimestre do Tipo diferente do trimestre do job | Omissão da planilha com prova | R$ 1.872,85 no custo de SP e R$ 945,15 no do RJ (a receita da Agency foi corrigida em 30/11) | Vale o Tipo; um caso pede decidir o trimestre |
+| DIV-058 | Regional e Fechamento 3T · Regional da CCH marcada só na coluna Reg | Omissão da planilha com prova | R$ 23.630,07 de custo fixo TD, R$ 1.056,90 de despesa administrativa e R$ 205,38 de imobilizado | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
 
 ---
 
@@ -536,7 +536,7 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
 
 ### DIV-054 · Fechamento do 3T: a consolidada não fecha com as DREs da planilha
 
-- **Relatório:** Fechamento de 23/11, aba "DRE Califa + CCH + Hit + Vet", bloco de 2026 (linha 127), colunas do 3T (Z a AK), linha 187, "LUCRO LÍQUIDO APÓS INVESTIMENTOS".
+- **Relatório:** Fechamento de 23/11 (e de 30/11, abaixo), aba "DRE Califa + CCH + Hit + Vet", bloco de 2026 (linha 127), colunas do 3T (Z a AK), linha 187, "LUCRO LÍQUIDO APÓS INVESTIMENTOS".
 - **Diferença:** a consolidada dá R$ 5.892.357,23; as quatro abas DRE (California, CMH, HIT e Ventura) somam R$ 5.653.469,45. São R$ 238.887,78 a mais na consolidada.
 
 | Empresa | Consolidada (linha 187) | Aba DRE (lucro líquido) | Consolidada − DRE |
@@ -552,6 +552,7 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
   - **California:** o custo operacional da linha 143 (colunas AB a AF, pela Res. Jobs 2026) é R$ 14.845.241,22; a aba DRE, pelos Tipos, dá R$ 14.842.314,07. São R$ 2.927,15 a mais de custo na consolidada: os R$ 4.800,00 do Tipo com espaço duplo, que a Res. Jobs conta pelo job e a aba DRE não conta (DIV-056), menos R$ 1.872,85 de um custo com o Tipo do 3T num job do 4T, que a Res. Jobs põe no 4T (DIV-057).
 - **Qual vale:** as DREs de cada empresa. Decidido pelo Tiago em 23/11/2026: "a consolidade deve ser visivel, e sera fechada no msmo momento, por se tratar de nada mais do que a soma das partes". No sistema, a consolidada será a soma das quatro DREs (o relatório ainda não existe; entra nos ajustes do módulo de Relatórios).
 - **Para a gestão:** a consolidada da planilha é montada por outro caminho (as abas regionais e de jobs) e deixa de fora custos que a DRE de cada empresa conta, além de inverter a receita da Ventura. No sistema, a consolidada é a soma das empresas e não tem diferença com elas.
+- **No Fechamento de 30/11:** a consolidada dá R$ 5.635.280,40 e as quatro DREs, R$ 5.406.464,45 (+R$ 228.815,95). California −R$ 3.872,30: os R$ 4.800,00 da DIV-056 e os R$ 945,15 da DIV-057 que a Res. Jobs conta no 3T, menos os R$ 1.872,85 da DIV-057 que ela põe no 4T. CCH +R$ 266.388,25: o custo da XP (R$ 242.299,11, DIV-055) e R$ 24.892,35 da DIV-058 (custo fixo, despesa administrativa e imobilizado), menos a receita financeira (R$ 803,21); a receita da Res. Jobs passou a bater (DIV-057). Ventura −R$ 33.700,00, como antes.
 - **Até onde vai a consolidada:** ela para no lucro líquido após investimentos (linha 187). Os empréstimos e o mútuo entre as empresas ficam só nas DREs de cada empresa, abaixo do lucro líquido, no reinvestimento no caixa. Recomendação de 30/11, sem decisão nova: a consolidada do sistema soma as DREs até o lucro líquido, com o mesmo corte.
 - **Situação:** aguarda a correção na planilha, por quem a mantém.
 - **Para zerar na planilha:** tirar o sinal de menos da AK134; na CCH, fazer a consolidada ler a aba DRE CMH, ou incluir a XP California no custo da Res. Jobs CMH 2026 (DIV-055) e levar à Gerencial 26 o custo fixo que falta; na California, achar o custo de R$ 2.927,15 que a Res. Jobs 2026 tem a mais que os Tipos.
@@ -576,7 +577,7 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
 - **Outros trimestres:** no 4T, `CO  4T 2026` em 6 linhas da mesma aba, R$ 29.798,15: 5 saídas de um job do 4T (linhas 59433 e 59836 a 59839, de 18 e 23/11) e uma previsão de R$ 9.500,00 para 09/12 (linha 60406). Os outros casos de texto com espaço sobrando estão na DIV-015.
 - **Qual vale:** o sistema, que ignora o espaço a mais e conta o custo.
 - **Para a gestão:** é a única diferença que muda o lucro líquido do 3T. O custo foi pago e está no resultado do job; um espaço a mais no Tipo faz a DRE da planilha não o enxergar.
-- **O que muda no Fechamento com a correção:** o lucro líquido do 3T da California passa de R$ 3.118.078,41 para R$ 3.113.278,41, igual ao sistema. O regional e a consolidada não mudam (já contam o custo pelo job); a diferença da California na DIV-054 passa de −R$ 2.927,15 para +R$ 1.872,85.
+- **O que muda no Fechamento com a correção:** o lucro líquido do 3T da California passa de R$ 3.118.078,41 para R$ 3.113.278,41 (planilha de 23/11), igual ao sistema. Na planilha de 30/11 a linha é a 59481, e o lucro passa de R$ 2.947.001,11 para R$ 2.942.201,11. O regional e a consolidada não mudam (já contam o custo pelo job); a diferença da California na DIV-054 passa de −R$ 2.927,15 para +R$ 1.872,85.
 - **Situação:** aguarda a correção na planilha, por quem a mantém (Tiago, 30/11/2026: "Precisamos, por enquanto, apenas deixá-los registrados").
 - **O que corrigir (para quem mantém a planilha):** na aba Conta Santander Califórnia, trocar o Tipo da linha 59450 de `CO  3T 2026` para `CO 3T 2026` (um espaço). No 4T, o mesmo nas linhas 59433, 59836 a 59839 e 60406 (`CO  4T 2026` → `CO 4T 2026`).
 
@@ -587,25 +588,29 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
   1. **California, custo de R$ 1.872,85.** Conta Santander Califórnia, linha 41884, saída de 03/02/2026, com o Tipo `CO 3T 2026` e o job "Pagamentos Atrasados SP 4T 2026" (Res. Jobs 2026, linha 676, 100% SP). Até a planilha de 01/11 a linha era `DA 1T 2026`, despesa administrativa; entre 01/11 e 16/11 ela passou a custo do 3T no job de pagamentos atrasados do 4T. A aba DRE conta o custo no 3T; o regional e a consolidada, no 4T.
   2. **CCH, receita de R$ 10.388,96.** O job "Educbank - Site MVP 4T 2026" (Res. Jobs CMH 2026, linha 180, 100% Agency) tem "3T" na coluna B, e as receitas dele têm o Tipo `CMH REC 4T 2026`. A DRE CMH conta a receita no 4T. A DRE CMH Regional conta no 3T, na Agency: a linha 209 é `=SUMIFS('Res. Jobs CMH 2026'!AM$3:AM$371,…$F$3:$F$371,"CONT",…$B$3:$B$371,"3T")`. A própria planilha marca a diferença: a célula P205 da DRE CMH Regional é `=9029821-P208`, −R$ 10.399,81. O imposto teórico da Agency (R$ 2.028,97) e o benefício da Agency e da Doca acompanham essa receita.
   - Na planilha financeira de 23/11 (19:40), a linha 178 da Res. Jobs CMH 2026 ("Colgate - Palmolive Live Extra 4T 2026", R$ 9.127,63, AON, Agency) também tem "3T" na coluna B e receita com o Tipo do 4T. No Fechamento das 19:43 ela ainda estava sem trimestre e sem serviço; na atualização seguinte, a receita da Agency no 3T sobe mais R$ 9.127,63 na planilha.
+  3. **California, custo de R$ 945,15 (planilha de 30/11).** Conta Santander Califórnia, linhas 56545 (R$ 530,05) e 56546 (R$ 415,10), de 05/10/2026, com o Tipo `CO 4T 2026` num job do 3T (Res. Jobs 2026, linha 584, 100% RJ). A aba DRE conta no 4T; o regional e a consolidada, no 3T, no RJ.
+- **Corrigido na planilha de 30/11:** as linhas 178 e 180 da Res. Jobs CMH 2026 passaram a "4T". A receita da Agency no 3T bate com o sistema.
 - **Outros trimestres:** na CCH, R$ 363,87 com o Tipo `CMH CO 4T 2026` num job do 2T (Conta Santander Califórnia, linha 60452; Res. Jobs CMH 2026, linha 22): é a diferença do custo da Agency no 2T no regional. Na California, R$ 1.000,00 com o Tipo `CO 4T 2026` num job do 1T (linhas 60023 e 60024; Res. Jobs 2026, linha 243).
 - **Qual vale:** o Tipo, como a aba DRE da planilha (decisão 211, uma regra só por linha). O sistema põe o lançamento no trimestre do Tipo e na regional pela divisão do job, e o regional fecha com a DRE.
 - **Para a gestão:** o mesmo lançamento aparece num trimestre na DRE e em outro no resultado por regional. O total do ano não muda.
 - **Situação:** aguarda a correção na planilha, por quem a mantém. No caso 1, falta decidir o trimestre: se o custo é do 4T (um pagamento atrasado), o lucro líquido do 3T da California sobe R$ 1.872,85, na planilha e no sistema.
 - **O que corrigir (para quem mantém a planilha):**
   1. Conta Santander Califórnia, linha 41884: se o custo é do 3T, trocar o job por um job do 3T; se é do 4T, trocar o Tipo para `CO 4T 2026`.
-  2. Res. Jobs CMH 2026, linhas 178 e 180: trocar "3T" por "4T" na coluna B.
+  2. Res. Jobs CMH 2026, linhas 178 e 180: feito na planilha de 30/11.
   3. Conta Santander Califórnia, linhas 60452 (CCH, 2T) e 60023 e 60024 (California, 1T): alinhar o Tipo ao trimestre do job, ou o job ao do Tipo.
+  4. Conta Santander Califórnia, linhas 56545 e 56546: se o custo é do 3T, trocar o Tipo para `CO 3T 2026`; se é do 4T, trocar o job.
 
-### DIV-058 · Custo fixo TD da CCH marcado só na coluna Reg
+### DIV-058 · Regional da CCH marcada só na coluna Reg
 
 - **O que é:** duas saídas de 05/10/2026 na Conta Santander Califórnia, linhas 56502 (R$ 21.964,49) e 56516 (R$ 1.665,58), com o Tipo `CMH CF 3T 2026`, "TD" na coluna Reg (L) e a coluna Reg CMH (M) vazia. São R$ 23.630,07 de custo fixo da CCH a ratear entre as regionais.
 - **Onde a planilha conta:** na aba DRE CMH, que soma pelo Tipo.
 - **Onde não conta:** na Gerencial 26. O custo fixo geral da CCH no 3T (linha 79, células Q79 e R79) é `=-(SUMIFS('Conta Santander Califórnia'!$C:$C,…$J:$J,"CMH CF 3T 2026",…$M:$M,"TD")+…)*Q133`, somando cinco contas: a linha sem "TD" na coluna M fica de fora. A DRE CMH Regional e a consolidada do Fechamento leem da Gerencial 26, e nas duas o custo some (DIV-054).
 - **Outros trimestres:** com o TD só na coluna L, R$ 374,70 de custo fixo no 1T e R$ 124,90 no 2T (BB Go Crazy, linhas 120, 126, 128 e 132); no 4T, R$ 2.854,24 de custo fixo (Conta California BB, linhas 44177 e 44277), os R$ 100.000,00 de imobilizado da DIV-020 (linhas 44564 e 44683, previsões) e R$ 461.914,00 de participação nos lucros (linha 44893, previsão).
+- **A mesma marca com regional (planilha de 30/11):** três linhas da CCH de 05/10/2026 na Conta Santander Califórnia têm "NE" na coluna Reg e a coluna M vazia (nas outras 1.861 linhas da CCH de 2026 com "NE", a coluna M diz "DOC"): R$ 879,90 (linha 56542) e R$ 177,00 (56552) de despesa administrativa e R$ 205,38 de imobilizado (56550). O regional da planilha separa a CCH pela coluna M e as deixa de fora; com elas, a diferença da CCH na consolidada (DIV-054) fecha no centavo. O imobilizado aparece no resultado por regional como −R$ 205,38 na Doca. Na planilha de 30/11, as duas de custo fixo TD estão nas linhas 56504 e 56518 (as linhas andam a cada versão).
 - **Qual vale:** o sistema, que lê o TD da coluna Reg e o rateia pelo percentual do ano.
 - **Para a gestão:** o custo foi pago e está na DRE da CCH. A marca de rateio está numa coluna, e a fórmula do resultado por regional olha outra.
 - **Situação:** aguarda a correção na planilha, por quem a mantém.
-- **O que corrigir (para quem mantém a planilha):** pôr "TD" na coluna M (Reg CMH) das linhas 56502 e 56516 da Conta Santander Califórnia; no 1T, 2T e 4T, o mesmo nas linhas citadas acima.
+- **O que corrigir (para quem mantém a planilha):** pôr "TD" na coluna M (Reg CMH) das linhas de custo fixo (56504 e 56518 na planilha de 30/11) e "DOC" nas linhas 56542, 56550 e 56552; no 1T, 2T e 4T, o mesmo nas linhas citadas acima.
 
 ---
 
