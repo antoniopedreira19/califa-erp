@@ -9495,3 +9495,10 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Previsões:** custo previsto = notas dos veículos em A · Repasse e das plataformas em B; imposto previsto com o do digital por fora (`imposto_do_digital`). Textos dos cards ajustados.
 - **`vw_job_rentabilidade`:** o modelo efetivo no lugar de `cat.modelo_planilha`; imposto previsto e realizado do digital linha a linha; custo realizado das linhas B das plataformas pelas PPs, como o A · Repasse.
 - **Conferido no Sandbox (TET-1009/26):** recebimento previsto R$ 8.178,58, custo previsto R$ 5.000,00, impostos R$ 1.597,28, rentabilidade R$ 1.581,30 (8,70%).
+
+## ⚠️ Nota de 2026-11-30 — a previsão paga pela PP antes do valor (decisão 289)
+
+- **Banco:** `_historico_previsoes_pagas` casa primeiro pela PP citada na planilha (a linha do banco inteira, ou a baixa de PP já conciliada, até 31 dias, a mais próxima) e só depois pelo valor, como antes (`20261130970001`). Sem trava de "PP diferente" no valor: a planilha erra o código da PP às vezes.
+- **Efeito:** o "Com previsões" do DRE e do regional não muda; mudam o realizado, a rentabilidade dos jobs e o fluxo. Em 30/11, 701 linhas pagas (eram 694) antes da conciliação refeita; 726 depois.
+- **Conciliação refeita na California Santander (30/11, pelas ações da tela, login do Tiago):** desfeitas as ligações e baixas por valor que prendiam linhas de PIX em lote; refeitos pelo fornecedor inteiro os PIX de 09/11, 23/11 e 24/11 (planilha, mistas e baixas), mais a Cortina (PP-01410 + PP-01402; o "PP01412" da planilha é a PP-01402) e a PHC (as 6 PPs de 25/11). Pendentes de 09 a 24/11: 59 linhas (−1.274.449,75) → 48 (−376.460,93).
+- **Ficam para depois:** Alecal, Sodexo e Ambicap (PPs em avaliação), Arena (PP-00630 com outro valor; PP-00626 rejeitada), Community (PP-00723 de 2.000 paga por 1.754), XPTO (−33.400; a planilha cita a PP-00864, que é de outro fornecedor) e as linhas de 09/11 com mais de um candidato do mesmo valor (pedem o comprovante do lote).
