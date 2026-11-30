@@ -12,12 +12,14 @@ import { HeaderColaborador } from "./_components/header-colaborador";
 import { TabsNav, type AbaColaborador } from "./_components/tabs-nav";
 import { TabVinculos } from "./_components/tab-vinculos";
 import { TabDependentes } from "./_components/tab-dependentes";
+import { TabDescontos } from "./_components/tab-descontos";
 import { TabBreakdown } from "./_components/tab-breakdown";
 
 export const dynamic = "force-dynamic";
 
 function normalizarTab(valor: string | undefined): AbaColaborador {
   if (valor === "dependentes") return "dependentes";
+  if (valor === "descontos") return "descontos";
   if (valor === "breakdown") return "breakdown";
   return "vinculos";
 }
@@ -98,6 +100,14 @@ export default async function ColaboradorBeneficiosPage({
         <TabDependentes
           dependentes={dependentes}
           vinculosAtivos={vinculosAtivos}
+        />
+      )}
+
+      {tab === "descontos" && (
+        <TabDescontos
+          vinculos={vinculos}
+          breakdown={breakdown}
+          tipoContratacao={colaborador.tipo_contratacao ?? null}
         />
       )}
 

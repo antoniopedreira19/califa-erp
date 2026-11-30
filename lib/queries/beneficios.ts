@@ -4,6 +4,7 @@ import type {
   BeneficioCustoMensalLinha,
   BeneficioTipo,
   BeneficioModoCusteio,
+  FolhaDescontoLado,
   FechamentoRow,
   FechamentoDetalhe,
   BeneficioFechamentoLinha,
@@ -151,6 +152,8 @@ export interface VinculoDoColaborador {
   observacao: string | null;
   valor_colaborador_override: number | null;
   override_motivo: string | null;
+  desconto_titular_em: FolhaDescontoLado;
+  desconto_deps_em: FolhaDescontoLado;
 }
 
 /**
@@ -167,6 +170,7 @@ export async function listarVinculosDoColaborador(args: {
     .select(
       `id, modo_custeio, data_inicio, data_fim, observacao,
        valor_colaborador_override, override_motivo,
+       desconto_titular_em, desconto_deps_em,
        beneficio:beneficios ( id, nome, tipo )`,
     )
     .eq("tenant_id", args.tenantId)
@@ -183,6 +187,8 @@ export async function listarVinculosDoColaborador(args: {
     observacao: string | null;
     valor_colaborador_override: number | string | null;
     override_motivo: string | null;
+    desconto_titular_em: FolhaDescontoLado;
+    desconto_deps_em: FolhaDescontoLado;
     beneficio: { id: string; nome: string; tipo: BeneficioTipo } | null;
   };
   return (data as unknown as Row[] | null ?? []).map((r) => ({
@@ -199,6 +205,8 @@ export async function listarVinculosDoColaborador(args: {
         ? null
         : Number(r.valor_colaborador_override),
     override_motivo: r.override_motivo,
+    desconto_titular_em: r.desconto_titular_em,
+    desconto_deps_em: r.desconto_deps_em,
   }));
 }
 

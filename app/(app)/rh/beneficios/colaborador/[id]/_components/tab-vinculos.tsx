@@ -11,7 +11,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { VinculoDoColaborador } from "@/lib/queries/beneficios";
-import type { BeneficioCustoMensalLinha, BeneficioModoCusteio } from "@/lib/types";
+import type {
+  BeneficioCustoMensalLinha,
+  BeneficioModoCusteio,
+} from "@/lib/types";
+import { regimeDescontoLabelCurto } from "@/lib/types";
 import { coresBeneficio } from "@/lib/beneficios/cores";
 import {
   editarVinculo,
@@ -139,6 +143,14 @@ function LinhaVinculo({
   const valorPadraoColaborador = breakdown
     ? Number(breakdown.valor_desconto_padrao)
     : null;
+  const regimeCurto = regimeDescontoLabelCurto({
+    titular: vinculo.desconto_titular_em,
+    deps: vinculo.desconto_deps_em,
+  });
+  const regimeEhPj =
+    vinculo.desconto_titular_em === "pj" && vinculo.desconto_deps_em === "pj";
+  const regimeEhClt =
+    vinculo.desconto_titular_em === "clt" && vinculo.desconto_deps_em === "clt";
   const [novoModo, setNovoModo] = useState<BeneficioModoCusteio>(
     vinculo.modo_custeio,
   );
@@ -220,6 +232,7 @@ function LinhaVinculo({
     });
   }
 
+
   return (
     <div
       className={`rounded-xl border p-4 shadow-soft ${
@@ -237,6 +250,24 @@ function LinhaVinculo({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-foreground">
                 {vinculo.beneficio_nome}
+              </span>
+              <span
+                className={
+                  regimeEhPj
+                    ? "inline-flex items-center rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800"
+                    : regimeEhClt
+                    ? "inline-flex items-center rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800"
+                    : "inline-flex items-center rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-800"
+                }
+                title={
+                  regimeEhPj
+                    ? "Desconta na folha PJ do sistema"
+                    : regimeEhClt
+                    ? "Contabilidade desconta — sistema não aplica"
+                    : `Titular na ${vinculo.desconto_titular_em.toUpperCase()} · Deps na ${vinculo.desconto_deps_em.toUpperCase()}`
+                }
+              >
+                Desconto: {regimeCurto}
               </span>
               {vinculo.valor_colaborador_override !== null && (
                 <span
@@ -443,30 +474,47 @@ function BreakdownValores({ breakdown }: { breakdown: BeneficioCustoMensalLinha 
   const descontoTitular = Number(breakdown.valor_colaborador_titular);
   const descontoDeps = Number(breakdown.valor_dependentes_total);
   const descontoTotal = Number(breakdown.valor_desconto_folha_total);
+  const descontoFolhaPj = Number(breakdown.valor_colaborador_folha_pj);
   const qtdDeps = Number(breakdown.qtde_dependentes);
+  const titularEm = breakdown.desconto_titular_em;
+  const depsEm = breakdown.desconto_deps_em;
+  const ambosPj = titularEm === "pj" && depsEm === "pj";
+  const ambosClt = titularEm === "clt" && depsEm === "clt";
 
   return (
-    <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-border bg-muted/20 px-4 py-3 text-xs sm:grid-cols-4">
-      <ValorItem
-        label="Custo empresa"
-        valor={custoEmpresa}
-        tom="empresa"
-      />
-      <ValorItem
-        label="Desconto titular"
-        valor={descontoTitular}
-        tom="colab"
-      />
-      <ValorItem
-        label={`Desconto dependentes${qtdDeps ? ` (${qtdDeps})` : ""}`}
-        valor={descontoDeps}
-        tom="colab"
-      />
-      <ValorItem
-        label="Desconto total folha"
-        valor={descontoTotal}
-        tom="total"
-      />
+    <div className="mt-3 space-y-2 rounded-lg border border-border bg-muted/20 px-4 py-3 text-xs">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-5">
+        <ValorItem label="Custo empresa" valor={custoEmpresa} tom="empresa" />
+        <ValorItem
+          label={`Titular (${titularEm.toUpperCase()})`}
+          valor={descontoTitular}
+          tom="colab"
+        />
+        <ValorItem
+          label={`Deps (${depsEm.toUpperCase()})${qtdDeps ? ` · ${qtdDeps}` : ""}`}
+          valor={descontoDeps}
+          tom="colab"
+        />
+        <ValorItem label="Desconto total" valor={descontoTotal} tom="total" />
+        <ValorItem
+          label={
+            ambosClt
+              ? "Folha PJ (nada)"
+              : ambosPj
+              ? "Folha PJ"
+              : "Folha PJ (parcial)"
+          }
+          valor={descontoFolhaPj}
+          tom={descontoFolhaPj > 0 ? "folhaPj" : "colabMuted"}
+        />
+      </div>
+      {!ambosPj && (
+        <p className="text-[11px] text-muted-foreground">
+          {ambosClt
+            ? "Contabilidade envia o líquido já descontado — sistema não aplica nada na folha PJ."
+            : `Parte do ${titularEm === "clt" ? "titular" : "dependentes"} fica na contabilidade. O restante desce na folha PJ.`}
+        </p>
+      )}
     </div>
   );
 }
@@ -478,13 +526,17 @@ function ValorItem({
 }: {
   label: string;
   valor: number;
-  tom: "empresa" | "colab" | "total";
+  tom: "empresa" | "colab" | "total" | "folhaPj" | "colabMuted";
 }) {
   const cor =
     tom === "empresa"
       ? "text-emerald-700"
       : tom === "colab"
       ? "text-amber-700"
+      : tom === "folhaPj"
+      ? "text-sky-700 font-semibold"
+      : tom === "colabMuted"
+      ? "text-muted-foreground"
       : "text-foreground font-semibold";
   return (
     <div className="flex flex-col gap-0.5">

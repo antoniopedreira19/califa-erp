@@ -523,6 +523,7 @@ export type AuditAction =
   | "beneficio.vinculo.editado"
   | "beneficio.vinculo.override_definido"
   | "beneficio.vinculo.override_removido"
+  | "beneficio.vinculo.regime_alterado"
   | "beneficio.dependente.criado"
   | "beneficio.dependente.editado"
   | "beneficio.dependente.desativado"

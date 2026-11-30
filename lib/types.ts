@@ -6634,12 +6634,36 @@ export interface BeneficioCustoMensalLinha {
   valor_colaborador_titular: number;
   qtde_dependentes: number;
   valor_dependentes_total: number;
-  /** Já reflete o override quando existe. */
+  /** Já reflete o override quando existe. Visão CONCEITUAL — o que o colaborador paga, independente de onde desconta. */
   valor_desconto_folha_total: number;
   /** O que o colaborador pagaria se não houvesse override. */
   valor_desconto_padrao: number;
   tem_override: boolean;
   override_motivo: string | null;
+  /** Em qual folha o titular desconta. */
+  desconto_titular_em: FolhaDescontoLado;
+  /** Em qual folha os dependentes descontam. */
+  desconto_deps_em: FolhaDescontoLado;
+  /** Parte que de fato desconta na folha PJ do sistema. */
+  valor_colaborador_folha_pj: number;
+}
+
+export type BeneficiosDescontamEm = "pj" | "clt" | "split_titular_clt_deps_pj";
+
+/** Enum novo (binario) do lado do desconto por parte (titular vs deps). */
+export type FolhaDescontoLado = "pj" | "clt";
+
+export function folhaDescontoLadoLabel(l: FolhaDescontoLado): string {
+  return l === "pj" ? "Folha PJ (sistema desconta)" : "Folha CLT (contabilidade)";
+}
+
+export function regimeDescontoLabelCurto(args: {
+  titular: FolhaDescontoLado;
+  deps: FolhaDescontoLado;
+}): string {
+  if (args.titular === args.deps) return args.titular === "pj" ? "PJ" : "CLT";
+  if (args.titular === "clt" && args.deps === "pj") return "Titular CLT · Deps PJ";
+  return "Titular PJ · Deps CLT";
 }
 
 /**

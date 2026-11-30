@@ -303,6 +303,71 @@ export async function editarVinculo(
   return { ok: true, id: d.vinculoId };
 }
 
+const mudarDescontoSchema = z.object({
+  vinculoId: z.string().uuid(),
+  descontoTitularEm: z.enum(["pj", "clt"]),
+  descontoDepsEm: z.enum(["pj", "clt"]),
+});
+
+export async function mudarDescontoBeneficio(
+  input: z.input<typeof mudarDescontoSchema>,
+): Promise<ActionResult> {
+  const session = await requireSession();
+  const bloqueio = assertRh(session.activeRole);
+  if (bloqueio) return bloqueio;
+
+  const parsed = mudarDescontoSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+  const d = parsed.data;
+
+  const supabase = createClient();
+  const { data: vinc } = await supabase
+    .from("colaborador_beneficio")
+    .select("id, colaborador_id, beneficio_id, desconto_titular_em, desconto_deps_em, data_fim")
+    .eq("id", d.vinculoId)
+    .eq("tenant_id", session.activeTenant.id)
+    .maybeSingle();
+  if (!vinc) return { ok: false, message: "Vínculo não encontrado." };
+  if (vinc.data_fim) {
+    return { ok: false, message: "Vínculo encerrado não muda regime." };
+  }
+  if (
+    vinc.desconto_titular_em === d.descontoTitularEm &&
+    vinc.desconto_deps_em === d.descontoDepsEm
+  ) {
+    return { ok: false, message: "A escolha já é a atual." };
+  }
+
+  const { error } = await supabase
+    .from("colaborador_beneficio")
+    .update({
+      desconto_titular_em: d.descontoTitularEm,
+      desconto_deps_em: d.descontoDepsEm,
+    })
+    .eq("id", d.vinculoId);
+  if (error) return { ok: false, message: `Erro ao salvar: ${error.message}` };
+
+  await logAuditEvent({
+    acao: "beneficio.vinculo.regime_alterado",
+    tenantId: session.activeTenant.id,
+    entidadeTipo: "colaborador_beneficio",
+    entidadeId: d.vinculoId,
+    metadata: {
+      colaborador_id: vinc.colaborador_id,
+      beneficio_id: vinc.beneficio_id,
+      titular_anterior: vinc.desconto_titular_em,
+      titular_novo: d.descontoTitularEm,
+      deps_anterior: vinc.desconto_deps_em,
+      deps_novo: d.descontoDepsEm,
+    },
+  });
+
+  revalidatePath("/rh/beneficios");
+  return { ok: true, id: d.vinculoId };
+}
+
 const definirOverrideSchema = z.object({
   vinculoId: z.string().uuid(),
   valor: z.number().min(0, "Valor não pode ser negativo.").max(100000),
