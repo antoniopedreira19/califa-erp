@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { jobDaCauda, linhaDeJob, linhaDeMovimento, linhasDeSaldo, linhasDoRateio, dentroDoCorte, movimentoDaCauda, separarCaudaESoDre, type FonteDoRateio, type LinhaLida } from "./empacotar";
+import { aliquotaDaPlanilha, jobDaCauda, linhaDeJob, linhaDeMovimento, linhasDeSaldo, linhasDoRateio, dentroDoCorte, movimentoDaCauda, separarCaudaESoDre, type FonteDoRateio, type LinhaLida } from "./empacotar";
 import {
   COLUNAS_DO_PACOTE,
   FORMATO_DO_PACOTE,
@@ -129,6 +129,18 @@ test("job: a regional TD vira todas, sem regional", () => {
   assert.equal(r.linha.regional_todas, true);
   assert.equal(r.linha.chave, "evento:JOB EXEMPLO 1T 2026");
   assert.equal(r.linha.cliente_sigla, "EXE");
+  // Sem as colunas da planilha, a alíquota da planilha fica nula.
+  assert.equal(r.linha.imposto_planilha_percentual, null);
+  const comImposto = linhaComoObjeto("jobs", linhaDeJob({ ...job, planilha_receita: "1000", planilha_imposto: "165.3" }));
+  assert.ok(comImposto.ok);
+  assert.equal(comImposto.linha.imposto_planilha_percentual, 0.1653);
+});
+
+test("a alíquota da planilha: IMPOSTO ÷ TOTAL RECEITA, nula sem receita", () => {
+  assert.equal(aliquotaDaPlanilha("8575.73094", "192974.07"), 0.0444398097);
+  assert.equal(aliquotaDaPlanilha("0", "0"), null);
+  assert.equal(aliquotaDaPlanilha("", "1000"), null);
+  assert.equal(aliquotaDaPlanilha(undefined, "1000"), null);
 });
 
 test("linha que não serve: campo a menos ou formato errado", () => {

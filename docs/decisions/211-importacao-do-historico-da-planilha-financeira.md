@@ -23,7 +23,9 @@ da DRE, e o seletor mostra também as previsões. Revista em 23/11/2026 para o
 fechamento do 3T: as cinco cargas trocadas pela mesma versão da planilha, e o
 fechamento lê a DRE com previsões (seção "O fechamento do 3T"). Revista em
 30/11/2026: a DRE consolidada em Relatórios, com o total até o lucro líquido
-(seção "A DRE consolidada em Relatórios").
+(seção "A DRE consolidada em Relatórios"), e os relatórios do Fechamento,
+com o rateio da California e o imposto da Hitlab e da Ventura como o
+Fechamento (seção "Os relatórios do Fechamento em Relatórios").
 **Quem decidiu:** Tiago, no plano "Importação do histórico financeiro"
 (página privada de 25/10/2026), com as respostas D1, D2 e D3 dadas no mesmo
 dia: "Aprovo D1, D2 e D3 como você recomendou".
@@ -367,11 +369,21 @@ não existem: a tela não deixa carregar enquanto elas não forem criadas (A2).
   já liga as duas para as próximas cargas. Outro código de outra empresa (o
   "RJ" numa linha da CMH, ou o "NE" da divisão de um job da California) fica
   sem regional.
-- **Onde as abas Gerencial fogem da regra, o relatório não as segue:** a
-  despesa administrativa e a comercial vêm ora pela regional, ora pelo total
-  da DRE vezes o percentual; a perda e os juros, pelo total da DRE vezes o
-  percentual. Aqui, todos pela regional de cada lançamento e o TD pelo
-  percentual: a perda de 2024 não tem regional e fica em "Sem regional".
+- **Onde as abas Gerencial fogem da regra:** a despesa administrativa e a
+  comercial vêm ora pela regional, ora pelo total da DRE vezes o percentual;
+  a perda e os juros, pelo total da DRE vezes o percentual. Na CCH, o
+  relatório segue a regional de cada lançamento e o TD pelo percentual. **Na
+  California, desde 30/11/2026, a despesa de marketing, a administrativa, a
+  comercial, a receita financeira e os juros e empréstimos vão todos pelo
+  percentual do ano, mesmo com regional, como o Fechamento** (seção "Os
+  relatórios do Fechamento em Relatórios"); a perda de 2024 continua sem
+  regional e fica em "Sem regional".
+  - ⚠️ **Revisto em 30/11/2026.** Até então, na California também valia a
+    regional de cada lançamento (a regra decidida em 26/10). O Tiago escolheu
+    seguir o Fechamento nos relatórios do Fechamento, e a regra passou a valer
+    também no Resultado por regional. Nos anos em que a Gerencial usa a
+    regional para a administrativa e a comercial, o sistema agora difere dela
+    nessas duas linhas; o total de cada linha não muda.
 - **O rateio de cada ano fica à vista:** o do ano em cima da tabela, com a
   célula da planilha de onde veio, e o de todos os anos ao abrir. Revisar fica
   para o futuro, sem perder o registro da planilha.
@@ -635,6 +647,72 @@ o relatório ganhou:
   DIV-057 e a DIV-058 dentro dela. Por empresa: California −R$ 945,15, CCH
   +R$ 266.388,30, Hitlab igual, Ventura −R$ 33.700,00 (somadas, um centavo
   abaixo do total, de frações das células da planilha).
+
+### Os relatórios do Fechamento em Relatórios (30/11/2026)
+
+Pedido: os relatórios que a planilha de Fechamento usa para fechar o
+trimestre. O Tiago aprovou o protótipo (página privada "Relatórios do
+Fechamento", 30/11/2026) com as opções recomendadas: "Seguir as
+recomendadas". São cinco cartões em Relatórios, depois da DRE consolidada,
+nesta ordem, só para admin e financeiro, com ano, período e "Só realizado /
+Com previsões":
+
+| Relatório | Endereço | O que mostra (como o Fechamento) |
+|---|---|---|
+| Consolidada por regional | `/relatorios/consolidada-regional-historico` | As linhas do Resultado por regional com as colunas NE, NO, SP, SS, RJ, Agency, Doca, Hitlab, Ventura e o Total (aba "DRE Califa + CCH + Hit + Vet", linhas 130 a 187) |
+| Faturamento por serviço | `/relatorios/servicos-historico` | Faturamento, imposto sem o benefício, custo, resultado e margem de Ativação/Conteúdo, Mídia, Always On e Fee, por regional (linhas 133 a 155) |
+| Imposto e benefício por regional | `/relatorios/imposto-historico` | Faturamento, imposto teórico, benefício do ISS e do PERSE e imposto pago, com o percentual (linhas 138 e 174) |
+| SG&A por regional | `/relatorios/sga-historico` | Gastos fixos próprios da regional e gerais rateados (linhas 156 a 170) |
+| Projetos proprietários | `/relatorios/projetos-historico` | Um projeto por linha: a Copa inteira, cada job da CCH, com o trimestre, a divisão e o resultado (linhas 182 a 186 e 194 a 197) |
+
+**As regras escolhidas:**
+
+- **Colunas como o Fechamento.** A Hitlab e a Ventura não têm regional: cada
+  uma é uma coluna, com as mesmas linhas, e o Total fecha com a DRE
+  consolidada no lucro após investimento.
+- **Rateio da California como o Fechamento:** a despesa de marketing, a
+  administrativa, a comercial, a receita financeira e os juros vão pelo
+  percentual do ano, mesmo com regional (`peloPercentual` em
+  `EMPRESAS_DO_REGIONAL`). Vale também para o Resultado por regional (acima).
+- **Imposto da Hitlab e da Ventura como o Fechamento:** a Hitlab pela
+  alíquota de cada job na planilha (a coluna IMPOSTO ÷ a TOTAL RECEITA das
+  abas Res. Jobs HTLB, que as linhas 139 a 142 de 2025 e 2026 somam); a
+  Ventura pelo imposto pago. O benefício é o teórico menos o pago, e o lucro
+  não muda. Em 2024, o Fechamento usa o imposto pago também na Hitlab; o
+  sistema usa a alíquota da planilha em todos os anos.
+- **Serviço:** a coluna SERV. das abas Res. Jobs, com o texto de cada empresa
+  num serviço só (Atv/Cont e CONT; Mídia e MÍDIA; AON; Fee e FEE). Outro
+  texto, ou lançamento sem job, fica em "Sem serviço". Os serviços fecham no
+  centavo com as linhas de cima, coluna a coluna.
+- **SG&A:** próprio é o lançamento com a regional; rateado, o TD. Com a regra
+  acima, a California não tem marketing, administrativa nem comercial
+  próprios.
+- **Projetos:** o imposto é o teórico, e o benefício, a parte do benefício do
+  trimestre que cabe ao faturamento do projeto (a mesma do bloco de projetos
+  do Resultado por regional).
+
+**De onde sai:** a função `historico_fechamento` (migration
+`20261130980005_historico_fechamento.sql`), igual a `historico_regional`
+com o serviço e o nome do job que a planilha não divide, e o imposto pela
+alíquota da planilha; a coluna nova `historico_jobs.imposto_planilha_percentual`
+(migration `20261130980004_historico_imposto_da_planilha_por_job.sql`, que a
+preenche nas cargas ativas pelos jobs das abas Res. Jobs HTLB da planilha de
+29/11 e passa a gravá-la nas próximas cargas). A conta fica em
+`lib/historico-financeiro/fechamento.ts`, sobre `montarRegional`.
+
+**Conferido em 30/11/2026 (3T de 2026, com previsões, a produção pela
+tela):** o lucro após investimento é R$ 72.651,78 no NE, R$ 906.743,38 no
+NO, R$ 141.970,74 no SP, R$ 954.588,50 no SS, R$ 868.119,56 no RJ,
+−R$ 337.295,88 na Agency, R$ 985.311,32 na Doca, R$ 1.972.464,99 na Hitlab e
+−R$ 161.017,15 na Ventura; Total R$ 5.403.537,24. Contra a linha 187 do
+Fechamento de 30/11: NE igual; NO, SP e SS a menos de R$ 0,03 (frações de
+centavo da planilha); RJ +R$ 945,13 no sistema (DIV-057); Agency e Doca, as
+diferenças da CCH da DIV-054 (DIV-055, DIV-058 e a receita financeira);
+Hitlab igual; Ventura +R$ 33.700,00 (DIV-054). O imposto teórico da Hitlab é
+R$ 1.230.261,12, igual ao Fechamento. O SG&A bate com a linha 156 em todas
+as colunas, menos a Agency e a Doca (DIV-058). Os projetos do 1T (CCH) e do
+2T (Copa) diferem pelo imposto e o benefício digitados na planilha (tabela
+"Onde a planilha não segue a regra", acima).
 
 ## O pipeline (E1, E2 e E3)
 

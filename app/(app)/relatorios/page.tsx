@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, ArrowRight, TrendingUp, FileText, ScrollText, MapPinned, BadgePercent, Receipt, Layers, type LucideIcon } from "lucide-react";
+import { BarChart3, ArrowRight, TrendingUp, FileText, ScrollText, MapPinned, BadgePercent, Receipt, Layers, Network, Tags, ReceiptText, Building2, FolderKanban, type LucideIcon } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -45,6 +45,36 @@ export default async function RelatoriosPage() {
               icon={Layers}
               title="DRE consolidada do histórico"
               description="As DREs da California, da CCH, da Hitlab e da Ventura lado a lado, com o total até o lucro líquido, como a consolidada do Fechamento."
+            />
+            <RelatorioCard
+              href="/relatorios/consolidada-regional-historico"
+              icon={Network}
+              title="Consolidada por regional do histórico"
+              description="As regionais da California e da CCH, a Hitlab e a Ventura lado a lado, com o total igual à DRE consolidada."
+            />
+            <RelatorioCard
+              href="/relatorios/servicos-historico"
+              icon={Tags}
+              title="Faturamento por serviço do histórico"
+              description="Faturamento, imposto sem o benefício, custo e resultado de Ativação/Conteúdo, Mídia, Always On e Fee."
+            />
+            <RelatorioCard
+              href="/relatorios/imposto-historico"
+              icon={ReceiptText}
+              title="Imposto e benefício por regional do histórico"
+              description="O imposto teórico de cada regional, o benefício do ISS e do PERSE e o imposto pago."
+            />
+            <RelatorioCard
+              href="/relatorios/sga-historico"
+              icon={Building2}
+              title="SG&A por regional do histórico"
+              description="Custo fixo, pessoal, marketing, administrativa e comercial de cada regional, próprios e rateados."
+            />
+            <RelatorioCard
+              href="/relatorios/projetos-historico"
+              icon={FolderKanban}
+              title="Projetos proprietários do histórico"
+              description="A Copa e os projetos da CCH: faturamento, imposto, custo, benefício e a divisão de cada trimestre."
             />
             <RelatorioCard
               href="/relatorios/regional-historico"

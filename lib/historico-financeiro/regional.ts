@@ -21,6 +21,10 @@
  *     planilha não divide também); o TD ("todas as regionais") se rateia pelo
  *     percentual do ano da planilha, o da tabela de rateio do histórico (no
  *     4T 2024, o imobilizado e o PL seguem a linha 147 da Gerencial 24);
+ *   - na California, a despesa de marketing, a administrativa, a comercial, a
+ *     receita financeira e os juros e empréstimos vão todos pelo percentual do
+ *     ano, mesmo com regional, como o Fechamento ("DRE Califa Regional");
+ *     Tiago, 30/11/2026, nos relatórios do Fechamento;
  *   - o que não tem regional fica em "Sem regional", e a soma das colunas
  *     fecha com a DRE do histórico na última linha.
  * O sinal é o da DRE do histórico, com o custo negativo. A planilha não segue
@@ -40,6 +44,8 @@ export type EmpresaDoRegional = "Agência California" | "CCH";
  */
 export type ProjetoProprietario = {
   rotulo: string;
+  /** Na lista de projetos, cada job é um projeto (os da CCH); sem isto, os jobs da marca são um projeto só (a Copa). */
+  umPorJob?: true;
   divisao: Readonly<Record<string, number>>;
   porTrimestre?: Readonly<Record<string, Readonly<Record<string, number>>>>;
 };
@@ -82,6 +88,8 @@ export const EMPRESAS_DO_REGIONAL: readonly {
   codigos: Readonly<Record<string, string>>;
   codigosDoLancamento: Readonly<Record<string, string>>;
   projetos: Readonly<Record<string, ProjetoProprietario>>;
+  /** Os grupos que vão todos pelo percentual do ano, mesmo com regional (como o Fechamento). */
+  peloPercentual: readonly string[];
 }[] = [
   {
     empresa: "Agência California",
@@ -90,6 +98,7 @@ export const EMPRESAS_DO_REGIONAL: readonly {
     codigos: { BH: "BH" },
     codigosDoLancamento: {},
     projetos: { COPA: { rotulo: "Copa", divisao: { NE: 0.5, SP: 0.5 } } },
+    peloPercentual: ["DM", "DA", "DC", "RF", "DJ", "EMP"],
   },
   {
     empresa: "CCH",
@@ -97,7 +106,8 @@ export const EMPRESAS_DO_REGIONAL: readonly {
     regionais: ["Agency", "Doca", "Urbia"],
     codigos: { AGE: "Agency", DOC: "Doca", URB: "Urbia" },
     codigosDoLancamento: { NE: "Doca", SP: "Agency" },
-    projetos: { CMH: { rotulo: "Projetos da CCH", divisao: { Doca: 1 }, porTrimestre: { "2026-3": { Agency: 1 } } } },
+    projetos: { CMH: { rotulo: "Projetos da CCH", umPorJob: true, divisao: { Doca: 1 }, porTrimestre: { "2026-3": { Agency: 1 } } } },
+    peloPercentual: [],
   },
 ];
 
@@ -119,6 +129,12 @@ export type AgregadoRegional = {
   debito: number;
   /** No faturamento: o imposto teórico, o valor × a alíquota do job (zero sem job ou sem alíquota). */
   teorico: number;
+  /** O serviço do job (a coluna SERV. das abas Res. Jobs), no faturamento e no custo; só nos relatórios do Fechamento. */
+  servico?: string | null;
+  /** O nome do job que a planilha não divide e tem texto na coluna REGIONAL (projetos e Hitlab); só nos relatórios do Fechamento. */
+  job?: string | null;
+  /** No faturamento: o valor × a alíquota do job na planilha (IMPOSTO ÷ TOTAL RECEITA); só nos relatórios do Fechamento. */
+  teoricoPlanilha?: number;
 };
 /** O mesmo, pela chave de empréstimo da coluna Jobs ("FIT 1T 2024"). */
 export type AgregadoRegionalJobs = Omit<AgregadoRegional, "sigla" | "grupo" | "peloJob" | "regionalDoJob" | "teorico"> & { prefixo: string };
@@ -269,6 +285,61 @@ export type ResultadoPorRegional = {
   /** O período tem projeto proprietário (o bloco aparece)? */
   temProjetos: boolean;
   linhas: LinhaDoRegional[];
+  /** O faturamento, o imposto teórico e o custo operacional de cada serviço, sem os projetos (relatórios do Fechamento). */
+  servicos: ServicoDoRegional[];
+  /** A parte própria (lançamento com regional) e a rateada (TD) da despesa de marketing, da administrativa e da comercial. */
+  partes: Record<"DM" | "DA" | "DC", { proprio: Celulas; rateio: Celulas }>;
+  /** Os projetos proprietários do período, um por trimestre: a Copa inteira, ou cada job da CCH. */
+  projetos: ProjetoDoPeriodo[];
+};
+
+/** Os valores de uma linha: cada regional, o que ficou sem regional e o total. */
+export type Celulas = { regionais: number[]; semRegional: number; total: number };
+
+/** Os serviços das abas Res. Jobs, pela coluna SERV.: o texto de cada empresa vira um só. */
+export const SERVICOS = [
+  { chave: "ATV", rotulo: "Ativação/Conteúdo" },
+  { chave: "MID", rotulo: "Mídia" },
+  { chave: "AON", rotulo: "Always On" },
+  { chave: "FEE", rotulo: "Fee" },
+  { chave: "SEM", rotulo: "Sem serviço" },
+] as const;
+export type ChaveDoServico = (typeof SERVICOS)[number]["chave"];
+
+/** O serviço pelo texto da coluna SERV. ("Atv/Cont", "CONT", "MÍDIA", "AON", "FEE"); outro texto ou vazio, sem serviço. */
+export function servicoDoTexto(texto: string | null | undefined): ChaveDoServico {
+  const t = (texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, "");
+  if (t === "MIDIA") return "MID";
+  if (t === "AON" || t === "ALWAYSON") return "AON";
+  if (t === "FEE") return "FEE";
+  if (["ATV/CONT", "ATIV/CONT", "CONT", "ATIVACAO", "CONTEUDO", "ATIVACAO/CONTEUDO"].includes(t)) return "ATV";
+  return "SEM";
+}
+
+export type ServicoDoRegional = {
+  chave: ChaveDoServico;
+  rotulo: string;
+  faturamento: Celulas;
+  /** O imposto teórico, negativo. */
+  imposto: Celulas;
+  /** O custo operacional, negativo. */
+  custo: Celulas;
+};
+
+export type ProjetoDoPeriodo = {
+  /** O texto da coluna REGIONAL ("COPA", "CMH"). */
+  marca: string;
+  /** O nome do projeto: o job (CCH) ou o rótulo da marca (Copa). */
+  nome: string;
+  /** Quantos jobs o projeto junta. */
+  jobs: number;
+  trimestre: number;
+  divisao: Readonly<Record<string, number>>;
+  faturamento: number;
+  imposto: number;
+  custo: number;
+  beneficio: number;
+  resultado: number;
 };
 
 const centavos = (n: number) => Math.round(n * 100);
@@ -313,7 +384,7 @@ export function montarRegional(
   porJobs: readonly AgregadoRegionalJobs[],
   rateio: readonly PercentualDoRateio[],
 ): ResultadoPorRegional {
-  const { sigla, regionais: ordem, codigos, codigosDoLancamento, projetos } = EMPRESAS_DO_REGIONAL.find((e) => e.empresa === empresa)!;
+  const { sigla, regionais: ordem, codigos, codigosDoLancamento, projetos, peloPercentual } = EMPRESAS_DO_REGIONAL.find((e) => e.empresa === empresa)!;
   /**
    * A regional da empresa, pelo nome ou pelo código da planilha (os só da
    * coluna Reg, fora da divisão dos jobs); outra coisa fica sem regional.
@@ -348,6 +419,8 @@ export function montarRegional(
     ...daSigla.flatMap((a) => {
       const projeto = projetoDe(a);
       if (projeto) return Object.keys(divisaoDoProjeto(projeto, ano, a.trimestre));
+      // O que vai todo pelo percentual não abre coluna para a regional do lançamento.
+      if (a.todas || peloPercentual.includes(a.grupo)) return [];
       const r = daEmpresa(a);
       return r ? [r] : [];
     }),
@@ -361,7 +434,10 @@ export function montarRegional(
 
   type Exatos = { regionais: number[]; semRegional: number };
   const vazio = (): Exatos => ({ regionais: colunas.map(() => 0), semRegional: 0 });
-  /** Um valor na regional dele, o TD pelo percentual do trimestre e grupo, e o resto em "Sem regional". */
+  /**
+   * Um valor na regional dele, o TD pelo percentual do trimestre e grupo, e o resto em "Sem regional". Os
+   * grupos `peloPercentual` da empresa vão todos pelo percentual, como o TD, mesmo com regional.
+   */
   const alocar = (
     destino: Exatos,
     a: { regional: string | null; todas: boolean; trimestre: number; peloJob?: boolean },
@@ -369,7 +445,7 @@ export function montarRegional(
     v: number,
     parte: Parte,
   ) => {
-    if (a.todas) {
+    if (a.todas || peloPercentual.includes(grupo)) {
       if (parte === "regional") return;
       const p = percentuais(a.trimestre, grupo);
       let rateado = 0;
@@ -396,6 +472,24 @@ export function montarRegional(
       else destino.semRegional += v * parte;
     }
   };
+
+  // Os projetos do período, para a lista: a Copa inteira por trimestre, ou cada job da CCH (`umPorJob`).
+  type ProjetoExato = { marca: string; projeto: ProjetoProprietario; nome: string; jobs: Set<string>; trimestre: number; rec: number; teo: number; co: number; ben: number };
+  const listaDeProjetos = new Map<string, ProjetoExato>();
+  for (const a of daSigla) {
+    const projeto = projetoDe(a);
+    if (!projeto || !doPeriodo(a)) continue;
+    const marca = (a.regionalDoJob ?? "").toUpperCase();
+    const nome = projeto.umPorJob && a.job ? a.job : projeto.rotulo;
+    const chave = `${marca}|${nome}|${a.trimestre}`;
+    const p = listaDeProjetos.get(chave) ?? { marca, projeto, nome, jobs: new Set<string>(), trimestre: a.trimestre, rec: 0, teo: 0, co: 0, ben: 0 };
+    if (a.job) p.jobs.add(a.job);
+    if (a.grupo === "REC") {
+      p.rec += a.credito - a.debito;
+      p.teo += a.teorico;
+    } else p.co += a.credito - a.debito;
+    listaDeProjetos.set(chave, p);
+  }
 
   // O benefício, trimestre a trimestre como a planilha: o teórico menos o pago, pelo faturamento de
   // cada regional e de cada projeto no trimestre; a parte dos projetos vai para o bloco deles.
@@ -424,6 +518,7 @@ export function montarRegional(
       faturamento[parte].regionais.forEach((f, i) => (beneficio[parte].regionais[i] += (doTrimestreTodo * f) / total));
       beneficio[parte].semRegional += (doTrimestreTodo * faturamento[parte].semRegional) / total;
     }
+    for (const p of listaDeProjetos.values()) if (p.trimestre === t) p.ben = (doTrimestreTodo * p.rec) / total;
   }
 
   const exatos = new Map<string, Exatos>();
@@ -495,7 +590,7 @@ export function montarRegional(
     const r = arredondarComTotal([...e.regionais, e.semRegional], item.tipo === "beneficio" ? beneficioEmCentavos : undefined);
     const semRegional = r.pop()!;
     arredondados.set(item.chave, comTotal(r, semRegional));
-    origens.set(item.chave, origemDaLinha(item, sigla, projetos));
+    origens.set(item.chave, origemDaLinha(item, sigla, projetos, peloPercentual));
   }
   const linhas: LinhaDoRegional[] = [];
   for (const item of itens) {
@@ -517,6 +612,73 @@ export function montarRegional(
     });
   }
 
+  // Os serviços, sem os projetos: o faturamento, o imposto teórico e o custo com a mesma divisão das linhas de cima.
+  const porServico = new Map<ChaveDoServico, { fat: Exatos; teo: Exatos; co: Exatos }>();
+  for (const a of daSigla) {
+    if (!doPeriodo(a) || !DIVIDIDOS_PELO_JOB.includes(a.grupo) || projetoDe(a)) continue;
+    const chave = servicoDoTexto(a.servico);
+    const e = porServico.get(chave) ?? { fat: vazio(), teo: vazio(), co: vazio() };
+    if (a.grupo === "REC") {
+      alocar(e.fat, a, "REC", a.credito - a.debito, "tudo");
+      alocar(e.teo, a, "REC", -a.teorico, "tudo");
+    } else alocar(e.co, a, "CO", a.credito - a.debito, "tudo");
+    porServico.set(chave, e);
+  }
+  const celulas = (e: Exatos): Celulas => {
+    const r = arredondarComTotal([...e.regionais, e.semRegional]);
+    const semRegional = r.pop()!;
+    return comTotal(r, semRegional);
+  };
+  // Em cada coluna, os serviços fecham no centavo com a linha de cima (o faturamento, o imposto teórico e o custo).
+  const chavesDosServicos = SERVICOS.filter((sv) => porServico.has(sv.chave));
+  const porColuna = (campo: "fat" | "teo" | "co", linha: string): Celulas[] => {
+    const l = arredondados.get(linha)!;
+    const exatosDe = chavesDosServicos.map((sv) => porServico.get(sv.chave)![campo]);
+    const colunasArredondadas = [...colunas.keys(), -1].map((i) =>
+      arredondarComTotal(
+        exatosDe.map((e) => (i < 0 ? e.semRegional : e.regionais[i])),
+        emCentavos(i < 0 ? l.semRegional : l.regionais[i]),
+      ),
+    );
+    return exatosDe.map((_, k) => comTotal(colunas.map((__, i) => colunasArredondadas[i][k]), colunasArredondadas[colunas.length][k]));
+  };
+  const fat = porColuna("fat", "REC");
+  const teo = porColuna("teo", "IMP");
+  const co = porColuna("co", "CO");
+  const servicos: ServicoDoRegional[] = chavesDosServicos.map((sv, k) => ({
+    chave: sv.chave, rotulo: sv.rotulo, faturamento: fat[k], imposto: teo[k], custo: co[k],
+  }));
+
+  // A parte própria e a rateada do marketing, da administrativa e da comercial: a rateada é a linha menos a própria.
+  const partes = {} as ResultadoPorRegional["partes"];
+  for (const grupo of ["DM", "DA", "DC"] as const) {
+    const proprio = vazio();
+    for (const a of daSigla) if (doPeriodo(a) && a.grupo === grupo) alocar(proprio, a, grupo, a.credito - a.debito, "regional");
+    const p = celulas(proprio);
+    const l = arredondados.get(grupo)!;
+    const menos = (x: number, y: number) => (emCentavos(x) - emCentavos(y)) / 100;
+    partes[grupo] = { proprio: p, rateio: comTotal(l.regionais.map((v, i) => menos(v, p.regionais[i])), menos(l.semRegional, p.semRegional)) };
+  }
+
+  const reais = (v: number) => emCentavos(v) / 100;
+  const listaFinal: ProjetoDoPeriodo[] = [...listaDeProjetos.values()]
+    .map((p) => {
+      const [faturamento, imposto, custo, ben] = [p.rec, -p.teo, p.co, p.ben].map(reais);
+      return {
+        marca: p.marca,
+        nome: p.nome,
+        jobs: Math.max(p.jobs.size, 1),
+        trimestre: p.trimestre,
+        divisao: divisaoDoProjeto(p.projeto, ano, p.trimestre),
+        faturamento,
+        imposto,
+        custo,
+        beneficio: ben,
+        resultado: (emCentavos(faturamento) + emCentavos(imposto) + emCentavos(custo) + emCentavos(ben)) / 100,
+      };
+    })
+    .sort((x, y) => x.trimestre - y.trimestre || x.marca.localeCompare(y.marca) || x.nome.localeCompare(y.nome, "pt-BR"));
+
   // Sem projeto no período, o bloco dele não aparece.
   const temProjetos = daSigla.some((a) => doPeriodo(a) && projetoDe(a) !== undefined);
   const visiveis = temProjetos ? linhas : linhas.filter((l) => !CHAVES_DOS_PROJETOS.includes(l.chave));
@@ -529,11 +691,19 @@ export function montarRegional(
     faturamentoSemDivisao: semDivisao / 100,
     temProjetos,
     linhas: visiveis,
+    servicos,
+    partes,
+    projetos: listaFinal,
   };
 }
 
 /** De onde a linha sai, em palavras, para a dica da tela. */
-function origemDaLinha(item: ItemDoModelo, sigla: string, projetos: Readonly<Record<string, ProjetoProprietario>>): string {
+function origemDaLinha(
+  item: ItemDoModelo,
+  sigla: string,
+  projetos: Readonly<Record<string, ProjetoProprietario>>,
+  peloPercentual: readonly string[],
+): string {
   const tipo = (grupos: readonly string[]) => `Tipo ${grupos.map((g) => [sigla, g].filter(Boolean).join(" ")).join(" e ")}`;
   const marcas = Object.keys(projetos).map((m) => `"${m}"`).join(" ou ");
   const divisao = Object.values(projetos).map(textoDaDivisao).join("; ");
@@ -558,7 +728,9 @@ function origemDaLinha(item: ItemDoModelo, sigla: string, projetos: Readonly<Rec
   if (item.tipo !== "linha") return "";
   const fonte = "grupos" in item.origem ? tipo(item.origem.grupos) : `Coluna Jobs "${item.origem.jobs} nT"`;
   const parte =
-    "grupos" in item.origem && item.origem.grupos.some((g) => DIVIDIDOS_PELO_JOB.includes(g))
+    "grupos" in item.origem && item.origem.grupos.every((g) => peloPercentual.includes(g))
+      ? "todos os lançamentos pelo percentual do ano, mesmo com regional, como o Fechamento"
+      : "grupos" in item.origem && item.origem.grupos.some((g) => DIVIDIDOS_PELO_JOB.includes(g))
       ? "a divisão do job (RATEIO % das abas Res. Jobs); sem ela, a regional do lançamento e o TD pelo percentual do ano; sem os projetos proprietários"
       : item.parte === "regional"
         ? "só os lançamentos com regional"
