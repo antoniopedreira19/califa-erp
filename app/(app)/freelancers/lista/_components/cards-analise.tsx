@@ -28,9 +28,9 @@ const CARDS: Card[] = [
   },
   {
     key: "vencidos",
-    label: "Contrato vencido",
-    descricao: "Trabalhando sem renovação",
-    tone: "danger",
+    label: "Vencidos recentemente",
+    descricao: "Decidir se renova",
+    tone: "warning",
   },
   {
     key: "sem-assinado",

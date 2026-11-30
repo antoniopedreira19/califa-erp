@@ -101,15 +101,22 @@ export default async function FreelancersListaPage({
   const d7 = new Date(hoje);
   d7.setDate(d7.getDate() + 7);
   const d7ISO = d7.toISOString().slice(0, 10);
+  const d7Atras = new Date(hoje);
+  d7Atras.setDate(d7Atras.getDate() - 7);
+  const d7AtrasISO = d7Atras.toISOString().slice(0, 10);
   if (cardFiltro && CARDS_VALIDOS.has(cardFiltro as CategoriaCard)) {
     if (cardFiltro === "em-dia") {
       query = query
         .eq("status_real", true)
         .in("status_calculado", ["regular", "vencendo"]);
     } else if (cardFiltro === "vencidos") {
+      // Contrato encerrado automaticamente porque venceu nos últimos 7 dias.
+      // Serve pro GP decidir rapidinho: renova ou deixa ir. Encerramento por
+      // distrato manual não entra no corte (entra só quem perdeu por tempo).
       query = query
-        .eq("status_real", true)
-        .eq("status_calculado", "irregular");
+        .eq("status_real", false)
+        .gte("data_termino", d7AtrasISO)
+        .lt("data_termino", hojeISO);
     } else if (cardFiltro === "sem-assinado") {
       query = query
         .eq("status_real", true)
@@ -213,14 +220,24 @@ export default async function FreelancersListaPage({
     (t) => t.status_real === true && t.status_calculado !== "encerrado",
   ).length;
   for (const t of totaisRaw) {
+    // Vencidos recentemente: contrato encerrado automaticamente nos últimos
+    // 7 dias por vencimento. Entra independente de "em atividade" (o próprio
+    // encerramento já tirou da operação; o card é pra decidir se renova).
+    if (
+      t.status_real === false &&
+      t.data_termino &&
+      t.data_termino >= d7AtrasISO &&
+      t.data_termino < hojeISO
+    ) {
+      totais.vencidos += 1;
+    }
+
     if (t.status_real !== true || t.status_calculado === "encerrado") continue;
     if (t.status_calculado === "regular" || t.status_calculado === "vencendo") {
       totais["em-dia"] += 1;
       if (t.data_termino && t.data_termino >= hojeISO && t.data_termino <= d7ISO) {
         venceEm7Dias += 1;
       }
-    } else if (t.status_calculado === "irregular") {
-      totais.vencidos += 1;
     } else if (t.status_calculado === "sem_assinado") {
       totais["sem-assinado"] += 1;
     } else if (t.status_calculado === "sem_minuta") {
