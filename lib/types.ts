@@ -6648,9 +6648,7 @@ export interface BeneficioCustoMensalLinha {
   valor_colaborador_folha_pj: number;
 }
 
-export type BeneficiosDescontamEm = "pj" | "clt" | "split_titular_clt_deps_pj";
-
-/** Enum novo (binario) do lado do desconto por parte (titular vs deps). */
+/** Enum binario do lado do desconto por parte (titular vs deps). */
 export type FolhaDescontoLado = "pj" | "clt";
 
 export function folhaDescontoLadoLabel(l: FolhaDescontoLado): string {
