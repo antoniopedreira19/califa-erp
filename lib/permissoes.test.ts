@@ -40,6 +40,8 @@ const ROLES_VALIDAS: readonly AppRole[] = [
   "produtor",
   "freelancer",
   "financeiro",
+  "rh",
+  "colaborador",
 ];
 
 // --------------------------------------------------------------
@@ -110,19 +112,24 @@ test("administrador esta em TODA permissao (superset), exceto os modos restritos
   }
 });
 
-test("sidebar do Administrador contem os 8 itens esperados", () => {
+test("sidebar do Administrador contem todos os itens", () => {
   const itensSidebar = recursos.filter((r) => r.startsWith("sidebar."));
   const paraAdm = itensSidebar.filter((r) => pode("administrador", r));
-  assert.equal(paraAdm.length, 8, `ADM deveria ver 8 itens, viu ${paraAdm.length}`);
+  assert.equal(
+    paraAdm.length,
+    itensSidebar.length,
+    `ADM deveria ver os ${itensSidebar.length} itens, viu ${paraAdm.length}`,
+  );
 });
 
-test("sidebar do Gerente de Producao: Home, Orcamentos, Jobs, Desembolsos", () => {
+test("sidebar do Gerente de Producao", () => {
   const esperados = new Set<Recurso>([
     "sidebar.home",
     "sidebar.cadastros",
     "sidebar.orcamentos",
     "sidebar.jobs",
     "sidebar.desembolsos",
+    "sidebar.freelancers",
   ]);
   const visiveis = recursos
     .filter((r) => r.startsWith("sidebar."))
@@ -130,13 +137,14 @@ test("sidebar do Gerente de Producao: Home, Orcamentos, Jobs, Desembolsos", () =
   assert.deepEqual(new Set(visiveis), esperados);
 });
 
-test("sidebar do Produtor: Home, Orcamentos, Jobs, Desembolsos", () => {
+test("sidebar do Produtor", () => {
   const esperados = new Set<Recurso>([
     "sidebar.home",
     "sidebar.cadastros",
     "sidebar.orcamentos",
     "sidebar.jobs",
     "sidebar.desembolsos",
+    "sidebar.freelancers",
   ]);
   const visiveis = recursos
     .filter((r) => r.startsWith("sidebar."))
@@ -165,6 +173,8 @@ test("sidebar do Financeiro: tudo MENOS Administracao", () => {
     "sidebar.financeiro",
     "sidebar.desembolsos",
     "sidebar.relatorios",
+    "sidebar.freelancers",
+    "sidebar.rh",
   ]);
   const visiveis = recursos
     .filter((r) => r.startsWith("sidebar."))

@@ -55,7 +55,11 @@ function janelaDoMes(ano: number, mes: number): { inicio: string; fim: string } 
 
 export default async function ColaboradoresPage() {
   const session = await requireSession();
-  if (session.activeRole !== "administrador" && session.activeRole !== "rh") {
+  if (
+    session.activeRole !== "administrador" &&
+    session.activeRole !== "rh" &&
+    session.activeRole !== "financeiro"
+  ) {
     redirect("/home?reason=sem_permissao_rh");
   }
 

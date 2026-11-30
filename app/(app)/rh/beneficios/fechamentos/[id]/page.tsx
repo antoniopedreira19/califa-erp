@@ -33,7 +33,11 @@ export default async function FechamentoDetalhePage({
   params: { id: string };
 }) {
   const session = await requireSession();
-  if (session.activeRole !== "administrador" && session.activeRole !== "rh") {
+  if (
+    session.activeRole !== "administrador" &&
+    session.activeRole !== "rh" &&
+    session.activeRole !== "financeiro"
+  ) {
     redirect("/home?reason=sem_permissao_rh");
   }
 

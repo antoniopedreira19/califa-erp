@@ -23,7 +23,11 @@ const brl = new Intl.NumberFormat("pt-BR", {
 
 export default async function RescisoesPage() {
   const session = await requireSession();
-  if (session.activeRole !== "administrador" && session.activeRole !== "rh") {
+  if (
+    session.activeRole !== "administrador" &&
+    session.activeRole !== "rh" &&
+    session.activeRole !== "financeiro"
+  ) {
     redirect("/home?reason=sem_permissao_rh");
   }
 

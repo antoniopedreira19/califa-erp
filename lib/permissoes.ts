@@ -44,8 +44,14 @@ export const permissoes = {
   "sidebar.desembolsos":         ["administrador", "gerente_producao", "produtor", "financeiro"],
   "sidebar.relatorios":          ["administrador", "financeiro"],
   "sidebar.administracao":       ["administrador"],
-  /** Modulo RH: cadastro de colaboradores, alocacao, salario, niveis. */
-  "sidebar.rh":                  ["administrador", "rh"],
+  /**
+   * Modulo RH: cadastro de colaboradores, alocacao, salario, niveis.
+   * Financeiro entrou em 30/11/2026: leitura do modulo inteiro — aprova
+   * folha, consome DRE de pessoal e beneficios, precisa consultar
+   * colaboradores, niveis, contratacoes, ferias, rescisoes, beneficios e
+   * 13o. Escrita continua com RH/admin (server actions filtram).
+   */
+  "sidebar.rh":                  ["administrador", "rh", "financeiro"],
   /**
    * Modulo Freelancers: cadastro mestre, contratos, solicitacoes de
    * contratacao. Isolado do RH no inicio (Fases 1-4); integracao com
@@ -287,10 +293,12 @@ export const permissoes = {
 
   // ==================================================================
   // RH — modulo 2026-09-16 (colaboradores, alocacao, salario, niveis)
-  // Gate role-especifico: administrador OR rh. Financeiro entra em fase
-  // futura para consumir snapshot da folha (migration aditiva).
+  // Leitura: administrador, rh e financeiro (30/11/2026 — o financeiro
+  // aprova folha, consome DRE de pessoal/beneficios e precisa consultar
+  // o mestre de colaboradores, niveis, contratacoes e 13o).
+  // Escrita: administrador e rh (server actions filtram).
   // ==================================================================
-  "rh.colaboradores.ver":         ["administrador", "rh"],
+  "rh.colaboradores.ver":         ["administrador", "rh", "financeiro"],
   "rh.colaboradores.editar":      ["administrador", "rh"],
   "rh.niveis.editar":             ["administrador", "rh"],
   /**
@@ -306,7 +314,7 @@ export const permissoes = {
    * público sem login pra aceitar/preencher, então não precisa
    * permissão pra ele.
    */
-  "rh.contratacoes.ver":          ["administrador", "rh"],
+  "rh.contratacoes.ver":          ["administrador", "rh", "financeiro"],
   "rh.contratacoes.editar":       ["administrador", "rh"],
   "rh.contratacoes.efetivar":     ["administrador", "rh"],
   /**
@@ -317,11 +325,11 @@ export const permissoes = {
   "rh.nf.anexar_qualquer":        ["administrador", "rh"],
   "rh.nf.ver":                    ["administrador", "rh", "financeiro"],
   /**
-   * 13º Salário — RH e admin veem/editam. Financeiro consome quando o
-   * envio pro financeiro entrar (partes futuras). Ver
+   * 13º Salário — RH e admin editam; financeiro vê (30/11/2026) pra
+   * acompanhar adiantamentos e segunda parcela. Ver
    * docs/superpowers/specs/2026-10-21-decimo-terceiro-parte-1-design.md.
    */
-  "rh.decimo_terceiro.ver":       ["administrador", "rh"],
+  "rh.decimo_terceiro.ver":       ["administrador", "rh", "financeiro"],
   "rh.decimo_terceiro.editar":    ["administrador", "rh"],
 } as const satisfies Record<string, readonly AppRole[]>;
 

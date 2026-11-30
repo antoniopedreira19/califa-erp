@@ -38,7 +38,11 @@ export default async function ColaboradorFeriasPage({
   params: { id: string };
 }) {
   const session = await requireSession();
-  if (session.activeRole !== "administrador" && session.activeRole !== "rh") {
+  if (
+    session.activeRole !== "administrador" &&
+    session.activeRole !== "rh" &&
+    session.activeRole !== "financeiro"
+  ) {
     notFound();
   }
   const tenantId = session.activeTenant.id;
