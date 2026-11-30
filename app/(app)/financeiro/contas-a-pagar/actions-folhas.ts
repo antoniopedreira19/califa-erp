@@ -545,12 +545,14 @@ export async function aprovarLinhaFolha(
   // Resolve o escopo (tipo+tipo_folha_ferias+lancamento_ferias_id) para buscar
   // a NF correta. 13° entra como stub (sem trava por enquanto).
   // Spec: docs/superpowers/specs/2026-10-26-quadro-nf-colaborador-design.md
+  //
+  // clt_recibo (caso híbrido) fica opcional até 2027: o anexo continua visível
+  // no /perfil e no drawer, mas não bloqueia a aprovação. Em 2027 reativar
+  // incluindo "clt_recibo" na lista abaixo.
   let nfAnexoId: string | null = null;
   const exigeNf =
     folha.origem === "california" &&
-    (colab.tipo_contratacao === "pj" ||
-      colab.tipo_contratacao === "mei" ||
-      colab.tipo_contratacao === "clt_recibo");
+    (colab.tipo_contratacao === "pj" || colab.tipo_contratacao === "mei");
   if (exigeNf) {
     const escopo = resolverEscopoDaFolha({
       id: folha.id,

@@ -216,13 +216,21 @@ export function RevisarFolhaDrawer({
   const ehFerias =
     linha.escopo_tipo === "ferias_usufruto" ||
     linha.escopo_tipo === "ferias_abono";
-  const exigeNfPj =
+  // clt_recibo (caso híbrido) mostra o bloco de NF pra permitir anexo opcional,
+  // mas NÃO bloqueia a aprovação até 2027. Só pj/mei travam.
+  // Backend também aplica essa mesma regra em actions-folhas.ts (busca por
+  // "clt_recibo (caso híbrido)" ali pra manter em sincronia).
+  const mostraBlocoNf =
     linha.origem === "california" &&
     ["pj", "mei", "clt_recibo"].includes(
       linha.colaborador.tipo_contratacao,
     );
+  const obrigaNfPj =
+    linha.origem === "california" &&
+    (linha.colaborador.tipo_contratacao === "pj" ||
+      linha.colaborador.tipo_contratacao === "mei");
   const exigeReciboFeriasContabil = ehFerias && linha.origem === "contabilidade";
-  const exigeDocumento = exigeNfPj || exigeReciboFeriasContabil;
+  const exigeDocumento = obrigaNfPj || exigeReciboFeriasContabil;
   const temAnexo = linha.nf != null || linha.folha_anexo_url != null;
   const exigeDocumentoSemAnexo = exigeDocumento && !temAnexo;
 
@@ -444,11 +452,13 @@ export function RevisarFolhaDrawer({
             {!temAnexo ? (
               <VazioDoPainel
                 texto={
-                  exigeNfPj
+                  obrigaNfPj
                     ? "NF não anexada. O colaborador anexa em /perfil ou o RH em /rh/colaboradores. A aprovação fica bloqueada até isso ser feito."
-                    : exigeReciboFeriasContabil
-                      ? "Recibo da contabilidade ainda não foi anexado. O RH anexa em /rh/ferias. A aprovação fica bloqueada até isso ser feito."
-                      : "Esta linha não exige NF nem recibo (CLT importada da contabilidade)."
+                    : mostraBlocoNf
+                      ? "Recibo não anexado. O colaborador pode anexar em /perfil. Não é obrigatório para aprovar nesta janela."
+                      : exigeReciboFeriasContabil
+                        ? "Recibo da contabilidade ainda não foi anexado. O RH anexa em /rh/ferias. A aprovação fica bloqueada até isso ser feito."
+                        : "Esta linha não exige NF nem recibo (CLT importada da contabilidade)."
                 }
               />
             ) : urlNf ? (
