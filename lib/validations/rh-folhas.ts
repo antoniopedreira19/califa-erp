@@ -83,6 +83,33 @@ export const linhaFolhaSchema = z.object({
       }),
     )
     .min(1, "Pelo menos uma alocação."),
+  ajustes: z
+    .array(
+      z.object({
+        tipo: z.enum(["desconto", "acrescimo"]),
+        descricao: z
+          .string()
+          .trim()
+          .min(1, "Descreva o motivo do ajuste.")
+          .max(200, "Até 200 caracteres."),
+        valor: z
+          .string()
+          .trim()
+          .min(1, "Informe o valor.")
+          .transform((v, ctx) => {
+            const n = valorDaFolhaParaNumero(v);
+            if (!Number.isFinite(n) || n <= 0) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Valor do ajuste precisa ser maior que zero.",
+              });
+              return z.NEVER;
+            }
+            return (Math.round(n * 100) / 100).toFixed(2);
+          }),
+      }),
+    )
+    .default([]),
 });
 
 export type LinhaFolhaInput = z.infer<typeof linhaFolhaSchema>;

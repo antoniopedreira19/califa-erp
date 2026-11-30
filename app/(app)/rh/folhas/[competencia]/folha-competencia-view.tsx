@@ -22,6 +22,7 @@ import type {
   Empresa,
   FolhaLinhaStatus,
   FolhaOrigem,
+  FolhaPagamentoAjusteTipo,
   TipoContratacao,
 } from "@/lib/types";
 import { folhaLinhaStatusLabel, tipoContratacaoLabel } from "@/lib/types";
@@ -87,6 +88,15 @@ export type FolhaLinha = {
   /** Salário contratual vigente do colaborador (base PJ; CLT-recibo já é só
    *  a parte "recibo"). Null quando colaborador não tem salário vigente. */
   salario_contratual: number | null;
+  /** Ajustes avulsos aplicados nessa linha (empréstimo, bônus pontual etc.).
+   *  O líquido que vai pro financeiro (`salario_base`) já incorpora o efeito
+   *  líquido desses ajustes. */
+  ajustes: Array<{
+    id: string;
+    tipo: FolhaPagamentoAjusteTipo;
+    descricao: string;
+    valor: string;
+  }>;
 };
 
 export type ContagemStatus = Record<

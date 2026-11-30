@@ -8,6 +8,7 @@ import { pode } from "@/lib/permissoes";
 import type {
   Empresa,
   FolhaLinhaStatus,
+  FolhaPagamentoAjusteTipo,
 } from "@/lib/types";
 import {
   FolhaCompetenciaView,
@@ -155,7 +156,7 @@ export default async function FolhaCompetenciaPage({
   const primeiroDiaIso = primeiroDiaMes.toISOString().slice(0, 10);
   const ultimoDiaIso = ultimoDiaMes.toISOString().slice(0, 10);
 
-  const [colaboradoresRes, alocacoesRes, nfsAnexadasRes, feriasRes, salariosRes] = await Promise.all([
+  const [colaboradoresRes, alocacoesRes, nfsAnexadasRes, feriasRes, salariosRes, ajustesRes] = await Promise.all([
     colaboradorIds.length > 0
       ? supabase
           .from("colaboradores")
@@ -205,6 +206,28 @@ export default async function FolhaCompetenciaPage({
             colaborador_id: string;
             valor: string | number;
             valor_recibo: string | number | null;
+          }[],
+          error: null,
+        }),
+    // Ajustes avulsos por linha (desconto/acréscimo). Query separada pra evitar
+    // embed pesado (docs/PERFORMANCE.md §C). Agrupa por folha_pagamento_id em
+    // memória e hidrata a FolhaLinha. Ordem: desconto antes de acrescimo pra
+    // leitura previsível, depois por created_at.
+    folhaIds.length > 0
+      ? supabase
+          .from("folhas_pagamento_ajustes")
+          .select("id, folha_pagamento_id, tipo, descricao, valor, created_at")
+          .in("folha_pagamento_id", folhaIds)
+          .order("tipo", { ascending: true })
+          .order("created_at", { ascending: true })
+      : Promise.resolve({
+          data: [] as {
+            id: string;
+            folha_pagamento_id: string;
+            tipo: FolhaPagamentoAjusteTipo;
+            descricao: string;
+            valor: string | number;
+            created_at: string;
           }[],
           error: null,
         }),
@@ -300,6 +323,33 @@ export default async function FolhaCompetenciaPage({
   const regionalNomePorId = new Map<string, string>();
   for (const r of ((regionaisRes.data ?? []) as any[])) {
     regionalNomePorId.set(r.id, r.nome);
+  }
+
+  const ajustesPorFolha = new Map<
+    string,
+    {
+      id: string;
+      tipo: FolhaPagamentoAjusteTipo;
+      descricao: string;
+      valor: string;
+    }[]
+  >();
+  for (const a of ((ajustesRes.data ?? []) as {
+    id: string;
+    folha_pagamento_id: string;
+    tipo: FolhaPagamentoAjusteTipo;
+    descricao: string;
+    valor: string | number;
+    created_at: string;
+  }[])) {
+    const lista = ajustesPorFolha.get(a.folha_pagamento_id) ?? [];
+    lista.push({
+      id: a.id,
+      tipo: a.tipo,
+      descricao: a.descricao,
+      valor: String(a.valor),
+    });
+    ajustesPorFolha.set(a.folha_pagamento_id, lista);
   }
 
   const alocacoesPorFolha = new Map<
@@ -410,6 +460,7 @@ export default async function FolhaCompetenciaPage({
       dias_ferias_mes: diasFeriasPorColab.get(l.colaborador_id) ?? 0,
       salario_contratual:
         salarioContratualPorColab.get(l.colaborador_id) ?? null,
+      ajustes: ajustesPorFolha.get(l.id) ?? [],
     };
   });
 

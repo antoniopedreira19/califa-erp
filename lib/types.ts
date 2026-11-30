@@ -5214,6 +5214,7 @@ export type ColaboradorDocumentoTipo =
   | "pis"
   | "ctps"
   | "titulo_eleitor"
+  | "contrato"
   | "outro";
 
 export function colaboradorDocumentoTipoLabel(t: ColaboradorDocumentoTipo): string {
@@ -5227,6 +5228,7 @@ export function colaboradorDocumentoTipoLabel(t: ColaboradorDocumentoTipo): stri
     case "pis":                    return "PIS";
     case "ctps":                   return "Carteira de Trabalho";
     case "titulo_eleitor":         return "Título de eleitor";
+    case "contrato":               return "Contrato";
     case "outro":                  return "Outro";
   }
 }
@@ -5715,6 +5717,24 @@ export interface FolhaPagamento {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type FolhaPagamentoAjusteTipo = "desconto" | "acrescimo";
+
+/** Ajuste avulso aplicado numa linha de folha (ex: parcela de empréstimo da
+ *  empresa, bônus pontual). Entra no cálculo do líquido enviado ao financeiro:
+ *    liquido_a_pagar = salario_base - Σ descontos + Σ acréscimos
+ *  `salario_base` continua sendo o valor contratado da folha (pós-férias, pós-
+ *  benefícios); os ajustes ficam separados pra manter o rastro. */
+export interface FolhaPagamentoAjuste {
+  id: string;
+  tenant_id: string;
+  folha_pagamento_id: string;
+  tipo: FolhaPagamentoAjusteTipo;
+  descricao: string;
+  valor: string; // numeric(14,2) → string do supabase-js, > 0
+  created_at: string;
+  created_by: string | null;
 }
 
 /** Snapshot da alocação (Camada 1) usada no rateio de uma folha.

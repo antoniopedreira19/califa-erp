@@ -144,6 +144,11 @@ export async function editarLinhaFolhaRh(
       regional_id: string;
       percentual: string;
     }[];
+    ajustes?: {
+      tipo: "desconto" | "acrescimo";
+      descricao: string;
+      valor: string;
+    }[];
   },
 ): Promise<ActionResult> {
   const session = await requireSession();
@@ -183,12 +188,37 @@ export async function editarLinhaFolhaRh(
 
   const valorAnterior = String(folha.salario_base);
 
+  // Cálculo do líquido final que vai pro financeiro:
+  //   salario_base = base - Σ descontos + Σ acréscimos
+  // O usuário digita a "base" no campo "Valor da folha"; os ajustes entram
+  // como linhas separadas em folhas_pagamento_ajustes pra manter o rastro
+  // (empréstimo, bônus pontual etc.). salario_base continua sendo o valor
+  // que o financeiro paga, invariante de todo o módulo de contas a pagar.
+  const baseNumero = Number(parsed.data.salario_base);
+  const somaDescontos = parsed.data.ajustes
+    .filter((a) => a.tipo === "desconto")
+    .reduce((acc, a) => acc + Number(a.valor), 0);
+  const somaAcrescimos = parsed.data.ajustes
+    .filter((a) => a.tipo === "acrescimo")
+    .reduce((acc, a) => acc + Number(a.valor), 0);
+  const liquido = baseNumero - somaDescontos + somaAcrescimos;
+
+  if (!(liquido > 0)) {
+    return {
+      ok: false,
+      message:
+        "Líquido final ficou zero ou negativo. Revise a base e os ajustes.",
+    };
+  }
+
+  const salarioBaseFinal = (Math.round(liquido * 100) / 100).toFixed(2);
+
   // 2) Atualiza o salario_base + limpa motivo_pendencia se estava pendente
   const patch: {
     salario_base: string;
     motivo_pendencia?: string | null;
   } = {
-    salario_base: parsed.data.salario_base,
+    salario_base: salarioBaseFinal,
   };
   if (folha.status === "pendente_correcao") {
     patch.motivo_pendencia = null;
@@ -235,6 +265,38 @@ export async function editarLinhaFolhaRh(
     return { ok: false, message: "Falha ao gravar alocações." };
   }
 
+  // 4) Swap dos ajustes: deleta os antigos, insere os novos. Mesmo padrão
+  //    das alocações. Sem transação explícita porque o supabase-js não
+  //    expõe uma, mas um ajuste orfão (apagado sem reinserção) é só perda
+  //    visual — o salario_base já foi atualizado no passo 2 com o líquido
+  //    correto.
+  const { error: delAjError } = await supabase
+    .from("folhas_pagamento_ajustes")
+    .delete()
+    .eq("folha_pagamento_id", folhaId);
+  if (delAjError) {
+    console.error("[folha.editar_rh.del_ajustes]", delAjError.message);
+    return { ok: false, message: "Falha ao substituir ajustes." };
+  }
+
+  if (parsed.data.ajustes.length > 0) {
+    const linhasAjustes = parsed.data.ajustes.map((a) => ({
+      tenant_id: tenantId,
+      folha_pagamento_id: folhaId,
+      tipo: a.tipo,
+      descricao: a.descricao,
+      valor: a.valor,
+      created_by: session.profile.id,
+    }));
+    const { error: insAjError } = await supabase
+      .from("folhas_pagamento_ajustes")
+      .insert(linhasAjustes);
+    if (insAjError) {
+      console.error("[folha.editar_rh.ins_ajustes]", insAjError.message);
+      return { ok: false, message: "Falha ao gravar ajustes." };
+    }
+  }
+
   await logAuditEvent({
     acao: "folha.linha.editada_rh",
     tenantId,
@@ -244,8 +306,10 @@ export async function editarLinhaFolhaRh(
       colaborador_id: folha.colaborador_id,
       competencia: `${folha.competencia_ano}-${String(folha.competencia_mes).padStart(2, "0")}`,
       salario_anterior: valorAnterior,
-      salario_novo: parsed.data.salario_base,
+      salario_novo: salarioBaseFinal,
+      base_informada: parsed.data.salario_base,
       alocacoes_novas: parsed.data.alocacoes,
+      ajustes_novos: parsed.data.ajustes,
       status_anterior: folha.status,
     },
   });
