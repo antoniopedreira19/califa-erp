@@ -37,15 +37,22 @@ const brl = new Intl.NumberFormat("pt-BR", {
 export interface ImportarFolhaModalProps {
   ano: number;
   mes: number;
-  /** Conteúdo visual do botão trigger. Usado quando `renderTrigger` não é passado. */
+  /** Conteúdo visual do botão trigger. Default: pill padrão com `triggerLabel`. */
   triggerLabel?: React.ReactNode;
-  /** Render-prop pra customizar o trigger completo (ignora `triggerLabel`). */
-  renderTrigger?: () => React.ReactNode;
+  /** Controle externo do open (quando parent desenha seu próprio trigger). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function ImportarFolhaModal(props: ImportarFolhaModalProps) {
   const router = useRouter();
-  const [open, setOpen] = React.useState(false);
+  const controlado = props.open !== undefined;
+  const [openInterno, setOpenInterno] = React.useState(false);
+  const open = controlado ? !!props.open : openInterno;
+  const setOpen = (v: boolean) => {
+    if (controlado) props.onOpenChange?.(v);
+    else setOpenInterno(v);
+  };
   const [arquivo, setArquivo] = React.useState<File | null>(null);
   const [preview, setPreview] = React.useState<ResumoImportacao | null>(null);
   const [erro, setErro] = React.useState<string | null>(null);
@@ -120,18 +127,18 @@ export function ImportarFolhaModal(props: ImportarFolhaModalProps) {
         if (!v) reset();
       }}
     >
-      <DialogTrigger asChild>
-        {props.renderTrigger ? (
-          <>{props.renderTrigger()}</>
-        ) : (
+      {/* Trigger interno só renderiza no modo uncontrolled. No modo
+          controlado, o parent desenha o próprio botão e chama onOpenChange. */}
+      {!controlado && (
+        <DialogTrigger asChild>
           <button
             type="button"
             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
           >
             {props.triggerLabel}
           </button>
-        )}
-      </DialogTrigger>
+        </DialogTrigger>
+      )}
 
       <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>

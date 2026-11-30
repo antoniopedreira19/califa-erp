@@ -34,6 +34,7 @@ export interface CardFolhaCLTProps {
 export function CardFolhaCLT(props: CardFolhaCLTProps): JSX.Element {
   const { ano, mes, clt, podeEditar } = props;
   const [modalEnvioAberto, setModalEnvioAberto] = React.useState(false);
+  const [modalImportAberto, setModalImportAberto] = React.useState(false);
 
   const competenciaLabel = `${NOMES_MES[mes - 1]}/${ano}`;
 
@@ -127,17 +128,12 @@ export function CardFolhaCLT(props: CardFolhaCLTProps): JSX.Element {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
         {/* Passo 1: Importar / Reimportar */}
         {podeReimportar ? (
-          <ImportarFolhaModal
-            ano={ano}
-            mes={mes}
-            renderTrigger={() => (
-              <StepButton
-                step={1}
-                label={vazioTotal ? "Importar folha" : "Reimportar folha"}
-                state={step1State}
-                icon={Upload}
-              />
-            )}
+          <StepButton
+            step={1}
+            label={vazioTotal ? "Importar folha" : "Reimportar folha"}
+            state={step1State}
+            icon={Upload}
+            onClick={() => setModalImportAberto(true)}
           />
         ) : (
           <StepButton
@@ -202,6 +198,15 @@ export function CardFolhaCLT(props: CardFolhaCLTProps): JSX.Element {
         mes={mes}
         linhasRascunho={clt.linhasRascunho}
         linhasPendenteCorrecao={clt.linhasPendenteCorrecao}
+      />
+
+      {/* Modal de importação controlado externamente — o trigger é o
+          StepButton do passo 1 acima. */}
+      <ImportarFolhaModal
+        ano={ano}
+        mes={mes}
+        open={modalImportAberto}
+        onOpenChange={setModalImportAberto}
       />
     </div>
   );
