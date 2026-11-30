@@ -296,6 +296,26 @@ Via MCP com o role `postgres`. `ALTER SYSTEM` é bloqueado pelo Supabase gerenci
 
 Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários e fazem `hashtext` em todas as tabelas** (como o visto em `pg_stat_statements` que levou 87 s) **não rodam em horário comercial**. Trava o DB enquanto executa.
 
+### 9. Fluxo de caixa em 40 s: a view inteira recalculada a cada página de mil (nov/2026)
+
+**Sintoma:** `/financeiro/fluxo-caixa` levava ~30–40 s para abrir na produção (26/11, depois que voltou a funcionar com a migration `20261126100003`).
+
+**Diagnóstico (30/11, medido):** nos `edge_logs`, a página fazia **8 leituras em série** da `vw_fluxo_caixa` (offset 0 a 7000, 7.495 linhas na janela), cada uma de ~5 s (7–8 s sob carga). A ordenação é por colunas calculadas (`data_evento` sai de `CASE`, janela de pagamento, fatura do cartão), então **cada página recalcula a view inteira** e só depois corta as suas mil linhas. O Fiscal (`carregarFiscalDoFluxo`, ~1,7 s) e as outras leituras rodavam em paralelo e não pesavam. Dentro dos 5 s de cada leitura, `EXPLAIN ANALYZE` por ramo (`origem_tipo = ...` empurra o filtro para um ramo só):
+- `_historico_previsoes_pagas(NULL)` **2,68 s**: o CTE `prev_nf` (usado uma vez) foi desdobrado dentro do join com as NFs pagas, e a regex `_numeros_de_nf` rodou para cada **par** previsão × NF (722 × 78, ~56 mil vezes, "Rows Removed by Join Filter: 54748");
+- os CTEs do centavo do rateio (`avulsa_ajuste`, `titulo_ajuste`) desdobrados no lado de dentro de um nested loop: refeitos 217 e 221 vezes (**1,07 s** e **0,30 s**, `loops=217`);
+- `_previsao_de_nf_lancada` (SECURITY DEFINER, não "inlina") chamada nas ~5 mil linhas da planilha (0,18 s), embora só possa dar verdadeiro na linha REC com job.
+
+**Fix:**
+- Migration `20261130990001_fluxo_de_caixa_calcula_uma_vez.sql`: `prev_nf as materialized` (com o filtro que o `casa` já aplicava), os cinco `*_ajuste AS MATERIALIZED` e `grupo = 'REC' AND job_chave IS NOT NULL AND _previsao_de_nf_lancada(...)`. Troca feita sobre a definição viva da view, só nos trechos. A view: 4,80 s → 1,28 s; a função: 2,68 → 0,22 s (ganham também `historico_dre`, `historico_regional`, `historico_rentabilidade_jobs` e as views do caixa por job).
+- Migration `20261130990002_fluxo_de_caixa_numa_leitura.sql`: RPC `fluxo_caixa_do_periodo(tenant, início, fim, empresas)` que devolve a janela num JSON só (o teto de mil linhas não corta um valor escalar), com as mesmas colunas, filtros e ordem; checa o tenant de quem chama. A página troca o laço de páginas por ela.
+
+**Conferência:** a view inteira (7.905 linhas, todos os tenants e datas, todas as colunas) idêntica antes e depois (`EXCEPT ALL` nos dois sentidos, em transação desfeita); a janela da página com o mesmo md5 das 8 páginas lidas antes (7.495 linhas); na tela, a produção (código antigo) e o dev (RPC) com a tabela idêntica — +6 e +12 meses com todos os grupos abertos (6.546 linhas) e com o filtro da CCH (1.326). Tempo na produção, só o banco: 8 × 4,8 s = 38,2 s → 8 × 1,17 s = 9,4 s com o código antigo → uma leitura de 1,5 s (3 MB de JSON) com a RPC.
+
+**Aprendizado:**
+- View pesada com ordenação por coluna calculada **não se pagina com `range`**: cada página paga a view inteira. Leia numa vez só (RPC que devolve JSON) ou ordene por algo indexado.
+- CTE usado **uma vez** é desdobrado pelo Postgres (PG 12+). Se ele carrega uma função cara (regex, SECURITY DEFINER) ou uma janela (`row_number() over`), e cai do lado de dentro de um join, o custo se multiplica. `AS MATERIALIZED` fixa o cálculo uma vez. Sinal no plano: `Rows Removed by Join Filter` na casa das dezenas de milhares, ou `loops=` igual ao número de linhas do ramo num `Subquery Scan`/`WindowAgg`.
+- Para achar o ramo lento de uma view com `UNION ALL`, filtre por uma coluna constante do ramo (`origem_tipo = 'x'`) e meça um por um; o que sobra fixo em todos (~200 ms aqui) é o que não se poda (CTE comum, planejamento).
+
 ---
 
 ## Anti-padrões proibidos
@@ -304,6 +324,7 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 - ❌ `.select("...embed:tabela(*)")` só pra contar/somar. Faça query agregada.
 - ❌ `<Link>` em lista de 5+ itens sem `prefetch={false}`.
 - ❌ Carregar cadastro que **cresce** (cidades, fornecedores, categorias de item) inteiro num `<Select>`. Traga as primeiras N no servidor e busque o resto por digitação — ver `lib/data/cidades.ts` + `CidadeCombobox`. Para fornecedores, `buscar_fornecedores` + `Combobox` com `buscar` (decisão 255); lista que precisa mesmo de tudo lê página a página com `lib/supabase/todas-as-linhas.ts` — o PostgREST corta em 1.000 sem erro. "São só 2 linhas hoje" é o argumento que deixa a query sem `limit` numa página `force-dynamic`.
+- ❌ Ler view pesada página a página (`range`) quando a ordem é por coluna calculada: cada página recalcula a view inteira ([case study 9](#9-fluxo-de-caixa-em-40-s-a-view-inteira-recalculada-a-cada-página-de-mil-nov2026)). Uma leitura só, por RPC que devolve JSON.
 - ❌ `useEffect` que dispara fetch no mount de client component sem loading state.
 - ❌ `for (const x of items) { await supabase.from(...).insert(x); }`. Bulk sempre.
 - ❌ `console.log` de debug esquecido em produção.
