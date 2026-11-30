@@ -777,7 +777,8 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **No sistema:** o DEE-1001 (Deezer Live, faturamento previsto de R$ 3.059.449,73) e o DEE-1002 (Conteúdo (2 Eventos), R$ 173.254,13) têm o mesmo nome no financeiro. O histórico importado liga a chave da planilha ao DEE-1002. Por isso a 6409 e a 6410 foram lançadas no DEE-1002 em 23/11, que ficou R$ 1.290.498,32 acima do previsto. Em 24/11 o financeiro tinha conciliado os recebimentos de 19/11 dessas duas como "Recebimento antes da NF" no DEE-1001.
 - **Qual vale:** o DEE-1001, porque a soma das três notas é o faturamento previsto dele no centavo. Decisão do Tiago em 30/11.
 - **Sistema:** em 30/11 a 6354 foi registrada no DEE-1001. A 6409 e a 6410 foram canceladas e reemitidas no DEE-1001, depois que a conciliação desfez as baixas. O DEE-1001 ficou com R$ 3.059.449,73 faturados, igual ao previsto, e o DEE-1002 voltou a zero.
-- **Para zerar:** dar nomes diferentes no financeiro aos dois jobs. O vínculo da chave da planilha com o DEE-1002 no histórico fica com o Fechamento.
+- **Histórico:** em 30/11 o Fechamento ligou a chave da planilha ao DEE-1001 em todas as cargas (custos, receitas e previsões). Pela regra nova, nome repetido no sistema não casa sozinho e vira pendência.
+- **Para zerar:** dar nomes diferentes no financeiro aos dois jobs.
 
 ## Como refazer a conferência
 
