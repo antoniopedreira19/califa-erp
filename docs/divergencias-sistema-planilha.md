@@ -680,7 +680,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Qual vale:** o item da nota (XML ou PDF da prefeitura).
 - **Para zerar na planilha:** definir com o financeiro o percentual que vale para cada nota e usar o mesmo nas colunas P e Q.
 - **O que acerta na planilha (30/11):** a coluna de tipo de serviço da aba Faturamento (ATV, ATVN, PUBLI) bate com o item da nota em todas as 117 notas do XML de 10/11 a 27/11: ATV é 12.08 (15 notas), ATVN é 17.10 (59) e PUBLI é 17.06, CNAE 73.11-4-00 (43). Com o OK do Tiago, ela passou a valer para as notas de 01/10 a 09/11, que ainda não têm XML.
-- **Notas de 01/10 a 09/11 corrigidas por essa coluna (30/11):** 11 estavam com outro CNAE. Oito foram canceladas e reemitidas: 6388, 6408, 6416 e 6419 (de 17.10 para 12.08), 6401, 6402 e 6423 (de 12.08 para 73.11) e 6413 (de 73.11 para 17.10). A 6398 (12.08 → 73.11), a 6404 e a 6405 (17.10 → 12.08) esperam a conciliação desfazer a baixa.
+- **Notas de 01/10 a 09/11 corrigidas por essa coluna (30/11):** 11 estavam com outro CNAE. Oito foram canceladas e reemitidas: 6388, 6408, 6416 e 6419 (de 17.10 para 12.08), 6401, 6402 e 6423 (de 12.08 para 73.11) e 6413 (de 73.11 para 17.10). A 6398 (12.08 → 73.11), a 6404 e a 6405 (17.10 → 12.08) foram corrigidas no mesmo dia, depois que a conciliação desfez as baixas; a 6404 voltou com as duas parcelas da planilha (linhas 6444 e 6445).
 - **Falta conferir:** o item das notas de 01/10 a 09/11 pelo XML, quando ele chegar, e se a DRE da planilha usa as colunas O a T da aba Faturamento.
 
 ### DIV-060 · Valor da NF errado na aba Faturamento
