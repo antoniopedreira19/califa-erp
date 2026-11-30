@@ -9484,6 +9484,10 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
   945 das previsões passaram.
 - Quem recarregar as previsões (conciliação) recarrega também a cauda e o só
   DRE pela mesma versão, para as cargas não ficarem em versões misturadas.
+- Exceção de competência (DIV-057): o custo da linha 41884 da Conta Santander
+  Califórnia vai para o 4T, pela competência do job (decidido pelo Tiago em
+  30/11). Migration `20261130980003_custo_da_linha_41884_no_4t.sql` e
+  `COMPETENCIA_DECIDIDA` em `padronizar.ts`; a regra geral continua o Tipo.
 
 ## ⚠️ Nota de 2026-11-30 — abertura e rentabilidade do job de mídia digital (decisão 287)
 

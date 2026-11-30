@@ -123,6 +123,18 @@ function pendencia(p: Partial<Pendencia> & { tipo: string; aba: string }) {
 const CARGAS_COM_PENDENCIA: ReadonlySet<string> = new Set(["1ª carga", "3T 2026"]);
 const comPendencia = (carga: string | null | undefined): carga is string => !!carga && CARGAS_COM_PENDENCIA.has(carga);
 
+/**
+ * Competência decidida linha a linha, contra o Tipo (decisão 211, DIV-057). A regra geral continua:
+ * vale o trimestre do Tipo. A chave é a digital da linha; se a planilha mudar a linha (o Tipo
+ * corrigido, por exemplo), a exceção deixa de valer e vira pendência, para ser revista ou tirada.
+ */
+const COMPETENCIA_DECIDIDA: Readonly<Record<string, { trimestre: number; ano: number; motivo: string }>> = {
+  // Conta Santander Califórnia, linha 41884 na planilha de 29/11: custo de 03/02/2026 com o Tipo
+  // "CO 3T 2026" no job de pagamentos atrasados do 4T. Tiago, 30/11/2026: vale o 4T, o do job.
+  "61d5ef3f6821fa0b": { trimestre: 4, ano: 2026, motivo: "DIV-057: vale o trimestre do job (Tiago, 30/11/2026)" },
+};
+const competenciasUsadas = new Set<string>();
+
 // ---------------------------------------------------------------- jobs
 
 const NAO_E_LINHA_DE_JOB = new Set(["PLANILHA RESULTADO DE JOB", "DRE", "DIFERENCA AUDITORIA", "JOBS", "JOB", "TOTAL"]);
@@ -456,9 +468,12 @@ async function main() {
       const base =[a.nome, data, valor.natureza, valor.valor, normalizarTexto(c("descricao")), normalizarTexto(c("fornecedor")), c("tipo"), c("job"), c("evento")].join("|");
       const vez = (digitais.get(base) ?? 0) + 1;
       digitais.set(base, vez);
+      const digital = createHash("sha1").update(`${base}|${vez}`).digest("hex").slice(0, 16);
+      const decidida = tipo.classe === "dre" ? COMPETENCIA_DECIDIDA[digital] : undefined;
+      if (decidida) competenciasUsadas.add(digital);
       const movimento: Movimento = {
         id: `${a.nome}:${l[0]}`,
-        digital: createHash("sha1").update(`${base}|${vez}`).digest("hex").slice(0, 16),
+        digital,
         aba: a.nome,
         linha: l[0],
         conta: conta.conta,
@@ -474,8 +489,8 @@ async function main() {
         sigla_planilha: sigla ?? "",
         grupo: tipo.classe === "dre" ? tipo.grupo : "",
         cod: c("cod"),
-        competencia_trimestre: tipo.classe === "dre" && tipo.trimestre ? String(tipo.trimestre) : "",
-        competencia_ano: tipo.classe === "dre" ? String(tipo.ano) : "",
+        competencia_trimestre: decidida ? String(decidida.trimestre) : tipo.classe === "dre" && tipo.trimestre ? String(tipo.trimestre) : "",
+        competencia_ano: decidida ? String(decidida.ano) : tipo.classe === "dre" ? String(tipo.ano) : "",
         plano_tipo: subtipo ? subtipo.split(".")[0] : plano.tipo,
         plano_subtipo: subtipo,
         regional_planilha: regionalNaLinha,
@@ -523,6 +538,9 @@ async function main() {
       }
     }
   }
+  for (const [digital, d] of Object.entries(COMPETENCIA_DECIDIDA))
+    if (!competenciasUsadas.has(digital))
+      pendencia({ tipo: "Competência decidida sem linha", aba: "", encontrado: digital, detalhe: `${d.motivo}: a linha mudou na planilha; confira se o Tipo já foi corrigido e tire a exceção, ou refaça a chave` });
 
   // Notas
   const notas: Record<(typeof COLUNAS_DA_NOTA)[number], string>[] = [];

@@ -1847,3 +1847,16 @@ na planilha.
 - **Recarga das previsões leva a cauda e o só DRE junto:** a planilha muda o
   3T e outubro entre versões; trocar só as previsões deixa as cargas em
   versões diferentes, e a DRE do sistema deixa de bater com a da planilha.
+- **Competência decidida linha a linha (30/11/2026, DIV-057):** a regra
+  continua "vale o Tipo". Quando o Tiago decide outro trimestre para uma
+  linha, a exceção entra em `COMPETENCIA_DECIDIDA`, em
+  `scripts/historico-financeiro/padronizar.ts`, pela digital da linha, e a
+  carga ativa é acertada por migration. Se a planilha mudar a linha, a
+  exceção deixa de valer e vira a pendência "Competência decidida sem linha".
+  A primeira é a linha 41884 da Conta Santander Califórnia (R$ 1.872,85, Tipo
+  `CO 3T 2026` no job de pagamentos atrasados do 4T): vale o 4T, a
+  competência do job (migration `20261130980003_custo_da_linha_41884_no_4t.sql`).
+  No 3T, com previsões, o lucro líquido da California passa a
+  R$ 2.944.073,96. A diferença com o Fechamento de 30/11
+  (R$ 2.947.001,11) fica em −R$ 2.927,15: os R$ 4.800,00 da DIV-056 e os
+  R$ 1.872,85 que a aba DRE da planilha ainda conta no 3T.
