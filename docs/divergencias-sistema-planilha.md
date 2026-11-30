@@ -720,6 +720,9 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 
 - **"NF 6081" no lugar da 6481:** Conta California BB, linhas 44389 (entrada de R$ 30.353,05 prevista para 30/11, Orla) e 44390 (ISS retido de R$ 607,06). A 6081 é uma nota de agosto; a da Orla é a 6481, que tem o ISS retido de R$ 607,06.
 - **"NF 6156" no lugar da 6357:** Conta Santander Califórnia, linha 59168 (imposto retido de R$ 208,77 em 10/11). A entrada da linha 59167 cita a 6357, e 2% da 6357 são os R$ 208,77.
+- **"NF 6284" no lugar da 6302:** Conta California BB, linha 44777 (previsão de R$ 253.800,18 em 10/12, Ifood - Corrida Pão de Açúcar 3T 2026). A nota desse valor e desse job é a 6302, no sistema e na aba Faturamento.
+- **"NF 20650" no lugar da 6526:** Conta California BB, linha 44955 (previsão de R$ 10.440,00 em 25/12, Pátria - Campanha Crédito Prev Veículo 4T 2026). A nota é a 6526.
+- **"NF 4698" junto da 145 de Fortaleza:** Conta California BB, linhas 44465 (previsão de R$ 28.560,00 em 03/12, Montenegro - Mídia On Veículo 3T 2026) e 44366 (R$ 5.712,00). A 4698 é uma nota de junho de 2025; a do Mídia On é a 145 de Fortaleza, de 16/09, que ainda não está no sistema (falta o cadastro da Montenegro).
 - **Número repetido:** a linha 6421 da aba Faturamento (R$ 340,00, Hitlab - Royalts Conteúdo 4T 2026) usa o número 6282, que é da Nacional Gás (linhas 6307 e 6309).
 
 ### DIV-065 · Previsão de recebimento diferente do valor da nota
@@ -779,6 +782,13 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Sistema:** em 30/11 a 6354 foi registrada no DEE-1001. A 6409 e a 6410 foram canceladas e reemitidas no DEE-1001, depois que a conciliação desfez as baixas. O DEE-1001 ficou com R$ 3.059.449,73 faturados, igual ao previsto, e o DEE-1002 voltou a zero.
 - **Histórico:** em 30/11 o Fechamento ligou a chave da planilha ao DEE-1001 em todas as cargas (custos, receitas e previsões). Pela regra nova, nome repetido no sistema não casa sozinho e vira pendência.
 - **Para zerar:** dar nomes diferentes no financeiro aos dois jobs.
+
+### DIV-071 · Recebimento e previsão do "Sequencial Mídia 2T" da Ambev sem NF na aba Faturamento
+
+- **Nas abas de conta:** as entradas de R$ 136.416,00 e R$ 17.734,08 em 03/11 (Conta Santander Califórnia, linhas 58277 e 58251, "Ambev - Sequencial Mídia 2T 2026") citam a NF 5465. Essa nota é outra: Brahma - Carnaval Camarote Geral 1T 2026, R$ 113.299,02, recebida em 14/04. Há também uma saída de R$ 136.416,00 em 08/09, do mesmo job (linha 54740). E há previsões dos mesmos dois valores em 01/02/2027 (Conta California BB, linhas 45626 e 45627) que citam a "NF 5563", ausente da aba Faturamento.
+- **Na aba Faturamento:** não há nota do Sequencial Mídia 2T com esses valores. Os mesmos valores aparecem no 3T, nas NFs 6422 e 6423 (no sistema, em aberto), com previsão em 01/04/2027 (linhas 45829 e 45830).
+- **No sistema:** os dois créditos de 03/11 não têm título para conciliar.
+- **Falta conferir com o financeiro:** de qual nota são os créditos de 03/11, se a entrada de 03/11 devolve a saída de 08/09 e se a previsão de fevereiro repete a de abril.
 
 ## Como refazer a conferência
 
