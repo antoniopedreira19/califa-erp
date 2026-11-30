@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aliquotaDaPlanilha, jobDaCauda, linhaDeJob, linhaDeMovimento, linhasDeSaldo, linhasDoRateio, dentroDoCorte, movimentoDaCauda, separarCaudaESoDre, type FonteDoRateio, type LinhaLida } from "./empacotar";
+import { aliquotaDaPlanilha, jobDaCauda, linhaDeJob, linhaDeMovimento, linhasDeSaldo, linhasDoRateio, dentroDoCorte, movimentoDaCauda, pagamentoDeJobForaDoSistema, separarCaudaESoDre, temPPDoSistema, type FonteDoRateio, type LinhaLida } from "./empacotar";
 import {
   COLUNAS_DO_PACOTE,
   FORMATO_DO_PACOTE,
@@ -302,6 +302,31 @@ test("só DRE: a linha da lista sai da cauda, mesmo de job da cauda; recusa a qu
   assert.deepEqual(cauda.map((m) => m.id), ["c", "d"]);
   assert.throws(() => separarCaudaESoDre(linhas, new Set(["a", "z"]), jobs), /traz 2 linhas e a planilha tem 1/);
   assert.deepEqual(separarCaudaESoDre(linhas, new Set(["c"]), jobs).cauda.map((m) => m.id), ["b", "d"]);
+});
+
+test("cauda: pagamento de job do 4T sem PP do sistema, ou de job só da planilha (30/11/2026)", () => {
+  const jobs = new Map<string, LinhaLida>([
+    ["sis", { id: "sis", ano: "2026", trimestre: "4T", job_sistema: "AAA-1001/26" }],
+    ["pla", { id: "pla", ano: "2026", trimestre: "4T", job_sistema: "" }],
+  ]);
+  const mov = (id: string, extra: Partial<LinhaLida> = {}): LinhaLida => ({
+    id, classe: "dre", grupo: "CO", competencia_ano: "2026", competencia_trimestre: "4", job_id: "sis", descricao: "", ...extra,
+  });
+  assert.equal(temPPDoSistema(mov("x", { descricao: "PP00340 - Verba" })), true);
+  assert.equal(temPPDoSistema(mov("x", { documento: "PP 25846" })), false);
+  assert.equal(pagamentoDeJobForaDoSistema(mov("x"), jobs.get("sis")), true);
+  assert.equal(pagamentoDeJobForaDoSistema(mov("x", { descricao: "PP01110" }), jobs.get("sis")), false);
+  assert.equal(pagamentoDeJobForaDoSistema(mov("x", { descricao: "PP22870" }), jobs.get("sis")), true);
+  assert.equal(pagamentoDeJobForaDoSistema(mov("x", { job_id: "pla", descricao: "PP00340" }), jobs.get("pla")), true);
+  assert.equal(pagamentoDeJobForaDoSistema(mov("x", { grupo: "REC" }), jobs.get("pla")), false);
+  assert.equal(pagamentoDeJobForaDoSistema(mov("x", { competencia_trimestre: "3" }), jobs.get("pla")), false);
+  assert.equal(pagamentoDeJobForaDoSistema(mov("x"), undefined), false);
+
+  const linhas = [mov("pago"), mov("solto"), mov("codigo", { descricao: "PP00635" }), mov("planilha", { job_id: "pla" })];
+  const { cauda, soDre } = separarCaudaESoDre(linhas, new Set(["pago"]), new Set(), jobs);
+  assert.deepEqual(soDre.map((m) => m.id), ["pago"]);
+  assert.deepEqual(cauda.map((m) => m.id), ["solto", "planilha"]);
+  assert.deepEqual(separarCaudaESoDre(linhas, new Set(["pago"]), new Set()).cauda.map((m) => m.id), []);
 });
 
 test("corte: cada conta vai até o extrato dela, e a sem extrato usa o padrão", () => {

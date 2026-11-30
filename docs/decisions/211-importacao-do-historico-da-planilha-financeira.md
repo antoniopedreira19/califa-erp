@@ -1975,3 +1975,43 @@ na planilha.
   R$ 2.944.073,96. A diferença com o Fechamento de 30/11
   (R$ 2.947.001,11) fica em −R$ 2.927,15: os R$ 4.800,00 da DIV-056 e os
   R$ 1.872,85 que a aba DRE da planilha ainda conta no 3T.
+
+## Outubro no sistema (30/11/2026)
+
+Pedido do Tiago (30/11): "acertar Outubro, trazendo os lançamentos relativos a
+esse mês para o sistema". As contas começam no sistema em 03/11 (recomeço):
+a linha do banco de antes disso não entra na fila da conciliação, e o Extrato
+contínuo mostra o histórico e as baixas antigas até a véspera, com o "Ajuste
+de abertura" calculado (16/11). O ajuste é o LÍQUIDO do que falta de outubro:
+pagamento que entra o faz subir, recebimento o faz descer, e ele só chega
+perto de zero quando tudo entrar.
+
+- **Baixas ligadas à planilha (fases 1 e 2, pela tela e com o login do
+  Tiago):** 16 baixas de PP já feitas ligadas às linhas da planilha
+  (`ligarBaixaAoHistorico`; 7 do só DRE, 2 da cauda e as 7 do AMB-1003 de
+  agosto e setembro, que contavam duas vezes no Extrato) e 8 PPs aprovadas
+  baixadas pela linha da planilha (`baixarParcelaPeloHistorico`,
+  R$ 141.935,00). A baixa já conciliada com uma linha do banco de antes do
+  início não se liga (`ligar_baixa_ao_historico` recusa): ela já conta no
+  Extrato, e a linha do só DRE não entra nele.
+- **Recebimentos:** NF 5916 e NF 6022 baixadas pela data da planilha e
+  ligadas. Três recebimentos contavam duas vezes no Extrato (o título baixado
+  e conciliado com a linha do banco de outubro, e a linha da cauda solta): NFs
+  5932, 6068 e 6024. A conciliação foi desfeita (era "ligação": a baixa fica)
+  e a baixa foi ligada à planilha (a 5932 pelo bruto e pelas cinco retenções
+  que citam a nota). As NFs de outubro que faltam no sistema seguem com a
+  sessão das NFs da Fin (decisões 276 e 288).
+- **Pagamento de job do 4T que o sistema não registra vai para a cauda**
+  (Tiago, 30/11: "Sim, levar"): a linha de custo operacional de job do 4T de
+  2026 sem PP do sistema, ou de job que só existe na planilha
+  (`pagamentoDeJobForaDoSistema` em `lib/historico-financeiro/empacotar.ts`).
+  Antes ela ia para o só DRE: contava no resultado e não no saldo, e o ajuste
+  de abertura carregava a diferença. O que o sistema já pagou continua no só
+  DRE pela lista (a ligada a uma baixa e a que tem lançamento igual no
+  sistema: mesma conta, dia e valor). Recarga de 30/11 (15:17, versão de
+  29/11): 160 linhas saíram do só DRE para a cauda (−R$ 1.472.752,66: 101 de
+  jobs só da planilha, 57 sem PP do sistema e 2 devoluções); cauda 2.024 →
+  2.184, só DRE 419 → 259, as ligações herdadas pela digital (24 com baixas e
+  1.642 com o banco na cauda; 37 com baixas no só DRE). O DRE não mudou (as
+  mesmas linhas, em outra carga). Ajuste de abertura: California Santander
+  R$ 3.334.123,89, BB R$ 725.770,83, Santander GoCrazy R$ 890.793,89.

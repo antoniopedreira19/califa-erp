@@ -9547,3 +9547,16 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Imposto da Hitlab:** pela alíquota de cada job na planilha (IMPOSTO ÷ TOTAL RECEITA das abas Res. Jobs HTLB), como o Fechamento; Ventura pelo imposto pago.
 - Banco (aditivo): `20261130980004_historico_imposto_da_planilha_por_job.sql` (coluna `historico_jobs.imposto_planilha_percentual`, preenchida nas cargas ativas pela planilha de 29/11, e gravada pela carga daqui em diante) e `20261130980005_historico_fechamento.sql` (função `historico_fechamento`, só `authenticated`). O pacote das próximas cargas leva a coluna nova: pacote montado antes precisa ser remontado.
 - Conferido na produção, 3T de 2026 com previsões: Total R$ 5.403.537,24; cada coluna bate com a linha 187 do Fechamento, menos as divergências já registradas (DIV-054, 055, 057 e 058).
+
+## ⚠️ Nota de 2026-11-30 — outubro no sistema: o pagamento de job do 4T sem PP vai para a cauda
+
+- Regra nova do empacotamento (`pagamentoDeJobForaDoSistema`): a linha de
+  custo operacional de job do 4T de 2026 sem PP do sistema, ou de job só da
+  planilha, entra na cauda de outubro (conta no saldo do Extrato antes do
+  início). O que o sistema já pagou segue no só DRE pela lista. Recarga de
+  30/11: 160 linhas, −R$ 1.472.752,66; DRE igual, ligações herdadas.
+- Baixas de outubro ligadas à planilha (16), 8 PPs aprovadas baixadas pela
+  planilha, NFs 5916 e 6022 recebidas e três recebimentos em dobro corrigidos
+  (5932, 6068, 6024). Registro completo na decisão 211, "Outubro no sistema".
+- O "Ajuste de abertura" é o líquido do que falta de outubro: sobe com
+  pagamento, desce com recebimento.
