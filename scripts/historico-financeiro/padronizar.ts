@@ -135,6 +135,24 @@ const COMPETENCIA_DECIDIDA: Readonly<Record<string, { trimestre: number; ano: nu
 };
 const competenciasUsadas = new Set<string>();
 
+/**
+ * Linhas da planilha decididas como duplicadas (DIV-069): não entram no padronizado. A chave é a
+ * digital da linha (a segunda cópia tem a digital com a vez 2); se a planilha tirar a cópia ou mudar
+ * a linha, a exceção deixa de valer e vira pendência, para ser tirada daqui.
+ */
+const BLOCO_DE_30_10_EM_DOBRO =
+  "DIV-069: o bloco de tributos e distribuição de 30/10/2026 da aba Santander Go Crazy está duas vezes na planilha e o banco pagou uma (Tiago, 30/11/2026)";
+const LINHAS_DUPLICADAS_DECIDIDAS: Readonly<Record<string, string>> = Object.fromEntries(
+  [
+    // Santander Go Crazy, linhas 4245 a 4268 na planilha de 29/11 (a cópia; a primeira vai de 4096 a 4119).
+    "6678692bc16b4629", "9eba936a56e66b99", "8646a7a9afaf3407", "af5b621173936b1a", "00df70f7503793f3", "b842d9605ab20e52",
+    "6285765a50741e2e", "2c84e70e4cf6ba63", "3238bee752176091", "25b90ffa193154e5", "445728532327eca7", "1cb1bff26c8222e9",
+    "3f0fa2259c1e3567", "c3f5f856dab2d198", "67424ddb034586f0", "ca0c5191a77645a0", "b50935caf6812275", "aaad3afdb8d2af50",
+    "8c18467422d38765", "27b35a80050ff6d7", "e12c9b075be1c03c", "40d5edd93c238e3c", "1063ccf4451d91c8", "57a49d49bcfbc82b",
+  ].map((digital) => [digital, BLOCO_DE_30_10_EM_DOBRO]),
+);
+const duplicadasUsadas = new Set<string>();
+
 // ---------------------------------------------------------------- jobs
 
 const NAO_E_LINHA_DE_JOB = new Set(["PLANILHA RESULTADO DE JOB", "DRE", "DIFERENCA AUDITORIA", "JOBS", "JOB", "TOTAL"]);
@@ -469,6 +487,11 @@ async function main() {
       const vez = (digitais.get(base) ?? 0) + 1;
       digitais.set(base, vez);
       const digital = createHash("sha1").update(`${base}|${vez}`).digest("hex").slice(0, 16);
+      if (LINHAS_DUPLICADAS_DECIDIDAS[digital]) {
+        duplicadasUsadas.add(digital);
+        contar("duplicada (decidida)");
+        continue;
+      }
       const decidida = tipo.classe === "dre" ? COMPETENCIA_DECIDIDA[digital] : undefined;
       if (decidida) competenciasUsadas.add(digital);
       const movimento: Movimento = {
@@ -541,6 +564,9 @@ async function main() {
   for (const [digital, d] of Object.entries(COMPETENCIA_DECIDIDA))
     if (!competenciasUsadas.has(digital))
       pendencia({ tipo: "Competência decidida sem linha", aba: "", encontrado: digital, detalhe: `${d.motivo}: a linha mudou na planilha; confira se o Tipo já foi corrigido e tire a exceção, ou refaça a chave` });
+  for (const [digital, motivo] of Object.entries(LINHAS_DUPLICADAS_DECIDIDAS))
+    if (!duplicadasUsadas.has(digital))
+      pendencia({ tipo: "Linha duplicada decidida sem linha", aba: "", encontrado: digital, detalhe: `${motivo}: a planilha mudou a linha; confira se a cópia já saiu dela e tire a exceção` });
 
   // Notas
   const notas: Record<(typeof COLUNAS_DA_NOTA)[number], string>[] = [];

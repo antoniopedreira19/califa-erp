@@ -2015,3 +2015,13 @@ perto de zero quando tudo entrar.
   1.642 com o banco na cauda; 37 com baixas no só DRE). O DRE não mudou (as
   mesmas linhas, em outra carga). Ajuste de abertura: California Santander
   R$ 3.334.123,89, BB R$ 725.770,83, Santander GoCrazy R$ 890.793,89.
+- **Linha duplicada decidida (30/11/2026, DIV-069):** o bloco de tributos e
+  distribuição de 30/10 da aba Santander Go Crazy está duas vezes na planilha,
+  e o banco pagou uma (R$ 518.825,88). Com o OK do Tiago ("Sim, tirar do
+  sistema"), a padronização descarta a cópia pela digital
+  (`LINHAS_DUPLICADAS_DECIDIDAS` em `scripts/historico-financeiro/padronizar.ts`;
+  sem linha, vira a pendência "Linha duplicada decidida sem linha") e a cauda
+  de outubro foi recarregada sem as 24 linhas (2.184 → 2.160). Lucro líquido do
+  3T com previsões: California R$ 2.716.612,18, CCH R$ 589.661,00, Hitlab
+  R$ 1.926.208,67; o 2T e o 4T sobem pelo custo que sai. Ajuste de abertura da
+  Santander GoCrazy: R$ 366.779,75.
