@@ -1,7 +1,7 @@
 # 285 — O lançamento avulso: pop-up, regional ou TD, documentos com tipo e retenção no lançamento
 
 **Data:** 2026-11-23
-**Status:** aceita e implementada em 23/11/2026 (protótipo v4 aprovado; conferida no Sandbox).
+**Status:** aceita e implementada em 23/11/2026 (protótipo v4 aprovado; conferida no Sandbox). Revista em 30/11/2026: o TD não aparecia para o papel financeiro (ver a nota no fim).
 **Quem decidiu:** Tiago (23/11/2026): "O rateio não deve ser flexivel na tela e deve precisar ser selecionado entre as regionais e a opção TDs"; "quero que se torne um formulario pop up centralizado, como ocorre no de faturamento de um job"; "Os anexos devem ficar como ficam nas outras partes do sistema, onde o tipo de documento precisa ser selecionado, de modo a funcionar com leitor de IA, tendo as NFs lançadas para a parte de controles de NFs e sendo conectadas a suas implicações fiscais". Sobre a retenção: "Agora como na PP" e "Com NF, pode ser que nada va ao fiscal a nao ser que haja retenções". Sobre o crédito de PIS/COFINS: "Não gera". Depois do protótipo: "Sim, implementar".
 **Migrations:** `20261123990001_avulso_documentos_nf_e_retencoes.sql` e `20261129950001_avulso_comentarios_decisao_285.sql` (só os comentários das colunas e da tabela).
 **Número:** nasceu como 278 em 23/11; antes do envio, a 278 a 284 já estavam no main (outras frentes), e ela virou 285 em 29/11. A migration aplicada em 23/11 ficou como estava: o cabeçalho e os comentários dentro das funções ainda dizem 278.
@@ -42,3 +42,11 @@ O "Lançamento avulso" era uma gaveta lateral estreita, com o rateio livre (qual
 - O "Anexar documento" da recorrência continua sem registrar a NF no cadastro.
 - O "Editar registro" de Tomadas corrige a nota, e o formulário do avulso mostra a nota corrigida (lê pela ligação); as colunas `nf_*` do anexo guardam o que foi digitado no lançamento.
 - O fluxo de caixa projeta o avulso pelo valor cheio até a baixa, como a PP.
+
+## ⚠️ O TD para o financeiro (2026-11-30)
+
+Para quem entra como **financeiro**, "Todas (TD)" aparecia desabilitada ("sem tabela"). A tabela `empresas_rateios_regionais` só podia ser lida por administrador e rh: o formulário a lê com o usuário da sessão, a leitura voltava vazia sem erro e o TD sumia. A conferência no servidor ao salvar (`lib/financeiro/rateio-da-regional.ts`), o TD das recorrências (272) e a regional na linha da Conciliação (280) tinham o mesmo bloqueio. Os testes desta decisão foram feitos como administrador (o Sandbox não tem usuário financeiro), por isso passou.
+
+A migration `20261130993001_financeiro_le_a_tabela_de_rateio.sql` dá ao financeiro a **leitura** da tabela (Tiago, 30/11: "Liberar leitura"). Gravar continua com administrador e rh.
+
+O anexo continua opcional no avulso: sem documento, cria normalmente (AV-00014 no Sandbox, 30/11). Só quando um documento é marcado como NF é que o formulário pede número, emissão, valor, CNPJ tomador e o fornecedor.

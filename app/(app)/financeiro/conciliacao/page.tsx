@@ -32,6 +32,8 @@ import { carregarTitulosDaConciliacao } from "./titulos-dados";
 import { carregarBancoDaConciliacao } from "./banco-dados";
 import { carregarFechamentoDaConciliacao } from "./fechamento-dados";
 import { FaixaDoFechamento } from "./fechamento";
+import { carregarSaldosDoBanco } from "./saldos-dados";
+import { FaixaDosSaldos } from "./saldos-da-conta";
 import { carregarHistoricoDoExtrato } from "./historico-dados";
 import { carregarCaudaDoExtrato, juntarNaOrdemDoDia } from "./cauda-no-extrato";
 import { AvisoDoHistorico, HistoricoNoExtrato } from "./historico-no-extrato";
@@ -114,7 +116,7 @@ export default async function ConciliacaoPage({
   const dataDe = searchParams.de ?? `${hojeBr.slice(0, 8)}01`;
   const dataAte = searchParams.ate ?? fimDoMes(hojeBr);
 
-  const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio] = await Promise.all([
+  const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio, saldosDoBanco] = await Promise.all([
     supabase
       .from("contas_bancarias")
       .select("*")
@@ -170,6 +172,8 @@ export default async function ConciliacaoPage({
     aba === "extrato"
       ? carregarExtratoAntesDoInicio(supabase, { contaId, dataDe, dataAte })
       : Promise.resolve(null),
+    // O saldo do banco e o conciliado (decisão 290): a faixa das três abas.
+    carregarSaldosDoBanco(supabase, { tenantId: session.activeTenant.id, contaId }),
   ]);
 
   // O período escolhido tem dias antes de a conta começar, e a conta começou
@@ -338,6 +342,9 @@ export default async function ConciliacaoPage({
         dataDe={dataDe}
         dataAte={dataAte}
       />
+
+      {/* Decisão 290: o saldo do banco e o conciliado, iguais nas três abas. */}
+      {contaId && <FaixaDosSaldos s={saldosDoBanco.get(contaId) ?? null} />}
 
       {/* Decisão 262: na Conciliação automática, o fechamento fica na linha dos meses. */}
       {contaId && aba !== "banco" && (

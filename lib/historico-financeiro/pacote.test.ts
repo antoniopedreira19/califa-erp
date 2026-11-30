@@ -304,6 +304,15 @@ test("só DRE: a linha da lista sai da cauda, mesmo de job da cauda; recusa a qu
   assert.deepEqual(separarCaudaESoDre(linhas, new Set(["c"]), jobs).cauda.map((m) => m.id), ["b", "d"]);
 });
 
+test("cauda: linha decidida pela digital vai para a cauda mesmo na lista do só DRE (NFs 6222/6233, 30/11/2026)", () => {
+  const mov = (id: string, extra: Partial<LinhaLida> = {}): LinhaLida => ({ id, classe: "dre", grupo: "REC", job_id: "j4", digital: `d-${id}`, ...extra });
+  const linhas = [mov("nf"), mov("outra"), mov("solta", { digital: "d-solta" })];
+  const { cauda, soDre } = separarCaudaESoDre(linhas, new Set(["nf", "outra"]), new Set(), undefined, new Set(["d-nf", "d-solta"]));
+  assert.deepEqual(soDre.map((m) => m.id), ["outra"]);
+  assert.deepEqual(cauda.map((m) => m.id), ["nf", "solta"]);
+  assert.equal(separarCaudaESoDre(linhas, new Set(["nf"]), new Set(), undefined, new Set()).cauda.length, 0);
+});
+
 test("cauda: pagamento de job do 4T sem PP do sistema, ou de job só da planilha (30/11/2026)", () => {
   const jobs = new Map<string, LinhaLida>([
     ["sis", { id: "sis", ano: "2026", trimestre: "4T", job_sistema: "AAA-1001/26" }],

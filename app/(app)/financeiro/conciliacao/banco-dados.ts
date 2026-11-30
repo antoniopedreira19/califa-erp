@@ -39,6 +39,7 @@ import { codigosDePp, eDeNfPaga, eDePpPaga, numerosDeNf } from "@/lib/conciliaca
 import { ehRetencao } from "@/lib/conciliacao/historico";
 import { calcularSaldoAnterior } from "@/lib/calculos/saldo-conta";
 import { diaIsoBr, formatDiaBr } from "@/lib/formatar-data-hora";
+import { carregarValoresARecuperar, type ValorARecuperar } from "./a-recuperar-dados";
 
 type Supabase = ReturnType<typeof createClient>;
 
@@ -188,6 +189,8 @@ export interface DadosDaAbaBanco {
   mutuo: ContextoDoMutuoNaConta & { partes: ParteDoMutuo[] };
   /** O saldo do sistema no fim do último dia do extrato. */
   saldoSistemaNoFim: number | null;
+  /** Decisão 290: os valores a recuperar em aberto (o pagamento a maior por erro), de todas as contas. */
+  aRecuperar: ValorARecuperar[];
   /** A cauda do histórico da conta ainda sem linha do banco (A6). */
   historico: HistoricoDoMotor[];
   /** As previsões da planilha da conta que ainda não aconteceram (decisão 232). */
@@ -483,6 +486,8 @@ export async function carregarBancoDaConciliacao(
 ): Promise<DadosDaAbaBanco> {
   const { tenantId, contaId } = args;
   let { dataDe, dataAte } = args;
+  // Decisão 290: lido em paralelo com o resto, desde o começo.
+  const aRecuperarP = carregarValoresARecuperar(supabase, tenantId);
   // Na Conciliação automática (decisão 254, revê a 239), as resolvidas são
   // as dos dias em aberto: do começo da conta, ou do dia seguinte ao último
   // fechado, em diante. A tela é dia a dia e precisa de cada dia inteiro (o
@@ -926,6 +931,7 @@ export async function carregarBancoDaConciliacao(
     empresaDoLancamento: Object.fromEntries(semLinhaCrus.map((l) => [l.id, l.empresa_id ?? null])),
     empresaDaPlanilha: Object.fromEntries(caudaCrua.map((h) => [h.id, h.empresa_id ?? null])),
     saldoSistemaNoFim: saldoNoFim === null ? null : r2(saldoNoFim),
+    aRecuperar: await aRecuperarP,
     // Revisão de 23/11/2026 (D2): a linha da planilha de PP já paga sai antes do motor e da tabela;
     // e a do recebimento de NF já paga (decisão 276).
     historico: historico.filter((h) => !eDePpPaga(h, ppsPagas) && !eDeNfPaga({ valor: h.valor, nfs: h.nfs, retencao: ehRetencao(h) }, nfsPagas)),

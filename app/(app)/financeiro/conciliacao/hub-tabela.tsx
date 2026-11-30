@@ -27,7 +27,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from "lucide-react";
+import { Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/utils";
 import { FAIXA_GRUPO_LISTA, TOTAL_LISTA, TOTAL_LISTA_FUNDO } from "@/app/(app)/_planilha/blocos";
@@ -96,11 +96,21 @@ const COLUNAS: ColunaFiltravel<ContaResumo>[] = [
   },
   {
     chave: "saldo",
-    rotulo: "Saldo atual",
+    // Decisão 290: com o saldo do banco ao lado, o nome diz de onde vem.
+    rotulo: "Saldo no sistema",
     tipo: "valor",
     faixa: true,
     alinhar: "right",
     celula: (c) => celulaValor(c.saldoAtual, formatCurrency),
+  },
+  {
+    // Decisão 290: o saldo do banco no último dia completo dos extratos.
+    chave: "banco_saldo",
+    rotulo: "Saldo no banco",
+    tipo: "valor",
+    faixa: true,
+    alinhar: "right",
+    celula: (c) => celulaValor(c.saldos?.saldoBanco ?? null, formatCurrency),
   },
 ];
 
@@ -122,8 +132,34 @@ function Colunas() {
       <col className="w-[160px]" />
       <col className="w-[160px]" />
       <col className="w-[180px]" />
+      <col className="w-[190px]" />
       <col className="w-[44px]" />
     </colgroup>
+  );
+}
+
+/** Decisão 290: o saldo do banco da conta e, embaixo, o dia e a diferença com o conciliado. */
+function SaldoDoBanco({ c }: { c: ContaResumo }) {
+  const s = c.saldos;
+  if (!s) return <span className="font-sans text-xs font-normal text-muted-foreground/70">sem extrato</span>;
+  if (s.saldoBanco === null || s.diferenca === null) return <span className="font-sans text-xs font-normal text-muted-foreground/70">o extrato não informa</span>;
+  const bate = Math.abs(s.diferenca) < 0.005;
+  const dica = `No fim de ${dataCurta(s.ate)}: banco ${formatCurrency(s.saldoBanco)}, conciliado ${formatCurrency(s.conciliado)}.${s.pendentes.n ? ` ${s.pendentes.n} ${s.pendentes.n === 1 ? "linha do banco" : "linhas do banco"} sem conciliar.` : ""}`;
+  return (
+    <span title={dica}>
+      {formatCurrency(s.saldoBanco)}
+      <span className={`block font-sans text-[11px] font-normal ${bate ? "text-emerald-700" : "text-amber-800"}`}>
+        {s.ate.slice(8, 10)}/{s.ate.slice(5, 7)} ·{" "}
+        {bate ? (
+          <span className="inline-flex items-center gap-0.5">
+            <Check className="h-3 w-3" />
+            bate
+          </span>
+        ) : (
+          `dif. ${formatCurrency(s.diferenca)}`
+        )}
+      </span>
+    </span>
   );
 }
 
@@ -343,6 +379,9 @@ export function HubTabela({
                 <th className="px-4 py-3 text-right font-medium text-muted-foreground">
                   {colunas.titulo("saldo", TITULO)}
                 </th>
+                <th className="px-4 py-3 text-right font-medium text-muted-foreground">
+                  {colunas.titulo("banco_saldo", TITULO)}
+                </th>
                 <th className="px-2 py-3" />
               </tr>
             </thead>
@@ -350,7 +389,7 @@ export function HubTabela({
             {grupos.length === 0 && (
               <tbody>
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan={11} className="px-4 py-10 text-center text-sm text-muted-foreground">
                     Nenhuma conta com esse filtro.
                   </td>
                 </tr>
@@ -397,6 +436,7 @@ export function HubTabela({
                   >
                     {formatCurrency(g.saldo)}
                   </td>
+                  <td className={FAIXA_GRUPO_LISTA} />
                   <td className={FAIXA_GRUPO_LISTA} />
                 </tr>
 
@@ -447,6 +487,7 @@ export function HubTabela({
                   {formatCurrency(rodape.saldo)}
                 </td>
                 <td className={TOTAL_LISTA} />
+                <td className={TOTAL_LISTA} />
               </tr>
               {inativasVistas > 0 && (
                 <tr className={`${TOTAL_LISTA_FUNDO} text-[11px] text-muted-foreground`}>
@@ -458,6 +499,7 @@ export function HubTabela({
                   <td className="whitespace-nowrap px-4 pb-3 text-right font-mono">
                     {formatCurrency(saldoInativasVistas)}
                   </td>
+                  <td />
                   <td />
                 </tr>
               )}
@@ -548,6 +590,9 @@ function LinhaConta({ c, de, ate, sub = false }: { c: ContaResumo; de: string; a
       >
         {formatCurrency(c.saldoAtual)}
       </td>
+      <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono font-semibold tabular-nums">
+        <SaldoDoBanco c={c} />
+      </td>
       <td className="px-2 py-2.5 text-right">
         <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-california-red" />
       </td>
@@ -622,6 +667,9 @@ function LinhaDoPar({
         }`}
       >
         {formatCurrency(saldo)}
+      </td>
+      <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono font-semibold tabular-nums">
+        <SaldoDoBanco c={corrente} />
       </td>
       <td className="px-2 py-2.5" />
     </tr>

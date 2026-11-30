@@ -3852,8 +3852,33 @@ export interface PlanoContaSubtipo {
   codigo: string;
   nome: string;
   ativo: boolean;
+  /** Decisão 290: o subtipo de um uso do sistema ("pagamento_a_maior"); fica fora da regra do subtipo único. */
+  uso_especifico: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// ---------- Decisão 290: o pagamento a maior pela conciliação ----------
+export interface PagamentoAMaior {
+  id: string;
+  tenant_id: string;
+  empresa_id: string;
+  fornecedor_id: string | null;
+  extrato_linha_id: string | null;
+  origem: "pago_a_mais" | "juros_reclassificados";
+  /** O título pago a mais, como a tela mostra ("PP-00830"). */
+  titulo_ref: string;
+  titulo_lancamento_id: string | null;
+  saida_avulsa_id: string;
+  recuperar_avulsa_id: string | null;
+  valor: number;
+  motivo: string;
+  juros_antes: Record<string, unknown> | null;
+  encerrado_em: string | null;
+  encerrado_por: string | null;
+  motivo_encerramento: string | null;
+  criado_por: string;
+  created_at: string;
 }
 
 // ---------- Task 011: lançamentos financeiros ----------

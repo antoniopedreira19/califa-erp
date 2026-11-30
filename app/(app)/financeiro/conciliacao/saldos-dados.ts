@@ -1,0 +1,88 @@
+/**
+ * Decisão 290, parte 1: o saldo do banco e o saldo conciliado de cada conta
+ * (`saldos_banco_e_conciliado`), para a faixa das três abas da conta e a
+ * coluna "Saldo no banco" da lista das contas.
+ *
+ * - Saldo do banco: o do último OFX que informa saldo, mais ou menos as linhas
+ *   do extrato até o último dia completo (o R$ 0,00 dos OFX diários do
+ *   Santander é real: resgate e aplicação automáticos).
+ * - Saldo conciliado (regra do Tiago, 30/11/2026): o saldo inicial da conta e
+ *   só o que está ligado a linhas do extrato (baixas e linhas da planilha).
+ * - A diferença se explica pelas linhas do banco pendentes e ignoradas; as
+ *   baixas sem linha no banco ficam fora do conciliado e vêm à parte.
+ */
+
+import type { createClient } from "@/lib/supabase/server";
+
+type Supabase = ReturnType<typeof createClient>;
+
+export interface SaldosDoBanco {
+  /** O último dia completo dos extratos importados (o dia dos dois saldos). */
+  ate: string;
+  /** Nulo: nenhum OFX da conta informa saldo. */
+  saldoBanco: number | null;
+  /** O arquivo e o dia do saldo que o banco informou (o LEDGERBAL). */
+  arquivo: string | null;
+  saldoInformadoEm: string | null;
+  conciliado: number;
+  /** Nulo quando não há saldo do banco. */
+  diferenca: number | null;
+  pendentes: { n: number; soma: number };
+  ignoradas: { n: number; soma: number };
+  semLinha: { n: number; soma: number };
+  /** O que sobra da diferença depois das pendentes e das ignoradas. */
+  outras: number;
+}
+
+type Linha = {
+  conta_bancaria_id: string;
+  ate: string;
+  saldo_banco: number | string | null;
+  saldo_banco_arquivo: string | null;
+  saldo_banco_em: string | null;
+  conciliado: number | string;
+  pendentes: number;
+  pendentes_soma: number | string;
+  ignoradas: number;
+  ignoradas_soma: number | string;
+  sem_linha: number;
+  sem_linha_soma: number | string;
+};
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Por conta (só as que têm extrato importado). O erro é lido e a tela fica sem a faixa. */
+export async function carregarSaldosDoBanco(
+  supabase: Supabase,
+  args: { tenantId: string; contaId?: string | null },
+): Promise<Map<string, SaldosDoBanco>> {
+  const { data, error } = await supabase.rpc("saldos_banco_e_conciliado", {
+    p_tenant_id: args.tenantId,
+    p_conta_id: args.contaId ?? null,
+  });
+  if (error) {
+    console.error("[conciliacao.saldos_do_banco]", error.message);
+    return new Map();
+  }
+  const mapa = new Map<string, SaldosDoBanco>();
+  for (const l of (data ?? []) as Linha[]) {
+    const saldoBanco = l.saldo_banco === null ? null : Number(l.saldo_banco);
+    const conciliado = Number(l.conciliado);
+    const pendentes = { n: l.pendentes, soma: Number(l.pendentes_soma) };
+    const ignoradas = { n: l.ignoradas, soma: Number(l.ignoradas_soma) };
+    const diferenca = saldoBanco === null ? null : r2(saldoBanco - conciliado);
+    mapa.set(l.conta_bancaria_id, {
+      ate: l.ate,
+      saldoBanco,
+      arquivo: l.saldo_banco_arquivo,
+      saldoInformadoEm: l.saldo_banco_em,
+      conciliado,
+      diferenca,
+      pendentes,
+      ignoradas,
+      semLinha: { n: l.sem_linha, soma: Number(l.sem_linha_soma) },
+      outras: diferenca === null ? 0 : r2(diferenca - pendentes.soma - ignoradas.soma),
+    });
+  }
+  return mapa;
+}
