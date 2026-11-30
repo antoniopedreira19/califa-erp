@@ -53,9 +53,9 @@ export function TabVinculos({
   const ativos = vinculos.filter((v) => v.data_fim === null);
   const encerrados = vinculos.filter((v) => v.data_fim !== null);
 
-  const valorPadraoPorVinculo = new Map<string, number>();
+  const breakdownPorVinculo = new Map<string, BeneficioCustoMensalLinha>();
   for (const b of breakdown) {
-    valorPadraoPorVinculo.set(b.vinculo_id, Number(b.valor_desconto_padrao));
+    breakdownPorVinculo.set(b.vinculo_id, b);
   }
 
   const faltaCadastro = !colaboradorTemCpf || !colaboradorTemDataNasc;
@@ -94,7 +94,7 @@ export function TabVinculos({
                 key={v.id}
                 vinculo={v}
                 ativo
-                valorPadraoColaborador={valorPadraoPorVinculo.get(v.id) ?? null}
+                breakdown={breakdownPorVinculo.get(v.id) ?? null}
               />
             ))}
           </div>
@@ -112,7 +112,7 @@ export function TabVinculos({
                 key={v.id}
                 vinculo={v}
                 ativo={false}
-                valorPadraoColaborador={null}
+                breakdown={null}
               />
             ))}
           </div>
@@ -125,17 +125,20 @@ export function TabVinculos({
 function LinhaVinculo({
   vinculo,
   ativo,
-  valorPadraoColaborador,
+  breakdown,
 }: {
   vinculo: VinculoDoColaborador;
   ativo: boolean;
-  valorPadraoColaborador: number | null;
+  breakdown: BeneficioCustoMensalLinha | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [mostrarMudar, setMostrarMudar] = useState(false);
   const [mostrarEditar, setMostrarEditar] = useState(false);
   const [mostrarValorCustom, setMostrarValorCustom] = useState(false);
+  const valorPadraoColaborador = breakdown
+    ? Number(breakdown.valor_desconto_padrao)
+    : null;
   const [novoModo, setNovoModo] = useState<BeneficioModoCusteio>(
     vinculo.modo_custeio,
   );
@@ -314,6 +317,9 @@ function LinhaVinculo({
           </button>
         </div>
       </div>
+      {ativo && breakdown && (
+        <BreakdownValores breakdown={breakdown} />
+      )}
       {mostrarEditar && (
         <div className="mt-4 space-y-3 border-t border-border pt-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -428,6 +434,64 @@ function LinhaVinculo({
           onClose={() => setMostrarValorCustom(false)}
         />
       )}
+    </div>
+  );
+}
+
+function BreakdownValores({ breakdown }: { breakdown: BeneficioCustoMensalLinha }) {
+  const custoEmpresa = Number(breakdown.valor_empresa_titular);
+  const descontoTitular = Number(breakdown.valor_colaborador_titular);
+  const descontoDeps = Number(breakdown.valor_dependentes_total);
+  const descontoTotal = Number(breakdown.valor_desconto_folha_total);
+  const qtdDeps = Number(breakdown.qtde_dependentes);
+
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-border bg-muted/20 px-4 py-3 text-xs sm:grid-cols-4">
+      <ValorItem
+        label="Custo empresa"
+        valor={custoEmpresa}
+        tom="empresa"
+      />
+      <ValorItem
+        label="Desconto titular"
+        valor={descontoTitular}
+        tom="colab"
+      />
+      <ValorItem
+        label={`Desconto dependentes${qtdDeps ? ` (${qtdDeps})` : ""}`}
+        valor={descontoDeps}
+        tom="colab"
+      />
+      <ValorItem
+        label="Desconto total folha"
+        valor={descontoTotal}
+        tom="total"
+      />
+    </div>
+  );
+}
+
+function ValorItem({
+  label,
+  valor,
+  tom,
+}: {
+  label: string;
+  valor: number;
+  tom: "empresa" | "colab" | "total";
+}) {
+  const cor =
+    tom === "empresa"
+      ? "text-emerald-700"
+      : tom === "colab"
+      ? "text-amber-700"
+      : "text-foreground font-semibold";
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
+        {label}
+      </span>
+      <span className={`tabular-nums ${cor}`}>{formatarBrl(valor)}</span>
     </div>
   );
 }
