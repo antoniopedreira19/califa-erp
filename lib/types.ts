@@ -5085,6 +5085,9 @@ export interface Colaborador {
   email_pessoal: string | null;
   telefone: string | null;
   tipo_contratacao: TipoContratacao;
+  /** Regime de desconto de benefícios. Default herdado do tipo_contratacao
+   *  via trigger no banco; ver `BeneficiosDescontamEm`. */
+  beneficios_descontam_em: BeneficiosDescontamEm;
   /** CPF do colaborador — 11 dígitos. Sempre obrigatório no cadastro
    *  novo (decisão 2026-09-25). 20 legados ainda podem estar null. */
   cpf: string | null;
@@ -6527,6 +6530,19 @@ export type BeneficioModoCusteio =
   | "rateado"
   | "integral_empresa"
   | "integral_empresa_com_upgrade";
+
+/** Regime de desconto de benefícios do colaborador, pra decidir se o
+ *  valor_colaborador dos vínculos dele desce pra linha PJ da folha.
+ *  Nasce do tipo_contratacao (trigger faz o default no INSERT):
+ *  - 'pj'    — pj/mei/socio/estagio: desconta cheio na linha PJ.
+ *  - 'clt'   — clt/clt_recibo: contabilidade já descontou no CLT; não
+ *              desconta nada no sistema.
+ *  - 'split_titular_clt_deps_pj' — caso único (titular na CLT, deps na PJ):
+ *              desconta só a proporção dos dependentes na linha PJ. */
+export type BeneficiosDescontamEm =
+  | "pj"
+  | "clt"
+  | "split_titular_clt_deps_pj";
 
 export interface Beneficio {
   id: string;
