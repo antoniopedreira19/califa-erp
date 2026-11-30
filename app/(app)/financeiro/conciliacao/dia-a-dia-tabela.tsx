@@ -42,6 +42,15 @@
  * - no ⋯ da linha de entrada, "Recebimento antes da NF" (D11): a data, o
  *   valor e a conta vêm da linha; o banco grava e concilia de uma vez, e o
  *   Desfazer da linha cancela o recebimento.
+ *
+ * Decisão 290 (protótipo aprovado pelo Tiago em 30/11/2026):
+ * - a busca do "Adicionar lançamento" procura em todas as colunas (código,
+ *   fornecedor, job, tipo, subtipo, TRI, Reg, data e o valor de qualquer
+ *   jeito), com "Qualquer data", os chips do tipo (Em aberto, Baixados,
+ *   Planilha Fin) e o aviso do que existe fora do período; o "Associar" de
+ *   Só no sistema ganhou busca;
+ * - os ajustes da diferença ficam num botão só, "Fechar a diferença de
+ *   R$ X", com uma linha curta por ajuste.
  */
 
 import * as React from "react";
@@ -1854,6 +1863,16 @@ function textoDoAjuste(a: Ajuste, c: Comp): string {
   return `O valor do título estava errado (por exemplo, a conta de consumo lançada com o valor estimado). O título passa a ${banco}, o que o banco pagou, e é baixado por esse valor, sem lançamento de juros.`;
 }
 
+/** Decisão 290: uma linha curta por ajuste, na lista do "Fechar a diferença". */
+function textoCurtoDoAjuste(a: Ajuste, c: Comp): string {
+  const dif = moeda(Math.abs(c.falta));
+  if (a === "juros") return `Atraso do boleto: ${dif} viram despesa de juros.`;
+  if (a === "retencao") return `Imposto retido na fonte: ${dif}.`;
+  if (a === "parcial") return `Pagou só uma parte: ${dif} ficam em aberto.`;
+  if (a === "correcao") return `A baixa passa a ${moeda(Math.abs(c.r.mov.valor))}, o valor do banco.`;
+  return `O título passa a ${moeda(Math.abs(c.r.mov.valor))}, o valor do banco.`;
+}
+
 function EscolhaDoAjuste({
   c,
   possiveis,
@@ -1907,7 +1926,7 @@ function EscolhaDoAjuste({
             <Check className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", sel ? "text-emerald-700" : "text-transparent")} />
             <span className="min-w-0">
               <span className="block text-xs font-semibold">{nomeDoAjuste(a)}</span>
-              <span className="block text-[11px] text-muted-foreground">{textoDoAjuste(a, c)}</span>
+              <span className="block text-[11px] text-muted-foreground">{textoCurtoDoAjuste(a, c)}</span>
             </span>
           </button>
         );
@@ -2974,7 +2993,7 @@ function LinhaDoBanco({
         <span className="flex flex-wrap items-center gap-2 pl-6">
           <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
           {(c.estado === "difere" || c.estado === "ajuste") && possiveis.length > 0 && !ajusteNoStatus() && (
-            <EscolhaDoAjuste c={c} possiveis={possiveis} onAjuste={onAjuste} modo="botoes" />
+            <EscolhaDoAjuste c={c} possiveis={possiveis} onAjuste={onAjuste} modo="menu" />
           )}
           {n === 1 && c.itens[0].k === "titulo" && c.itens[0].t.origem === "pp" && r.mov.valor < 0 && Math.abs(r.mov.valor) < Math.abs(c.soma) && (
             <span className="text-[11px] text-muted-foreground">
@@ -3226,6 +3245,27 @@ function LinhaDoBanco({
 // Adicionar um lançamento à linha (a busca, no próprio lugar)
 // ---------------------------------------------------------------------------
 
+// Decisão 290: a busca em todas as colunas da lista do "Adicionar lançamento".
+/** Até quantos lançamentos a lista mostra (antes eram 40). */
+const LIMITE_DA_LISTA = 300;
+const semAcentoNaBusca = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** O valor em todos os jeitos que alguém digita: "4800", "4.800", "4800,00", "4.800,00". */
+function textosDoValor(v: number): string {
+  const a = Math.abs(v);
+  const br = a.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return [br, br.replace(/\./g, ""), a.toFixed(2), String(Math.round(a * 100) / 100), br.replace(/,00$/, "")].join(" ");
+}
+/** Tudo o que a linha da lista mostra, num texto só: cada palavra da busca precisa aparecer nele. */
+function passaNaBusca(x: Candidato, texto: string, p: PropsDaFila): boolean {
+  const palavras = semAcentoNaBusca(texto.trim()).split(/\s+/).filter(Boolean);
+  if (!palavras.length) return true;
+  const e = extras(x, p);
+  const tudo = semAcentoNaBusca(
+    [ddmm(x.data), `${x.data.slice(8, 10)}/${x.data.slice(5, 7)}/${x.data.slice(0, 4)}`, textosDoValor(x.valor), x.descricao, x.k === "titulo" ? x.t.ref : "", ROTULO_DO_TIPO[x.k], x.quem ?? "", e.job ?? "", e.tipo ?? "", e.sub ?? "", e.tri, e.reg ?? ""].join(" | "),
+  );
+  return palavras.every((w) => tudo.includes(w.replace(/^r\$/, "")));
+}
+
 function Adicionar({
   c,
   candidatos,
@@ -3277,7 +3317,9 @@ function Adicionar({
     }
   }, [popupDaVez]); // eslint-disable-line react-hooks/exhaustive-deps
   const [texto, setTexto] = React.useState("");
-  const [janela, setJanela] = React.useState(7);
+  // Decisão 290: "Qualquer data" (null) e os chips do tipo de lançamento.
+  const [janela, setJanela] = React.useState<number | null>(7);
+  const [doTipo, setDoTipo] = React.useState<"todos" | Candidato["k"]>("todos");
   const campo = React.useRef<HTMLInputElement>(null);
   // A lista abre embaixo do lado do sistema inteiro (da coluna Data à Reg) e usa
   // as mesmas larguras das colunas da tabela: cada campo cai embaixo do seu.
@@ -3311,24 +3353,34 @@ function Adicionar({
       <span className={cn("whitespace-nowrap text-right font-mono", cls)}>{comSinal(v)}</span>
     );
   const mov = c.r.mov;
-  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const naLinha = new Set(c.itens.map((i) => i.id));
   // Na troca, a conta é a da linha sem o lançamento que sai.
   const outros = trocando ? c.itens.filter((i) => i.id !== trocando.id) : c.itens;
   // A sugestão ainda não está na linha: a conta não muda sem ela.
   const falta = trocando && !daSugestao ? r2(c.falta + trocando.valor) : c.falta;
   const daLista = new Set([...(sugestao?.itens.map((i) => i.id) ?? []), ...(trocando ? [trocando.id] : [])]);
+  const livre = (x: Candidato) => !naLinha.has(x.id) && !daLista.has(x.id) && Math.sign(x.valor) === Math.sign(mov.valor);
+  const noPeriodo = (x: Candidato) => janela === null || Math.abs(diasEntre(mov.data, x.data)) <= janela;
   const lista = React.useMemo(() => {
-    const q = norm(texto.trim());
     const fornecedores = new Set((trocando ? [trocando, ...outros] : outros).map((i) => i.quem).filter(Boolean));
     return candidatos
-      .filter((x) => !naLinha.has(x.id) && !daLista.has(x.id) && Math.sign(x.valor) === Math.sign(mov.valor) && Math.abs(diasEntre(mov.data, x.data)) <= janela)
+      .filter((x) => livre(x) && noPeriodo(x))
       // Planilha e sistema juntos na mesma linha: a ligação mista (decisão 281).
-      .filter((x) => !q || norm(`${x.descricao} ${x.quem ?? ""} ${moeda(Math.abs(x.valor))}`).includes(q))
+      // Decisão 290: a busca em todas as colunas e o chip do tipo.
+      .filter((x) => passaNaBusca(x, texto, p) && (doTipo === "todos" || x.k === doTipo))
       .map((x) => ({ x, fecha: cents(x.valor) === cents(falta) && Math.sign(x.valor) === Math.sign(falta), mesmo: !!x.quem && fornecedores.has(x.quem), dias: Math.abs(diasEntre(mov.data, x.data)) }))
       .sort((a, b) => Number(b.fecha) - Number(a.fecha) || a.dias - b.dias || Number(b.mesmo) - Number(a.mesmo) || Math.abs(b.x.valor) - Math.abs(a.x.valor))
-      .slice(0, 40);
-  }, [candidatos, texto, janela, c.itens, falta, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+      .slice(0, LIMITE_DA_LISTA);
+  }, [candidatos, texto, janela, doTipo, c.itens, falta, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Decisão 290: as contagens dos chips (no período e com a busca) e quantos há fora do período.
+  const contagem = React.useMemo(() => {
+    const base = candidatos.filter((x) => livre(x) && noPeriodo(x) && passaNaBusca(x, texto, p));
+    return { todos: base.length, titulo: base.filter((x) => x.k === "titulo").length, baixa: base.filter((x) => x.k === "baixa").length, planilha: base.filter((x) => x.k === "planilha").length };
+  }, [candidatos, texto, janela, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const foraDoPeriodo = React.useMemo(() => {
+    if (janela === null || !texto.trim()) return 0;
+    return candidatos.filter((x) => livre(x) && !noPeriodo(x) && passaNaBusca(x, texto, p) && (doTipo === "todos" || x.k === doTipo)).length;
+  }, [candidatos, texto, janela, doTipo, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Primeiro o que fecha a conta, depois o que é do mesmo fornecedor; o resto, pelo dia.
   const queFecha = lista.filter((i) => i.fecha);
   const doMesmo = lista.filter((i) => !i.fecha && i.mesmo);
@@ -3456,15 +3508,49 @@ function Adicionar({
         <div className="flex items-center gap-2 px-3 py-2">
           <span className="relative flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
-            <input ref={campo} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Fornecedor, descrição ou valor" className="h-8 w-full rounded-lg border border-border bg-white pl-8 pr-3 text-xs" />
+            <input
+              ref={campo}
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              placeholder="Buscar em todas as colunas: código, fornecedor, job, tipo, valor, data…"
+              className="h-8 w-full rounded-lg border border-border bg-white pl-8 pr-8 text-xs"
+            />
+            {texto && (
+              <button type="button" onClick={() => setTexto("")} aria-label="Limpar a busca" className="absolute right-2 top-2 text-muted-foreground hover:text-foreground">
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </span>
           <div className="inline-flex overflow-hidden rounded-lg border border-border">
-            {[7, 30].map((j) => (
-              <button key={j} type="button" onClick={() => setJanela(j)} aria-pressed={janela === j} className={cn("h-8 px-2.5 text-[11px] font-semibold", janela === j ? "bg-foreground text-white" : "bg-white hover:bg-muted")}>
-                ± {j} dias
+            {([7, 30, null] as Array<number | null>).map((j) => (
+              <button key={String(j)} type="button" onClick={() => setJanela(j)} aria-pressed={janela === j} className={cn("h-8 px-2.5 text-[11px] font-semibold", janela === j ? "bg-foreground text-white" : "bg-white hover:bg-muted")}>
+                {j === null ? "Qualquer data" : `± ${j} dias`}
               </button>
             ))}
           </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
+          {(
+            [
+              ["todos", "Todos", contagem.todos],
+              ["titulo", "Em aberto", contagem.titulo],
+              ["baixa", "Baixados", contagem.baixa],
+              ["planilha", "Planilha Fin", contagem.planilha],
+            ] as Array<[typeof doTipo, string, number]>
+          ).map(([k, rotulo, n]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setDoTipo(k)}
+              aria-pressed={doTipo === k}
+              className={cn("h-6 rounded-full border px-2.5 text-[11px] font-medium", doTipo === k ? "border-foreground bg-foreground text-white" : "border-border bg-white hover:bg-muted", !n && doTipo !== k && "opacity-50")}
+            >
+              {rotulo} · {n}
+            </button>
+          ))}
+          <span className="ml-auto text-[11px] text-muted-foreground">
+            {lista.length === LIMITE_DA_LISTA ? `Os ${LIMITE_DA_LISTA} primeiros: refine a busca` : `${lista.length} ${lista.length === 1 ? "lançamento" : "lançamentos"}`}
+          </span>
         </div>
         <div style={grade} className={cn(GRADE, "border-y border-border bg-muted/40 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground")}>
           <span>Data</span>
@@ -3545,7 +3631,12 @@ function Adicionar({
           {doDia.map((i) => linha(i))}
           {deFora.length > 0 && titulo("Em outras datas · passam a ter a data do banco")}
           {deFora.map((i) => linha(i))}
-          {!lista.length && !sugestao && <div className="px-3 py-5 text-center text-xs text-muted-foreground">Nada no sistema em ± {janela} dias com esse texto.</div>}
+          {!lista.length && !sugestao && <div className="px-3 py-5 text-center text-xs text-muted-foreground">{janela === null ? "Nada no sistema com essa busca." : `Nada no sistema em ± ${janela} dias com essa busca.`}</div>}
+          {foraDoPeriodo > 0 && (
+            <button type="button" onClick={() => setJanela(null)} className="w-full px-3 py-2 text-left text-[11px] font-semibold text-california-red hover:bg-muted">
+              + {foraDoPeriodo} {foraDoPeriodo === 1 ? "lançamento" : "lançamentos"} com essa busca fora de ± {janela} dias: ver em qualquer data
+            </button>
+          )}
         </div>
         <div className="flex items-center justify-between border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
           <span>
@@ -3579,7 +3670,14 @@ function LinhaSoNoSistema({ c, p, linhas, onEditarData, onAssociar }: { c: Candi
   const venc = l?.vencimento && l.vencimento !== c.data ? l.vencimento : null;
   // A previsão com a data ajustada pela tela mostra a da planilha embaixo.
   const daPlanilha = c.k === "planilha" && c.h.dataDaPlanilha && c.h.dataDaPlanilha !== c.data ? c.h.dataDaPlanilha : null;
-  const alvos = linhas.filter((x) => Math.sign(x.r.mov.valor) === Math.sign(c.valor));
+  // Decisão 290: a busca do Associar (dia cheio: 30, 40 linhas).
+  const [buscaAssoc, setBuscaAssoc] = React.useState("");
+  const alvosDoSinal = linhas.filter((x) => Math.sign(x.r.mov.valor) === Math.sign(c.valor));
+  const alvos = alvosDoSinal.filter((x) => {
+    const ws = semAcentoNaBusca(buscaAssoc.trim()).split(/\s+/).filter(Boolean);
+    const t = semAcentoNaBusca(`${x.r.mov.historico} ${textosDoValor(x.r.mov.valor)} ${ddmm(x.r.mov.data)}`);
+    return ws.every((w) => t.includes(w));
+  });
   const menu: AcaoDescrita[] =
     c.k === "baixa" && c.l.cancelamento ? [{ rotulo: "Cancelar baixa", dica: "O banco não mostra este pagamento: cancela a baixa e o título volta a ficar em aberto.", icone: Undo2, onClick: () => p.acoes.cancelarBaixa(c.l), perigo: true }] : [];
   return (
@@ -3640,6 +3738,12 @@ function LinhaSoNoSistema({ c, p, linhas, onEditarData, onAssociar }: { c: Candi
               </PopoverTrigger>
               <PopoverContent align="end" className="w-[470px] p-2" onOpenAutoFocus={(e) => e.preventDefault()}>
                 <div className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{revisados() ? "Linhas do banco ainda sem acerto" : "Linhas do banco a definir ou faltando"}</div>
+                {alvosDoSinal.length > 0 && (
+                  <span className="relative mb-1.5 block">
+                    <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
+                    <input autoFocus value={buscaAssoc} onChange={(e) => setBuscaAssoc(e.target.value)} placeholder="Buscar pela descrição do banco ou pelo valor" className="h-8 w-full rounded-lg border border-border bg-white pl-8 pr-3 text-xs" />
+                  </span>
+                )}
                 {alvos.map((x) => (
                   <button
                     key={x.r.mov.id}
@@ -3668,7 +3772,7 @@ function LinhaSoNoSistema({ c, p, linhas, onEditarData, onAssociar }: { c: Candi
                     </span>
                   </button>
                 ))}
-                {!alvos.length && <div className="px-2 py-4 text-center text-xs text-muted-foreground">{revisados() ? "Todas as linhas do banco deste dia já estão acertadas." : "Nenhuma linha do banco deste dia está a definir ou faltando."}</div>}
+                {!alvos.length && <div className="px-2 py-4 text-center text-xs text-muted-foreground">{alvosDoSinal.length ? "Nenhuma linha do banco com essa busca." : revisados() ? "Todas as linhas do banco deste dia já estão acertadas." : "Nenhuma linha do banco deste dia está a definir ou faltando."}</div>}
               </PopoverContent>
             </Popover>
             <Menu itens={menu} ocupado={p.pending} />

@@ -6,6 +6,7 @@
  */
 
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
+import type { SaldosDoBanco } from "./saldos-dados";
 
 export type PeriodoChave = "mes" | "anterior" | "90d" | "ano";
 
@@ -95,6 +96,9 @@ export type ContaResumo = {
   correnteId: string | null;
   /** Na corrente: a aplicação automática dela, quando tem. */
   aplicacaoId: string | null;
+  /** Decisão 290: o saldo do banco e o conciliado no último dia completo dos
+   *  extratos; nulo na conta sem extrato importado. */
+  saldos: SaldosDoBanco | null;
 };
 
 export type TotaisConciliacao = {

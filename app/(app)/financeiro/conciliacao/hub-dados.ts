@@ -18,6 +18,7 @@ import {
   type PeriodoChave,
   type TotaisConciliacao,
 } from "./hub-periodo";
+import { carregarSaldosDoBanco } from "./saldos-dados";
 
 export type DadosDoHub = {
   contas: ContaResumo[];
@@ -37,7 +38,7 @@ export async function carregarHub(
 ): Promise<DadosDoHub> {
   const periodo = { chave, ...faixaDoPeriodo(chave) };
 
-  const [contasRes, resumoRes, contabeisRes] = await Promise.all([
+  const [contasRes, resumoRes, contabeisRes, saldosDoBanco] = await Promise.all([
     supabase
       .from("contas_bancarias")
       .select("*")
@@ -57,6 +58,8 @@ export async function carregarHub(
       .select("id, razao_social, nome_fantasia")
       .eq("tenant_id", tenantId)
       .returns<Pick<EmpresaContabil, "id" | "razao_social" | "nome_fantasia">[]>(),
+    // O saldo do banco e o conciliado de cada conta (decisão 290), numa chamada só.
+    carregarSaldosDoBanco(supabase as never, { tenantId }),
   ]);
 
   // O erro é LIDO: sem isto, um engano na consulta vira "nenhuma conta
@@ -116,6 +119,7 @@ export async function carregarHub(
       ultimoMovimento: r?.ultimo_movimento ?? null,
       correnteId: c.conta_corrente_id ?? null,
       aplicacaoId: aplicacaoDaCorrente.get(c.id) ?? null,
+      saldos: saldosDoBanco.get(c.id) ?? null,
     };
   });
 
