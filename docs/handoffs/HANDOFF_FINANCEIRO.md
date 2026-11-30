@@ -9589,3 +9589,11 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - `LINHAS_NA_CAUDA_DECIDIDAS` (`lib/historico-financeiro/empacotar.ts`): as
   linhas do 4T das NFs 6222 e 6233 vão para a cauda até a NF de vários jobs
   existir no sistema. Detalhe na decisão 211.
+
+## ⚠️ Nota de 2026-11-30 — pagamento a maior, busca e saldo do banco × conciliado (decisão 290)
+
+- **Parte 1 (tela e leitura):** busca em todas as colunas no "Adicionar lançamento" (valor de qualquer jeito, "Qualquer data", chips Em aberto · Baixados · Planilha Fin · A recuperar, até 300) e no "Associar"; os ajustes da diferença num botão só, "Fechar a diferença de R$ X"; a faixa "Saldo no banco · Saldo conciliado · Diferença" nas três abas da conta e a coluna "Saldo no banco" na lista das contas, pela função `saldos_banco_e_conciliado` (`20261130995001`). O R$ 0,00 dos OFX diários do Santander é real (Contamax).
+- **Parte 2 (pagamento a maior):** "Pago a mais" ao lado de "Juros e multa": o excesso vira "02 · Pagamento a maior" (sem job, custo na DRE) e fica a recuperar do fornecedor (recebimento avulso); devolução (parcial ou total) pela linha de entrada; "Abater do valor a recuperar" no pagamento seguinte; "Encerrar" sem despesa nova; "Os juros eram pago a mais" na linha conciliada com juros. Tabela `pagamentos_a_maior` e funções em `20261130995002`; correções do Desfazer em `995004` e `995005`.
+- **O subtipo "998 · Pagamento a maior" fica fora da regra do subtipo único (decisão 251)** pela coluna `plano_contas_subtipos.uso_especifico`. Ele nasceu **inativo** (`995003`): ativar com `20261130995006` **só depois do deploy** do código; ativo antes, o código antigo deixaria as PPs sem o "Geral (provisório)" automático.
+- **Quem mexer no `desfazer_conciliacao`:** o pagamento a maior sai DEPOIS de listar as baixas a cancelar; apagar a saída antes aciona `trg_lancamento_desliga_a_linha` e a baixa do título fica sem cancelar (o topo da `995005` explica).
+

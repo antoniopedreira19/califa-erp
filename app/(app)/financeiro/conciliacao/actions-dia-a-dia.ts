@@ -649,3 +649,170 @@ export async function registrarRecebimentoAntesNfPelaLinha(entrada: {
       : "Recebimento antes da NF registrado e conciliado com a linha. Na emissão da nota, entra como a parcela 1, já recebida.",
   };
 }
+
+// ---------------------------------------------------------------------------
+// Decisão 290, parte 2: o pagamento a maior por erro
+// ---------------------------------------------------------------------------
+
+/** Dá a baixa dos títulos com os dados do banco (a baixa em lote de sempre) e
+ *  devolve as baixas que acabaram de nascer, uma por título. */
+async function baixarOsTitulosDaLinha(
+  g: { supabase: ReturnType<typeof createClient>; session: { activeTenant: { id: string } } },
+  linhaId: string,
+  itens: ItensDaBaixa,
+): Promise<{ ok: true; ids: string[] } | { ok: false; message: string }> {
+  const tenantId = g.session.activeTenant.id;
+  const { data: linha, error } = await g.supabase
+    .from("vw_extrato_linhas")
+    .select("id, conta_bancaria_id, data")
+    .eq("tenant_id", tenantId)
+    .eq("id", linhaId)
+    .maybeSingle<{ id: string; conta_bancaria_id: string; data: string }>();
+  if (error || !linha) return { ok: false, message: "Linha do extrato não encontrada." };
+  const baixa = await baixarPelaLinha({ linhaId, itens });
+  if (!baixa.ok) return baixa;
+  const achadas = await Promise.all(
+    itens.map((i) => {
+      const { origem, coluna } = baixaDoItem(i.alvo);
+      return g.supabase
+        .from("lancamentos_financeiros")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq("conta_bancaria_id", linha.conta_bancaria_id)
+        .is("extrato_linha_id", null)
+        .eq("origem", origem)
+        .eq(coluna, i.alvo.id)
+        .eq("data_movimento", linha.data)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle<{ id: string }>();
+    }),
+  );
+  const ids = achadas.map((r) => r.data?.id).filter((id): id is string => !!id);
+  if (ids.length !== itens.length) {
+    revalidar();
+    return {
+      ok: false,
+      message: "O título foi baixado com os dados do banco, mas a linha ficou sem conciliar: a baixa aparece em “Só no sistema” deste dia.",
+    };
+  }
+  return { ok: true, ids };
+}
+
+const moedaBr = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/**
+ * O banco pagou mais que o título por erro: o título é baixado pelo valor
+ * dele, e o excesso vira a saída "02 · Pagamento a maior" (sem job) e o valor
+ * a recuperar do fornecedor, na mesma linha (`registrar_pago_a_mais_pela_linha`).
+ */
+export async function registrarPagoAMaisPelaLinha(entrada: { linhaId: string; itens: ItensDaBaixa; motivo: string; previsao: string }): Promise<Resultado> {
+  if (!UUID.safeParse(entrada.linhaId).success || !DATA.safeParse(entrada.previsao).success) return { ok: false, message: "Entrada inválida." };
+  if (!Array.isArray(entrada.itens) || entrada.itens.length !== 1) return { ok: false, message: "O pagamento a maior é de um título só." };
+  const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
+  if (motivo.length < 5) return { ok: false, message: "Escreva o que aconteceu no pagamento." };
+  const g = await gate();
+  if (!g.ok) return g;
+  const baixa = await baixarOsTitulosDaLinha(g, entrada.linhaId, entrada.itens);
+  if (!baixa.ok) return baixa;
+  const { data, error } = await g.supabase.rpc("registrar_pago_a_mais_pela_linha", {
+    p_linha_id: entrada.linhaId,
+    p_lancamento_ids: baixa.ids,
+    p_motivo: motivo,
+    p_previsao: entrada.previsao,
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.pago_a_mais]", error.message);
+    return {
+      ok: false,
+      message: `${mensagemDoBanco(error.message, "Não foi possível registrar o pagamento a maior.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+    };
+  }
+  const r = (data ?? {}) as { valor?: number; titulo?: string; codigo?: string };
+  return {
+    ok: true,
+    mensagem: `${r.titulo ?? "Título"} baixado e linha conciliada. Os ${moedaBr(Number(r.valor ?? 0))} pagos a mais ficam a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, previstos para ${ddmm(entrada.previsao)}.`,
+  };
+}
+
+/**
+ * O fornecedor descontou do pagamento o que recebeu a mais antes: o título é
+ * baixado pelo valor cheio e os valores a recuperar, pela diferença, na mesma
+ * linha (`abater_pago_a_mais_pela_linha`).
+ */
+export async function abaterPagoAMaisPelaLinha(entrada: { linhaId: string; itens: ItensDaBaixa; recuperarIds: string[] }): Promise<Resultado> {
+  if (!UUID.safeParse(entrada.linhaId).success || !z.array(UUID).min(1).max(50).safeParse(entrada.recuperarIds).success) {
+    return { ok: false, message: "Entrada inválida." };
+  }
+  if (!Array.isArray(entrada.itens) || entrada.itens.length !== 1) return { ok: false, message: "O abatimento é num título só." };
+  const g = await gate();
+  if (!g.ok) return g;
+  const baixa = await baixarOsTitulosDaLinha(g, entrada.linhaId, entrada.itens);
+  if (!baixa.ok) return baixa;
+  const { data, error } = await g.supabase.rpc("abater_pago_a_mais_pela_linha", {
+    p_linha_id: entrada.linhaId,
+    p_lancamento_ids: baixa.ids,
+    p_recuperar_ids: entrada.recuperarIds,
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.abater_pago_a_mais]", error.message);
+    return {
+      ok: false,
+      message: `${mensagemDoBanco(error.message, "Não foi possível abater do valor a recuperar.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+    };
+  }
+  const r = (data ?? {}) as { abatido?: number };
+  return { ok: true, mensagem: `Título baixado pelo valor cheio e ${moedaBr(Number(r.abatido ?? 0))} abatidos do valor a recuperar do fornecedor. Linha conciliada.` };
+}
+
+/** Os juros e multa já lançados numa linha conciliada eram pagamento a maior. */
+export async function reclassificarJurosComoPagoAMais(entrada: { linhaId: string; motivo: string; previsao: string }): Promise<Resultado> {
+  if (!UUID.safeParse(entrada.linhaId).success || !DATA.safeParse(entrada.previsao).success) return { ok: false, message: "Entrada inválida." };
+  const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
+  if (motivo.length < 5) return { ok: false, message: "Escreva o que aconteceu no pagamento." };
+  const g = await gate();
+  if (!g.ok) return g;
+  const { data, error } = await g.supabase.rpc("reclassificar_juros_como_pago_a_mais", {
+    p_linha_id: entrada.linhaId,
+    p_motivo: motivo,
+    p_previsao: entrada.previsao,
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.reclassificar_juros]", error.message);
+    return { ok: false, message: mensagemDoBanco(error.message, "Não foi possível passar os juros a pagamento a maior.") };
+  }
+  const r = (data ?? {}) as { valor?: number; codigo?: string };
+  return {
+    ok: true,
+    mensagem: `Os ${moedaBr(Number(r.valor ?? 0))} saíram de juros e multa e passaram a pagamento a maior, a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}. A conciliação da linha não mudou.`,
+  };
+}
+
+/** O que não vai voltar: encerra o valor a recuperar, sem despesa nova (o custo já está na DRE). */
+export async function encerrarValorARecuperar(entrada: { avulsaId: string; motivo: string }): Promise<Resultado> {
+  if (!UUID.safeParse(entrada.avulsaId).success) return { ok: false, message: "Entrada inválida." };
+  const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
+  if (motivo.length < 5) return { ok: false, message: "Escreva por que o valor não vai voltar." };
+  const g = await gate();
+  if (!g.ok) return g;
+  const { data, error } = await g.supabase.rpc("encerrar_valor_a_recuperar", {
+    p_recuperar_avulsa_id: entrada.avulsaId,
+    p_motivo: motivo,
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.encerrar_a_recuperar]", error.message);
+    return { ok: false, message: mensagemDoBanco(error.message, "Não foi possível encerrar o valor a recuperar.") };
+  }
+  const r = (data ?? {}) as { recebido?: number; encerrado?: number };
+  return {
+    ok: true,
+    mensagem:
+      Number(r.recebido ?? 0) > 0
+        ? `Valor a recuperar encerrado: voltaram ${moedaBr(Number(r.recebido))} e ${moedaBr(Number(r.encerrado ?? 0))} não vão voltar.`
+        : `Valor a recuperar encerrado: ${moedaBr(Number(r.encerrado ?? 0))} não vão voltar. O custo já estava na DRE.`,
+  };
+}

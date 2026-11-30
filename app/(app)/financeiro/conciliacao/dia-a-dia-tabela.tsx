@@ -50,7 +50,13 @@
  *   Planilha Fin) e o aviso do que existe fora do período; o "Associar" de
  *   Só no sistema ganhou busca;
  * - os ajustes da diferença ficam num botão só, "Fechar a diferença de
- *   R$ X", com uma linha curta por ajuste.
+ *   R$ X", com uma linha curta por ajuste;
+ * - parte 2, o pagamento a maior por erro: "Pago a mais" ao lado de "Juros e
+ *   multa" (o excesso vira "02 · Pagamento a maior", sem job, e fica a
+ *   recuperar do fornecedor); "Abater do valor a recuperar" quando o
+ *   fornecedor desconta do pagamento seguinte; "Devolução parcial" na entrada
+ *   que devolve parte; "Encerrar" o valor a recuperar em Só no sistema; e "Os
+ *   juros eram pago a mais" na linha conciliada com juros e multa.
  */
 
 import * as React from "react";
@@ -67,6 +73,9 @@ import { BotaoDaSecao, comCentro, CONTORNO, VERDE } from "./banco-tabela";
 import { InfoDica, linhasComMutuo, resumoDoSistema, type AcaoDescrita, type Item, type PropsDaFila } from "./fila-da-conta";
 import { celulasDoItem } from "./fila-linhas";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
+import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
+import type { ValorARecuperar } from "./a-recuperar-dados";
+import { DialogoEncerrar, DialogoPagoAMais, DialogoReclassificar } from "./pago-a-mais-dialogos";
 import { EditarDataPagamentoDialog } from "../contas-a-pagar/editar-data-pagamento-dialog";
 import { EditarPrevisaoDialog } from "../contas-a-receber/editar-previsao-dialog";
 import { naOrdemDoExtrato, saldosDoExtrato, type SaldoBase } from "@/lib/conciliacao/dia-a-dia";
@@ -175,7 +184,7 @@ export interface AcoesDoDia {
 
 /** O ajuste que fecha a conta quando a soma não é igual à do banco. "valor":
  *  o custo fixo com o valor estimado passa a valer o que o banco pagou. */
-type Ajuste = "juros" | "retencao" | "parcial" | "correcao" | "valor";
+type Ajuste = "juros" | "retencao" | "parcial" | "correcao" | "valor" | "amais" | "abater";
 /** O que o sistema resolve sem lançamento existente. */
 interface Especial {
   k: "regra" | "par" | "mutuo";
@@ -197,7 +206,7 @@ interface Edicao {
 // 16/11/2026: o Tiago escolheu a B; o código da A fica dormente até o porte.
 const opcao = (): "a" | "b" => "b";
 /** Como uma linha acertada vai para o banco no "Conciliar tudo". */
-type TipoDoAcerto = "regra" | "par" | "planilha" | "correcao" | "ligada" | "valor" | "juros" | "parcial" | "misto" | "planilha_e_sistema" | "baixa";
+type TipoDoAcerto = "regra" | "par" | "planilha" | "correcao" | "ligada" | "valor" | "juros" | "parcial" | "misto" | "planilha_e_sistema" | "baixa" | "abater";
 interface Chamada {
   nome: string;
   args: unknown[];
@@ -216,6 +225,7 @@ const ACOES_DO_ACERTO: Record<string, (...args: never[]) => Promise<ResultadoDaC
   corrigirBaixa: acaoCorrigirBaixa,
   conciliarLinha: acaoConciliarLinha,
   corrigirValorDoTituloEBaixar,
+  abaterPagoAMaisPelaLinha,
 };
 function executarChamada(ch: Chamada): Promise<ResultadoDaChamada> {
   const acao = ACOES_DO_ACERTO[ch.nome];
@@ -234,6 +244,7 @@ const ROTULO_DO_ACERTO: Record<TipoDoAcerto, string> = {
   planilha_e_sistema: "Sistema e planilha no mesmo PIX (ligação mista)",
   regra: "Lançada pela regra do histórico",
   par: "PIX que saiu e voltou",
+  abater: "Baixa do título com abatimento do valor a recuperar",
 };
 /** A sugestão do sistema que ainda não foi usada. */
 interface Sugestao {
@@ -281,10 +292,29 @@ interface Comp {
   sug: Sugestao | null;
   /** O centro de custo escolhido na linha, por lançamento. */
   centros: Record<string, CentroEscolhido>;
+  /** Decisão 290: o valor a recuperar que é o título único da linha (a devolução). */
+  ar: ValorARecuperar | null;
+  /** Decisão 290: os valores a recuperar do fornecedor do título único (o abatimento). */
+  creditos: ValorARecuperar[];
+}
+
+/** Decisão 290: o valor a recuperar de um título do motor (o id termina no do recebimento avulso). */
+function arDoTitulo(tituloId: string, aRecuperar: readonly ValorARecuperar[]): ValorARecuperar | null {
+  return aRecuperar.find((a) => tituloId === a.avulsaId || tituloId.endsWith("|" + a.avulsaId)) ?? null;
+}
+/** Decisão 290: os valores a recuperar em aberto do fornecedor do título: pelo CNPJ ou CPF; sem documento, pelo nome ou pela razão social. */
+function creditosDoFornecedor(t: Extract<Candidato, { k: "titulo" }>, aRecuperar: readonly ValorARecuperar[]): ValorARecuperar[] {
+  const doc = (t.t.cnpj ?? "").replace(/\D/g, "");
+  const nome = (t.quem ?? "").trim().toLowerCase();
+  return aRecuperar.filter(
+    (a) =>
+      a.saldo > 0.004 &&
+      (doc && a.fornecedorDoc ? a.fornecedorDoc === doc : !!nome && [a.fornecedor, a.fornecedorRazao].some((x) => (x ?? "").trim().toLowerCase() === nome)),
+  );
 }
 
 const ROTULO_DO_TIPO: Record<Candidato["k"], string> = { baixa: "baixado", titulo: "em aberto", planilha: "planilha" };
-const ROTULO_DO_AJUSTE: Record<Ajuste, string> = { juros: "juros e multa", retencao: "retenção na fonte", parcial: "baixa parcial", correcao: "corrige a baixa", valor: "valor do banco" };
+const ROTULO_DO_AJUSTE: Record<Ajuste, string> = { juros: "juros e multa", retencao: "retenção na fonte", parcial: "baixa parcial", correcao: "corrige a baixa", valor: "valor do banco", amais: "pago a mais, a recuperar", abater: "abatido do valor a recuperar" };
 
 /** As siglas do Tipo, como a planilha do financeiro escreve (decisão 243). */
 const SIGLA_DO_TIPO: Record<string, string> = {
@@ -312,7 +342,7 @@ function usePopupAtivo() {
 
 // ---- O centro de custo na linha (16/11/2026) ----
 /** O plano de contas para a escolha na linha (lido uma vez pela tabela). */
-type PlanoDeContas = { tipos: Array<{ id: string; codigo: string; nome: string; natureza_padrao?: string | null }>; subtipos: Array<{ id: string; tipo_id: string; codigo: string; nome: string }> };
+type PlanoDeContas = { tipos: Array<{ id: string; codigo: string; nome: string; natureza_padrao?: string | null }>; subtipos: Array<{ id: string; tipo_id: string; codigo: string; nome: string; uso_especifico: string | null }> };
 const PlanoCtx = React.createContext<PlanoDeContas | null>(null);
 /** O centro de custo trocado, por lançamento (16/11/2026): vale onde o lançamento aparecer — na linha, na sugestão
  *  e em Só no sistema — e é gravado quando ele for conciliado. */
@@ -568,7 +598,8 @@ function CelulasDoCentro({ c, p, e, onAbrir, className }: { c: Candidato; p: Pro
               value={tipoId}
               onChange={(v) => {
                 if (!v || !ctx) return;
-                const subs = subsDoTipo(v);
+                // Decisão 290: o subtipo de uso específico ("Pagamento a maior") não conta para o "só um".
+                const subs = subsDoTipo(v).filter((x) => !x.uso_especifico);
                 // Tipo com um só subtipo já fica completo; com mais, o Subtipo pede a escolha.
                 ctx.trocar(c.id, { tipoId: v, subtipoId: subs.length === 1 ? subs[0].id : v === tipoId ? subtipoId : null });
               }}
@@ -804,7 +835,7 @@ function sugestaoDe(r: ResultadoDaLinha, nosGrupos: Set<string>, p: PropsDaFila)
 }
 
 /** O ajuste que cabe na composição (o que a diferença pode ser). */
-function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r">): Ajuste[] {
+function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos">): Ajuste[] {
   if (!c.itens.length || cents(c.falta) === 0) return [];
   const baixas = c.itens.filter((i) => i.k === "baixa");
   const titulos = c.itens.filter((i) => i.k === "titulo");
@@ -815,14 +846,18 @@ function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r">): Ajuste[] {
   // O custo fixo (avulso ou recorrência) com o valor estimado passa ao valor do banco.
   const t0 = titulos[0] as Extract<Candidato, { k: "titulo" }>;
   const valor: Ajuste[] = titulos.length === 1 && c.r.mov.valor < 0 && ["avulso", "recorrencia"].includes(String(t0.t.origem)) ? ["valor"] : [];
-  if (bancoMaior) return titulos.length === 1 && c.r.mov.valor < 0 ? ["juros", ...valor] : valor;
+  // Decisão 290: o pagamento a maior por erro, ao lado dos juros e multa.
+  if (bancoMaior) return titulos.length === 1 && c.r.mov.valor < 0 ? ["juros", "amais", ...valor] : valor;
   // Sobra: o último título pode ser pago só em parte, se a parte for positiva.
   const cabeParcial = Math.abs(titulos[titulos.length - 1].valor) - Math.abs(c.falta) > 0.004;
   const parcial: Ajuste[] = cabeParcial ? ["parcial"] : [];
   // A retenção na fonte só quando as alíquotas de sempre explicam a diferença (o mesmo critério do motor e da lupa).
   const unico = titulos.length === 1 && titulos[0].k === "titulo" ? titulos[0].t : null;
   const retencao: Ajuste[] = unico && c.r.mov.valor > 0 && retencaoQueExplica(unico, Math.abs(c.r.mov.valor)) ? ["retencao"] : [];
-  return [...retencao, ...parcial, ...valor];
+  // Decisão 290: o fornecedor com valor a recuperar que desconta do pagamento.
+  const credito = c.creditos.reduce((t, v) => t + v.saldo, 0);
+  const abater: Ajuste[] = credito > 0.004 && credito >= Math.abs(c.falta) - 0.004 ? ["abater"] : [];
+  return [...abater, ...retencao, ...parcial, ...valor];
 }
 
 /** Quanto o último título paga na baixa parcial. */
@@ -1061,7 +1096,11 @@ export function TabelaDeComposicoes({
       const itens = b.itens.map((id) => porId.get(id)).filter((c): c is Candidato => !!c);
       const soma = r2(itens.reduce((s, c) => s + c.valor, 0));
       const falta = r2(r.mov.valor - soma);
-      const c = { r, itens, especial: b.especial, ajuste: b.ajuste, editada: b.editada, soma, falta, centros: Object.fromEntries(itens.filter((i) => centros[i.id]).map((i) => [i.id, centros[i.id]])) };
+      // Decisão 290: o título único pode ser um valor a recuperar (a devolução) ou ter crédito do fornecedor (o abatimento).
+      const unico = itens.length === 1 && itens[0].k === "titulo" ? itens[0] : null;
+      const ar = unico ? arDoTitulo(unico.t.id, p.banco.aRecuperar) : null;
+      const creditos = unico && !ar && r.mov.valor < 0 ? creditosDoFornecedor(unico, p.banco.aRecuperar) : [];
+      const c = { r, itens, especial: b.especial, ajuste: b.ajuste, editada: b.editada, soma, falta, centros: Object.fromEntries(itens.filter((i) => centros[i.id]).map((i) => [i.id, centros[i.id]])), ar, creditos };
       const ajuste = b.ajuste && ajustesPossiveis(c).includes(b.ajuste) ? b.ajuste : null;
       const estado: Comp["estado"] = b.especial ? "bate" : !itens.length ? "vazio" : cents(falta) === 0 ? "bate" : ajuste ? "ajuste" : "difere";
       const mesmoValor = (x: Candidato) => !tomados.has(x.id) && cents(x.valor) === cents(r.mov.valor) && Math.sign(x.valor) === Math.sign(r.mov.valor);
@@ -1198,6 +1237,10 @@ export function TabelaDeComposicoes({
     if (c.ajuste === "valor") return titulos.length === 1 && !baixas.length ? { nome: "corrigirValorDoTituloEBaixar", args: [{ linhaId: r.mov.id, itens: [finais[0]] }], tipo: "valor" } : null;
     // A retenção abre a baixa com os impostos; o juros sem boleto também.
     if (c.ajuste === "retencao") return null;
+    // Decisão 290: o pago a mais pede o motivo (Completar); o abatimento sai num clique.
+    if (c.ajuste === "amais") return null;
+    if (c.ajuste === "abater")
+      return titulos.length === 1 && !baixas.length ? { nome: "abaterPagoAMaisPelaLinha", args: [{ linhaId: r.mov.id, itens: finais, recuperarIds: c.creditos.map((v) => v.avulsaId) }], tipo: "abater" } : null;
     if (c.ajuste === "juros") return titulos.length === 1 && !baixas.length && /TITULO|BOLETO|CONCESSIONARIA/i.test(r.mov.historico) ? { nome: "baixarEConciliar", args: [{ linhaId: r.mov.id, itens: finais }], tipo: "juros" } : null;
     if (baixas.length || parte !== null) return { nome: "conciliarMisto", args: [{ linhaId: r.mov.id, lancamentoIds: baixas.flatMap((b) => b.l.ids), itens: finais }], tipo: parte !== null ? "parcial" : "misto" };
     return { nome: "baixarEConciliar", args: [{ linhaId: r.mov.id, itens: finais }], tipo: "baixa" };
@@ -1212,6 +1255,7 @@ export function TabelaDeComposicoes({
       return "Planilha junto com título ou baixa não leva ajuste: faça a baixa completa do título antes e junte a linha da planilha depois.";
     if (c.ajuste === "retencao") return "Retenção na fonte: confira os impostos retidos antes de gravar.";
     if (c.ajuste === "juros") return "Juros e multa pagos por PIX ou TED: lance os juros na baixa.";
+    if (c.ajuste === "amais") return "Pago a mais: diga o que aconteceu e quando o valor deve voltar.";
     for (const t of titulos) {
       const l = p.contexto.linhaPorChave.get(t.t.id);
       if (!l || itemComCentro(l, c.centros[t.id])) continue;
@@ -1226,6 +1270,11 @@ export function TabelaDeComposicoes({
   const doAcerto = acertadas.map((c) => ({ c, ch: chamadaDoAcerto(c) }));
   const semUmClique = new Set(doAcerto.filter((x) => !x.ch).map((x) => x.c.r.mov.id as string));
   const [resumo, setResumo] = React.useState(false);
+  // Decisão 290: os pop-ups do pagamento a maior.
+  const [pagoAMais, setPagoAMais] = React.useState<Comp | null>(null);
+  const [reclassificar, setReclassificar] = React.useState<{ linhaId: string; data: string; juros: number; titulo: string } | null>(null);
+  const [encerrar, setEncerrar] = React.useState<ValorARecuperar | null>(null);
+  const tirarAcerto = (id: string) => setEdicoes((e) => Object.fromEntries(Object.entries(e).filter(([linha]) => linha !== id)));
   const [andamento, setAndamento] = React.useState<{ feitas: number; total: number } | null>(null);
   const conciliarTudo = async () => {
     const fila = doAcerto.filter((x): x is { c: Comp; ch: Chamada } => !!x.ch);
@@ -1333,6 +1382,7 @@ export function TabelaDeComposicoes({
   const conciliar = (c: Comp) => {
     const r = c.r;
     if (c.especial) return c.especial.k === "regra" ? acoes.lancarRegra([r]) : c.especial.k === "par" ? acoes.conciliarPar(r) : acoes.lancarMutuo(r);
+    if (c.ajuste === "amais") return setPagoAMais(c);
     const baixas = c.itens.filter((i): i is Extract<Candidato, { k: "baixa" }> => i.k === "baixa");
     const titulos = c.itens.filter((i): i is Extract<Candidato, { k: "titulo" }> => i.k === "titulo");
     const planilha = c.itens.filter((i): i is Extract<Candidato, { k: "planilha" }> => i.k === "planilha");
@@ -1483,9 +1533,11 @@ export function TabelaDeComposicoes({
       linhas={abertas2}
       onEditarData={editaData(c) ? () => setEditando(c) : null}
       onAssociar={(alvo) => editar(alvo, [...alvo.itens.map((i) => i.id), c.id], null)}
+      ar={c.k === "titulo" ? arDoTitulo(c.t.id, p.banco.aRecuperar) : null}
+      onEncerrar={setEncerrar}
     />
   );
-  const linhaConciliada = (r: ResultadoDaLinha) => <LinhaConciliada key={r.mov.id} r={r} p={p} />;
+  const linhaConciliada = (r: ResultadoDaLinha) => <LinhaConciliada key={r.mov.id} r={r} p={p} onReclassificar={setReclassificar} />;
 
   const baixadosSemLinha = livres.filter((c) => c.k === "baixa");
   const previstos = livres.filter((c) => c.k !== "baixa");
@@ -1684,6 +1736,39 @@ export function TabelaDeComposicoes({
         />
       )}
 
+      {pagoAMais &&
+        (() => {
+          const c = pagoAMais;
+          const t = c.itens.find((i): i is Extract<Candidato, { k: "titulo" }> => i.k === "titulo");
+          const item = t ? itemComCentro(p.contexto.linhaPorChave.get(t.t.id), c.centros[t.id]) : null;
+          if (!t || !item)
+            return (
+              <AvisoQueFecha
+                onFechar={() => setPagoAMais(null)}
+                avisar={() => avisar("O título pede a baixa completa (centro de custo): escolha o subtipo na linha antes do pago a mais.")}
+              />
+            );
+          return (
+            <DialogoPagoAMais
+              linhaId={c.r.mov.id}
+              data={c.r.mov.data}
+              banco={c.r.mov.valor}
+              titulo={t.descricao}
+              fornecedor={t.quem}
+              valorDoTitulo={t.valor}
+              item={item}
+              onFechar={() => setPagoAMais(null)}
+              onFeito={(m) => {
+                tirarAcerto(c.r.mov.id);
+                avisarOk(m);
+              }}
+              onErro={avisar}
+            />
+          );
+        })()}
+      {reclassificar && <DialogoReclassificar {...reclassificar} onFechar={() => setReclassificar(null)} onFeito={avisarOk} onErro={avisar} />}
+      {encerrar && <DialogoEncerrar ar={encerrar} onFechar={() => setEncerrar(null)} onFeito={avisarOk} onErro={avisar} />}
+
       {movendo &&
         (() => {
           const item = porId.get(movendo.id);
@@ -1845,9 +1930,12 @@ const NOME_DO_AJUSTE: Record<Ajuste, string> = {
   parcial: "Baixa parcial",
   correcao: "Corrigir a baixa",
   valor: "Corrigir o valor do título",
+  amais: "Pago a mais",
+  abater: "Abater do valor a recuperar",
 };
 /** O nome do ajuste (16/11/2026: o do "valor" virou "Corrigir o valor do título", escolha do Tiago). */
-const nomeDoAjuste = (a: Ajuste) => NOME_DO_AJUSTE[a];
+/** Decisão 290: a baixa parcial de um valor a recuperar é a devolução parcial. */
+const nomeDoAjuste = (a: Ajuste, c?: Pick<Comp, "ar">) => (a === "parcial" && c?.ar ? "Devolução parcial" : NOME_DO_AJUSTE[a]);
 /** O que o ajuste faz, por extenso (o "i", a dica e a lista), com os valores da linha. */
 function textoDoAjuste(a: Ajuste, c: Comp): string {
   const n = c.itens.length;
@@ -1855,7 +1943,12 @@ function textoDoAjuste(a: Ajuste, c: Comp): string {
   const banco = moeda(Math.abs(c.r.mov.valor));
   const titulo = n > 1 ? "do último título" : "do título";
   if (a === "juros")
-    return `O banco pagou ${dif} a mais que o título (o atraso do boleto). O título é baixado pelo valor dele e os ${dif} viram um lançamento de juros e multa, junto da baixa.`;
+    return `O banco pagou ${dif} a mais que o título por atraso (os juros e a multa do boleto). O título é baixado pelo valor dele e os ${dif} viram despesa de juros e multa, junto da baixa.`;
+  if (a === "amais")
+    return `O banco pagou ${dif} a mais por erro (valor digitado errado, pagamento em dobro…). O título é baixado pelo valor dele; os ${dif} entram como “02 · Pagamento a maior”, sem job, e ficam a recuperar do fornecedor: voltam por devolução, por abatimento num próximo pagamento, ou o valor a recuperar é encerrado.`;
+  if (a === "abater")
+    return `O fornecedor descontou ${dif} do que recebeu a mais antes (${c.creditos.map((v) => `${v.codigo ?? "a recuperar"}, pago a mais na ${v.tituloRef}: ${moeda(v.saldo)}`).join("; ")}). O título é baixado pelo valor cheio e o valor a recuperar, pela diferença, sem dinheiro novo entrando.`;
+  if (a === "parcial" && c.ar) return `O fornecedor devolveu só uma parte do que recebeu a mais. Entram ${moeda(parteDoUltimo(c))} e continuam a recuperar ${dif}.`;
   if (a === "retencao")
     return `O banco pagou ${dif} a menos porque o imposto foi retido na fonte. A baixa abre com a retenção já preenchida, para conferir os impostos antes de gravar.`;
   if (a === "parcial") return `O banco pagou só uma parte. A baixa ${titulo} é de ${moeda(parteDoUltimo(c))}, e o resto continua em aberto, para o próximo pagamento.`;
@@ -1867,6 +1960,9 @@ function textoDoAjuste(a: Ajuste, c: Comp): string {
 function textoCurtoDoAjuste(a: Ajuste, c: Comp): string {
   const dif = moeda(Math.abs(c.falta));
   if (a === "juros") return `Atraso do boleto: ${dif} viram despesa de juros.`;
+  if (a === "amais") return `Erro no pagamento: ${dif} ficam a recuperar do fornecedor.`;
+  if (a === "abater") return `O fornecedor descontou ${dif} do que recebeu a mais.`;
+  if (a === "parcial" && c.ar) return `Devolveu só uma parte: ${dif} continuam a recuperar.`;
   if (a === "retencao") return `Imposto retido na fonte: ${dif}.`;
   if (a === "parcial") return `Pagou só uma parte: ${dif} ficam em aberto.`;
   if (a === "correcao") return `A baixa passa a ${moeda(Math.abs(c.r.mov.valor))}, o valor do banco.`;
@@ -1900,7 +1996,7 @@ function EscolhaDoAjuste({
             <span key={a} className={cn("inline-flex h-6 items-center rounded-full pr-1.5 transition-colors", sel ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900 hover:bg-amber-200")}>
               <button type="button" aria-pressed={sel} onClick={() => onAjuste(sel ? null : a)} className="inline-flex h-6 items-center gap-1 rounded-full pl-2.5 pr-1 text-[11px] font-medium">
                 {sel && <Check className="h-3 w-3" />}
-                {nomeDoAjuste(a)}
+                {nomeDoAjuste(a, c)}
               </button>
               <InfoDica texto={textoDoAjuste(a, c)} largura={300} className={sel ? "text-emerald-700/70 hover:text-emerald-900" : "text-amber-700/80 hover:text-amber-950"} />
             </span>
@@ -1925,7 +2021,7 @@ function EscolhaDoAjuste({
           >
             <Check className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", sel ? "text-emerald-700" : "text-transparent")} />
             <span className="min-w-0">
-              <span className="block text-xs font-semibold">{nomeDoAjuste(a)}</span>
+              <span className="block text-xs font-semibold">{nomeDoAjuste(a, c)}</span>
               <span className="block text-[11px] text-muted-foreground">{textoCurtoDoAjuste(a, c)}</span>
             </span>
           </button>
@@ -1958,7 +2054,7 @@ function EscolhaDoAjuste({
             )}
           >
             {c.ajuste ? <Check className="h-3 w-3" /> : null}
-            {c.ajuste ? nomeDoAjuste(c.ajuste) : `Fechar a diferença de ${diferenca}`}
+            {c.ajuste ? nomeDoAjuste(c.ajuste, c) : `Fechar a diferença de ${diferenca}`}
             <ChevronDown className="h-3 w-3 text-muted-foreground" />
           </button>
         </PopoverTrigger>
@@ -2995,7 +3091,7 @@ function LinhaDoBanco({
           {(c.estado === "difere" || c.estado === "ajuste") && possiveis.length > 0 && !ajusteNoStatus() && (
             <EscolhaDoAjuste c={c} possiveis={possiveis} onAjuste={onAjuste} modo="menu" />
           )}
-          {n === 1 && c.itens[0].k === "titulo" && c.itens[0].t.origem === "pp" && r.mov.valor < 0 && Math.abs(r.mov.valor) < Math.abs(c.soma) && (
+          {n === 1 && c.itens[0].k === "titulo" && c.itens[0].t.origem === "pp" && r.mov.valor < 0 && Math.abs(r.mov.valor) < Math.abs(c.soma) && c.ajuste !== "abater" && (
             <span className="text-[11px] text-muted-foreground">
               Se a diferença for retenção na fonte, ela precisa estar na aprovação da PP.
             </span>
@@ -3241,6 +3337,15 @@ function LinhaDoBanco({
   );
 }
 
+/** Decisão 290: fecha o pop-up que não pode abrir e avisa por quê (uma vez). */
+function AvisoQueFecha({ onFechar, avisar }: { onFechar: () => void; avisar: () => void }) {
+  React.useEffect(() => {
+    avisar();
+    onFechar();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Adicionar um lançamento à linha (a busca, no próprio lugar)
 // ---------------------------------------------------------------------------
@@ -3319,7 +3424,10 @@ function Adicionar({
   const [texto, setTexto] = React.useState("");
   // Decisão 290: "Qualquer data" (null) e os chips do tipo de lançamento.
   const [janela, setJanela] = React.useState<number | null>(7);
-  const [doTipo, setDoTipo] = React.useState<"todos" | Candidato["k"]>("todos");
+  const [doTipo, setDoTipo] = React.useState<"todos" | Candidato["k"] | "ar">("todos");
+  // Decisão 290: o chip "A recuperar" (os valores a recuperar do pagamento a maior).
+  const ehAR = (x: Candidato) => x.k === "titulo" && !!arDoTitulo(x.t.id, p.banco.aRecuperar);
+  const doTipoCerto = (x: Candidato) => doTipo === "todos" || (doTipo === "ar" ? ehAR(x) : x.k === doTipo);
   const campo = React.useRef<HTMLInputElement>(null);
   // A lista abre embaixo do lado do sistema inteiro (da coluna Data à Reg) e usa
   // as mesmas larguras das colunas da tabela: cada campo cai embaixo do seu.
@@ -3367,7 +3475,7 @@ function Adicionar({
       .filter((x) => livre(x) && noPeriodo(x))
       // Planilha e sistema juntos na mesma linha: a ligação mista (decisão 281).
       // Decisão 290: a busca em todas as colunas e o chip do tipo.
-      .filter((x) => passaNaBusca(x, texto, p) && (doTipo === "todos" || x.k === doTipo))
+      .filter((x) => passaNaBusca(x, texto, p) && doTipoCerto(x))
       .map((x) => ({ x, fecha: cents(x.valor) === cents(falta) && Math.sign(x.valor) === Math.sign(falta), mesmo: !!x.quem && fornecedores.has(x.quem), dias: Math.abs(diasEntre(mov.data, x.data)) }))
       .sort((a, b) => Number(b.fecha) - Number(a.fecha) || a.dias - b.dias || Number(b.mesmo) - Number(a.mesmo) || Math.abs(b.x.valor) - Math.abs(a.x.valor))
       .slice(0, LIMITE_DA_LISTA);
@@ -3375,11 +3483,11 @@ function Adicionar({
   // Decisão 290: as contagens dos chips (no período e com a busca) e quantos há fora do período.
   const contagem = React.useMemo(() => {
     const base = candidatos.filter((x) => livre(x) && noPeriodo(x) && passaNaBusca(x, texto, p));
-    return { todos: base.length, titulo: base.filter((x) => x.k === "titulo").length, baixa: base.filter((x) => x.k === "baixa").length, planilha: base.filter((x) => x.k === "planilha").length };
+    return { todos: base.length, titulo: base.filter((x) => x.k === "titulo").length, baixa: base.filter((x) => x.k === "baixa").length, planilha: base.filter((x) => x.k === "planilha").length, ar: base.filter(ehAR).length };
   }, [candidatos, texto, janela, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const foraDoPeriodo = React.useMemo(() => {
     if (janela === null || !texto.trim()) return 0;
-    return candidatos.filter((x) => livre(x) && !noPeriodo(x) && passaNaBusca(x, texto, p) && (doTipo === "todos" || x.k === doTipo)).length;
+    return candidatos.filter((x) => livre(x) && !noPeriodo(x) && passaNaBusca(x, texto, p) && doTipoCerto(x)).length;
   }, [candidatos, texto, janela, doTipo, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Primeiro o que fecha a conta, depois o que é do mesmo fornecedor; o resto, pelo dia.
   const queFecha = lista.filter((i) => i.fecha);
@@ -3406,7 +3514,7 @@ function Adicionar({
       >
         <span className="leading-tight">
           <span className="font-mono font-semibold">{ddmm(x.data)}</span>
-          <span className="block text-[10px] text-muted-foreground">{ROTULO_DO_TIPO[x.k]}</span>
+          <span className="block text-[10px] text-muted-foreground">{x.k === "titulo" && arDoTitulo(x.t.id, p.banco.aRecuperar) ? <span className="font-semibold text-violet-700">a recuperar</span> : ROTULO_DO_TIPO[x.k]}</span>
         </span>
         {valorNaGrade(x.valor, x.valor < 0 ? "text-california-red" : "text-emerald-700")}
         <span>
@@ -3536,6 +3644,7 @@ function Adicionar({
               ["titulo", "Em aberto", contagem.titulo],
               ["baixa", "Baixados", contagem.baixa],
               ["planilha", "Planilha Fin", contagem.planilha],
+              ...(contagem.ar ? ([["ar", "A recuperar", contagem.ar]] as const) : []),
             ] as Array<[typeof doTipo, string, number]>
           ).map(([k, rotulo, n]) => (
             <button
@@ -3663,7 +3772,25 @@ function Adicionar({
 // Só no sistema e Conciliados
 // ---------------------------------------------------------------------------
 
-function LinhaSoNoSistema({ c, p, linhas, onEditarData, onAssociar }: { c: Candidato; p: PropsDaFila; linhas: Comp[]; /** Nulo: a data deste lançamento não muda por aqui. */ onEditarData: (() => void) | null; onAssociar: (alvo: Comp) => void }) {
+function LinhaSoNoSistema({
+  c,
+  p,
+  linhas,
+  onEditarData,
+  onAssociar,
+  ar,
+  onEncerrar,
+}: {
+  c: Candidato;
+  p: PropsDaFila;
+  linhas: Comp[];
+  /** Nulo: a data deste lançamento não muda por aqui. */
+  onEditarData: (() => void) | null;
+  onAssociar: (alvo: Comp) => void;
+  /** Decisão 290: o título é um valor a recuperar (o pagamento a maior por erro). */
+  ar: ValorARecuperar | null;
+  onEncerrar: (ar: ValorARecuperar) => void;
+}) {
   const [aberto, setAberto] = React.useState(false);
   const e = extras(c, p);
   const l = c.k === "titulo" ? p.contexto.linhaPorChave.get(c.t.id) : undefined;
@@ -3678,14 +3805,35 @@ function LinhaSoNoSistema({ c, p, linhas, onEditarData, onAssociar }: { c: Candi
     const t = semAcentoNaBusca(`${x.r.mov.historico} ${textosDoValor(x.r.mov.valor)} ${ddmm(x.r.mov.data)}`);
     return ws.every((w) => t.includes(w));
   });
-  const menu: AcaoDescrita[] =
-    c.k === "baixa" && c.l.cancelamento ? [{ rotulo: "Cancelar baixa", dica: "O banco não mostra este pagamento: cancela a baixa e o título volta a ficar em aberto.", icone: Undo2, onClick: () => p.acoes.cancelarBaixa(c.l), perigo: true }] : [];
+  const menu: AcaoDescrita[] = ar
+    ? [{ rotulo: "Encerrar o valor a recuperar", dica: "O valor não vai voltar: fecha o saldo, sem despesa nova (o custo já está na DRE).", icone: CircleSlash, onClick: () => onEncerrar(ar), perigo: true }]
+    : c.k === "baixa" && c.l.cancelamento
+      ? [{ rotulo: "Cancelar baixa", dica: "O banco não mostra este pagamento: cancela a baixa e o título volta a ficar em aberto.", icone: Undo2, onClick: () => p.acoes.cancelarBaixa(c.l), perigo: true }]
+      : [];
   return (
     <tbody data-comp="">
       <tr className={cn("border-b border-border hover:bg-muted/30", c.k === "baixa" && "bg-red-50/30")}>
         <td colSpan={sistemaDe()} className={cn("px-3 py-2 text-[11px] italic text-muted-foreground", semStatus() && c.k === "baixa" && "font-semibold not-italic text-california-red")}>
           {/* Sem a coluna Status, o lado do banco (vazio) diz o que o lançamento é. */}
-          {semStatus() ? (c.k === "baixa" ? "Baixado, sem linha no banco" : c.k === "titulo" ? "Título em aberto" : "Previsão da planilha") : "sem linha no banco"}
+          {semStatus() ? (
+            c.k === "baixa" ? (
+              "Baixado, sem linha no banco"
+            ) : ar ? (
+              <span
+                className="font-semibold not-italic text-violet-700"
+                title={`Pago a mais na ${ar.tituloRef} em ${ddmm(ar.em)}. ${ar.motivo} Volta por devolução (associe a linha de entrada do banco) ou por abatimento num próximo pagamento ao fornecedor; o que não voltar se encerra pelo ⋯.`}
+              >
+                A recuperar do fornecedor
+                {ar.saldo < ar.valorOriginal - 0.004 && <span className="block text-[10px] font-normal text-muted-foreground">{moeda(ar.saldo)} de {moeda(ar.valorOriginal)}</span>}
+              </span>
+            ) : c.k === "titulo" ? (
+              "Título em aberto"
+            ) : (
+              "Previsão da planilha"
+            )
+          ) : (
+            "sem linha no banco"
+          )}
         </td>
         <td className={cn("corte whitespace-nowrap font-mono text-xs", CEL)}>
           <span className="inline-flex items-start gap-1.5">
@@ -3783,7 +3931,19 @@ function LinhaSoNoSistema({ c, p, linhas, onEditarData, onAssociar }: { c: Candi
   );
 }
 
-function LinhaConciliada({ r, p }: { r: ResultadoDaLinha; p: PropsDaFila }) {
+function LinhaConciliada({
+  r,
+  p,
+  onReclassificar,
+}: {
+  r: ResultadoDaLinha;
+  p: PropsDaFila;
+  /** Decisão 290: os juros e multa da linha eram pagamento a maior. */
+  onReclassificar: (x: { linhaId: string; data: string; juros: number; titulo: string }) => void;
+}) {
+  const juros = (r.mov.linha.ligados ?? []).filter((x) => x.origem === "juros_baixa");
+  const principal = (r.mov.linha.ligados ?? []).find((x) => x.origem !== "juros_baixa");
+  const totalDosJuros = r2(juros.reduce((t, x) => t + Math.abs(x.valor), 0));
   const item: Item = { k: "linha", id: r.mov.id, data: r.mov.data, tipo: "conciliado", r };
   const t = celulasDoItem(item, { contexto: p.contexto, banco: p.banco });
   const ignorada = r.resolvido?.estado === "ignorado";
@@ -3823,7 +3983,21 @@ function LinhaConciliada({ r, p }: { r: ResultadoDaLinha; p: PropsDaFila }) {
               <Undo2 className="h-3 w-3" />
               Desfazer
             </button>
-            <span className="inline-block h-7 w-7 shrink-0" />
+            <Menu
+              ocupado={p.pending}
+              itens={
+                juros.length
+                  ? [
+                      {
+                        rotulo: "Os juros eram pago a mais",
+                        dica: `Os ${moeda(totalDosJuros)} lançados como juros e multa foram erro no pagamento: passam a pagamento a maior, a recuperar do fornecedor.`,
+                        icone: RotateCcw,
+                        onClick: () => onReclassificar({ linhaId: r.mov.id, data: r.mov.data, juros: totalDosJuros, titulo: (principal?.descricao ?? "título").replace(/^PP (PP-\d+) \d+\/\d+ — /, "$1 · ") }),
+                      },
+                    ]
+                  : []
+              }
+            />
           </span>
         </td>
       </tr>
