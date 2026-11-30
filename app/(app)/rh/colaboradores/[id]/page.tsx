@@ -587,6 +587,8 @@ export default async function ColaboradorDetalhePage({
         }
         documentos={
           <CardDocumentos
+            tenantId={session.activeTenant.id}
+            colaboradorId={colab.id}
             tipoContratacao={colab.tipo_contratacao}
             documentos={(documentosRes.data ?? []) as ColaboradorDocumento[]}
           />
