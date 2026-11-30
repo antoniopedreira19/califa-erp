@@ -87,10 +87,25 @@ export function EditarLinhaFolhaDrawer({
   const edicaoBloqueadaPorBeneficios =
     beneficiosAplicado && linha.origem === "california";
 
-  const modoEdicao =
-    podeEditar &&
-    !edicaoBloqueadaPorBeneficios &&
-    (linha.status === "rascunho" || linha.status === "pendente_correcao");
+  const linhaEditavelPorStatus =
+    linha.status === "rascunho" || linha.status === "pendente_correcao";
+
+  // Edição do "Valor da folha" (a base) e das alocações: bloqueada quando
+  // benefícios já foram aplicados — mexer no salario_base diretamente
+  // quebraria o desaplicar (migration 20261127800001 reverte desconto_beneficios
+  // em cima de salario_base).
+  const modoEdicaoBase =
+    podeEditar && linhaEditavelPorStatus && !edicaoBloqueadaPorBeneficios;
+
+  // Ajustes avulsos são independentes de benefícios: o desaplicar só soma
+  // de volta o desconto_beneficios no salario_base e NÃO toca a tabela
+  // folhas_pagamento_ajustes, então o delta dos ajustes sobrevive. Por isso
+  // aqui a Kika pode adicionar/remover ajustes mesmo com benefícios aplicados.
+  const modoEdicaoAjustes = podeEditar && linhaEditavelPorStatus;
+
+  // modoEdicao "geral" = é pra mostrar botões de salvar/enviar? Sim quando
+  // qualquer bloco é editável.
+  const modoEdicao = modoEdicaoBase || modoEdicaoAjustes;
 
   // Reconstrói a "base pré-ajustes" a partir do salario_base armazenado:
   //   base = salario_base + Σ descontos − Σ acréscimos
@@ -291,8 +306,10 @@ export function EditarLinhaFolhaDrawer({
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                 <span>
-                  Benefícios aplicados nesta competência. Para editar valores
-                  PJ, desaplique os benefícios no card da folha PJ primeiro.
+                  Benefícios aplicados nesta competência. <strong>Valor da
+                  folha e alocações</strong> ficam travados até você desaplicar
+                  no card da folha PJ. <strong>Ajustes avulsos (desconto /
+                  acréscimo) continuam editáveis.</strong>
                 </span>
               </div>
             )}
@@ -319,7 +336,7 @@ export function EditarLinhaFolhaDrawer({
                   id="salario_base"
                   name="salario_base"
                   defaultValue={base}
-                  disabled={!modoEdicao}
+                  disabled={!modoEdicaoBase}
                   onCentavosChange={(c) => {
                     const n = c ? Number(c) / 100 : 0;
                     setBase(n.toFixed(2));
@@ -344,7 +361,7 @@ export function EditarLinhaFolhaDrawer({
 
             <AjustesSecao
               ajustes={ajustes}
-              modoEdicao={modoEdicao}
+              modoEdicao={modoEdicaoAjustes}
               onAtualizar={atualizarAjuste}
               onRemover={removerAjuste}
               onAdicionar={adicionarAjuste}
@@ -370,7 +387,7 @@ export function EditarLinhaFolhaDrawer({
                             regional_id: "",
                           })
                         }
-                        disabled={!modoEdicao}
+                        disabled={!modoEdicaoBase}
                       >
                         <SelectTrigger>
                           <SelectValue placeholder="Empresa" />
@@ -388,7 +405,7 @@ export function EditarLinhaFolhaDrawer({
                         onValueChange={(v) =>
                           atualizarAlocacao(i, { regional_id: v })
                         }
-                        disabled={!modoEdicao || !a.empresa_id}
+                        disabled={!modoEdicaoBase || !a.empresa_id}
                       >
                         <SelectTrigger>
                           <SelectValue placeholder="Regional" />
@@ -409,7 +426,7 @@ export function EditarLinhaFolhaDrawer({
                               percentual: e.target.value,
                             })
                           }
-                          disabled={!modoEdicao}
+                          disabled={!modoEdicaoBase}
                           placeholder="0,00"
                           className="pr-7"
                           inputMode="decimal"
@@ -421,7 +438,7 @@ export function EditarLinhaFolhaDrawer({
                       <button
                         type="button"
                         onClick={() => removerAlocacao(i)}
-                        disabled={!modoEdicao || alocacoes.length === 1}
+                        disabled={!modoEdicaoBase || alocacoes.length === 1}
                         className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-california-red transition-colors disabled:opacity-30"
                         title="Remover"
                       >
@@ -431,7 +448,7 @@ export function EditarLinhaFolhaDrawer({
                   );
                 })}
               </div>
-              {modoEdicao && (
+              {modoEdicaoBase && (
                 <div className="flex items-center justify-between pt-1">
                   <button
                     type="button"
