@@ -9460,3 +9460,15 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
   - nota 1/3 do lote 263, com as parcelas acompanhando e sem o "Ajustar valor" (os jobs têm saldo em outras notas);
   - nota 1/2 do lote de out/26, com o "Ajustar valor" só nos jobs inteiros nela;
   - TES-1008/26 e TET-1004/26 no Novo faturamento.
+
+## ⚠️ Nota de 2026-11-30 — o resultado por regional do histórico com previsões
+
+- Relatórios › Resultado por regional do histórico ganha o filtro "Mostrar":
+  "Só realizado" (como antes: a previsão entra só depois de ligada ao banco ou
+  paga) e "Com previsões" (todas as previsões da planilha, como a DRE e como o
+  Fechamento soma). O endereço leva `&previsoes=1`.
+- Banco: migration `20261130980001_regional_do_historico_com_previsoes.sql`
+  (`historico_regional` de 4 argumentos; a de 3 chama esta com falso; só
+  `authenticated`). Conferido com o dado real: CCH 3T com previsões, receita
+  igual à DRE e projetos na Agency.
+

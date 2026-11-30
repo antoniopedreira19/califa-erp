@@ -1817,3 +1817,8 @@ na planilha.
   linha do banco de R$ 2.490,21 que a planilha agora dá como R$ 2.399,78).
   Na DRE do 4T elas tiram R$ 254.003,51 da despesa administrativa e põem
   R$ 90,43 na receita da CCH, até a conciliação decidir.
+- **O resultado por regional com previsões (30/11/2026):** como a DRE, o
+  Resultado por regional do histórico ganha o seletor "Só realizado / Com
+  previsões" (`historico_regional` com `p_previsoes`, migration
+  `20261130980001_regional_do_historico_com_previsoes.sql`), para o
+  fechamento do trimestre ler por competência, como o Fechamento.

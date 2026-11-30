@@ -50,12 +50,15 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
   const anoPedido = typeof params.ano === "string" ? Number(params.ano) : NaN;
   // Sem ano na URL, o ano passado: o último inteiro no histórico.
   const ano = Number.isInteger(anoPedido) ? anoPedido : Number(hojeEmSaoPauloIso().slice(0, 4)) - 1;
+  // Com previsões: soma também o que a planilha prevê e ainda não aconteceu, como a DRE (decisão 232).
+  const comPrevisoes = params.previsoes === "1";
 
-  const somas = await carregarSomasDoRegional(createClient(), session.activeTenant.id, ano);
+  const somas = await carregarSomasDoRegional(createClient(), session.activeTenant.id, ano, comPrevisoes);
   const cobertura = somas?.cobertura ?? null;
   const anos = cobertura ? anosEntre(cobertura.de, cobertura.ate) : [];
   const noHistorico = anos.includes(ano);
-  const href = (e: string, a: number, p: string) => `/relatorios/regional-historico?empresa=${e}&ano=${a}&periodo=${p}`;
+  const href = (e: string, a: number, p: string, prev = comPrevisoes) =>
+    `/relatorios/regional-historico?empresa=${e}&ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}`;
   const titulo = noHistorico ? `Resultado por regional do histórico ${periodo.trimestre ? `${periodo.trimestre}T ` : ""}${ano}` : "Resultado por regional do histórico";
 
   return (
@@ -101,6 +104,14 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
                 </Opcao>
               ))}
             </Filtro>
+            <Filtro rotulo="Mostrar">
+              <Opcao href={href(slug, ano, periodo.slug, false)} ativa={!comPrevisoes}>
+                Só realizado
+              </Opcao>
+              <Opcao href={href(slug, ano, periodo.slug, true)} ativa={comPrevisoes}>
+                Com previsões
+              </Opcao>
+            </Filtro>
           </Filtros>
 
           {noHistorico ? (
@@ -109,6 +120,7 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
               ano={ano}
               trimestre={periodo.trimestre}
               cobertura={cobertura}
+              comPrevisoes={comPrevisoes}
               somas={somas}
             />
           ) : (
@@ -127,12 +139,14 @@ function ConteudoDoPeriodo({
   ano,
   trimestre,
   cobertura,
+  comPrevisoes,
   somas,
 }: {
   empresa: EmpresaDoRegional;
   ano: number;
   trimestre: number | null;
   cobertura: { de: string; ate: string };
+  comPrevisoes: boolean;
   somas: NonNullable<Awaited<ReturnType<typeof carregarSomasDoRegional>>>;
 }) {
   const rateio = somas.rateio.filter((r) => r.empresa === empresa);
@@ -149,7 +163,10 @@ function ConteudoDoPeriodo({
           pela alíquota do job; o benefício do ISS e do PERSE (o teórico menos o imposto pago) entra depois do lucro, rateado
           pelo faturamento de cada regional no trimestre. Os demais lançamentos entram na regional deles; o TD, pelo percentual
           do ano da planilha; o que não tem regional fica em &quot;Sem regional&quot;. A coluna Total fecha com a DRE do
-          histórico na última linha. Não entram as previsões.
+          histórico na última linha.{" "}
+          {comPrevisoes
+            ? "Com as previsões da planilha que ainda não aconteceram, como o Fechamento soma."
+            : "As previsões entram só depois de ligadas ao banco."}
         </p>
         {resultado.temProjetos && (
           <p>
