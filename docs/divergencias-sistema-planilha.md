@@ -716,6 +716,28 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   - Spotify: Accenture Song (6484);
   - Hitlab (6539, 6540): a nota sai sem tomador.
 
+### DIV-068 · NF 58 da GoCrazy recebida com retenções que a planilha não prevê
+
+- **Na planilha:** a NF 58 (Faturamento Go Crazy St André, linha 76; Creators - Aon Loterias Influs 3T 2026, emitida em 29/10, R$ 436.231,60) tem a entrada prevista pelo valor cheio: +436.231,60 em 30/11 (Santander Go Crazy, linha 4276, "Gov. federal", DOC NF 58).
+- **No banco:** entraram +386.283,07 em 27/11 no Santander GoCrazy, do mesmo pagador que pagou a NF 50 em 03/11. O faturamento da NF 58 no sistema não tem retenção prevista.
+- **Como a conciliação fechou (30/11, com o OK do Tiago):** baixa da NF 58 pelo valor cheio, com as retenções abaixo. As alíquotas foram deduzidas, sem documento: a retenção padrão de órgão federal (IRRF 4,8% + CSLL 1% + COFINS 3% + PIS 0,65% = 9,45%) mais o ISS de 2%.
+
+  | Retenção | Alíquota | Valor |
+  |---|---:|---:|
+  | IRRF | 4,8% | 20.939,12 |
+  | CSLL | 1% | 4.362,32 |
+  | COFINS | 3% | 13.086,95 |
+  | PIS | 0,65% | 2.835,51 |
+  | ISS | 2% | 8.724,63 |
+  | **Total** | 11,45% | **49.948,53** |
+
+  Arredondando cada imposto, 436.231,60 − 49.948,53 = 386.283,07, igual ao banco no centavo.
+- **Qual vale:** o banco (386.283,07 líquidos); a nota continua de 436.231,60.
+- **Para zerar na planilha:** lançar as retenções da NF 58 e trocar a previsão de +436.231,60 em 30/11 pela entrada de +386.283,07 em 27/11.
+- **Falta conferir:**
+  - O comprovante de retenção da SECOM, para confirmar a divisão entre os impostos.
+  - IR em dobro: a planilha tem "IRRF NF 58 Creators - Aon Loterias Influs 3T 2026", −6.543,47 (1,5% da nota), pago pela GoCrazy em 19/11 (Santander Go Crazy, linha 4189). Se o órgão também reteve 4,8% de IR, o IR da NF 58 foi pago duas vezes (R$ 6.543,47 a recuperar ou compensar). A NF 50 tem o mesmo par: IRRF de 1,5% (R$ 10.950,00) pago pela GoCrazy em 19/11 (linha 4186).
+
 ## Como refazer a conferência
 
 - **Conferências:** `scripts/historico-financeiro/conferir-*.ts`, com a planilha nova, sobre o pacote das cargas ativas e sobre o padronizado, com e sem `--com-previsoes`.
