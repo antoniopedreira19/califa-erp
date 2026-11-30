@@ -21,7 +21,11 @@ export async function updateSession(request: NextRequest) {
     // Fluxo público de solicitação de contratação (Task 022):
     // freelancer preenche dados pessoais via link enviado pelo GP.
     path.startsWith("/form/freelancer-solicitacao/") ||
-    path.startsWith("/api/public/freelancer-solicitacao/");
+    path.startsWith("/api/public/freelancer-solicitacao/") ||
+    // Fluxo público da carta-proposta de contratação RH (CLT/PJ/estágio):
+    // candidato abre o link /proposta/[token] enviado pelo RH e
+    // aceita/recusa + preenche dados. Candidato não tem sessão no ERP.
+    path.startsWith("/proposta/");
 
   // Expõe o pathname atual pros layouts/server components (Next 14 não
   // tem forma oficial de ler pathname no server fora do middleware).
