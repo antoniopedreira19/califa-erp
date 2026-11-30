@@ -452,23 +452,14 @@ export function FornecedorForm({
   const [tipoConta, setTipoConta] = React.useState<string>(
     fornecedor?.tipo_conta ?? "",
   );
-  /** Decisão 283 (27/11/2026): cadastro novo de fornecedor PJ nasce com o
-   *  tipo da chave PIX já escolhido como CNPJ, e a chave segue o documento
-   *  enquanto a pessoa não personalizar. 90% dos PJs usam PIX CNPJ, e o
-   *  seletor vazio era o que levava a produção a marcar "Sem conta nem PIX"
-   *  como atalho — caminho que travava a PP no envio pedindo boleto físico
-   *  (caso Executar, 26/11/2026). PF nova nasce com CPF pela mesma razão. */
-  const [pixTipo, setPixTipo] = React.useState<PixTipoChave | "">(() => {
-    if (fornecedor?.pix_tipo) return fornecedor.pix_tipo;
-    const semPixCadastrado = !fornecedor?.pix_tipo && !fornecedor?.pix_chave;
-    const semContaCadastrada = !fornecedor?.banco_codigo;
-    const naoMarcadoSemDados = !fornecedor?.sem_dados_pagamento;
-    if (semPixCadastrado && semContaCadastrada && naoMarcadoSemDados) {
-      const tipo = tipoPessoaDeFora ?? tipoPessoaLocal;
-      return tipo === "juridica" ? "cnpj" : tipo === "fisica" ? "cpf" : "";
-    }
-    return "";
-  });
+  /** Decisão 30/11/2026: cadastro novo nasce com o tipo PIX vazio. A
+   *  decisão 283 (27/11/2026) auto-selecionava CNPJ/CPF e sincronizava a
+   *  chave com o documento, mas isso preenchia o PIX sem a pessoa pedir.
+   *  Para colocar o documento como chave, o botão "Usar CPF/CNPJ do
+   *  cadastro" continua disponível, aí a ação é explícita. */
+  const [pixTipo, setPixTipo] = React.useState<PixTipoChave | "">(
+    fornecedor?.pix_tipo ?? "",
+  );
   const [pixChave, setPixChave] = React.useState<string>(
     fornecedor?.pix_chave ?? "",
   );
@@ -816,29 +807,6 @@ export function FornecedorForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Decisão 283: quando o PIX é CPF/CNPJ e a pessoa ainda não personalizou
-   *  a chave (vazia OU igual aos dígitos do documento), seguir o CPF/CNPJ
-   *  digitado. Para de sincronizar assim que a pessoa muda a chave na mão. */
-  const docDigitado = onlyDigits(campos.cpf_cnpj ?? "");
-  const chaveAtualNormalizada = onlyDigits(pixChave);
-  const chaveSegueDoc =
-    (pixTipo === "cnpj" || pixTipo === "cpf") &&
-    (chaveAtualNormalizada === "" || chaveAtualNormalizada === docDigitado);
-  React.useEffect(() => {
-    if (!chaveSegueDoc) return;
-    if (docDigitado === chaveAtualNormalizada) return;
-    setPixChave(docDigitado);
-    if (pixMaskRef.current) {
-      const nativeSet = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        "value",
-      )?.set;
-      nativeSet?.call(pixMaskRef.current, docDigitado);
-      pixMaskRef.current.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docDigitado, pixTipo]);
-
   // PIX repetido, com folga para terminar de digitar
   React.useEffect(() => {
     if (!pixTipo || !pixChave) {
@@ -871,18 +839,15 @@ export function FornecedorForm({
     return () => clearTimeout(t);
   }, [pixTipo, pixChave, fornecedor?.id]);
 
-  /** Trocar PJ ↔ PF em criação: o PIX pré-selecionado pelo tipo antigo
-   *  (decisão 283) fica preso no dropdown e a máscara desalinha. A troca
-   *  reseta o PIX para o padrão do novo tipo. Edição não entra aqui: a
-   *  prop `tipoPessoa` fica travada quando `isEdit`. */
+  /** Trocar PJ ↔ PF em criação: limpa a chave PIX pra não arrastar máscara
+   *  do tipo antigo (CNPJ selecionado à mão e depois alterna para PF). Edição
+   *  não entra aqui: a prop `tipoPessoa` fica travada quando `isEdit`. */
   const tipoPessoaAnterior = React.useRef(tipoPessoa);
   React.useEffect(() => {
     if (tipoPessoaAnterior.current === tipoPessoa) return;
     tipoPessoaAnterior.current = tipoPessoa;
     if (isEdit) return;
-    const novoPadrao: PixTipoChave | "" =
-      tipoPessoa === "juridica" ? "cnpj" : tipoPessoa === "fisica" ? "cpf" : "";
-    setPixTipo(novoPadrao);
+    setPixTipo("");
     setPixChave("");
     setPixWarning(null);
   }, [tipoPessoa, isEdit]);
@@ -1816,16 +1781,16 @@ export function FornecedorForm({
                   </span>
                 </span>
               </label>
-              {/* Decisão 283: avisar quando a pessoa marca "Sem conta nem PIX"
-                  mas digitou um CNPJ válido — o CNPJ serve de chave PIX
-                  direto e evita a trava do envio por boleto. */}
+              {/* Avisar quando a pessoa marca "Sem conta nem PIX" mas digitou
+                  um CNPJ válido — o CNPJ serve de chave PIX direto e evita a
+                  trava do envio por boleto. */}
               {semDadosPagamento && ehPj && docOk && (
                 <div className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
                   <span>
                     O CNPJ pode ser a chave PIX. Desmarque isto, escolha
-                    “CNPJ” no tipo da chave acima e o sistema preenche
-                    sozinho — evita exigir boleto físico no envio da PP.
+                    “CNPJ” no tipo da chave acima e clique em “Usar CNPJ do
+                    cadastro” — evita exigir boleto físico no envio da PP.
                   </span>
                 </div>
               )}
