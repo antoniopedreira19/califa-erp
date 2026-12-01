@@ -9598,6 +9598,7 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Parte 1 (tela e leitura):** busca em todas as colunas no "Adicionar lançamento" (valor de qualquer jeito, "Qualquer data", chips Em aberto · Baixados · Planilha Fin · A recuperar, até 300) e no "Associar"; os ajustes da diferença num botão só, "Fechar a diferença de R$ X"; a faixa "Saldo no banco · Saldo conciliado · Diferença" nas três abas da conta e a coluna "Saldo no banco" na lista das contas, pela função `saldos_banco_e_conciliado` (`20261130995001`). O R$ 0,00 dos OFX diários do Santander é real (Contamax).
 - **Parte 2 (pagamento a maior):** "Pago a mais" ao lado de "Juros e multa": o excesso vira "02 · Pagamento a maior" (sem job, custo na DRE) e fica a recuperar do fornecedor (recebimento avulso); devolução (parcial ou total) pela linha de entrada; "Abater do valor a recuperar" no pagamento seguinte; "Encerrar" sem despesa nova; "Os juros eram pago a mais" na linha conciliada com juros. Tabela `pagamentos_a_maior` e funções em `20261130995002`; correções do Desfazer em `995004` e `995005`.
 - **O subtipo "998 · Pagamento a maior" fica fora da regra do subtipo único (decisão 251)** pela coluna `plano_contas_subtipos.uso_especifico`. Ele nasceu **inativo** (`995003`): ativar com `20261130995006` **só depois do deploy** do código; ativo antes, o código antigo deixaria as PPs sem o "Geral (provisório)" automático.
+- ⚠️ **Vários títulos no pagamento a maior (2026-12-01).** `registrarPagoAMaisPelaLinha` aceita `lancamentoIds` (baixas já feitas sem linha) além dos `itens`; o excesso é a linha menos a soma de todos. Só a ação mudou; o diálogo da tela segue com um título. Conferido no Sandbox (AV-00014 → AV-00018).
 - **Quem mexer no `desfazer_conciliacao`:** o pagamento a maior sai DEPOIS de listar as baixas a cancelar; apagar a saída antes aciona `trg_lancamento_desliga_a_linha` e a baixa do título fica sem cancelar (o topo da `995005` explica).
 
 ## ⚠️ Nota de 2026-11-30 — o TD do lançamento avulso para o financeiro (decisão 285)
@@ -9605,4 +9606,20 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - "Todas (TD)" aparecia desabilitada para o papel financeiro no lançamento avulso: a tabela `empresas_rateios_regionais` só era legível por administrador e rh. O mesmo valia para o TD das recorrências e para a regional na linha da Conciliação.
 - `20261130993001_financeiro_le_a_tabela_de_rateio.sql` (aplicada e conferida em 30/11): o financeiro passa a ler a tabela; gravar continua com administrador e rh.
 - Conferido no Sandbox: avulso sem nenhum anexo cria normalmente (AV-00014).
+
+## ⚠️ Nota de 2026-11-30 — os achados do avulso (285) e o recebimento avulso (decisão 293)
+
+- **Avulso a pagar (285):**
+  - editar no cartão não apaga mais a data;
+  - a NF da compra parcelada vale pelo total da compra (`20261130993002`, aplicada e conferida);
+  - a forma de pagamento é conferida na tela;
+  - aviso "AV-x lançado em Títulos a Pagar" ao criar.
+- **Recebimento avulso (293):**
+  - regional = uma ou Todas (TD), também no rendimento, sem rateio livre;
+  - centro de custo com qualquer tipo ativo: a devolução de fornecedor reduz o custo;
+  - o servidor confere o centro de custo e a regional da empresa;
+  - auditoria com regional, rateio, centro de custo e "Recebido de";
+  - trocar de cartão não apaga o que veio da linha do banco.
+- **Conferido no Sandbox:** AV-00015 (recebimento, TD, tipo 02) e AV-00016 (aviso de sucesso).
+- **Não exercitados pela tela:** o cartão (sem cartão ativo no Sandbox), o rendimento e a troca de cartão pela linha do banco.
 

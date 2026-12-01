@@ -1,7 +1,7 @@
 # 285 — O lançamento avulso: pop-up, regional ou TD, documentos com tipo e retenção no lançamento
 
 **Data:** 2026-11-23
-**Status:** aceita e implementada em 23/11/2026 (protótipo v4 aprovado; conferida no Sandbox). Revista em 30/11/2026: o TD não aparecia para o papel financeiro (ver a nota no fim).
+**Status:** aceita e implementada em 23/11/2026 (protótipo v4 aprovado; conferida no Sandbox). Revista em 30/11/2026: o TD não aparecia para o papel financeiro, e mais quatro achados da revisão protótipo × implementação (ver as notas no fim).
 **Quem decidiu:** Tiago (23/11/2026): "O rateio não deve ser flexivel na tela e deve precisar ser selecionado entre as regionais e a opção TDs"; "quero que se torne um formulario pop up centralizado, como ocorre no de faturamento de um job"; "Os anexos devem ficar como ficam nas outras partes do sistema, onde o tipo de documento precisa ser selecionado, de modo a funcionar com leitor de IA, tendo as NFs lançadas para a parte de controles de NFs e sendo conectadas a suas implicações fiscais". Sobre a retenção: "Agora como na PP" e "Com NF, pode ser que nada va ao fiscal a nao ser que haja retenções". Sobre o crédito de PIS/COFINS: "Não gera". Depois do protótipo: "Sim, implementar".
 **Migrations:** `20261123990001_avulso_documentos_nf_e_retencoes.sql` e `20261129950001_avulso_comentarios_decisao_285.sql` (só os comentários das colunas e da tabela).
 **Número:** nasceu como 278 em 23/11; antes do envio, a 278 a 284 já estavam no main (outras frentes), e ela virou 285 em 29/11. A migration aplicada em 23/11 ficou como estava: o cabeçalho e os comentários dentro das funções ainda dizem 278.
@@ -50,3 +50,17 @@ Para quem entra como **financeiro**, "Todas (TD)" aparecia desabilitada ("sem ta
 A migration `20261130993001_financeiro_le_a_tabela_de_rateio.sql` dá ao financeiro a **leitura** da tabela (Tiago, 30/11: "Liberar leitura"). Gravar continua com administrador e rh.
 
 O anexo continua opcional no avulso: sem documento, cria normalmente (AV-00014 no Sandbox, 30/11). Só quando um documento é marcado como NF é que o formulário pede número, emissão, valor, CNPJ tomador e o fornecedor.
+
+## ⚠️ Quatro achados da revisão protótipo × implementação (2026-11-30)
+
+Na revisão do protótipo v4 contra o que foi ao ar, o Tiago pediu para corrigir quatro pontos ("Corrija os achados 1, 2, 3 e 4"):
+
+1. **Editar um avulso no cartão apagava a data prevista.** No cartão, o formulário não mostra a data (é o vencimento da fatura, calculado pelo banco ao criar) e manda nula; a edição gravava o nulo e zerava também a data de pagamento. Agora, no cartão sem data, `editarContaAvulsa` mantém a que está. Nenhum caso na produção até 30/11.
+2. **A NF da compra parcelada no cartão ficava presa na 1ª parcela.** Os documentos são gravados com o valor total, antes de `parcelar_compra_cartao` reduzir a 1ª parcela a total/N. Com isso, a NF ficava maior que a parcela e a próxima edição dela era recusada. Regra nova: na compra parcelada, a NF é da compra inteira, e as NFs de todas as parcelas não passam do total da compra. Vale no banco (`20261130993002_nf_da_compra_parcelada_no_cartao.sql`, só o bloco do limite em `salvar_documentos_da_conta_avulsa`) e no formulário (contexto `compraParcelada`).
+3. **Forma de pagamento vazia.** A tela não conferia, e o servidor recusava com "Verifique os campos destacados." sem destacar nada. Agora o formulário pede "Escolha a forma de pagamento." e a descrição com pelo menos 3 caracteres.
+4. **Aviso ao criar.** O pop-up fechava sem mensagem. Agora aparece "AV-x lançado em Títulos a Pagar" e, com NF, "· NF … no cadastro de notas (Notas Fiscais › Tomadas)", como no protótipo. O aviso tem o visual do de Títulos a Receber e vem de `components/ui/aviso-flutuante.ts`.
+
+O quinto achado ficou como está, por decisão do Tiago: fora da Conciliação, o Valor vazio passa ao da NF, mas só ao criar e com uma NF anexada.
+
+Conferido no Sandbox: o 3 e o 4 (AV-00016). O 1 e o 2 não foram exercitados pela tela, porque o Sandbox não tem cartão de crédito ativo.
+

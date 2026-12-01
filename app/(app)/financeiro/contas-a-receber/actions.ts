@@ -12,6 +12,8 @@ import { codigoDoCnae, reformaDaNota } from "@/lib/fiscal/calculos";
 import { ALIQUOTAS_DA_REFORMA_PADRAO } from "@/lib/fiscal/cadastro";
 import { lerMesesDoNovoFaturamento, type MesDoNovoFaturamento } from "./meses-do-novo-faturamento";
 import { guiasDaEmissaoParaConferir, type ApuracaoDaEmissao } from "@/lib/fiscal/faturar";
+import { ehCentroDasNotas } from "@/lib/financeiro/notas-de-socio";
+import { repartirEmJobESave } from "@/lib/calculos/save-faturamento";
 
 type Ok<T extends object = object> = { ok: true } & T;
 type Err = { ok: false; message: string };
@@ -206,6 +208,18 @@ const itemSchema = z.object({
   // ou, na nota de job, a origem da carga das NFs da planilha.
   job_planilha_chave: z.string().trim().min(1).max(300).nullable().default(null),
   job_planilha_nome: z.string().trim().min(1).max(300).nullable().default(null),
+  // Decisão 292: o mês do item do Novo faturamento (job mensal, Mídia Off).
+  // Cada item com o seu: a nota pode ter vários jobs, e o mesmo job em dois
+  // meses. O previsto do mês sai do servidor.
+  mes_referencia: z
+    .string()
+    .regex(/^\d{4}-\d{2}-01$/, "Mês inválido.")
+    .nullable()
+    .default(null),
+  // Decisão 292: o job que o GP enviou, na mesma nota do Novo faturamento.
+  // O formulário manda o job (e o mês) e o valor; o servidor acha as
+  // parcelas do envio com saldo e reparte entre job e save.
+  do_envio: z.boolean().default(false),
 });
 
 const anexoDaPoSchema = z.object({
@@ -269,6 +283,8 @@ const emitirSchema = z.object({
   // nota avulsa pode se referir a um job, que dá empresa, regional e cliente.
   cnpj_tomador: z.string().nullable().default(null),
   tomador_exterior: z.boolean().default(false),
+  // Decisão 292: o tomador não informado (sem CNPJ e sem a marca de exterior).
+  tomador_nao_informado: z.boolean().default(false),
   job_referencia_id: z.string().uuid().nullable().default(null),
   // Decisão 234: o Nº e o anexo da PO, opcionais, registrados na nota — uma
   // PO na avulsa (sem job), uma por job (e mês) na nota de job. O arquivo do
@@ -307,6 +323,22 @@ const emitirSchema = z.object({
   // Decisão 256: os recebimentos presos ao job que entram na nota.
   recebidos_associados: z.array(z.string().uuid()).max(50).default([]),
 });
+
+const centavosDe = (v: number) => Math.round(v * 100) / 100;
+
+/** Decisão 292 (231, D4): o subtipo é o 15.001, das notas de sócio? */
+async function ehNotaDeSocio(
+  supabase: ReturnType<typeof createClient>,
+  subtipoId: string | null,
+): Promise<boolean> {
+  if (!subtipoId) return false;
+  const { data } = await supabase
+    .from("plano_contas_subtipos")
+    .select("codigo, tipo:plano_contas_tipos(codigo)")
+    .eq("id", subtipoId)
+    .maybeSingle<{ codigo: string; tipo: { codigo: string } | null }>();
+  return ehCentroDasNotas(data?.tipo?.codigo, data?.codigo);
+}
 
 /** Hoje no fuso da casa (o servidor roda em UTC): o mesmo dia da aba Apuração. */
 const hojeEmSaoPaulo = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -348,11 +380,15 @@ export async function emitirFaturamento(
   if (d.itens.some((i) => i.job_planilha_chave && i.origem_tipo === "bv")) {
     return { ok: false, message: "O BV não leva job da planilha." };
   }
-  if (d.sem_pdf ? !daPlanilha || d.anexo_nf_path !== "" : d.anexo_nf_path.trim() === "") {
+  // Decisão 292 (231, D4): a nota de sócio (avulsa Sem job no 15.001) sai sem
+  // rateio e pode sair sem PDF — o Tiago: não há PDF dessas notas.
+  const notaDeSocio =
+    d.origem_tipo === "avulso" && !d.save_avulso && (await ehNotaDeSocio(supabase, d.plano_conta_subtipo_id));
+  if (d.sem_pdf ? !(daPlanilha || notaDeSocio) || d.anexo_nf_path !== "" : d.anexo_nf_path.trim() === "") {
     return {
       ok: false,
       message: d.sem_pdf
-        ? "Só a NF da planilha entra sem PDF."
+        ? "Só a NF da planilha e a nota de sócio entram sem PDF."
         : "Anexe o PDF da nota fiscal antes de emitir.",
     };
   }
@@ -374,8 +410,12 @@ export async function emitirFaturamento(
   // Decisão 184: fora do BV, a nota sai para um CNPJ de 14 números ou para
   // um tomador no exterior, sem CNPJ. A RPC confere de novo.
   const cnpjTomador = (d.cnpj_tomador ?? "").replace(/\D/g, "");
-  if (d.origem_tipo !== "bv" && !d.tomador_exterior && !/^\d{14}$/.test(cnpjTomador)) {
-    return { ok: false, message: "Informe o CNPJ do tomador, ou marque “Tomador no exterior, sem CNPJ”." };
+  if (d.tomador_exterior && d.tomador_nao_informado) {
+    return { ok: false, message: "Escolha só uma: tomador no exterior ou tomador não informado." };
+  }
+  const semCnpj = d.tomador_exterior || d.tomador_nao_informado;
+  if (d.origem_tipo !== "bv" && !semCnpj && !/^\d{14}$/.test(cnpjTomador)) {
+    return { ok: false, message: "Informe o CNPJ do tomador, ou escolha “No exterior” ou “Não informado”." };
   }
   // Decisão 265: a avulsa "referente a um job" saiu — extra de job ganha
   // orçamento próprio, e a nota do job é a do Novo faturamento (Job, no
@@ -394,6 +434,11 @@ export async function emitirFaturamento(
     }
     if (d.rateio.length > 0) {
       return { ok: false, message: "O save avulso não leva rateio de regional: fica na regional do job que consumir." };
+    }
+  } else if (notaDeSocio) {
+    // Decisão 292 (231, D4): a nota de sócio (15.001) é TD, sem rateio.
+    if (d.rateio.length > 0) {
+      return { ok: false, message: "A nota de sócio não leva rateio de regional: a regional é TD." };
     }
   } else if (d.origem_tipo === "avulso") {
     // A nota sem job não tem de onde tirar regional: o rateio vem com ela,
@@ -447,16 +492,20 @@ export async function emitirFaturamento(
     };
   }
 
-  // Decisão 256: o Novo faturamento cobre um job só, sem parcela do envio; a
-  // nota de envio e a avulsa não levam mês.
+  // Decisão 292: o Novo faturamento cobre vários jobs do mesmo cliente, cada
+  // item com o seu mês; o job que o GP enviou entra pela parcela do envio
+  // (`do_envio`). A nota de envio e a avulsa não levam mês.
   if (d.faturado_pelo_financeiro) {
-    if (d.origem_tipo !== "job" || d.itens.some((i) => i.envio_parcela_id || (i.origem_tipo !== "job" && i.origem_tipo !== "save"))) {
-      return { ok: false, message: "O Novo faturamento é uma nota do job, sem parcela do envio da produção." };
+    if (
+      d.origem_tipo !== "job" ||
+      d.itens.some((i) => i.envio_parcela_id || !i.origem_id || (i.origem_tipo !== "job" && i.origem_tipo !== "save"))
+    ) {
+      return { ok: false, message: "O Novo faturamento é uma nota de jobs; o envio do GP entra pelo job." };
     }
-    if (new Set(d.itens.map((i) => i.origem_id)).size !== 1) {
-      return { ok: false, message: "O Novo faturamento cobre um job só." };
+    if (!d.itens.some((i) => !i.do_envio)) {
+      return { ok: false, message: "O Novo faturamento cobre ao menos um job sem envio do GP esperando nota." };
     }
-  } else if (d.mes_referencia) {
+  } else if (d.mes_referencia || d.itens.some((i) => i.mes_referencia || i.do_envio)) {
     return { ok: false, message: "Só o Novo faturamento leva o mês." };
   }
   if (d.valor_deducoes > d.valor_total + 0.004) {
@@ -470,8 +519,10 @@ export async function emitirFaturamento(
   // data de emissão — conferidos ANTES de emitir, porque o registro fiscal
   // é uma segunda chamada e a nota emitida não volta atrás se ela recusar.
   // O texto `cnae` da nota sai do cadastro, e não do que o navegador mandou.
-  const jobDoNovo = d.faturado_pelo_financeiro ? (d.itens[0]?.origem_id ?? null) : null;
-  const [estabRes, cnaeRes, reformaRes, mesesDoNovo] = await Promise.all([
+  const jobsDoNovo = d.faturado_pelo_financeiro
+    ? [...new Set(d.itens.filter((i) => !i.do_envio).map((i) => i.origem_id as string))]
+    : [];
+  const [estabRes, cnaeRes, reformaRes, mesesDosJobs, pendentesRes] = await Promise.all([
     supabase
       .from("fiscal_estabelecimentos")
       .select("id, ativo, empresa_contabil_id")
@@ -509,8 +560,22 @@ export async function emitirFaturamento(
       .lte("vigencia_inicio", d.data_emissao)
       .order("vigencia_inicio", { ascending: false }),
     // Decisão 256: no job mensal, o previsto do mês que o Novo faturamento
-    // fecha — e a conferência de que o job fatura por mês.
-    jobDoNovo ? lerMesesDoNovoFaturamento(supabase, session.activeTenant.id, jobDoNovo) : Promise.resolve(null),
+    // fecha — e a conferência de que o job fatura por mês. 292: de cada job.
+    Promise.all(
+      jobsDoNovo.map(async (id) => [id, await lerMesesDoNovoFaturamento(supabase, session.activeTenant.id, id)] as const),
+    ),
+    // Decisão 292: as parcelas do envio do GP dos jobs que entram pelo envio.
+    d.itens.some((i) => i.do_envio)
+      ? supabase
+          .from("vw_faturamento_pendente")
+          .select("job_id, mes_referencia, envio_parcela_id, saldo, saldo_proprio, data_prevista, parcela_numero")
+          .eq("tenant_id", session.activeTenant.id)
+          .eq("origem_tipo", "job")
+          .in(
+            "job_id",
+            d.itens.filter((i) => i.do_envio).map((i) => i.origem_id as string),
+          )
+      : Promise.resolve({ data: [], error: null }),
   ]);
   if (estabRes.error || cnaeRes.error) {
     return {
@@ -538,19 +603,77 @@ export async function emitirFaturamento(
   const cnaeTexto = codigoDoCnae(cnaeDaLista);
 
   // Decisão 256: no mensal, o Novo faturamento leva o mês e o previsto dele.
-  let previstoDoMes: number | null = null;
+  // 292: cada item com o mês dele (o formulário de um job só ainda pode
+  // mandar o mês na nota) e o previsto do mês, lido aqui.
+  const mesesPorJob = new Map(mesesDosJobs);
+  type ItemDaNota = (typeof d.itens)[number] & { previsto_do_mes: number | null };
+  let itensDaNota: ItemDaNota[] = d.itens.map((i) => ({ ...i, previsto_do_mes: null }));
   if (d.faturado_pelo_financeiro) {
-    if (mesesDoNovo && !d.mes_referencia) {
-      return { ok: false, message: "Escolha o mês que esta nota fatura." };
+    for (const item of itensDaNota) {
+      if (item.do_envio) continue;
+      const meses = mesesPorJob.get(item.origem_id as string) ?? null;
+      const mesDoItem = item.mes_referencia ?? d.mes_referencia;
+      if (meses && !mesDoItem) return { ok: false, message: "Escolha o mês de cada job mensal desta nota." };
+      if (!meses && mesDoItem) return { ok: false, message: "Um dos jobs desta nota não fatura por mês." };
+      if (meses && mesDoItem) {
+        const mes = meses.find((m) => m.mes === mesDoItem);
+        if (!mes) return { ok: false, message: "O mês escolhido não é do job." };
+        item.mes_referencia = mesDoItem;
+        item.previsto_do_mes = mes.faturamento;
+      }
     }
-    if (!mesesDoNovo && d.mes_referencia) {
-      return { ok: false, message: "Este job não fatura por mês." };
+    // O item do envio do GP vira os itens das parcelas com saldo, na ordem
+    // das parcelas: o job primeiro, depois o save (decisão 028).
+    if (pendentesRes.error) {
+      return { ok: false, message: `Falha ao ler o envio do GP: ${pendentesRes.error.message}` };
     }
-    if (mesesDoNovo && d.mes_referencia) {
-      const mes = mesesDoNovo.find((m) => m.mes === d.mes_referencia);
-      if (!mes) return { ok: false, message: "Este mês não é do job." };
-      previstoDoMes = mes.faturamento;
+    const pendentes = ((pendentesRes.data ?? []) as Array<{
+      job_id: string;
+      mes_referencia: string | null;
+      envio_parcela_id: string | null;
+      saldo: number | string;
+      saldo_proprio: number | string | null;
+      data_prevista: string | null;
+      parcela_numero: number | null;
+    }>)
+      .filter((p) => p.envio_parcela_id && Number(p.saldo) > 0.004)
+      .sort(
+        (a, b) =>
+          String(a.data_prevista ?? "").localeCompare(String(b.data_prevista ?? "")) ||
+          Number(a.parcela_numero ?? 0) - Number(b.parcela_numero ?? 0),
+      );
+    const expandidos: ItemDaNota[] = [];
+    for (const item of itensDaNota) {
+      if (!item.do_envio) {
+        expandidos.push(item);
+        continue;
+      }
+      let resto = centavosDe(item.valor);
+      for (const p of pendentes.filter(
+        (x) => x.job_id === item.origem_id && (!item.mes_referencia || x.mes_referencia === item.mes_referencia),
+      )) {
+        if (resto <= 0.004) break;
+        const valor = centavosDe(Math.min(resto, Number(p.saldo)));
+        const parte = repartirEmJobESave(valor, Number(p.saldo_proprio ?? p.saldo));
+        for (const [tipo, v] of [["job", parte.job], ["save", parte.save]] as const) {
+          if (v <= 0.004) continue;
+          expandidos.push({
+            ...item,
+            origem_tipo: tipo,
+            envio_parcela_id: p.envio_parcela_id,
+            valor: v,
+            mes_referencia: null,
+            previsto_do_mes: null,
+            do_envio: false,
+          });
+        }
+        resto = centavosDe(resto - valor);
+      }
+      if (resto > 0.01) {
+        return { ok: false, message: "O valor do job do envio passa do que o GP enviou e ainda espera nota." };
+      }
     }
+    itensDaNota = expandidos;
   }
 
   // Decisão 256: CBS e IBS (reforma tributária, fase de teste) sobre o
@@ -600,16 +723,18 @@ export async function emitirFaturamento(
     plano_conta_tipo_id: d.plano_conta_tipo_id,
     plano_conta_subtipo_id: d.plano_conta_subtipo_id,
     emitido_por: session.profile.id,
-    itens: d.itens,
+    itens: itensDaNota.map(({ do_envio: _envio, ...i }) => i),
     parcelas: d.parcelas,
     rateio: d.origem_tipo === "avulso" ? d.rateio : [],
-    cnpj_tomador: d.origem_tipo === "bv" || d.tomador_exterior ? null : cnpjTomador,
+    cnpj_tomador: d.origem_tipo === "bv" || semCnpj ? null : cnpjTomador,
     tomador_exterior: d.origem_tipo !== "bv" && d.tomador_exterior,
+    tomador_nao_informado: d.origem_tipo !== "bv" && d.tomador_nao_informado,
     job_referencia_id: d.origem_tipo === "avulso" ? d.job_referencia_id : null,
     // Decisão 256.
     faturado_pelo_financeiro: d.faturado_pelo_financeiro,
-    mes_referencia: d.faturado_pelo_financeiro ? d.mes_referencia : null,
-    previsto_do_mes: previstoDoMes,
+    // 292: o mês vai em cada item; a RPC guarda na nota quando é um só.
+    mes_referencia: null,
+    previsto_do_mes: null,
     valor_deducoes: centavos(d.valor_deducoes),
     retencoes_previstas: d.retencoes_previstas,
     recebidos_associados: d.recebidos_associados,
@@ -689,6 +814,7 @@ export async function emitirFaturamento(
         agrupada: d.itens.length > 1,
         regionais_no_rateio: d.rateio.length,
         tomador_exterior: d.tomador_exterior,
+        tomador_nao_informado: d.tomador_nao_informado,
         job_referencia_id: d.job_referencia_id,
         estabelecimento_id: d.estabelecimento_id,
         fiscal_cnae_id: d.fiscal_cnae_id,
@@ -702,11 +828,24 @@ export async function emitirFaturamento(
         // Decisão 256.
         faturado_pelo_financeiro: d.faturado_pelo_financeiro,
         mes_referencia: d.mes_referencia,
+        // Decisão 292: os jobs (e meses) do Novo e o que entrou pelo envio.
+        ...(d.faturado_pelo_financeiro
+          ? {
+              itens_do_novo: itensDaNota
+                .filter((i) => !i.envio_parcela_id)
+                .map((i) => ({ job_id: i.origem_id, tipo: i.origem_tipo, mes: i.mes_referencia, valor: i.valor })),
+              itens_do_envio: itensDaNota
+                .filter((i) => i.envio_parcela_id)
+                .map((i) => ({ job_id: i.origem_id, parcela: i.envio_parcela_id, valor: i.valor })),
+            }
+          : {}),
         valor_deducoes: d.valor_deducoes,
         retencoes_previstas: d.retencoes_previstas,
         recebidos_associados: d.recebidos_associados,
         valor_cbs: reforma.cbs,
         valor_ibs: reforma.ibs,
+        // Decisão 292: a nota de sócio (15.001), sem rateio e talvez sem PDF.
+        ...(notaDeSocio ? { nota_de_socio: true, sem_pdf: d.sem_pdf } : {}),
         // Decisão 276.
         ...(daPlanilha
           ? { jobs_da_planilha: [...new Set(d.itens.map((i) => i.job_planilha_nome))], sem_pdf: d.sem_pdf }

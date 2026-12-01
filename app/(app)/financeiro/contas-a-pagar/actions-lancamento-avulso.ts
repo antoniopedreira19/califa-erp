@@ -58,6 +58,10 @@ export interface ContextoDoLancamentoAvulso {
   anexos: DocumentoGravadoDoAvulso[];
   /** Na edição: as retenções decididas no lançamento. */
   retencoes: Array<{ imposto: ImpostoDaRetencao; aliquota: number; motivo: string | null }>;
+  /** Na edição de uma parcela de compra no cartão: a NF é da compra inteira,
+   *  então o limite das NFs é o total da compra, menos as NFs que já estão
+   *  nas outras parcelas. Fora disso, null. */
+  compraParcelada: { total: number; parcelas: number; nfsNasOutrasParcelas: number } | null;
 }
 
 type Resultado = { ok: true; contexto: ContextoDoLancamentoAvulso } | { ok: false; message: string };
@@ -180,9 +184,12 @@ export async function contextoDoLancamentoAvulso(contaId: string | null): Promis
     nf_valor_na_conta: a.nf_valor_na_conta == null ? null : Number(a.nf_valor_na_conta),
   }));
 
+  const compraParcelada = id ? await compraParceladaDa(supabase, tenantId, id) : null;
+
   return {
     ok: true,
     contexto: {
+      compraParcelada,
       tomadores: estabelecimentos.map((e) => ({ id: e.id, nome: e.nome, cnpj: formatarCnpj(e.cnpj) })),
       tomadorPadrao: { porRegional, porEmpresa: padrao.porEmpresa, geral: padrao.geral },
       td,
@@ -258,4 +265,45 @@ export async function contaAvulsaParaEditar(
     percentual: Number(r.percentual),
   }));
   return { ok: true, conta: contaRes.data, rateio };
+}
+
+/** A compra parcelada no cartão da qual a conta é parcela (null se não é). */
+async function compraParceladaDa(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  contaId: string,
+): Promise<ContextoDoLancamentoAvulso["compraParcelada"]> {
+  const { data: c } = await supabase
+    .from("contas_avulsas")
+    .select("id, parcela_total, parcela_de_avulsa_id")
+    .eq("id", contaId)
+    .eq("tenant_id", tenantId)
+    .maybeSingle<{ id: string; parcela_total: number | null; parcela_de_avulsa_id: string | null }>();
+  if (!c || !(Number(c.parcela_total) > 1)) return null;
+  const cabeca = c.parcela_de_avulsa_id ?? c.id;
+  const { data: parcelas } = await supabase
+    .from("contas_avulsas")
+    .select("id, valor")
+    .eq("tenant_id", tenantId)
+    .or(`id.eq.${cabeca},parcela_de_avulsa_id.eq.${cabeca}`);
+  const lista = (parcelas ?? []) as Array<{ id: string; valor: number | string }>;
+  const outras = lista.map((p) => p.id).filter((x) => x !== contaId);
+  let nfs = 0;
+  if (outras.length > 0) {
+    const { data: an } = await supabase
+      .from("contas_avulsas_anexos")
+      .select("nf_valor, nf_valor_na_conta")
+      .eq("tenant_id", tenantId)
+      .eq("documento_tipo", "nota_fiscal")
+      .in("conta_avulsa_id", outras);
+    nfs = ((an ?? []) as Array<{ nf_valor: number | string | null; nf_valor_na_conta: number | string | null }>).reduce(
+      (t, a) => t + Number(a.nf_valor_na_conta ?? a.nf_valor ?? 0),
+      0,
+    );
+  }
+  return {
+    total: Math.round(lista.reduce((t, p) => t + Number(p.valor), 0) * 100) / 100,
+    parcelas: Number(c.parcela_total),
+    nfsNasOutrasParcelas: Math.round(nfs * 100) / 100,
+  };
 }

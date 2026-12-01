@@ -2149,3 +2149,87 @@ perto de zero quando tudo entrar.
   o PIX nesse dia). Ajuste da California Santander: diferença de outubro
   −R$ 9.581,44 líquido; 27/10 fica com R$ 2.224,16 (baixa do sistema com data
   trocada e centavos).
+- **NFs 6303 e 6307 reemitidas pelo XML (30/11–01/12/2026, Tiago: "Sim,
+  desfazer" e "Baixar 50.026,41"):** as baixas foram desfeitas pela tela (com
+  motivo) para a sessão das NFs reemitir as notas, e refeitas. A 6307 voltou
+  em 29/10 com ISS de R$ 761,89, ligada às mesmas duas linhas. Na 6303, o banco
+  recebeu R$ 50.026,41 (o valor da nota) e só a linha 58201 da planilha tem
+  R$ 50.026,42 (erro da planilha, DIV-060). A baixa de recebimento não passa do
+  título, e a ligação exige soma igual; por isso a baixa é de R$ 50.026,41, sem
+  ligação, e a linha 58201 foi da cauda para o só DRE (lista do só DRE). O
+  Extrato de 30/10 passou a bater com o banco no centavo; o R$ 0,01 fica só no
+  DRE até a planilha ser corrigida.
+- **NF 6233 e NF 6539 baixadas; PP-642 aprovada e a linha de R$ 688,19 na
+  cauda (01/12/2026):** a 6233 (R$ 175.771,55, BB 29/10) foi baixada e ligada
+  às três linhas da cauda que a registram (44261, 44262 e 44263); o ajuste do BB
+  não mudou. A 6539, recebida pelo Paypal em três parcelas: a de 07/07 e a de
+  24/08 ligadas às linhas 51 e 53 da carga do 3T; a de 16/09 fica sem ligação,
+  por ser depois do início da conta (como a 6393), à espera do extrato. Na
+  Santander California de 05/10, a PP-642 (R$ 1.092,00, NF 635) foi aprovada
+  com a data da planilha e baixada pelo histórico; a outra linha do dia
+  (56555, R$ 688,19, PP de código antigo de job do 3T) não tem PP no sistema e
+  foi do só DRE para a cauda, pela mesma regra dos pagamentos do 3T sem PP
+  (Tiago: "Sim, fazer"). Recarregado o só DRE primeiro e a cauda depois; as
+  ligações da cauda continuaram de pé.
+- **Outubro na California Santander, dia a dia (01/12/2026, Tiago: "Sim, as 4",
+  "Sim, todas", "Linha vai p/ só DRE", "Linha para a cauda" e "Sim, seguir"):**
+  quatro baixas do financeiro estavam em dia diferente do banco e foram
+  canceladas com motivo e refeitas pelo histórico, na data do banco: PP-636 em
+  30/10 (saiu com a PP-635 num PIX só; a baixa de 29/10 estava conciliada com o
+  PIX de outra despesa), PP-267 em 21/10 (lote de R$ 8.600,00), PP-76 em 09/10 e
+  PP-34 em 09/10, esta ligada à linha da cauda que a registra (antes contava duas
+  vezes). Foram para a cauda, pela digital, 35 linhas do só DRE que o banco
+  pagou e o sistema não tem como PP: três PPs de código antigo de jobs do 4T
+  (08/10), duas despesas do Bees Bootcamp (08/10), uma verba do Deezer Sessions
+  (19/10), a PP-157 cancelada no sistema e paga no lote de 21/10 e os 28
+  recebimentos de centavos do mês. O IOF do mútuo de 15/10 estava duas vezes (o
+  lançamento do sistema, conciliado pela regra do banco, e a linha da cauda): a
+  linha foi para o só DRE. Recarga em duas fases (primeiro o só DRE e a cauda
+  com as 35 linhas; depois a cauda e o só DRE com o IOF), porque a linha que
+  troca de lado não pode estar nas duas cargas ao mesmo tempo.
+- **PP-557 e PP-571 (01/12/2026, Tiago: "Cancelar a baixa" e "Cauda, como pago
+  em dobro"):** a baixa da PP-557 (R$ 2.210,00), registrada em 03/11 com data de
+  27/10, não tem pagamento no banco em nenhuma conta em outubro nem em novembro,
+  nem linha na planilha; foi cancelada com motivo, e a PP voltou para a fila de
+  pagamento. A PP-571 (R$ 75,00) foi paga duas vezes pelo banco, em 28/10 e em
+  11/11, pelos mesmos galões; o sistema tem a baixa de 11/11, e a linha de 28/10
+  foi do só DRE para a cauda como saída real. Fecharam 27 e 28/10.
+- **PP-77, PIX para a chave errada (01/12/2026, Tiago: "Como a planilha"):** em
+  08/10 o PIX da PP-77 foi para a chave de outro fornecedor, que devolveu em
+  15/10; a PP foi paga de novo em 20/10, na chave certa. A baixa foi cancelada e
+  refeita em 20/10, ligada à linha da planilha; a saída de 08/10 e a volta de
+  15/10 (linhas 56731 e 57355) foram do só DRE para a cauda, e se anulam no DRE.
+  O "saiu e voltou" da conciliação não serve aqui, porque exige saída e volta no
+  mesmo dia. Fechou 15/10; 20/10 fica para o acerto do lote do dia. Os PIX de
+  08/10 e 15/10 (e o de 29/10 da PP-636) ficam pendentes na conciliação: a tela
+  não concilia pela cauda essas linhas de antes do início da conta.
+- **Lote de 20/10 (01/12/2026, Tiago: "Sim, duas metades", "Sim, as 9" e
+  "Cauda e segurar a PP-1167"):** a PP-103 (R$ 75.000,00) tinha uma baixa única
+  em 20/10 sem banco; o banco pagou R$ 37.500,00 em 20/10 e R$ 37.500,00 em
+  09/11. A baixa foi cancelada e refeita nas duas datas: a primeira pela linha
+  da planilha de 20/10, a segunda pelo PIX de 09/11 (que estava conciliado com a
+  previsão da planilha) e ligada à previsão. Com isso, o dia fecha no centavo
+  com uma única combinação: dez linhas do só DRE pagas pelo banco sem PP no
+  sistema foram para a cauda (influenciadores e despesas de jobs do 3T, PPs de
+  código antigo do 4T e os insumos do Trident Festa Debut, R$ 36.669,53). Os
+  leques, a diária e uma tarifa da planilha não saíram nesse dia e ficam no só
+  DRE. A PP-1167 (R$ 2.000,00, Trident Festa Debut) fica segurada até o GP
+  explicar as PPs do job: a PP-246 está cancelada e o banco pagou três PIX de
+  R$ 6.000,00 do job em outubro.
+- **01/10, 22/10, 30/10 e o BB (01/12/2026, Tiago: "Sim, os três", "Pelas PPs",
+  "Sim, cancelar e refazer", "Sim, as duas", "Sim, só DRE"):** em 01/10, a
+  baixa da NF 5903 (R$ 100.000,00) estava ligada às quatro linhas da nota, mas
+  uma delas ficava no só DRE e faltava no Extrato: a baixa foi cancelada e
+  refeita igual (o sistema só desfaz a ligação cancelando), e a nota inteira
+  foi para a cauda; a restituição de ISS da NF 6120 (R$ 2.600,00), já no sistema
+  e conciliada com o TED, saiu da cauda para o só DRE; a PP-294 teve a parte em
+  aberto (R$ 4.104,00) baixada pelo histórico; as PPs do Trident Festa Debut
+  criadas pelo GP em 12/11 foram aprovadas e baixadas nas datas do banco
+  (PP-1170, carrinho, em 01/10; PP-1166, chaveiros, em 01/10 e 20/10, a segunda
+  metade ligada à linha que já estava na cauda). PP-1167 e PP-1174 seguem em
+  aberto para o GP confirmar. Em 22/10, a PP-241 foi refeita em 20/10, ligada à
+  linha da cauda em que o banco a pagou, e a PP-234 foi aprovada e baixada em
+  22/10. A tarifa de 30/10 (R$ 35,64) e o rendimento de 31/10 do BB (R$ 21,17)
+  não estão nos extratos e foram para o só DRE (DIV-078 e DIV-079); o carrinho do Trident está no job errado na Fin (DIV-077). Outubro
+  fecha dia a dia nas quatro contas, menos a PP-388 (06/10) e a PP-136 (08/10,
+  GoCrazy), que esperam o GP enviar.

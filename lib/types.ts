@@ -4454,6 +4454,9 @@ export interface Faturamento {
   cnpj_tomador: string | null;
   /** Decisão 184: tomador no exterior, nota sem CNPJ do tomador. */
   tomador_exterior: boolean;
+  /** Decisão 292: o tomador não informado, como a prefeitura permite — sem
+   *  CNPJ e sem a marca de exterior. */
+  tomador_nao_informado: boolean;
   /** Decisão 184: o job a que a nota AVULSA se refere (empresa, regional e
    *  cliente são os dele). Não consome saldo de faturamento do job. */
   job_referencia_id: string | null;
@@ -4461,7 +4464,9 @@ export interface Faturamento {
    *  o envio da produção (fecha o envio, mesmo abaixo do previsto). */
   faturado_pelo_financeiro: boolean;
   /** Decisão 256: o mês (dia 1) que o Novo faturamento fatura no job mensal
-   *  e na Mídia Off; nulo nos outros. */
+   *  e na Mídia Off; nulo nos outros. Decisão 292: com vários jobs (ou o
+   *  mesmo job em dois meses) o mês fica em cada item, e este fica nulo —
+   *  leia `coalesce(item.mes_referencia, nota.mes_novo_faturamento)`. */
   mes_novo_faturamento: string | null;
   /** Decisão 256: o previsto do mês no dia da nota (fecha o mês no envio). */
   previsto_do_mes: number | null;
@@ -4512,6 +4517,11 @@ export interface FaturamentoItem {
   /** Parcela do envio consumida. Só existe em item de job. */
   envio_parcela_id: string | null;
   valor: number;
+  /** Decisão 292: o mês do item do Novo faturamento (nulo no item do envio
+   *  e no job que não fatura por mês; nas notas antigas, está na nota). */
+  mes_referencia: string | null;
+  /** Decisão 292: o previsto do mês no dia da nota. */
+  previsto_do_mes: number | null;
   created_at: string;
 }
 

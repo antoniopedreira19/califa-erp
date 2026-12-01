@@ -20,6 +20,7 @@ import type { createClient } from "@/lib/supabase/server";
 import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import type { FaturadoRow } from "@/app/(app)/financeiro/contas-a-receber/faturamento-list";
 import { recebimentoDaNota } from "@/app/(app)/financeiro/contas-a-receber/situacao-da-nota";
+import { ehCentroDasNotas } from "@/lib/financeiro/notas-de-socio";
 import { leituraEAtual } from "@/lib/ia/versao-nota-tomada";
 
 type Supabase = ReturnType<typeof createClient>;
@@ -104,8 +105,9 @@ export async function carregarEmitidas(supabase: Supabase, tenantId: string, hoj
         .from("faturamentos")
         .select(
           `id, numero_nf, serie, data_emissao, valor_total, descricao, cnae, anexo_nf_path, status,
-           cancelado_em, motivo_cancelamento, cnpj_tomador, estabelecimento_id, fiscal_cnae_id, faturado_pelo_financeiro,
+           cancelado_em, motivo_cancelamento, cnpj_tomador, tomador_nao_informado, estabelecimento_id, fiscal_cnae_id, faturado_pelo_financeiro,
            empresa_id, origem_tipo, cliente_id, fornecedor_id, job_referencia_id,
+           subtipo:plano_contas_subtipos!plano_conta_subtipo_id(codigo, tipo:plano_contas_tipos!tipo_id(codigo)),
            itens:faturamento_itens(id, origem_tipo, origem_id, valor),
            rateio:faturamentos_regionais(percentual, regional:regionais(nome))`,
         )
@@ -332,7 +334,11 @@ export async function carregarEmitidas(supabase: Supabase, tenantId: string, hoj
       cancelado_em: f.cancelado_em ?? null,
       motivo_cancelamento: f.motivo_cancelamento ?? null,
       emissor: e ? { id: e.id, nome: e.nome, cnpj: e.cnpj ?? "" } : null,
-      tomador_documento: f.cnpj_tomador ?? cli?.cnpj ?? forn?.cpf_cnpj ?? null,
+      // Decisão 292: a nota com o tomador não informado não leva o CNPJ do cliente.
+      tomador_documento: f.tomador_nao_informado === true ? null : (f.cnpj_tomador ?? cli?.cnpj ?? forn?.cpf_cnpj ?? null),
+      tomador_nao_informado: f.tomador_nao_informado === true,
+      // Decisão 292 (231, D4): a nota de sócio é TD, sem rateio.
+      nota_de_socio: ehCentroDasNotas(f.subtipo?.tipo?.codigo, f.subtipo?.codigo),
       origens,
       jobs: idsDosJobs
         .map((id) => job.get(id))
@@ -419,6 +425,8 @@ export async function carregarEmitidas(supabase: Supabase, tenantId: string, hoj
         motivo_cancelamento: null,
         emissor: e ? { id: e.id, nome: e.nome, cnpj: e.cnpj ?? "" } : h.estabelecimento ? { id: "", nome: h.estabelecimento, cnpj: "" } : null,
         tomador_documento: null,
+        tomador_nao_informado: false,
+        nota_de_socio: false,
         origens: ["historico"],
         jobs: temJob ? [{ id: null, codigo: h.job_chave ?? null, nome: h.job_nome ?? h.job_chave }] : [],
         historico: true,

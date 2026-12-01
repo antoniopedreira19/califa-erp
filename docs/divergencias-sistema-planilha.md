@@ -682,7 +682,8 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **O que acerta na planilha (30/11):** a coluna de tipo de serviço da aba Faturamento (ATV, ATVN, PUBLI) bate com o item da nota em todas as 117 notas do XML de 10/11 a 27/11: ATV é 12.08 (15 notas), ATVN é 17.10 (59) e PUBLI é 17.06, CNAE 73.11-4-00 (43). Com o OK do Tiago, ela passou a valer para as notas de 01/10 a 09/11, que ainda não têm XML.
 - **Notas de 01/10 a 09/11 corrigidas por essa coluna (30/11):** 11 estavam com outro CNAE. Oito foram canceladas e reemitidas: 6388, 6408, 6416 e 6419 (de 17.10 para 12.08), 6401, 6402 e 6423 (de 12.08 para 73.11) e 6413 (de 73.11 para 17.10). A 6398 (12.08 → 73.11), a 6404 e a 6405 (17.10 → 12.08) foram corrigidas no mesmo dia, depois que a conciliação desfez as baixas; a 6404 voltou com as duas parcelas da planilha (linhas 6444 e 6445).
 - **GoCrazy (XML de Santo André, 48 a 67, recebido em 30/11):** a coluna de tipo de serviço não basta, porque a GoCrazy também emite item 17.01 (consultoria, CNAE 70.20-4-00), que a planilha marca como PUBLI (48 e 60 a 63). Pelo XML, a 48 passou de 12.08 para 70.20-4-00, e a 55 e a 65 de 12.08 para 17.10. A 56 e a 57 (12.08 → 73.11, com a matriz da Gocase como tomadora) foram corrigidas no mesmo dia, depois que a conciliação desfez a baixa.
-- **Falta conferir:** o item das notas de 01/10 a 09/11 pelo XML, quando ele chegar, e se a DRE da planilha usa as colunas O a T da aba Faturamento.
+- **XML de Salvador de 01/10 a 10/11 (recebido em 30/11):** o CNAE das 144 notas válidas da faixa 6276 a 6434 bate com o sistema, já corrigido pela coluna de tipo de serviço.
+- **Falta conferir:** se a DRE da planilha usa as colunas O a T da aba Faturamento.
 
 ### DIV-060 · Valor da NF errado na aba Faturamento
 
@@ -696,12 +697,14 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - A 6470 e a 6471 estão com os valores trocados entre si; a soma das duas não muda. A 6439 tem dígitos trocados (R$ 0,99). A 6504 divide o job por 2 e a nota saiu com o centavo para baixo.
 - **Sistema:** corrigido pelo XML em 30/11.
 - **Para zerar na planilha:** corrigir as células L6481, L6516, L6517 e L6551.
+- **Também pelo XML (30/11):** a 146 de Fortaleza é R$ 53.501,93 (na aba Faturamento Cali Fortaleza, linha 163: R$ 53.501,92); o sistema foi registrado com o valor da nota. A 6303 (Beach Park) é R$ 50.026,41 na nota; a aba Faturamento (linha 6330) e o sistema tinham R$ 50.026,44. A entrada da Conta Santander Califórnia (linha 58201) tem R$ 50.026,42, mas o extrato do banco mostra R$ 50.026,41 em 30/10, igual à nota. Decisão do Tiago em 30/11: o sistema usa o valor da nota. Em 30/11 o Fechamento desfez a baixa de 30/10 (que estava em R$ 50.026,42, pela planilha), com o OK do Tiago, e a 6303 foi reemitida com R$ 50.026,41. A diferença de R$ 0,01 é só da linha 58201 da planilha, não do banco. Decisão do Tiago em 30/11 ("Baixar 50.026,41"): o título foi baixado por R$ 50.026,41 em 30/10, o valor do PIX, sem ligação com a linha 58201, que passou para o só DRE. O R$ 0,01 fica só no DRE, como erro da planilha.
 
 ### DIV-061 · Data de emissão em 2027 na aba Faturamento
 
 - **O que é:** as notas 6496, 6497, 6498 e 6501 (linhas 6543, 6544, 6545 e 6548) têm a emissão (coluna G) em 19/11/2027. A nota diz 19/11/2026.
 - **Sistema:** 19/11/2026 (regra de 23/11, confirmada pelo XML).
 - **Para zerar na planilha:** corrigir a coluna G das quatro linhas.
+- **Vencimento em 2027:** a 6514 (Warner, linhas 6566 a 6569) tem o vencimento em 24/12/2027; a nota diz 24/12/2026. O sistema registrou 24/12/2026 em 01/12. Para zerar, corrigir o vencimento das quatro linhas.
 
 ### DIV-062 · Nota emitida duas vezes na prefeitura
 
@@ -714,7 +717,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **6475** (Beats - Quiosque Copacabana, AMB-1058, R$ 535.000,00): lançada duas vezes no sistema (17 e 19/11); a prefeitura tem uma nota só. A cópia de 19/11 foi cancelada em 30/11.
 - **6481 / 6483:** a nota da Tako (R$ 168.955,35) estava como 6481 no CHE-1001 e de novo como 6483 no job da planilha. Pela nota, é a 6483; a 6481 é da Orla (R$ 30.353,05, linha 6528 da planilha). Em 30/11 a cópia do job da planilha foi cancelada e a do CHE-1001 passou a 6483.
 - **6406, 6415 e 6421:** cada uma estava duas vezes no sistema. Pela planilha (linhas 6327, 6328 e 6366), a cópia em aberto era a NF de outubro: a 6300, a 6301 e a 6336, parcela 1/2 dos mesmos serviços (os PDFs da 6406, da 6415 e da 6421 dizem "parcela 2/2"). Em 30/11, com o OK do Tiago, a cópia em aberto de cada uma foi cancelada e reemitida como 6300 (PLA-1001, 09/10, R$ 35.241,50), 6301 (END-1001, 09/10, R$ 15.938,24) e 6336 (KIN-1001, 15/10, R$ 40.000,00), com a data e o vencimento da planilha. As cópias pagas da 6406, da 6415 e da 6421 ficaram; o PDF da 6406, que estava na cópia cancelada, foi anexado à que ficou. Pelos PDFs, a 6406 e a 6415 são item 17.10 e a 6421 é 12.08 (a cópia cancelada da 6421 estava em 17.10). A 6336 saiu primeiro em 17.10, copiando a cópia cancelada; no mesmo dia, com o OK do Tiago, foi cancelada e reemitida em 12.08, como a parcela 2/2. O item das três notas de outubro só se confirma com o XML de outubro.
-- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada.
+- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada. Em 01/12 a 6445 do MER-1001 foi cancelada e reemitida com R$ 39.166,00, e o Estúdio Creator House 2T (R$ 25.000,00) entrou como segunda parte da mesma nota (DIV-074). O centavo que sobra no envio do GP está na DIV-066.
 
 ### DIV-064 · Número da NF errado nas abas de conta
 
@@ -723,20 +726,23 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **"NF 6284" no lugar da 6302:** Conta California BB, linha 44777 (previsão de R$ 253.800,18 em 10/12, Ifood - Corrida Pão de Açúcar 3T 2026). A nota desse valor e desse job é a 6302, no sistema e na aba Faturamento.
 - **"NF 20650" no lugar da 6526:** Conta California BB, linha 44955 (previsão de R$ 10.440,00 em 25/12, Pátria - Campanha Crédito Prev Veículo 4T 2026). A nota é a 6526.
 - **"NF 4698" junto da 145 de Fortaleza:** Conta California BB, linhas 44465 (previsão de R$ 28.560,00 em 03/12, Montenegro - Mídia On Veículo 3T 2026) e 44366 (R$ 5.712,00). A 4698 é uma nota de junho de 2025; a do Mídia On é a 145 de Fortaleza, de 16/09, que ainda não está no sistema (falta o cadastro da Montenegro).
-- **Número repetido:** a linha 6421 da aba Faturamento (R$ 340,00, Hitlab - Royalts Conteúdo 4T 2026) usa o número 6282, que é da Nacional Gás (linhas 6307 e 6309).
+- **Número repetido:** a linha 6421 da aba Faturamento (R$ 340,00, Hitlab - Royalts Conteúdo 4T 2026) usa o número 6282, que é da Nacional Gás (linhas 6307 e 6309). Pelo XML, essa nota é a 6382 (30/10, tomadora OneRPM), registrada no sistema em 30/11.
+- **Fortaleza, setembro:** a aba Faturamento Cali Fortaleza tem as notas 128 a 136 com emissão em 25/08. Pelo XML, as notas desses valores são as NFS-e 137 a 144, de 15 e 16/09 (128 = 137, 129 = 138, 130 = 139, 131 = 140, 134 = 141, 136 = 142, 132 = 143, 135 = 144). As entradas de 06/10 no Santander (linhas 56612 a 56626) já citam 137 a 144. Recebidas antes de 03/11, ficam só no histórico.
 
 ### DIV-065 · Previsão de recebimento diferente do valor da nota
 
 - **6461 (Ânima):** nota de R$ 16.950,65 (linha 6506; o XML confirma); previsão de R$ 16.960,65 (Conta California BB, linha 44797). R$ 10,00 a mais na previsão.
 - **6315 (Ânima):** item da Holding de R$ 90,43 (linha 6344); entrada de R$ 90,63 em 09/11 (Conta Santander Califórnia, linha 58657). R$ 0,20 a mais.
 - **6407 (Oppa):** nota de R$ 750,00 (linha 6448); entrada prevista de R$ 751,58 em 27/11 (Conta Santander Califórnia, linha 60304), igual ao valor do job OOP-1001.
-- **6303 (Beach Park):** nota de R$ 50.026,44 (linha 6330); entraram R$ 50.026,42 em 30/10 (Conta Santander Califórnia, linha 58201). O título segue aberto pela diferença de R$ 0,02 até o Tiago decidir os centavos da conciliação.
+- **6303 (Beach Park):** na aba Faturamento, a nota é de R$ 50.026,44 (linha 6330); a entrada de 30/10 na Conta Santander Califórnia é de R$ 50.026,42 (linha 58201). A nota e o extrato do banco têm R$ 50.026,41 (DIV-060). As duas linhas da planilha estão erradas; para zerar, corrigir a 6330 e a 58201 para R$ 50.026,41.
 
 ### DIV-066 · Valor do job diferente da soma das notas
 
 - **AMB-1014 (Stella Artois - Press Kit NE):** a NF 6505 é R$ 30.000,00 (linha 6552). Nenhuma edição da planilha interna chega a 30.000,00: todas as linhas são do mesmo tipo de custo, e o faturamento anda em passos de cerca de R$ 0,014. O Tiago decidiu deixar o job em R$ 29.999,99 (30/11). R$ 0,01.
 - **WAR-1003 (Warner - FEE Mídia ON):** a planilha soma R$ 128.000,00 (6338, linha 6368; 6497, linha 6544; previsão de dezembro, linha 6637); o job tem R$ 134.213,50. R$ 6.213,50 a menos na planilha; o ajuste vai na última nota.
-- **6513 (Youtube - Booth Shopee Stand, linha 6565):** a planilha põe a nota inteira (R$ 374.073,00) no Booth Shopee (GOO-1008, R$ 147.168,70). A nota descreve três serviços: estande booth Mercado Livre, estande booth Shopee e brindes de criadores; e a planilha ainda tem a previsão do Booth Mercado Livre Stand (R$ 84.634,15, linha 6734). Aguarda o GP.
+- **6513 (Youtube - Booth Shopee Stand, linha 6565):** a planilha põe a nota inteira (R$ 374.073,00) no Booth Shopee (GOO-1008, R$ 147.168,70). A nota descreve três serviços: estande booth Mercado Livre, estande booth Shopee e brindes de criadores; e a planilha ainda tem a previsão do Booth Mercado Livre Stand (R$ 84.634,15, linha 6734). Decisão do Tiago em 01/12 (Fin de 01/12, que mantém a nota inteira no Booth Shopee): seguir a planilha. A 6513 foi registrada em 01/12 inteira no GOO-1008, que ficou R$ 226.904,30 acima do previsto; o GOO-1006 (Booth Mercado Livre) segue sem nota. Para zerar, o GP divide a nota entre os dois jobs.
+- **ANI-1008 (Ânima - Always Holding), outubro e novembro:** o previsto de cada mês é R$ 168.105,09, e as dez notas de cada mês somam R$ 168.105,11 (em outubro, as oito de um job mais as partes da 6315 e da 6318; em novembro, mais as da 6458 e da 6464). O ajuste de R$ 0,02 pela planilha do job não foi possível: o sistema trava as linhas do mês que já tem nota ("Outubro já tem nota emitida: as linhas desse mês não mudam mais pelo financeiro"). As notas foram registradas pelo valor do XML em 01/12, e o job ficou R$ 0,02 acima em cada mês.
+- **MER-1001 (Meli - Aon Creator House 4T), NF 6445:** o envio do GP tem R$ 39.166,01; na nota (XML) e na planilha (linha 6487), o item é R$ 39.166,00. Em 01/12 a nota foi reemitida com R$ 39.166,00, e o envio continua com R$ 39.166,01. R$ 0,01 fica no envio sem nota.
 
 ### DIV-067 · Tomador da nota diferente do cliente da planilha
 
@@ -749,7 +755,10 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   - Gocase (GoCrazy 56, 57): a nota sai para a matriz; no sistema estava a filial.
   - Ambev (GoCrazy 65): a nota sai para a filial 0006-14.
   - Creators - Aon Loterias (GoCrazy 58, "Gov. Federal" na planilha): a tomadora é a Caixa Econômica Federal (ver DIV-068).
-  - Hitlab (6539, 6540): a nota sai com o tomador "não informado" no XML, e a planilha põe o Paypal como cliente (linhas 6596 a 6599). O sistema exige o CNPJ do tomador; as duas NFs esperam a opção "tomador não informado", pedida em 30/11.
+  - Pelo XML de outubro (30/11), mais 32 notas saíram para outra empresa do grupo ou outra filial: Ambev pela CRBS e filiais (6362, 6365 a 6369, 6419), Natura matriz (6342), QPC (6323), 2GB (6357, 6358), Pernod (6411), Mercado Livre (6413), cada instituição da Ânima (6304 a 6321, 6332, 6333) e a Hitlab Royalts 3T sem tomador (6393). As 13 sem baixa foram corrigidas em 30/11 (com o ISS retido da 6388, que o XML mostra). Para as que têm baixa, o Tiago decidiu corrigir todas, mantendo as datas e as linhas de baixa. Em 30/11 a conciliação desfez 18 baixas (6304 a 6321 menos a 6307, 6332, 6333 e 6357); as 18 foram reemitidas com o tomador do XML, sem mudar valor, data, vencimento nem retenção, e a conciliação refaz as baixas nos títulos novos. A 6307 foi corrigida da mesma forma depois que o Fechamento desfez a baixa de 29/10. A 6393 foi corrigida em 01/12, com o tomador "não informado" da decisão 292.
+  - Amazon - Beauty Voice 3T 2026 (6290, 6344, 6373, 6374): na planilha, o job não tem cliente e cada nota cita uma empresa diferente. Pelo XML, as tomadoras são a Rohto (6290), a Amazon (6344), a Exi Importação (6373) e a Ville Comércio (6374). Decisão do Tiago em 30/11: um cliente por nota, todas no mesmo job da planilha. As quatro empresas foram cadastradas como clientes e as notas registradas em 30/11. Na 6373, o recebimento é 06/10 na aba Faturamento (que também põe o vencimento em 06/10, antes da emissão de 28/10) e 07/10 na Conta California BB (linha 44213).
+  - Montenegro (Fortaleza 137 a 151): a nota sai para Villa dos Pássaros Empreendimento Imobiliário SPE, cliente já cadastrado no sistema; o ISS de 5% é retido em todas.
+  - Hitlab (6539, 6540): a nota sai com o tomador "não informado" no XML, e a planilha põe o Paypal como cliente (linhas 6596 a 6599). Com a decisão 292, as duas foram registradas em 01/12 com o tomador "não informado", no cliente Hitlab. A 6393 (Hitlab Royalts 4T) também é "não informado" no XML; em 01/12 o Fechamento desfez a baixa de 09/10, com o OK do Tiago, e ela foi reemitida sem CNPJ.
 
 ### DIV-068 · NF 58 da GoCrazy recebida com retenções que a planilha não prevê
 
@@ -789,6 +798,76 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Na aba Faturamento:** não há nota do Sequencial Mídia 2T com esses valores. Os mesmos valores aparecem no 3T, nas NFs 6422 e 6423 (no sistema, em aberto), com previsão em 01/04/2027 (linhas 45829 e 45830).
 - **No sistema:** os dois créditos de 03/11 não têm título para conciliar.
 - **Falta conferir com o financeiro:** de qual nota são os créditos de 03/11, se a entrada de 03/11 devolve a saída de 08/09 e se a previsão de fevereiro repete a de abril.
+- **Explicada pela Fin de 01/12:** as entradas de 03/11 passaram a citar as NFs 5872 (R$ 17.734,08) e 5873 (R$ 136.416,00), repasses mensais do Sequencial Mídia 2T; a previsão de 01/02/2027 cita as NFs 6188 e 6189. As quatro já estavam no sistema; a 5872 e a 5873 estão baixadas em 03/11, ligadas aos dois créditos. Nada a mudar no sistema.
+
+### DIV-072 · Reembolso de R$ 268,35 pago duas vezes (PP-01028), em 11/11 e de novo no PIX de 18/11
+
+- **O que é:** um colaborador recebeu duas vezes o mesmo reembolso de alimentação de R$ 268,35, da PP-01028 (job Meli - Big Live BF 4T 2026).
+- **Na planilha (Conta Santander Califórnia):**
+  - a linha 59304, de 11/11, tem −268,35 com o texto "PP01208": é a PP-01028 com dois dígitos trocados;
+  - a linha 59476, de 18/11, tem −2.189,09 e cita seis PPs: 01018, 01019, 01020, 01021, 01027 e 01028.
+  - A PP-01028 aparece nas duas, e o custo do job leva 268,35 a mais.
+- **No sistema:**
+  - a PP-01028 está paga em 11/11;
+  - o PIX de 18/11 está conciliado com as outras cinco PPs (R$ 1.920,74) e com R$ 268,35 de pagamento a maior;
+  - o pagamento a maior saiu no subtipo 02.998 (AV-00477), e o valor fica a recuperar do colaborador (AV-00478, previsto para 15/12);
+  - as duas linhas da planilha estão presas às baixas.
+- **A prova:** as cinco PPs somam R$ 1.920,74, e 1.920,74 + 268,35 = 2.189,09, o valor do PIX. A PP-01028 já tinha saído em 11/11, no mesmo valor.
+- **Qual vale:** o sistema. A planilha soma a PP-01028 duas vezes.
+- **Para a gestão:** o reembolso foi pago em dobro. O sistema cobra a devolução, e a planilha conta o valor como custo do job.
+- **Como zerar:**
+  - se o financeiro confirmar que os 268,35 de 11/11 eram de outro reembolso, reclassificar o pagamento a maior;
+  - senão, a planilha tira a PP-01028 da linha 59476 e lança 268,35 a recuperar.
+
+### DIV-073 · Job da planilha com outro nome no sistema e sem ligação no histórico: Ambev - Coffee Break 2 SP
+
+- **Na planilha:** a NF 6474 (linhas 6520 e 6521) cobre "Ambev - Coffee Break 3 SP 4T 2026" (R$ 480,81) e "Ambev - Coffee Break 2 SP 4T 2026" (R$ 509,06).
+- **No sistema:** o Coffee Break 3 é o AMB-1076. O Coffee Break 2 não tem job com esse nome; pelo valor, é o AMB-1056, "Ambev - Coffee Break SP 4T 2026" (faturamento previsto de R$ 509,06). No histórico, a chave da planilha do Coffee Break 2 não está ligada a job nenhum.
+- **Sistema:** a 6474 foi registrada em 01/12 no AMB-1076 e no AMB-1056.
+- **Para zerar:** dar ao AMB-1056 o nome da planilha no financeiro, ou ligar a chave da planilha ao AMB-1056 no histórico.
+
+### DIV-074 · Uma NF registrada em partes no sistema, com o mesmo número
+
+- **O que é:** a nota junta jobs que o sistema não consegue pôr num faturamento só (job do sistema com job só da planilha, ou empresas gerenciais diferentes). Decisão do Tiago: registrar a mesma nota em partes, com o mesmo número, a mesma emissão, o mesmo vencimento e o mesmo tomador. A soma das partes é o valor da nota. É de propósito, não é nota em dobro.
+- **6222 (California Salvador, 09/09, vencimento 24/10, Google, R$ 1.870.365,00), registrada em 01/12 em 3 partes:**
+  - parte 1, Novo com vários jobs (decisão 292): GOO-1004, GOO-1009, GOO-1015, GOO-1016 e GOO-1010, R$ 1.154.292,23;
+  - parte 2, NF da planilha (California, regional SP): Creator Collective Q3 3T, Gemini Criadores 3T e Creator Collective Brand Edition 4T, R$ 633.808,48;
+  - parte 3, NF da planilha (CCH, regional Agency): Programa Aprenda Conteúdo 3T, R$ 82.264,29. A CCH não tem CNPJ próprio: é uma divisão gerencial da California, e as notas dela saem pela California. Por isso a parte fica separada, mas não é divergência.
+- **6445 (12/11, vencimento 10/02/2027, Mercado Livre, R$ 64.166,00), em 2 partes:** MER-1001 pelo envio do GP (R$ 39.166,00, reemitida em 01/12) e Estúdio Creator House 2T como NF da planilha (R$ 25.000,00, cliente MEL, CCH, regional Agency).
+- **Para conferir:** somar as partes pelo número e pelo estabelecimento antes de comparar com a planilha ou com o XML.
+
+### DIV-075 · Tomador tirado do PIX, sem XML
+
+- **6267 e 6268** (ANI-1002 e ANI-1003, 28/09, R$ 9.742,76 cada, pelo envio do GP): o XML de setembro não está disponível. O tomador registrado é o CNPJ de quem pagou o PIX de cada nota, com o OK do Tiago (01/12, "Sim, pelo PIX").
+- **Para confirmar:** conferir com o XML ou o PDF de setembro, quando chegarem.
+
+### DIV-076 · Notas da Nacional Gás sem linha na Fin: 6528, 6529 e 6530
+
+- **No XML de Salvador:** as notas 6528 a 6530 ("Expositores", ordens de compra 17125 a 17127) foram emitidas para a Nacional Gás.
+- **Na Fin de 01/12:** não há linha dessas notas na aba Faturamento nem nas abas de conta, e não há job com essas ordens de compra. No sistema, o único job próximo é o NAG-1009 (Belém, R$ 841,43), que não bate.
+- **Sistema:** não registradas. Decisão do Tiago em 01/12: seguir a Fin.
+- **Para zerar:** o GP indica o job, e o financeiro lança as notas na aba Faturamento.
+
+### DIV-077 · Carrinho do Trident lançado no job Boca Rosa na Fin
+
+- **Na Fin de 29/11:** a linha 56233 da Santander California (01/10, R$ 6.000,00, "PP01170 - Carrinho de Trident") está no job Boca Rosa Festa Debut 4T 2026.
+- **Sistema:** a PP-01170 (carrinho, R$ 6.000,00) é do job HOU-1001 (Trident Festa Debut), criada pelo GP em 12/11. Aprovada e baixada pelo histórico em 01/12, na data do PIX, ligada à linha.
+- **Qual vale:** o job da PP, que tem a NF do fornecedor. O custo de R$ 6.000,00 sai do Boca Rosa e vai para o Trident na rentabilidade.
+- **Para zerar:** o financeiro troca o job da linha na Fin.
+
+### DIV-078 · Tarifa bancária da Fin sem débito no extrato (30/10)
+
+- **Na Fin de 29/11:** a linha 58202 da Santander California lança R$ 35,64 de tarifas bancárias em 30/10.
+- **No extrato:** não há débito de tarifa nesse valor em outubro nem até 30/11. As outras tarifas de outubro da Fin já estavam no só DRE pelo mesmo motivo.
+- **Sistema:** a linha foi para o só DRE (01/12, Tiago): conta no resultado e não no saldo. O dia 30/10 fecha com o banco.
+- **Para zerar:** se o extrato de novembro mostrar a cobrança depois, a divergência se resolve sozinha. Se não mostrar, é erro da planilha, e a tarifa sai do DRE no relatório final.
+
+### DIV-079 · Rendimento lançado na conta corrente do BB, que entrou na aplicação
+
+- **Na Fin de 29/11:** a linha 44266 do BB California lança R$ 21,17 de rendimento de aplicação em 31/10, na conta corrente.
+- **No extrato:** o BB California não tem esse crédito em outubro nem em novembro. O rendimento é da aplicação (BB Rende Fácil California), que está no sistema sem extrato.
+- **Sistema:** a linha foi para o só DRE (01/12, Tiago): o rendimento fica no resultado, e o saldo do BB fecha outubro com o banco.
+- **Para zerar:** o financeiro lança o rendimento na aba da aplicação. Quando a aplicação tiver extrato no sistema, o rendimento vai para ela.
 
 ## Como refazer a conferência
 

@@ -2,6 +2,7 @@
 
 **Data:** 2026-11-30
 **Status:** aceita e implementada em 30/11/2026, em duas partes, conferidas no Sandbox.
+Revista em 01/12/2026: o pagamento a maior aceita vários títulos e baixas já feitas.
 O subtipo "02 · Pagamento a maior" fica **inativo** até o código estar no ar (ver
 "Ordem do deploy").
 **Quem decidiu:** Tiago, no protótipo "Diferenças, busca e saldos na conciliação"
@@ -158,6 +159,22 @@ retirado no fim; o Sandbox voltou ao estado de antes.
 
 **Não exercitado:** pago a mais de avulso ou recorrência (o caminho é o mesmo da PP);
 mais de um valor a recuperar do mesmo fornecedor num abatimento só.
+
+### ⚠️ Pagamento a maior com vários títulos (2026-12-01)
+
+Um PIX pode pagar vários títulos de uma vez, alguns já baixados sem linha, e
+ainda passar do total. A ação `registrarPagoAMaisPelaLinha` aceita agora
+`lancamentoIds` (as baixas já feitas, como no misto) além dos `itens` (títulos a
+baixar na hora). O excesso é a linha menos a soma de todos. A função do banco
+`registrar_pago_a_mais_pela_linha` já recebia uma lista e não mudou. O título de
+referência é o do primeiro lançamento da lista. O diálogo "Pago a mais" da tela
+continua com um título só.
+
+Pedido do Tiago em 01/12 ("Ajustar a 290"), para fechar um reembolso de 18/11 que
+pagou cinco PPs já baixadas e repetiu uma sexta (DIV-072). Conferido no Sandbox:
+linha de −300,00 com o AV-00014 (123,45) baixado antes, 176,55 a recuperar
+(AV-00018); chamada sem título recusada com "Escolha o título que esta linha do
+banco pagou."
 
 ## Em aberto
 
