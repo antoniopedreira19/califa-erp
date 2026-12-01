@@ -2171,3 +2171,19 @@ perto de zero quando tudo entrar.
   foi do só DRE para a cauda, pela mesma regra dos pagamentos do 3T sem PP
   (Tiago: "Sim, fazer"). Recarregado o só DRE primeiro e a cauda depois; as
   ligações da cauda continuaram de pé.
+- **Outubro na California Santander, dia a dia (01/12/2026, Tiago: "Sim, as 4",
+  "Sim, todas", "Linha vai p/ só DRE", "Linha para a cauda" e "Sim, seguir"):**
+  quatro baixas do financeiro estavam em dia diferente do banco e foram
+  canceladas com motivo e refeitas pelo histórico, na data do banco: PP-636 em
+  30/10 (saiu com a PP-635 num PIX só; a baixa de 29/10 estava conciliada com o
+  PIX de outra despesa), PP-267 em 21/10 (lote de R$ 8.600,00), PP-76 em 09/10 e
+  PP-34 em 09/10, esta ligada à linha da cauda que a registra (antes contava duas
+  vezes). Foram para a cauda, pela digital, 35 linhas do só DRE que o banco
+  pagou e o sistema não tem como PP: três PPs de código antigo de jobs do 4T
+  (08/10), duas despesas do Bees Bootcamp (08/10), uma verba do Deezer Sessions
+  (19/10), a PP-157 cancelada no sistema e paga no lote de 21/10 e os 28
+  recebimentos de centavos do mês. O IOF do mútuo de 15/10 estava duas vezes (o
+  lançamento do sistema, conciliado pela regra do banco, e a linha da cauda): a
+  linha foi para o só DRE. Recarga em duas fases (primeiro o só DRE e a cauda
+  com as 35 linhas; depois a cauda e o só DRE com o IOF), porque a linha que
+  troca de lado não pode estar nas duas cargas ao mesmo tempo.

@@ -220,6 +220,8 @@ export function separarCaudaESoDre(
  */
 const NF_DE_VARIOS_JOBS = "NF de vários jobs sem caminho no sistema: cauda agora, título depois (Tiago, 30/11/2026)";
 const PAGO_POR_FORA_NO_3T = "pagamento do 3T sem PP, pago por fora em outubro, de job que hoje existe no sistema (Tiago, 30/11/2026)";
+const SEM_PP_NO_SISTEMA = "pagamento de outubro feito pelo banco, sem PP no sistema (Tiago, 01/12/2026)";
+const CENTAVOS_RECEBIDOS = "recebimento de centavos de outubro, sem lançamento no sistema (Tiago, 01/12/2026)";
 export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   // NF 6222, BB California 23/10/2026, a parte do 4T (linhas 44243 e 44247 a 44251 na planilha de 29/11).
   "445e20fea44f7588": `NF 6222 · ${NF_DE_VARIOS_JOBS}`,
@@ -253,6 +255,49 @@ export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   // California Santander 05/10, linha 56555 (PP de código antigo, job do 3T): R$ 688,19. A PP-642, do
   // mesmo dia, foi aprovada e baixada pelo histórico; esta não tem PP no sistema (Tiago, 01/12/2026).
   ec8f6c234805c004: PAGO_POR_FORA_NO_3T,
+  // California Santander, pagamentos de outubro que o banco fez e o sistema não tem como PP (Tiago,
+  // 01/12/2026). Estavam no só DRE porque o sistema tinha, no mesmo dia, um lançamento de mesmo valor
+  // de outra coisa; o dia a dia banco × Extrato mostrou que são pagamentos à parte.
+  // 08/10, PPs de código antigo de jobs do 4T (linhas 57019, 57030 e 57037): 3 × R$ 4.000,00.
+  "0d42e420ebb525f5": SEM_PP_NO_SISTEMA,
+  "062a3bf5cc0bde8f": SEM_PP_NO_SISTEMA,
+  "0a2fc5d1cacf9185": SEM_PP_NO_SISTEMA,
+  // 08/10, despesas do Bees Bootcamp sem PP (linhas 57093 e 57095): R$ 500,00 e R$ 250,00.
+  d195b0648c6bb102: SEM_PP_NO_SISTEMA,
+  "6c2034c4420f5736": SEM_PP_NO_SISTEMA,
+  // 19/10, verba de alimentação do Deezer Sessions sem PP (linha 57403): R$ 150,00.
+  c565497c9164fb01: SEM_PP_NO_SISTEMA,
+  // 21/10, PP-00157 cancelada no sistema e paga pelo banco no lote de R$ 48.450,00 (linha 57902): R$ 5.000,00.
+  "8a88aba87702b5cc": SEM_PP_NO_SISTEMA,
+  // Os 28 recebimentos de centavos do mesmo pagador, de 01 a 30/10: R$ 132,42.
+  "7f4440721033079f": CENTAVOS_RECEBIDOS,
+  bd6b92b6540ada49: CENTAVOS_RECEBIDOS,
+  d8e81b723c2b3d62: CENTAVOS_RECEBIDOS,
+  "4680183ca6e2f53f": CENTAVOS_RECEBIDOS,
+  "7f220da2d8faaafa": CENTAVOS_RECEBIDOS,
+  "8552d665bc535f60": CENTAVOS_RECEBIDOS,
+  "489f83085d536231": CENTAVOS_RECEBIDOS,
+  ab92e00ed88e9716: CENTAVOS_RECEBIDOS,
+  e7226b62d5325c2c: CENTAVOS_RECEBIDOS,
+  d541104281f9a1f7: CENTAVOS_RECEBIDOS,
+  c7f0ee2007f3c420: CENTAVOS_RECEBIDOS,
+  "01277e1c8fbe8896": CENTAVOS_RECEBIDOS,
+  dde2e32774e304bb: CENTAVOS_RECEBIDOS,
+  "089edf6cfdc2f398": CENTAVOS_RECEBIDOS,
+  "70e24165fd172d27": CENTAVOS_RECEBIDOS,
+  "68ee43b5d6df9f8a": CENTAVOS_RECEBIDOS,
+  "1a3f3b0bc651a086": CENTAVOS_RECEBIDOS,
+  cf6358453dc0065f: CENTAVOS_RECEBIDOS,
+  d63a0bcd2359fc15: CENTAVOS_RECEBIDOS,
+  "29aadf493824a746": CENTAVOS_RECEBIDOS,
+  e91da28ca58953da: CENTAVOS_RECEBIDOS,
+  bfb3d59a99df4ced: CENTAVOS_RECEBIDOS,
+  "97e3f51cfe6aa21a": CENTAVOS_RECEBIDOS,
+  "61f93ca7060161fa": CENTAVOS_RECEBIDOS,
+  "4dd99c2c858af07c": CENTAVOS_RECEBIDOS,
+  "14888eb5a3b9b2b4": CENTAVOS_RECEBIDOS,
+  cd75af88403b2097: CENTAVOS_RECEBIDOS,
+  eb0fb57c2edfa659: CENTAVOS_RECEBIDOS,
   // NF 147 de Fortaleza (California Santander 27/10, linha 58061 na planilha de 29/11): a metade do 4T.
   // A outra metade (58059) e o ISS retido (58060, 58062) estão na cauda; a nota inteira fica num lugar
   // só, e a baixa dela, ligada às quatro linhas, não conta duas vezes (Tiago, 30/11/2026).
