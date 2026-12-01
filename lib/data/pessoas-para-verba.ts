@@ -1,9 +1,10 @@
 /**
  * Quem pode ser titular da verba — de produção, alimentação ou transporte
  * (decisões 164 e 171): os colaboradores ativos do RH e os freelas do cadastro
- * do RH (`freelancers`, desde 19/10/2026; antes a lista provisória `freelas`)
- * que não estão "Encerrado" no módulo de Freelancers, sem repetir quem está
- * nos dois.
+ * do RH (`freelancers`, desde 19/10/2026; antes a lista provisória `freelas`),
+ * sem repetir quem está nos dois. Desde 01/12/2026 os freelas "Encerrado" no
+ * módulo também entram, com `encerrado: true` — a UI os põe em grupo próprio
+ * no fim da lista para evitar seleção por engano.
  *
  * A ficha do RH só abre para administrador e RH, e o cadastro de freelas
  * guarda o CPF; por isso a lista vem da função `pessoas_para_verba`, que
@@ -28,6 +29,10 @@ export interface PessoaParaVerba {
    *  cadastro de freelas tem um PIX completo. Só o sim ou não, nunca o dado.
    *  Falso = o formulário pede o PIX ou a conta. */
   pagaPeloCadastro: boolean;
+  /** 01/12/2026: freela "Encerrado" no módulo. A UI separa num grupo no fim
+   *  da lista. Sempre falso para colaborador (a dedup por CPF já derruba
+   *  freela encerrado que virou colaborador ativo). */
+  encerrado: boolean;
 }
 
 const CONTRATACOES: ReadonlySet<string> = new Set(["pj", "mei", "clt_recibo", "clt", "estagio", "socio"]);
@@ -49,6 +54,7 @@ export async function carregarPessoasParaVerba(
     detalhe: string | null;
     busca: string | null;
     paga_pelo_cadastro: boolean | null;
+    encerrado: boolean | null;
   }>;
   return linhas
     .map((l) => ({
@@ -62,10 +68,14 @@ export async function carregarPessoasParaVerba(
           : l.detalhe?.trim() || null,
       busca: l.busca?.trim() || null,
       pagaPeloCadastro: l.paga_pelo_cadastro === true,
+      encerrado: l.encerrado === true,
     }))
-    .sort(
-      (a, b) =>
-        (a.origem === b.origem ? 0 : a.origem === "colaborador" ? -1 : 1) ||
-        a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),
-    );
+    .sort((a, b) => {
+      // Colaboradores > freelas ativos > freelas encerrados; nome pt-BR.
+      const bucketA = a.origem === "colaborador" ? 0 : a.encerrado ? 2 : 1;
+      const bucketB = b.origem === "colaborador" ? 0 : b.encerrado ? 2 : 1;
+      return (
+        bucketA - bucketB || a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" })
+      );
+    });
 }

@@ -212,7 +212,8 @@ export function CaixaTerceiro({
   );
 }
 
-/** As opções da lista: colaboradores primeiro, depois os freelas. */
+/** As opções da lista: colaboradores, depois freelas ativos e, no fim,
+ *  freelas encerrados num grupo próprio (01/12/2026). */
 export function itensDasPessoas(
   pessoas: PessoaParaVerba[] | null,
   escolhido: { id: string; nome: string | null } | null,
@@ -222,7 +223,12 @@ export function itensDasPessoas(
     label: p.nome,
     descricao: [p.funcao, p.detalhe].filter(Boolean).join(" · ") || undefined,
     busca: p.busca ?? undefined,
-    grupo: p.origem === "colaborador" ? "Colaboradores (RH)" : "Freelas",
+    grupo:
+      p.origem === "colaborador"
+        ? "Colaboradores (RH)"
+        : p.encerrado
+          ? "Freelas encerrados"
+          : "Freelas",
   }));
   // A PP a emitir salva com alguém que saiu da lista: o nome continua no
   // campo, e o servidor pede outra escolha ao salvar.
