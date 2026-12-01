@@ -740,7 +740,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 
 - **AMB-1014 (Stella Artois - Press Kit NE):** a NF 6505 é R$ 30.000,00 (linha 6552). Nenhuma edição da planilha interna chega a 30.000,00: todas as linhas são do mesmo tipo de custo, e o faturamento anda em passos de cerca de R$ 0,014. O Tiago decidiu deixar o job em R$ 29.999,99 (30/11). R$ 0,01.
 - **WAR-1003 (Warner - FEE Mídia ON):** a planilha soma R$ 128.000,00 (6338, linha 6368; 6497, linha 6544; previsão de dezembro, linha 6637); o job tem R$ 134.213,50. R$ 6.213,50 a menos na planilha; o ajuste vai na última nota.
-- **6513 (Youtube - Booth Shopee Stand, linha 6565):** a planilha põe a nota inteira (R$ 374.073,00) no Booth Shopee (GOO-1008, R$ 147.168,70). A nota descreve três serviços: estande booth Mercado Livre, estande booth Shopee e brindes de criadores; e a planilha ainda tem a previsão do Booth Mercado Livre Stand (R$ 84.634,15, linha 6734). Aguarda o GP.
+- **6513 (Youtube - Booth Shopee Stand, linha 6565):** a planilha põe a nota inteira (R$ 374.073,00) no Booth Shopee (GOO-1008, R$ 147.168,70). A nota descreve três serviços: estande booth Mercado Livre, estande booth Shopee e brindes de criadores; e a planilha ainda tem a previsão do Booth Mercado Livre Stand (R$ 84.634,15, linha 6734). Decisão do Tiago em 01/12 (Fin de 01/12, que mantém a nota inteira no Booth Shopee): seguir a planilha. A 6513 foi registrada em 01/12 inteira no GOO-1008, que ficou R$ 226.904,30 acima do previsto; o GOO-1006 (Booth Mercado Livre) segue sem nota. Para zerar, o GP divide a nota entre os dois jobs.
 - **ANI-1008 (Ânima - Always Holding), outubro e novembro:** o previsto de cada mês é R$ 168.105,09, e as dez notas de cada mês somam R$ 168.105,11 (em outubro, as oito de um job mais as partes da 6315 e da 6318; em novembro, mais as da 6458 e da 6464). O ajuste de R$ 0,02 pela planilha do job não foi possível: o sistema trava as linhas do mês que já tem nota ("Outubro já tem nota emitida: as linhas desse mês não mudam mais pelo financeiro"). As notas foram registradas pelo valor do XML em 01/12, e o job ficou R$ 0,02 acima em cada mês.
 - **MER-1001 (Meli - Aon Creator House 4T), NF 6445:** o envio do GP tem R$ 39.166,01; na nota (XML) e na planilha (linha 6487), o item é R$ 39.166,00. Em 01/12 a nota foi reemitida com R$ 39.166,00, e o envio continua com R$ 39.166,01. R$ 0,01 fica no envio sem nota.
 
@@ -798,6 +798,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Na aba Faturamento:** não há nota do Sequencial Mídia 2T com esses valores. Os mesmos valores aparecem no 3T, nas NFs 6422 e 6423 (no sistema, em aberto), com previsão em 01/04/2027 (linhas 45829 e 45830).
 - **No sistema:** os dois créditos de 03/11 não têm título para conciliar.
 - **Falta conferir com o financeiro:** de qual nota são os créditos de 03/11, se a entrada de 03/11 devolve a saída de 08/09 e se a previsão de fevereiro repete a de abril.
+- **Explicada pela Fin de 01/12:** as entradas de 03/11 passaram a citar as NFs 5872 (R$ 17.734,08) e 5873 (R$ 136.416,00), repasses mensais do Sequencial Mídia 2T; a previsão de 01/02/2027 cita as NFs 6188 e 6189. As quatro já estavam no sistema; a 5872 e a 5873 estão baixadas em 03/11, ligadas aos dois créditos. Nada a mudar no sistema.
 
 ### DIV-072 · Reembolso de R$ 268,35 pago duas vezes (PP-01028), em 11/11 e de novo no PIX de 18/11
 
@@ -839,6 +840,13 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 
 - **6267 e 6268** (ANI-1002 e ANI-1003, 28/09, R$ 9.742,76 cada, pelo envio do GP): o XML de setembro não está disponível. O tomador registrado é o CNPJ de quem pagou o PIX de cada nota, com o OK do Tiago (01/12, "Sim, pelo PIX").
 - **Para confirmar:** conferir com o XML ou o PDF de setembro, quando chegarem.
+
+### DIV-076 · Notas da Nacional Gás sem linha na Fin: 6528, 6529 e 6530
+
+- **No XML de Salvador:** as notas 6528 a 6530 ("Expositores", ordens de compra 17125 a 17127) foram emitidas para a Nacional Gás.
+- **Na Fin de 01/12:** não há linha dessas notas na aba Faturamento nem nas abas de conta, e não há job com essas ordens de compra. No sistema, o único job próximo é o NAG-1009 (Belém, R$ 841,43), que não bate.
+- **Sistema:** não registradas. Decisão do Tiago em 01/12: seguir a Fin.
+- **Para zerar:** o GP indica o job, e o financeiro lança as notas na aba Faturamento.
 
 ## Como refazer a conferência
 
