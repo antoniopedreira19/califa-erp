@@ -2,7 +2,7 @@
 
 **Data:** 2026-10-02
 **Decidido por:** Tiago
-**Status:** aceita — entregue em 02/10/2026
+**Status:** aceita — entregue em 02/10/2026. Revista em 01/12/2026: INSS retido no imposto avulso (seção 7).
 **Migrations:** `20261002100700_fiscal_origem_imposto_baixa.sql` e
 `20261002100701_fiscal_apuracao_e_impostos_a_pagar.sql` (aditivas; aplicadas
 com o OK explícito do Tiago, porque recriam as travas de origem de
@@ -141,3 +141,28 @@ baixa não foi confirmada e a NF foi cancelada pela action (a tela não tem o
 botão); a parcela voltou para Faturar. No cadastro, o lápis do PIS e COFINS
 abriu o dia 25 com "Antecipa" fixo; 32, 0 e vazio foram recusados, e salvar o
 mesmo 25 respondeu "Nenhum valor mudou." sem gravar.
+
+## 7. ⚠️ INSS retido no imposto avulso (2026-12-01)
+
+O imposto avulso (Fiscal › Impostos a Pagar e Conciliação › Novo lançamento ›
+Imposto avulso) é a guia que não passou pela apuração: por exemplo, a retenção
+de uma NF que a PP não registrou ou que foi paga por fora do sistema na
+implantação. A lista tinha ISS, PIS/COFINS/CSLL e IRRF retidos, que a baixa
+grava em 02 · Custo Operacional (repasse da retenção do fornecedor). Faltava o
+INSS retido (cessão de mão de obra): lançado como "Outro", ele caía em 03 ·
+Custo Tributário, como se fosse imposto da própria empresa.
+
+Pedido do Tiago em 01/12 ("Sim, inclua"):
+
+- **Banco** (`20261201960001_inss_retido_no_imposto_avulso.sql`): a trava de
+  `impostos_a_pagar.tributo` aceita `INSS_RET`, e `baixar_imposto` grava o INSS
+  retido em 02 · 999, como os outros retidos. Multa e juros continuam em 11 · 999.
+- **Tela:** "INSS retido de fornecedores" na lista do avulso, com o centro
+  "02 · Custo Operacional (repasse do INSS retido)" e o aviso de guia de
+  retenção. O código da guia não tem sugestão: o financeiro digita.
+- **Conferido no Sandbox:** guia de INSS retido de 70,00 (setembro/2026) com
+  anexos de verdade, baixa em 21/10 com 7,70 de juros (70,00 em 02 · 999 e
+  7,70 em 11 · 999) e conciliação na linha de −77,70 da Conta Teste.
+- **Fica de fora:** a PP continua sem o INSS entre as retenções da aprovação
+  (ISS, PIS, COFINS, CSLL e IRRF), e o avulso não leva job: o repasse entra no
+  custo da empresa e da regional, não no do job.

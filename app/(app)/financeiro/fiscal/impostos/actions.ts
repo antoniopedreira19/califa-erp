@@ -294,7 +294,7 @@ export async function corrigirImposto(
 // Lançamento avulso
 // ---------------------------------------------------------------------------
 
-const TRIBUTOS = ["ISS", "PIS", "COFINS", "IRPJ", "CSLL", "ISS_RET", "CSRF", "IRRF", "OUTRO"] as const;
+const TRIBUTOS = ["ISS", "PIS", "COFINS", "IRPJ", "CSLL", "ISS_RET", "CSRF", "IRRF", "INSS_RET", "OUTRO"] as const;
 
 const avulsoSchema = z.object({
   tributo: z.enum(TRIBUTOS, { errorMap: () => ({ message: "Escolha o imposto." }) }),

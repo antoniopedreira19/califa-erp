@@ -9623,3 +9623,8 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - **Conferido no Sandbox:** AV-00015 (recebimento, TD, tipo 02) e AV-00016 (aviso de sucesso).
 - **Não exercitados pela tela:** o cartão (sem cartão ativo no Sandbox), o rendimento e a troca de cartão pela linha do banco.
 
+## ⚠️ Nota de 2026-12-01 — INSS retido no imposto avulso (revê a 141)
+
+- O imposto avulso ganhou "INSS retido de fornecedores" (`INSS_RET`), que a baixa grava em 02 · Custo Operacional (repasse), como ISS, CSRF e IRRF retidos; antes só cabia em "Outro" (03 · Custo Tributário). Migration `20261201960001` (trava do tributo + `baixar_imposto`), aplicada e conferida.
+- Conferido no Sandbox: guia de 70,00 + 7,70 de juros, baixa (02 · 999 e 11 · 999) e conciliação na linha do banco.
+
