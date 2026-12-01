@@ -717,7 +717,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **6475** (Beats - Quiosque Copacabana, AMB-1058, R$ 535.000,00): lançada duas vezes no sistema (17 e 19/11); a prefeitura tem uma nota só. A cópia de 19/11 foi cancelada em 30/11.
 - **6481 / 6483:** a nota da Tako (R$ 168.955,35) estava como 6481 no CHE-1001 e de novo como 6483 no job da planilha. Pela nota, é a 6483; a 6481 é da Orla (R$ 30.353,05, linha 6528 da planilha). Em 30/11 a cópia do job da planilha foi cancelada e a do CHE-1001 passou a 6483.
 - **6406, 6415 e 6421:** cada uma estava duas vezes no sistema. Pela planilha (linhas 6327, 6328 e 6366), a cópia em aberto era a NF de outubro: a 6300, a 6301 e a 6336, parcela 1/2 dos mesmos serviços (os PDFs da 6406, da 6415 e da 6421 dizem "parcela 2/2"). Em 30/11, com o OK do Tiago, a cópia em aberto de cada uma foi cancelada e reemitida como 6300 (PLA-1001, 09/10, R$ 35.241,50), 6301 (END-1001, 09/10, R$ 15.938,24) e 6336 (KIN-1001, 15/10, R$ 40.000,00), com a data e o vencimento da planilha. As cópias pagas da 6406, da 6415 e da 6421 ficaram; o PDF da 6406, que estava na cópia cancelada, foi anexado à que ficou. Pelos PDFs, a 6406 e a 6415 são item 17.10 e a 6421 é 12.08 (a cópia cancelada da 6421 estava em 17.10). A 6336 saiu primeiro em 17.10, copiando a cópia cancelada; no mesmo dia, com o OK do Tiago, foi cancelada e reemitida em 12.08, como a parcela 2/2. O item das três notas de outubro só se confirma com o XML de outubro.
-- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada. Em 01/12 a 6445 do MER-1001 foi cancelada e reemitida com R$ 39.166,00, e o Estúdio Creator House 2T (R$ 25.000,00) entrou como segunda parte da mesma nota (DIV-073). O centavo que sobra no envio do GP está na DIV-066.
+- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada. Em 01/12 a 6445 do MER-1001 foi cancelada e reemitida com R$ 39.166,00, e o Estúdio Creator House 2T (R$ 25.000,00) entrou como segunda parte da mesma nota (DIV-074). O centavo que sobra no envio do GP está na DIV-066.
 
 ### DIV-064 · Número da NF errado nas abas de conta
 
@@ -825,7 +825,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Sistema:** a 6474 foi registrada em 01/12 no AMB-1076 e no AMB-1056.
 - **Para zerar:** dar ao AMB-1056 o nome da planilha no financeiro, ou ligar a chave da planilha ao AMB-1056 no histórico.
 
-### DIV-073 · Uma NF registrada em partes no sistema, com o mesmo número
+### DIV-074 · Uma NF registrada em partes no sistema, com o mesmo número
 
 - **O que é:** a nota junta jobs que o sistema não consegue pôr num faturamento só (job do sistema com job só da planilha, ou empresas gerenciais diferentes). Decisão do Tiago: registrar a mesma nota em partes, com o mesmo número, a mesma emissão, o mesmo vencimento e o mesmo tomador. A soma das partes é o valor da nota. É de propósito, não é nota em dobro.
 - **6222 (California Salvador, 09/09, vencimento 24/10, Google, R$ 1.870.365,00), registrada em 01/12 em 3 partes:**
@@ -835,7 +835,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **6445 (12/11, vencimento 10/02/2027, Mercado Livre, R$ 64.166,00), em 2 partes:** MER-1001 pelo envio do GP (R$ 39.166,00, reemitida em 01/12) e Estúdio Creator House 2T como NF da planilha (R$ 25.000,00, cliente MEL, CCH, regional Agency).
 - **Para conferir:** somar as partes pelo número e pelo estabelecimento antes de comparar com a planilha ou com o XML.
 
-### DIV-074 · Tomador tirado do PIX, sem XML
+### DIV-075 · Tomador tirado do PIX, sem XML
 
 - **6267 e 6268** (ANI-1002 e ANI-1003, 28/09, R$ 9.742,76 cada, pelo envio do GP): o XML de setembro não está disponível. O tomador registrado é o CNPJ de quem pagou o PIX de cada nota, com o OK do Tiago (01/12, "Sim, pelo PIX").
 - **Para confirmar:** conferir com o XML ou o PDF de setembro, quando chegarem.
