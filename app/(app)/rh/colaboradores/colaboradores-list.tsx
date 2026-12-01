@@ -11,6 +11,11 @@ import {
   BadgeCheck,
   Check,
   ChevronDown,
+  Download,
+  ArrowUpRight,
+  ArrowDownRight,
+  Minus,
+  UserCheck,
 } from "lucide-react";
 import {
   Popover,
@@ -40,6 +45,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { CardCustoQuadro } from "./card-custo-quadro";
+import {
+  COLUNAS_EXPORT,
+  COLUNAS_PRESELECIONADAS,
+  type ColunaExportavel,
+} from "./exportar-colaboradores";
 
 export type ColaboradorRow = {
   id: string;
@@ -67,6 +78,19 @@ export type ColaboradorRow = {
   tem_acesso: boolean;
   /** Já preencheu o wizard de boas-vindas. */
   perfil_completado: boolean;
+  // Campos adicionais usados apenas na exportação (não aparecem na tela).
+  cpf: string | null;
+  cnpj: string | null;
+  email: string | null;
+  telefone: string | null;
+  data_nascimento: string | null;
+  area: string | null;
+  banco_codigo: string | null;
+  agencia: string | null;
+  conta: string | null;
+  conta_dv: string | null;
+  tipo_conta: string | null;
+  pix_chave: string | null;
 };
 
 export type EmpresaOpcao = { id: string; nome: string };
@@ -117,10 +141,16 @@ export function ColaboradoresList({
   colaboradores,
   empresasOpcoes,
   regionaisOpcoes,
+  janelaMesAtual,
+  janelaMesAnterior,
+  nomeMesAnterior,
 }: {
   colaboradores: ColaboradorRow[];
   empresasOpcoes: EmpresaOpcao[];
   regionaisOpcoes: RegionalOpcao[];
+  janelaMesAtual: { inicio: string; fim: string };
+  janelaMesAnterior: { inicio: string; fim: string };
+  nomeMesAnterior: string;
 }) {
   const router = useRouter();
   const [busca, setBusca] = React.useState("");
@@ -272,8 +302,133 @@ export function ColaboradoresList({
     [filtered],
   );
 
+  // KPIs derivados do conjunto FILTRADO — os cards reagem ao filtro ativo.
+  // Admissões/demissões são contadas pelas datas dentro de cada janela, pra
+  // que a comparação com o mês anterior respeite o mesmo recorte.
+  const kpis = React.useMemo(() => {
+    let ativos = 0;
+    let custoAtivos = 0;
+    let ativosComSalario = 0;
+    let admMes = 0;
+    let admPrev = 0;
+    let demMes = 0;
+    let demPrev = 0;
+
+    for (const c of filtered) {
+      if (c.status === "ativo") {
+        ativos += 1;
+        if (c.salario_vigente != null) {
+          custoAtivos += c.salario_vigente;
+          ativosComSalario += 1;
+        }
+      }
+      const adm = c.data_admissao?.slice(0, 10);
+      if (adm) {
+        if (adm >= janelaMesAtual.inicio && adm <= janelaMesAtual.fim) admMes += 1;
+        if (adm >= janelaMesAnterior.inicio && adm <= janelaMesAnterior.fim)
+          admPrev += 1;
+      }
+      const dem = c.data_encerramento?.slice(0, 10);
+      if (dem) {
+        if (dem >= janelaMesAtual.inicio && dem <= janelaMesAtual.fim) demMes += 1;
+        if (dem >= janelaMesAnterior.inicio && dem <= janelaMesAnterior.fim)
+          demPrev += 1;
+      }
+    }
+
+    const ativosInicioMes = ativos - admMes + demMes;
+    const deltaAtivos = ativos - ativosInicioMes;
+    return {
+      ativos,
+      custoAtivos,
+      ativosComSalario,
+      ativosSemSalario: ativos - ativosComSalario,
+      admMes,
+      admPrev,
+      demMes,
+      demPrev,
+      deltaAtivos,
+    };
+  }, [filtered, janelaMesAtual, janelaMesAnterior]);
+
+  // Export: popover com checkboxes das colunas disponíveis. As colunas
+  // da tabela principal (Nome → Alocação) vêm marcadas por default.
+  const [colunasExport, setColunasExport] = React.useState<ColunaExportavel[]>(
+    COLUNAS_PRESELECIONADAS,
+  );
+  const [exportOpen, setExportOpen] = React.useState(false);
+  const [exportando, setExportando] = React.useState(false);
+
+  async function exportar() {
+    if (colunasExport.length === 0 || exportando) return;
+    setExportando(true);
+    try {
+      const { exportarColaboradoresXlsx } = await import(
+        "./exportar-colaboradores"
+      );
+      await exportarColaboradoresXlsx(filtered, colunasExport);
+      setExportOpen(false);
+    } finally {
+      setExportando(false);
+    }
+  }
+
+  function toggleColuna(key: ColunaExportavel) {
+    setColunasExport((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+    );
+  }
+
   return (
     <div className="space-y-4">
+      {/* KPIs — refletem os filtros aplicados abaixo (não o banco inteiro). */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          icone={<UserCheck className="h-4 w-4" />}
+          rotulo="Colaboradores ativos"
+          valorPrincipal={String(kpis.ativos)}
+          rodape={
+            <DeltaAbsoluto
+              diff={kpis.deltaAtivos}
+              legenda="vs início do mês"
+              zeroLabel="Sem mudança no mês"
+            />
+          }
+        />
+        <CardCustoQuadro
+          valor={kpis.custoAtivos}
+          colaboradoresComSalario={kpis.ativosComSalario}
+          colaboradoresSemSalario={kpis.ativosSemSalario}
+        />
+        <KpiCard
+          icone={<ArrowUpRight className="h-4 w-4" />}
+          rotulo="Admissões no mês"
+          valorPrincipal={String(kpis.admMes)}
+          rodape={
+            <DeltaAbsoluto
+              diff={kpis.admMes - kpis.admPrev}
+              legenda={`vs ${nomeMesAnterior} (${kpis.admPrev})`}
+              zeroLabel={`Mesma coisa vs ${nomeMesAnterior}`}
+            />
+          }
+          tom={kpis.admMes > 0 ? "verde" : undefined}
+        />
+        <KpiCard
+          icone={<ArrowDownRight className="h-4 w-4" />}
+          rotulo="Demissões no mês"
+          valorPrincipal={String(kpis.demMes)}
+          rodape={
+            <DeltaAbsoluto
+              diff={kpis.demMes - kpis.demPrev}
+              legenda={`vs ${nomeMesAnterior} (${kpis.demPrev})`}
+              zeroLabel={`Mesma coisa vs ${nomeMesAnterior}`}
+              inverterCor
+            />
+          }
+          tom={kpis.demMes > 0 ? "vermelho" : undefined}
+        />
+      </div>
+
       {/* Linha de filtros: busca + N multi-select. A barra quebra conforme a
           largura — o PageHeader mantém as ações do topo. */}
       <div className="flex flex-wrap items-center gap-2">
@@ -355,6 +510,92 @@ export function ColaboradoresList({
           onChange={setFilhos}
           largura="w-[140px]"
         />
+        <Popover open={exportOpen} onOpenChange={setExportOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-white text-foreground transition-colors hover:border-california-red/40 hover:text-california-red"
+              aria-label="Exportar colaboradores"
+              title="Exportar colaboradores"
+            >
+              <Download className="h-3.5 w-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            side="bottom"
+            avoidCollisions={false}
+            className="w-[300px] p-0"
+          >
+            <div className="border-b border-border px-3 py-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Colunas da planilha
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {filtered.length}{" "}
+                {filtered.length === 1 ? "colaborador" : "colaboradores"} no
+                recorte atual
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() =>
+                  setColunasExport(COLUNAS_EXPORT.map((c) => c.key))
+                }
+                className="rounded-md px-2 py-1 font-medium text-california-red hover:bg-california-red/5"
+              >
+                Marcar todas
+              </button>
+              <button
+                type="button"
+                onClick={() => setColunasExport([])}
+                className="rounded-md px-2 py-1 font-medium text-muted-foreground hover:bg-muted"
+              >
+                Limpar
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto py-1">
+              {COLUNAS_EXPORT.map((c) => {
+                const marcado = colunasExport.includes(c.key);
+                return (
+                  <button
+                    type="button"
+                    key={c.key}
+                    onClick={() => toggleColuna(c.key)}
+                    className={cn(
+                      "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent",
+                      marcado && "bg-accent/40",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                        marcado
+                          ? "border-california-red bg-california-red text-white"
+                          : "border-border bg-white",
+                      )}
+                    >
+                      {marcado && <Check className="h-3 w-3" />}
+                    </span>
+                    <span className="truncate">{c.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="border-t border-border p-2">
+              <button
+                type="button"
+                onClick={exportar}
+                disabled={colunasExport.length === 0 || exportando}
+                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-california-red px-3 text-xs font-semibold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {exportando ? "Exportando..." : "Exportar planilha"}
+              </button>
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
 
       {filtered.length === 0 ? (
@@ -657,6 +898,89 @@ function FiltroMulti({
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function KpiCard({
+  icone,
+  rotulo,
+  valorPrincipal,
+  rodape,
+  destaque,
+  tom,
+}: {
+  icone: React.ReactNode;
+  rotulo: string;
+  valorPrincipal: string;
+  rodape: React.ReactNode;
+  destaque?: boolean;
+  tom?: "verde" | "vermelho";
+}) {
+  const corValor =
+    tom === "verde" && valorPrincipal !== "0"
+      ? "text-emerald-700"
+      : tom === "vermelho" && valorPrincipal !== "0"
+        ? "text-california-red"
+        : "text-foreground";
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-soft flex flex-col justify-between min-h-[128px]">
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-california-red/10 text-california-red">
+          {icone}
+        </span>
+        <span className="text-xs font-semibold uppercase tracking-wide">
+          {rotulo}
+        </span>
+      </div>
+      <div className="mt-3">
+        <p
+          className={`font-bold tabular-nums leading-none ${
+            destaque ? "text-3xl" : "text-2xl"
+          } ${corValor}`}
+        >
+          {valorPrincipal}
+        </p>
+        <div className="mt-2">{rodape}</div>
+      </div>
+    </div>
+  );
+}
+
+function DeltaAbsoluto({
+  diff,
+  legenda,
+  zeroLabel,
+  inverterCor,
+}: {
+  diff: number;
+  legenda: string;
+  zeroLabel: string;
+  inverterCor?: boolean;
+}) {
+  if (diff === 0) {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <Minus className="h-3 w-3" />
+        {zeroLabel}
+      </span>
+    );
+  }
+  const positivo = diff > 0;
+  const eBom = inverterCor ? !positivo : positivo;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 text-xs font-medium ${
+        eBom ? "text-emerald-700" : "text-california-red"
+      }`}
+    >
+      {positivo ? (
+        <ArrowUpRight className="h-3 w-3" />
+      ) : (
+        <ArrowDownRight className="h-3 w-3" />
+      )}
+      {positivo ? "+" : ""}
+      {diff} {legenda}
+    </span>
   );
 }
 

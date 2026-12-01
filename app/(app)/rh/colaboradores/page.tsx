@@ -1,15 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  Users,
-  Plus,
-  UserPlus,
-  ArrowUpRight,
-  ArrowDownRight,
-  Minus,
-  UserCheck,
-  GraduationCap,
-} from "lucide-react";
+import { Users, Plus, UserPlus, GraduationCap } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
@@ -20,7 +11,6 @@ import {
   type EmpresaOpcao,
   type RegionalOpcao,
 } from "./colaboradores-list";
-import { CardCustoQuadro } from "./card-custo-quadro";
 import { avaliarPendencias } from "@/lib/rh/pendencias";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 
@@ -73,10 +63,15 @@ export default async function ColaboradoresPage() {
   const jAtual = janelaDoMes(anoAtual, mesAtual);
   const jPrev = janelaDoMes(prev.ano, prev.mes);
 
-  // Colaboradores + salários vigentes + alocações vigentes + agregados em
-  // paralelo — docs/PERFORMANCE.md §B. Salário e alocação vigentes vêm
-  // separadamente pra não gerar embed pesado e pra permitir filtrar
-  // `data_fim is null` cirurgicamente.
+  // Colaboradores + salários vigentes + alocações vigentes em paralelo —
+  // docs/PERFORMANCE.md §B. Salário e alocação vigentes vêm separadamente
+  // pra não gerar embed pesado e pra permitir filtrar `data_fim is null`
+  // cirurgicamente.
+  //
+  // KPIs (ativos/admissões/demissões) são calculados no client a partir do
+  // conjunto JÁ FILTRADO — assim os cards reagem aos filtros aplicados em
+  // tela. O servidor só retorna a janela do mês atual e do anterior pra
+  // delimitar o cálculo.
   //
   // Modelo multi-empresa (2026-10-28): a alocação vigente agora é um pacote
   // com N itens em colaboradores_alocacoes_itens. Buscamos:
@@ -92,11 +87,6 @@ export default async function ColaboradoresPage() {
     empresasRes,
     regionaisRes,
     niveisRes,
-    ativosCountRes,
-    admissoesMesRes,
-    admissoesPrevMesRes,
-    demissoesMesRes,
-    demissoesPrevMesRes,
   ] = await Promise.all([
     supabase
       .from("colaboradores")
@@ -133,35 +123,6 @@ export default async function ColaboradoresPage() {
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", session.activeTenant.id)
       .eq("ativo", true),
-    supabase
-      .from("colaboradores")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", session.activeTenant.id)
-      .eq("status", "ativo"),
-    supabase
-      .from("colaboradores")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", session.activeTenant.id)
-      .gte("data_admissao", jAtual.inicio)
-      .lte("data_admissao", jAtual.fim),
-    supabase
-      .from("colaboradores")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", session.activeTenant.id)
-      .gte("data_admissao", jPrev.inicio)
-      .lte("data_admissao", jPrev.fim),
-    supabase
-      .from("colaboradores")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", session.activeTenant.id)
-      .gte("data_encerramento", jAtual.inicio)
-      .lte("data_encerramento", jAtual.fim),
-    supabase
-      .from("colaboradores")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", session.activeTenant.id)
-      .gte("data_encerramento", jPrev.inicio)
-      .lte("data_encerramento", jPrev.fim),
   ]);
 
   if (colaboradoresRes.error) {
@@ -351,6 +312,18 @@ export default async function ColaboradoresPage() {
         pendencia_parciais: pendencia.parciais,
         tem_acesso: !!c.user_id,
         perfil_completado: !!c.perfil_completado_em,
+        cpf: c.cpf ?? null,
+        cnpj: c.cnpj ?? null,
+        email: c.email ?? null,
+        telefone: c.telefone ?? null,
+        data_nascimento: c.data_nascimento ?? null,
+        area: c.area ?? null,
+        banco_codigo: c.banco_codigo ?? null,
+        agencia: c.agencia ?? null,
+        conta: c.conta ?? null,
+        conta_dv: c.conta_dv ?? null,
+        tipo_conta: c.tipo_conta ?? null,
+        pix_chave: c.pix_chave ?? null,
       };
     },
   );
@@ -370,40 +343,7 @@ export default async function ColaboradoresPage() {
 
   const niveisAtivosCount = niveisRes.count ?? 0;
 
-  const ativosCount = ativosCountRes.count ?? 0;
-  const admissoesMes = admissoesMesRes.count ?? 0;
-  const admissoesPrev = admissoesPrevMesRes.count ?? 0;
-  const demissoesMes = demissoesMesRes.count ?? 0;
-  const demissoesPrev = demissoesPrevMesRes.count ?? 0;
-
-  // Custo do quadro = soma dos salários vigentes de colaboradores ATIVOS.
-  // Reflete o custo teórico no minuto atual, independente da folha da
-  // competência ter sido gerada. Folha efetivamente rodada fica em /rh/folhas.
-  const idsAtivos = new Set(
-    linhas.filter((l) => l.status === "ativo").map((l) => l.id),
-  );
-  let custoQuadroAtivos = 0;
-  let colaboradoresAtivosComSalario = 0;
-  for (const [colaboradorId, salario] of salarioPorColaborador) {
-    if (idsAtivos.has(colaboradorId)) {
-      custoQuadroAtivos += salario;
-      colaboradoresAtivosComSalario += 1;
-    }
-  }
-  const colaboradoresAtivosSemSalario =
-    idsAtivos.size - colaboradoresAtivosComSalario;
-
-  const brl = new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
-
   const nomeMesAnterior = `${NOMES_MES[prev.mes - 1].slice(0, 3)}/${prev.ano}`;
-
-  // Ativos no início do mês = ativos_hoje - admissões_no_mês + demissões_no_mês.
-  // Não precisa de histórico de mudanças de status — as duas datas dizem tudo.
-  const ativosInicioMes = ativosCount - admissoesMes + demissoesMes;
-  const deltaAtivos = ativosCount - ativosInicioMes; // = admissoesMes - demissoesMes
 
   return (
     <div className="space-y-6">
@@ -440,54 +380,6 @@ export default async function ColaboradoresPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          icone={<UserCheck className="h-4 w-4" />}
-          rotulo="Colaboradores ativos"
-          valorPrincipal={String(ativosCount)}
-          rodape={
-            <DeltaAbsoluto
-              diff={deltaAtivos}
-              legenda="vs início do mês"
-              zeroLabel="Sem mudança no mês"
-            />
-          }
-        />
-        <CardCustoQuadro
-          valor={custoQuadroAtivos}
-          colaboradoresComSalario={colaboradoresAtivosComSalario}
-          colaboradoresSemSalario={colaboradoresAtivosSemSalario}
-        />
-        <KpiCard
-          icone={<ArrowUpRight className="h-4 w-4" />}
-          rotulo="Admissões no mês"
-          valorPrincipal={String(admissoesMes)}
-          rodape={
-            <DeltaAbsoluto
-              diff={admissoesMes - admissoesPrev}
-              legenda={`vs ${nomeMesAnterior} (${admissoesPrev})`}
-              zeroLabel={`Mesma coisa vs ${nomeMesAnterior}`}
-            />
-          }
-          tom={admissoesMes > 0 ? "verde" : undefined}
-        />
-        <KpiCard
-          icone={<ArrowDownRight className="h-4 w-4" />}
-          rotulo="Demissões no mês"
-          valorPrincipal={String(demissoesMes)}
-          rodape={
-            <DeltaAbsoluto
-              diff={demissoesMes - demissoesPrev}
-              legenda={`vs ${nomeMesAnterior} (${demissoesPrev})`}
-              zeroLabel={`Mesma coisa vs ${nomeMesAnterior}`}
-              // Delta positivo (mais demissões) é ruim aqui — inverte cor.
-              inverterCor
-            />
-          }
-          tom={demissoesMes > 0 ? "vermelho" : undefined}
-        />
-      </div>
-
       {linhas.length === 0 ? (
         <EmptyState
           icon={UserPlus}
@@ -509,92 +401,12 @@ export default async function ColaboradoresPage() {
           colaboradores={linhas}
           empresasOpcoes={empresasOpcoes}
           regionaisOpcoes={regionaisOpcoes}
+          janelaMesAtual={jAtual}
+          janelaMesAnterior={jPrev}
+          nomeMesAnterior={nomeMesAnterior}
         />
       )}
     </div>
-  );
-}
-
-function KpiCard({
-  icone,
-  rotulo,
-  valorPrincipal,
-  rodape,
-  destaque,
-  tom,
-}: {
-  icone: React.ReactNode;
-  rotulo: string;
-  valorPrincipal: string;
-  rodape: React.ReactNode;
-  destaque?: boolean;
-  tom?: "verde" | "vermelho";
-}) {
-  const corValor =
-    tom === "verde" && valorPrincipal !== "0"
-      ? "text-emerald-700"
-      : tom === "vermelho" && valorPrincipal !== "0"
-        ? "text-california-red"
-        : "text-foreground";
-  return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-soft flex flex-col justify-between min-h-[128px]">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-california-red/10 text-california-red">
-          {icone}
-        </span>
-        <span className="text-xs font-semibold uppercase tracking-wide">
-          {rotulo}
-        </span>
-      </div>
-      <div className="mt-3">
-        <p
-          className={`font-bold tabular-nums leading-none ${
-            destaque ? "text-3xl" : "text-2xl"
-          } ${corValor}`}
-        >
-          {valorPrincipal}
-        </p>
-        <div className="mt-2">{rodape}</div>
-      </div>
-    </div>
-  );
-}
-
-function DeltaAbsoluto({
-  diff,
-  legenda,
-  zeroLabel,
-  inverterCor,
-}: {
-  diff: number;
-  legenda: string;
-  zeroLabel: string;
-  inverterCor?: boolean;
-}) {
-  if (diff === 0) {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-        <Minus className="h-3 w-3" />
-        {zeroLabel}
-      </span>
-    );
-  }
-  const positivo = diff > 0;
-  const eBom = inverterCor ? !positivo : positivo;
-  return (
-    <span
-      className={`inline-flex items-center gap-1 text-xs font-medium ${
-        eBom ? "text-emerald-700" : "text-california-red"
-      }`}
-    >
-      {positivo ? (
-        <ArrowUpRight className="h-3 w-3" />
-      ) : (
-        <ArrowDownRight className="h-3 w-3" />
-      )}
-      {positivo ? "+" : ""}
-      {diff} {legenda}
-    </span>
   );
 }
 
