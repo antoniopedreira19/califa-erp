@@ -2203,3 +2203,16 @@ perto de zero quando tudo entrar.
   mesmo dia. Fechou 15/10; 20/10 fica para o acerto do lote do dia. Os PIX de
   08/10 e 15/10 (e o de 29/10 da PP-636) ficam pendentes na conciliação: a tela
   não concilia pela cauda essas linhas de antes do início da conta.
+- **Lote de 20/10 (01/12/2026, Tiago: "Sim, duas metades", "Sim, as 9" e
+  "Cauda e segurar a PP-1167"):** a PP-103 (R$ 75.000,00) tinha uma baixa única
+  em 20/10 sem banco; o banco pagou R$ 37.500,00 em 20/10 e R$ 37.500,00 em
+  09/11. A baixa foi cancelada e refeita nas duas datas: a primeira pela linha
+  da planilha de 20/10, a segunda pelo PIX de 09/11 (que estava conciliado com a
+  previsão da planilha) e ligada à previsão. Com isso, o dia fecha no centavo
+  com uma única combinação: dez linhas do só DRE pagas pelo banco sem PP no
+  sistema foram para a cauda (influenciadores e despesas de jobs do 3T, PPs de
+  código antigo do 4T e os insumos do Trident Festa Debut, R$ 36.669,53). Os
+  leques, a diária e uma tarifa da planilha não saíram nesse dia e ficam no só
+  DRE. A PP-1167 (R$ 2.000,00, Trident Festa Debut) fica segurada até o GP
+  explicar as PPs do job: a PP-246 está cancelada e o banco pagou três PIX de
+  R$ 6.000,00 do job em outubro.

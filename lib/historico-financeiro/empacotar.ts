@@ -272,6 +272,24 @@ export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   // 28/10, a PP-00571 paga duas vezes pelo banco (28/10 e 11/11, os mesmos galões); o sistema baixou a de
   // 11/11, e esta fica como saída real (linha 58106): R$ 75,00.
   "7c0c73fbdf7b738d": "pagamento em dobro da PP-00571, o primeiro dos dois PIX (Tiago, 01/12/2026)",
+  // 20/10, o lote do dia: com a PP-00103 em duas metades (20/10 e 09/11), o dia fecha no centavo só com
+  // estas linhas pagas pelo banco sem PP no sistema (combinação única; as linhas 57875, 57552 e 57878
+  // não saíram nesse dia e ficam no só DRE).
+  // Influenciadores de job do 3T (linhas 57516, 57517, 57549 e 57548): R$ 19.000,00.
+  cef22b39a490d518: SEM_PP_NO_SISTEMA,
+  "1462bfe852732925": SEM_PP_NO_SISTEMA,
+  bd473204a2e36c43: SEM_PP_NO_SISTEMA,
+  "9ff28a915c1aa0c9": SEM_PP_NO_SISTEMA,
+  // PPs de código antigo de jobs do 4T (linhas 57719 e 57771): R$ 6.500,00 e R$ 300,00.
+  "4a805cb621bb3bb2": SEM_PP_NO_SISTEMA,
+  "990a91c0381e9670": SEM_PP_NO_SISTEMA,
+  // Despesas de jobs do 3T sem PP (linhas 57527, 57544 e 57558): R$ 3.475,00, R$ 700,00 e R$ 694,53.
+  "8a33a2cf35a406f4": SEM_PP_NO_SISTEMA,
+  "70b2a6bebe815f87": SEM_PP_NO_SISTEMA,
+  "745b0088c9088d1b": SEM_PP_NO_SISTEMA,
+  // Insumos do Trident Festa Debut (linha 57747): R$ 6.000,00. No sistema, a PP-00246 está cancelada e a
+  // PP-01167 (R$ 2.000,00) aprovada e não paga: segurar a PP-01167 até o GP explicar (Tiago, 01/12/2026).
+  "0c317d7072538fe9": SEM_PP_NO_SISTEMA,
   // A PP-00077: em 08/10 o PIX foi para a chave de outro fornecedor, que devolveu em 15/10; a PP foi paga de
   // novo em 20/10, e a baixa do sistema é essa. A saída e a volta (linhas 56731 e 57355) se anulam no DRE.
   "4fc636320a61f66f": "PIX da PP-00077 enviado à chave errada em 08/10 (Tiago, 01/12/2026)",
