@@ -2230,6 +2230,6 @@ perto de zero quando tudo entrar.
   aberto para o GP confirmar. Em 22/10, a PP-241 foi refeita em 20/10, ligada à
   linha da cauda em que o banco a pagou, e a PP-234 foi aprovada e baixada em
   22/10. A tarifa de 30/10 (R$ 35,64) e o rendimento de 31/10 do BB (R$ 21,17)
-  não estão nos extratos e foram para o só DRE (DIV-078 e DIV-079). Outubro
+  não estão nos extratos e foram para o só DRE (DIV-078 e DIV-079); o carrinho do Trident está no job errado na Fin (DIV-077). Outubro
   fecha dia a dia nas quatro contas, menos a PP-388 (06/10) e a PP-136 (08/10,
   GoCrazy), que esperam o GP enviar.

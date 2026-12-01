@@ -848,6 +848,27 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Sistema:** não registradas. Decisão do Tiago em 01/12: seguir a Fin.
 - **Para zerar:** o GP indica o job, e o financeiro lança as notas na aba Faturamento.
 
+### DIV-077 · Carrinho do Trident lançado no job Boca Rosa na Fin
+
+- **Na Fin de 29/11:** a linha 56233 da Santander California (01/10, R$ 6.000,00, "PP01170 - Carrinho de Trident") está no job Boca Rosa Festa Debut 4T 2026.
+- **Sistema:** a PP-01170 (carrinho, R$ 6.000,00) é do job HOU-1001 (Trident Festa Debut), criada pelo GP em 12/11. Aprovada e baixada pelo histórico em 01/12, na data do PIX, ligada à linha.
+- **Qual vale:** o job da PP, que tem a NF do fornecedor. O custo de R$ 6.000,00 sai do Boca Rosa e vai para o Trident na rentabilidade.
+- **Para zerar:** o financeiro troca o job da linha na Fin.
+
+### DIV-078 · Tarifa bancária da Fin sem débito no extrato (30/10)
+
+- **Na Fin de 29/11:** a linha 58202 da Santander California lança R$ 35,64 de tarifas bancárias em 30/10.
+- **No extrato:** não há débito de tarifa nesse valor em outubro nem até 30/11. As outras tarifas de outubro da Fin já estavam no só DRE pelo mesmo motivo.
+- **Sistema:** a linha foi para o só DRE (01/12, Tiago): conta no resultado e não no saldo. O dia 30/10 fecha com o banco.
+- **Para zerar:** se o extrato de novembro mostrar a cobrança depois, a divergência se resolve sozinha. Se não mostrar, é erro da planilha, e a tarifa sai do DRE no relatório final.
+
+### DIV-079 · Rendimento lançado na conta corrente do BB, que entrou na aplicação
+
+- **Na Fin de 29/11:** a linha 44266 do BB California lança R$ 21,17 de rendimento de aplicação em 31/10, na conta corrente.
+- **No extrato:** o BB California não tem esse crédito em outubro nem em novembro. O rendimento é da aplicação (BB Rende Fácil California), que está no sistema sem extrato.
+- **Sistema:** a linha foi para o só DRE (01/12, Tiago): o rendimento fica no resultado, e o saldo do BB fecha outubro com o banco.
+- **Para zerar:** o financeiro lança o rendimento na aba da aplicação. Quando a aplicação tiver extrato no sistema, o rendimento vai para ela.
+
 ## Como refazer a conferência
 
 - **Conferências:** `scripts/historico-financeiro/conferir-*.ts`, com a planilha nova, sobre o pacote das cargas ativas e sobre o padronizado, com e sem `--com-previsoes`.
