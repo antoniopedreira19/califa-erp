@@ -78,6 +78,7 @@ export const CENTRO: Record<string, string> = {
   ISS_RET: "02 · Custo Operacional (repasse do ISS retido)",
   CSRF: "02 · Custo Operacional (repasse da CSRF retida)",
   IRRF: "02 · Custo Operacional (repasse do IRRF retido)",
+  INSS_RET: "02 · Custo Operacional (repasse do INSS retido)",
   OUTRO: "03 · Custo Tributário · Outros",
 };
 
@@ -107,7 +108,8 @@ export const nomeDoImposto = (t: Pick<ImpostoDaLista, "titulo" | "cota_numero" |
   `${t.titulo}${t.cota_numero ? ` · cota ${t.cota_numero}/${t.cota_total}` : ""}`;
 
 /** O imposto do fornecedor que a agência só repassa (retido na fonte). */
-const ehRetencao = (tributo: string) => tributo === "CSRF" || tributo === "IRRF" || tributo === "ISS_RET";
+const ehRetencao = (tributo: string) =>
+  tributo === "CSRF" || tributo === "IRRF" || tributo === "ISS_RET" || tributo === "INSS_RET";
 
 export function Erro({ children }: { children: React.ReactNode }) {
   return (
@@ -835,7 +837,7 @@ export function CancelarImpostoDialog({
 // Lançamento avulso
 // ---------------------------------------------------------------------------
 
-type TributoDoAvulso = "ISS" | "PIS" | "COFINS" | "IRPJ" | "CSLL" | "ISS_RET" | "CSRF" | "IRRF" | "OUTRO";
+type TributoDoAvulso = "ISS" | "PIS" | "COFINS" | "IRPJ" | "CSLL" | "ISS_RET" | "CSRF" | "IRRF" | "INSS_RET" | "OUTRO";
 
 /** Os impostos do avulso, com o nome que o título leva (protótipo aprovado). */
 const IMPOSTOS_AVULSO: Array<[TributoDoAvulso, string]> = [
@@ -847,6 +849,7 @@ const IMPOSTOS_AVULSO: Array<[TributoDoAvulso, string]> = [
   ["ISS_RET", "ISS retido de fornecedores"],
   ["CSRF", "PIS/COFINS/CSLL retidos de fornecedores"],
   ["IRRF", "IRRF retido de fornecedores"],
+  ["INSS_RET", "INSS retido de fornecedores"],
   ["OUTRO", "Outro"],
 ];
 
@@ -904,7 +907,7 @@ export function AvulsoDialog({
   const estab = dados.estabelecimentos.find((e) => e.id === estabId) ?? null;
   /** O DARF que o imposto leva no regime da PJ (vazio = este). */
   const codigoSugerido =
-    imposto && imposto !== "OUTRO" && !ehMunicipal(imposto) && estab
+    imposto && imposto !== "OUTRO" && imposto !== "INSS_RET" && !ehMunicipal(imposto) && estab
       ? codigoDarf(imposto, dados.regimePorPJ[estab.empresa_contabil_id] ?? "lucro_real")
       : null;
 
