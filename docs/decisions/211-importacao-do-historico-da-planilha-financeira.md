@@ -2159,3 +2159,15 @@ perto de zero quando tudo entrar.
   ligação, e a linha 58201 foi da cauda para o só DRE (lista do só DRE). O
   Extrato de 30/10 passou a bater com o banco no centavo; o R$ 0,01 fica só no
   DRE até a planilha ser corrigida.
+- **NF 6233 e NF 6539 baixadas; PP-642 aprovada e a linha de R$ 688,19 na
+  cauda (01/12/2026):** a 6233 (R$ 175.771,55, BB 29/10) foi baixada e ligada
+  às três linhas da cauda que a registram (44261, 44262 e 44263); o ajuste do BB
+  não mudou. A 6539, recebida pelo Paypal em três parcelas: a de 07/07 e a de
+  24/08 ligadas às linhas 51 e 53 da carga do 3T; a de 16/09 fica sem ligação,
+  por ser depois do início da conta (como a 6393), à espera do extrato. Na
+  Santander California de 05/10, a PP-642 (R$ 1.092,00, NF 635) foi aprovada
+  com a data da planilha e baixada pelo histórico; a outra linha do dia
+  (56555, R$ 688,19, PP de código antigo de job do 3T) não tem PP no sistema e
+  foi do só DRE para a cauda, pela mesma regra dos pagamentos do 3T sem PP
+  (Tiago: "Sim, fazer"). Recarregado o só DRE primeiro e a cauda depois; as
+  ligações da cauda continuaram de pé.
