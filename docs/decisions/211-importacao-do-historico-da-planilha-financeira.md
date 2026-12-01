@@ -2233,3 +2233,18 @@ perto de zero quando tudo entrar.
   não estão nos extratos e foram para o só DRE (DIV-078 e DIV-079); o carrinho do Trident está no job errado na Fin (DIV-077). Outubro
   fecha dia a dia nas quatro contas, menos a PP-388 (06/10) e a PP-136 (08/10,
   GoCrazy), que esperam o GP enviar.
+- **Saldo de abertura das contas (01/12/2026, Tiago: "Sim, corrigir", "Sim,
+  refazer em 09/09" e "Sim, registrar DIV"):** a conferência do saldo na véspera
+  do início (02/11), lida em par conta corrente + aplicação, achou um erro de
+  regra: numa conta cujo histórico começa do zero dentro da 1ª carga, a
+  abertura somada era a do 3T (o saldo de 30/06/2026), contada duas vezes
+  (Santander GoCrazy R$ 8.093,42, Santander Hitlab R$ 51.511,48, BB GoCrazy
+  R$ 47.918,59 e BB Americas R$ 215.026,86). As migrations 20261201980001 e
+  20261201980002 passam a abertura para a da carga mais antiga em que a conta
+  aparece (zero se ela começa do zero nessa carga). A baixa da parcela 1 da
+  PP-40 estava em 08/09 e a planilha a registra em 09/09: refeita em 09/09,
+  ligada à linha. O saldo de setembro da própria Fin para a Santander
+  California não bate com o movimento dela (DIV-080). Com isso, os pares fecham
+  na véspera do início: BB + Rende Fácil e Hitlab + ContaMax em zero; Santander
+  California + ContaMax em −R$ 11.063,54 (a PP-388, mais R$ 2,46 de centavos) e
+  GoCrazy + ContaMax em −R$ 1.200,10 (a PP-136), as duas à espera do GP.

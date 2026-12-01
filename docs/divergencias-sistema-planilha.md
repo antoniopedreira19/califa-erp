@@ -869,6 +869,13 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Sistema:** a linha foi para o só DRE (01/12, Tiago): o rendimento fica no resultado, e o saldo do BB fecha outubro com o banco.
 - **Para zerar:** o financeiro lança o rendimento na aba da aplicação. Quando a aplicação tiver extrato no sistema, o rendimento vai para ela.
 
+### DIV-080 · Saldo de setembro da Santander California acima do movimento da própria Fin
+
+- **Na Fin de 29/11:** o saldo da Santander California em 30/09 é R$ 27.017,74. O saldo de agosto (R$ 80.344,83) mais o movimento de setembro da mesma aba (−R$ 65.696,70) dá R$ 14.648,13, R$ 12.369,61 a menos.
+- **No banco:** a ContaMax California fecha exatamente no saldo pelo movimento, R$ 14.648,13, e a conta corrente começa a véspera do início zerada.
+- **Sistema:** soma o movimento, não a célula do saldo. Vale R$ 14.648,13.
+- **Para zerar:** o financeiro confere a célula do saldo de setembro na aba da Santander California.
+
 ## Como refazer a conferência
 
 - **Conferências:** `scripts/historico-financeiro/conferir-*.ts`, com a planilha nova, sobre o pacote das cargas ativas e sobre o padronizado, com e sem `--com-previsoes`.
