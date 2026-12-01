@@ -704,6 +704,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **O que é:** as notas 6496, 6497, 6498 e 6501 (linhas 6543, 6544, 6545 e 6548) têm a emissão (coluna G) em 19/11/2027. A nota diz 19/11/2026.
 - **Sistema:** 19/11/2026 (regra de 23/11, confirmada pelo XML).
 - **Para zerar na planilha:** corrigir a coluna G das quatro linhas.
+- **Vencimento em 2027:** a 6514 (Warner, linhas 6566 a 6569) tem o vencimento em 24/12/2027; a nota diz 24/12/2026. O sistema registrou 24/12/2026 em 01/12. Para zerar, corrigir o vencimento das quatro linhas.
 
 ### DIV-062 · Nota emitida duas vezes na prefeitura
 
@@ -740,6 +741,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **AMB-1014 (Stella Artois - Press Kit NE):** a NF 6505 é R$ 30.000,00 (linha 6552). Nenhuma edição da planilha interna chega a 30.000,00: todas as linhas são do mesmo tipo de custo, e o faturamento anda em passos de cerca de R$ 0,014. O Tiago decidiu deixar o job em R$ 29.999,99 (30/11). R$ 0,01.
 - **WAR-1003 (Warner - FEE Mídia ON):** a planilha soma R$ 128.000,00 (6338, linha 6368; 6497, linha 6544; previsão de dezembro, linha 6637); o job tem R$ 134.213,50. R$ 6.213,50 a menos na planilha; o ajuste vai na última nota.
 - **6513 (Youtube - Booth Shopee Stand, linha 6565):** a planilha põe a nota inteira (R$ 374.073,00) no Booth Shopee (GOO-1008, R$ 147.168,70). A nota descreve três serviços: estande booth Mercado Livre, estande booth Shopee e brindes de criadores; e a planilha ainda tem a previsão do Booth Mercado Livre Stand (R$ 84.634,15, linha 6734). Aguarda o GP.
+- **ANI-1008 (Ânima - Always Holding), outubro e novembro:** o previsto de cada mês é R$ 168.105,09, e as dez notas de cada mês somam R$ 168.105,11 (em outubro, as oito de um job mais as partes da 6315 e da 6318; em novembro, mais as da 6458 e da 6464). O ajuste de R$ 0,02 pela planilha do job não foi possível: o sistema trava as linhas do mês que já tem nota ("Outubro já tem nota emitida: as linhas desse mês não mudam mais pelo financeiro"). As notas foram registradas pelo valor do XML em 01/12, e o job ficou R$ 0,02 acima em cada mês.
 
 ### DIV-067 · Tomador da nota diferente do cliente da planilha
 
@@ -755,7 +757,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   - Pelo XML de outubro (30/11), mais 32 notas saíram para outra empresa do grupo ou outra filial: Ambev pela CRBS e filiais (6362, 6365 a 6369, 6419), Natura matriz (6342), QPC (6323), 2GB (6357, 6358), Pernod (6411), Mercado Livre (6413), cada instituição da Ânima (6304 a 6321, 6332, 6333) e a Hitlab Royalts 3T sem tomador (6393). As 13 sem baixa foram corrigidas em 30/11 (com o ISS retido da 6388, que o XML mostra). Para as que têm baixa, o Tiago decidiu corrigir todas, mantendo as datas e as linhas de baixa. Em 30/11 a conciliação desfez 18 baixas (6304 a 6321 menos a 6307, 6332, 6333 e 6357); as 18 foram reemitidas com o tomador do XML, sem mudar valor, data, vencimento nem retenção, e a conciliação refaz as baixas nos títulos novos. A 6307 foi corrigida da mesma forma depois que o Fechamento desfez a baixa de 29/10. A 6393 espera a opção "tomador não informado".
   - Amazon - Beauty Voice 3T 2026 (6290, 6344, 6373, 6374): na planilha, o job não tem cliente e cada nota cita uma empresa diferente. Pelo XML, as tomadoras são a Rohto (6290), a Amazon (6344), a Exi Importação (6373) e a Ville Comércio (6374). Decisão do Tiago em 30/11: um cliente por nota, todas no mesmo job da planilha. As quatro empresas foram cadastradas como clientes e as notas registradas em 30/11. Na 6373, o recebimento é 06/10 na aba Faturamento (que também põe o vencimento em 06/10, antes da emissão de 28/10) e 07/10 na Conta California BB (linha 44213).
   - Montenegro (Fortaleza 137 a 151): a nota sai para Villa dos Pássaros Empreendimento Imobiliário SPE, cliente já cadastrado no sistema; o ISS de 5% é retido em todas.
-  - Hitlab (6539, 6540): a nota sai com o tomador "não informado" no XML, e a planilha põe o Paypal como cliente (linhas 6596 a 6599). O sistema exige o CNPJ do tomador; as duas NFs esperam a opção "tomador não informado", pedida em 30/11.
+  - Hitlab (6539, 6540): a nota sai com o tomador "não informado" no XML, e a planilha põe o Paypal como cliente (linhas 6596 a 6599). Com a decisão 292, as duas foram registradas em 01/12 com o tomador "não informado", no cliente Hitlab. A 6393 (Hitlab Royalts 4T) também é "não informado" no XML e espera o Fechamento desfazer a baixa de 09/10 para ser corrigida.
 
 ### DIV-068 · NF 58 da GoCrazy recebida com retenções que a planilha não prevê
 
@@ -814,6 +816,13 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Como zerar:**
   - se o financeiro confirmar que os 268,35 de 11/11 eram de outro reembolso, reclassificar o pagamento a maior;
   - senão, a planilha tira a PP-01028 da linha 59476 e lança 268,35 a recuperar.
+
+### DIV-073 · Job da planilha com outro nome no sistema e sem ligação no histórico: Ambev - Coffee Break 2 SP
+
+- **Na planilha:** a NF 6474 (linhas 6520 e 6521) cobre "Ambev - Coffee Break 3 SP 4T 2026" (R$ 480,81) e "Ambev - Coffee Break 2 SP 4T 2026" (R$ 509,06).
+- **No sistema:** o Coffee Break 3 é o AMB-1076. O Coffee Break 2 não tem job com esse nome; pelo valor, é o AMB-1056, "Ambev - Coffee Break SP 4T 2026" (faturamento previsto de R$ 509,06). No histórico, a chave da planilha do Coffee Break 2 não está ligada a job nenhum.
+- **Sistema:** a 6474 foi registrada em 01/12 no AMB-1076 e no AMB-1056.
+- **Para zerar:** dar ao AMB-1056 o nome da planilha no financeiro, ou ligar a chave da planilha ao AMB-1056 no histórico.
 
 ## Como refazer a conferência
 
