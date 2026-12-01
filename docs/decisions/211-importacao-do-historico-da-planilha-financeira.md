@@ -2194,3 +2194,12 @@ perto de zero quando tudo entrar.
   pagamento. A PP-571 (R$ 75,00) foi paga duas vezes pelo banco, em 28/10 e em
   11/11, pelos mesmos galões; o sistema tem a baixa de 11/11, e a linha de 28/10
   foi do só DRE para a cauda como saída real. Fecharam 27 e 28/10.
+- **PP-77, PIX para a chave errada (01/12/2026, Tiago: "Como a planilha"):** em
+  08/10 o PIX da PP-77 foi para a chave de outro fornecedor, que devolveu em
+  15/10; a PP foi paga de novo em 20/10, na chave certa. A baixa foi cancelada e
+  refeita em 20/10, ligada à linha da planilha; a saída de 08/10 e a volta de
+  15/10 (linhas 56731 e 57355) foram do só DRE para a cauda, e se anulam no DRE.
+  O "saiu e voltou" da conciliação não serve aqui, porque exige saída e volta no
+  mesmo dia. Fechou 15/10; 20/10 fica para o acerto do lote do dia. Os PIX de
+  08/10 e 15/10 (e o de 29/10 da PP-636) ficam pendentes na conciliação: a tela
+  não concilia pela cauda essas linhas de antes do início da conta.

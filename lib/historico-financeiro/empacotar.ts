@@ -272,6 +272,10 @@ export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   // 28/10, a PP-00571 paga duas vezes pelo banco (28/10 e 11/11, os mesmos galões); o sistema baixou a de
   // 11/11, e esta fica como saída real (linha 58106): R$ 75,00.
   "7c0c73fbdf7b738d": "pagamento em dobro da PP-00571, o primeiro dos dois PIX (Tiago, 01/12/2026)",
+  // A PP-00077: em 08/10 o PIX foi para a chave de outro fornecedor, que devolveu em 15/10; a PP foi paga de
+  // novo em 20/10, e a baixa do sistema é essa. A saída e a volta (linhas 56731 e 57355) se anulam no DRE.
+  "4fc636320a61f66f": "PIX da PP-00077 enviado à chave errada em 08/10 (Tiago, 01/12/2026)",
+  "5e45f43785fab0f1": "devolução, em 15/10, do PIX da PP-00077 enviado à chave errada (Tiago, 01/12/2026)",
   // Os 28 recebimentos de centavos do mesmo pagador, de 01 a 30/10: R$ 132,42.
   "7f4440721033079f": CENTAVOS_RECEBIDOS,
   bd6b92b6540ada49: CENTAVOS_RECEBIDOS,
