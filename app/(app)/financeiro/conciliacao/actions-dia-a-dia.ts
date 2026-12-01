@@ -705,19 +705,41 @@ const moedaBr = (v: number) => v.toLocaleString("pt-BR", { style: "currency", cu
  * O banco pagou mais que o título por erro: o título é baixado pelo valor
  * dele, e o excesso vira a saída "02 · Pagamento a maior" (sem job) e o valor
  * a recuperar do fornecedor, na mesma linha (`registrar_pago_a_mais_pela_linha`).
+ *
+ * Um PIX pode pagar vários títulos de uma vez, alguns já baixados sem linha
+ * (como no misto): `lancamentoIds` são essas baixas; `itens`, os títulos a
+ * baixar agora. O excesso é a linha menos a soma de todos.
  */
-export async function registrarPagoAMaisPelaLinha(entrada: { linhaId: string; itens: ItensDaBaixa; motivo: string; previsao: string }): Promise<Resultado> {
-  if (!UUID.safeParse(entrada.linhaId).success || !DATA.safeParse(entrada.previsao).success) return { ok: false, message: "Entrada inválida." };
-  if (!Array.isArray(entrada.itens) || entrada.itens.length !== 1) return { ok: false, message: "O pagamento a maior é de um título só." };
+export async function registrarPagoAMaisPelaLinha(entrada: {
+  linhaId: string;
+  itens: ItensDaBaixa;
+  motivo: string;
+  previsao: string;
+  lancamentoIds?: string[];
+}): Promise<Resultado> {
+  const lancamentoIds = entrada.lancamentoIds ?? [];
+  if (
+    !UUID.safeParse(entrada.linhaId).success ||
+    !DATA.safeParse(entrada.previsao).success ||
+    !z.array(UUID).max(500).safeParse(lancamentoIds).success ||
+    !Array.isArray(entrada.itens)
+  ) {
+    return { ok: false, message: "Entrada inválida." };
+  }
+  if (lancamentoIds.length + entrada.itens.length === 0) return { ok: false, message: "Escolha o título que esta linha do banco pagou." };
   const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
   if (motivo.length < 5) return { ok: false, message: "Escreva o que aconteceu no pagamento." };
   const g = await gate();
   if (!g.ok) return g;
-  const baixa = await baixarOsTitulosDaLinha(g, entrada.linhaId, entrada.itens);
-  if (!baixa.ok) return baixa;
+  let novas: string[] = [];
+  if (entrada.itens.length > 0) {
+    const baixa = await baixarOsTitulosDaLinha(g, entrada.linhaId, entrada.itens);
+    if (!baixa.ok) return baixa;
+    novas = baixa.ids;
+  }
   const { data, error } = await g.supabase.rpc("registrar_pago_a_mais_pela_linha", {
     p_linha_id: entrada.linhaId,
-    p_lancamento_ids: baixa.ids,
+    p_lancamento_ids: [...lancamentoIds, ...novas],
     p_motivo: motivo,
     p_previsao: entrada.previsao,
   });
@@ -726,13 +748,20 @@ export async function registrarPagoAMaisPelaLinha(entrada: { linhaId: string; it
     console.error("[conciliacao.pago_a_mais]", error.message);
     return {
       ok: false,
-      message: `${mensagemDoBanco(error.message, "Não foi possível registrar o pagamento a maior.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+      message: `${mensagemDoBanco(error.message, "Não foi possível registrar o pagamento a maior.")}${novas.length > 0 ? " O título já foi baixado e aparece em “Só no sistema” deste dia." : ""}`,
     };
   }
   const r = (data ?? {}) as { valor?: number; titulo?: string; codigo?: string };
+  const n = lancamentoIds.length + novas.length;
+  const inicio =
+    n > 1
+      ? `Linha conciliada com ${n} títulos.`
+      : novas.length > 0
+        ? `${r.titulo ?? "Título"} baixado e linha conciliada.`
+        : `Linha conciliada com ${r.titulo ?? "o título"}.`;
   return {
     ok: true,
-    mensagem: `${r.titulo ?? "Título"} baixado e linha conciliada. Os ${moedaBr(Number(r.valor ?? 0))} pagos a mais ficam a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, previstos para ${ddmm(entrada.previsao)}.`,
+    mensagem: `${inicio} Os ${moedaBr(Number(r.valor ?? 0))} pagos a mais ficam a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, previstos para ${ddmm(entrada.previsao)}.`,
   };
 }
 

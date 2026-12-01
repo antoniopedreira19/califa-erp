@@ -796,6 +796,25 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **No sistema:** os dois créditos de 03/11 não têm título para conciliar.
 - **Falta conferir com o financeiro:** de qual nota são os créditos de 03/11, se a entrada de 03/11 devolve a saída de 08/09 e se a previsão de fevereiro repete a de abril.
 
+### DIV-072 · Reembolso de R$ 268,35 pago duas vezes (PP-01028), em 11/11 e de novo no PIX de 18/11
+
+- **O que é:** um colaborador recebeu duas vezes o mesmo reembolso de alimentação de R$ 268,35, da PP-01028 (job Meli - Big Live BF 4T 2026).
+- **Na planilha (Conta Santander Califórnia):**
+  - a linha 59304, de 11/11, tem −268,35 com o texto "PP01208": é a PP-01028 com dois dígitos trocados;
+  - a linha 59476, de 18/11, tem −2.189,09 e cita seis PPs: 01018, 01019, 01020, 01021, 01027 e 01028.
+  - A PP-01028 aparece nas duas, e o custo do job leva 268,35 a mais.
+- **No sistema:**
+  - a PP-01028 está paga em 11/11;
+  - o PIX de 18/11 está conciliado com as outras cinco PPs (R$ 1.920,74) e com R$ 268,35 de pagamento a maior;
+  - o pagamento a maior saiu no subtipo 02.998 (AV-00477), e o valor fica a recuperar do colaborador (AV-00478, previsto para 15/12);
+  - as duas linhas da planilha estão presas às baixas.
+- **A prova:** as cinco PPs somam R$ 1.920,74, e 1.920,74 + 268,35 = 2.189,09, o valor do PIX. A PP-01028 já tinha saído em 11/11, no mesmo valor.
+- **Qual vale:** o sistema. A planilha soma a PP-01028 duas vezes.
+- **Para a gestão:** o reembolso foi pago em dobro. O sistema cobra a devolução, e a planilha conta o valor como custo do job.
+- **Como zerar:**
+  - se o financeiro confirmar que os 268,35 de 11/11 eram de outro reembolso, reclassificar o pagamento a maior;
+  - senão, a planilha tira a PP-01028 da linha 59476 e lança 268,35 a recuperar.
+
 ## Como refazer a conferência
 
 - **Conferências:** `scripts/historico-financeiro/conferir-*.ts`, com a planilha nova, sobre o pacote das cargas ativas e sobre o padronizado, com e sem `--com-previsoes`.
