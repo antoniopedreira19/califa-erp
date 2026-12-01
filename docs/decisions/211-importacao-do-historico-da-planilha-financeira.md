@@ -2149,3 +2149,13 @@ perto de zero quando tudo entrar.
   o PIX nesse dia). Ajuste da California Santander: diferença de outubro
   −R$ 9.581,44 líquido; 27/10 fica com R$ 2.224,16 (baixa do sistema com data
   trocada e centavos).
+- **NFs 6303 e 6307 reemitidas pelo XML (30/11–01/12/2026, Tiago: "Sim,
+  desfazer" e "Baixar 50.026,41"):** as baixas foram desfeitas pela tela (com
+  motivo) para a sessão das NFs reemitir as notas, e refeitas. A 6307 voltou
+  em 29/10 com ISS de R$ 761,89, ligada às mesmas duas linhas. Na 6303, o banco
+  recebeu R$ 50.026,41 (o valor da nota) e só a linha 58201 da planilha tem
+  R$ 50.026,42 (erro da planilha, DIV-060). A baixa de recebimento não passa do
+  título, e a ligação exige soma igual; por isso a baixa é de R$ 50.026,41, sem
+  ligação, e a linha 58201 foi da cauda para o só DRE (lista do só DRE). O
+  Extrato de 30/10 passou a bater com o banco no centavo; o R$ 0,01 fica só no
+  DRE até a planilha ser corrigida.
