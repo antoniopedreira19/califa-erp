@@ -697,7 +697,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - A 6470 e a 6471 estão com os valores trocados entre si; a soma das duas não muda. A 6439 tem dígitos trocados (R$ 0,99). A 6504 divide o job por 2 e a nota saiu com o centavo para baixo.
 - **Sistema:** corrigido pelo XML em 30/11.
 - **Para zerar na planilha:** corrigir as células L6481, L6516, L6517 e L6551.
-- **Também pelo XML (30/11):** a 146 de Fortaleza é R$ 53.501,93 (na aba Faturamento Cali Fortaleza, linha 163: R$ 53.501,92); o sistema foi registrado com o valor da nota. A 6303 (Beach Park) é R$ 50.026,41 na nota; a planilha (linha 6330) e o sistema têm R$ 50.026,44, e o banco recebeu R$ 50.026,42. Decisão do Tiago em 30/11: o sistema usa o valor da nota (R$ 50.026,41), e o R$ 0,01 que o banco recebeu a mais fica como diferença na baixa, pela decisão 290. Em 30/11 o Fechamento desfez a baixa de 30/10, com o OK do Tiago; a 6303 foi reemitida com R$ 50.026,41, e a baixa é refeita no título novo.
+- **Também pelo XML (30/11):** a 146 de Fortaleza é R$ 53.501,93 (na aba Faturamento Cali Fortaleza, linha 163: R$ 53.501,92); o sistema foi registrado com o valor da nota. A 6303 (Beach Park) é R$ 50.026,41 na nota; a aba Faturamento (linha 6330) e o sistema tinham R$ 50.026,44. A entrada da Conta Santander Califórnia (linha 58201) tem R$ 50.026,42, mas o extrato do banco mostra R$ 50.026,41 em 30/10, igual à nota. Decisão do Tiago em 30/11: o sistema usa o valor da nota. Em 30/11 o Fechamento desfez a baixa de 30/10 (que estava em R$ 50.026,42, pela planilha), com o OK do Tiago, e a 6303 foi reemitida com R$ 50.026,41. A diferença de R$ 0,01 é só da linha 58201 da planilha, não do banco. Como ligar a baixa a essa linha está com o Tiago, pelo Fechamento.
 
 ### DIV-061 · Data de emissão em 2027 na aba Faturamento
 
@@ -733,7 +733,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **6461 (Ânima):** nota de R$ 16.950,65 (linha 6506; o XML confirma); previsão de R$ 16.960,65 (Conta California BB, linha 44797). R$ 10,00 a mais na previsão.
 - **6315 (Ânima):** item da Holding de R$ 90,43 (linha 6344); entrada de R$ 90,63 em 09/11 (Conta Santander Califórnia, linha 58657). R$ 0,20 a mais.
 - **6407 (Oppa):** nota de R$ 750,00 (linha 6448); entrada prevista de R$ 751,58 em 27/11 (Conta Santander Califórnia, linha 60304), igual ao valor do job OOP-1001.
-- **6303 (Beach Park):** nota de R$ 50.026,44 (linha 6330); entraram R$ 50.026,42 em 30/10 (Conta Santander Califórnia, linha 58201). Pela nota, o valor certo é R$ 50.026,41 (DIV-060): o banco recebeu R$ 0,01 a mais, e não R$ 0,02 a menos.
+- **6303 (Beach Park):** na aba Faturamento, a nota é de R$ 50.026,44 (linha 6330); a entrada de 30/10 na Conta Santander Califórnia é de R$ 50.026,42 (linha 58201). A nota e o extrato do banco têm R$ 50.026,41 (DIV-060). As duas linhas da planilha estão erradas; para zerar, corrigir a 6330 e a 58201 para R$ 50.026,41.
 
 ### DIV-066 · Valor do job diferente da soma das notas
 
