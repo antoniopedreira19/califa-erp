@@ -269,6 +269,9 @@ export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   c565497c9164fb01: SEM_PP_NO_SISTEMA,
   // 21/10, PP-00157 cancelada no sistema e paga pelo banco no lote de R$ 48.450,00 (linha 57902): R$ 5.000,00.
   "8a88aba87702b5cc": SEM_PP_NO_SISTEMA,
+  // 28/10, a PP-00571 paga duas vezes pelo banco (28/10 e 11/11, os mesmos galões); o sistema baixou a de
+  // 11/11, e esta fica como saída real (linha 58106): R$ 75,00.
+  "7c0c73fbdf7b738d": "pagamento em dobro da PP-00571, o primeiro dos dois PIX (Tiago, 01/12/2026)",
   // Os 28 recebimentos de centavos do mesmo pagador, de 01 a 30/10: R$ 132,42.
   "7f4440721033079f": CENTAVOS_RECEBIDOS,
   bd6b92b6540ada49: CENTAVOS_RECEBIDOS,

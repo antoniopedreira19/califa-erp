@@ -2187,3 +2187,10 @@ perto de zero quando tudo entrar.
   linha foi para o só DRE. Recarga em duas fases (primeiro o só DRE e a cauda
   com as 35 linhas; depois a cauda e o só DRE com o IOF), porque a linha que
   troca de lado não pode estar nas duas cargas ao mesmo tempo.
+- **PP-557 e PP-571 (01/12/2026, Tiago: "Cancelar a baixa" e "Cauda, como pago
+  em dobro"):** a baixa da PP-557 (R$ 2.210,00), registrada em 03/11 com data de
+  27/10, não tem pagamento no banco em nenhuma conta em outubro nem em novembro,
+  nem linha na planilha; foi cancelada com motivo, e a PP voltou para a fila de
+  pagamento. A PP-571 (R$ 75,00) foi paga duas vezes pelo banco, em 28/10 e em
+  11/11, pelos mesmos galões; o sistema tem a baixa de 11/11, e a linha de 28/10
+  foi do só DRE para a cauda como saída real. Fecharam 27 e 28/10.
