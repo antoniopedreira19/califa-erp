@@ -604,6 +604,12 @@ export type AuditAction =
   | "freelancer.responsavel_transferido"
   // Módulo Freelancers — migração dos legados do AgCaliforniaRH (Task 028).
   | "freelancers.migracao_executada"
+  // Módulo Freelancers — acesso ao ERP (convite por email, role=freelancer).
+  // Migration 20261201980001 adicionou freelancers.user_id. Card "Acesso
+  // ao sistema" no perfil do freela, análogo ao do RH/colaboradores.
+  | "freelancer.convite_enviado"
+  | "freelancer.acesso_vinculado_existente"
+  | "freelancer.acesso_desvinculado"
   // Módulo 13º Salário — Parte 1 (21/10/2026).
   | "decimo_terceiro.folha.criada"
   | "decimo_terceiro.folha.recalculada"

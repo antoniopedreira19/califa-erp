@@ -302,6 +302,14 @@ export const permissoes = {
   "rh.colaboradores.editar":      ["administrador", "rh"],
   "rh.niveis.editar":             ["administrador", "rh"],
   /**
+   * Acesso do freelancer ao ERP — RH convida o freela a partir do perfil
+   * (card "Acesso ao sistema"), enviando convite por e-mail com role fixa
+   * em `freelancer`. Role nunca e parametrizavel: a action hardcoda pra
+   * evitar RH acidentalmente promover alguem a admin/financeiro/rh.
+   * Escrita: administrador e rh.
+   */
+  "freelancers.acessos.editar":   ["administrador", "rh"],
+  /**
    * Folha mensal — RH gera, edita e envia; financeiro aprova, reprova
    * e paga. Admin cobre os dois lados. Ver docs/modulos/rh/20-folha-mensal.md.
    */

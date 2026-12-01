@@ -21,7 +21,10 @@ import type {
   FreelancerContrato,
   TipoContaBancariaFornecedor,
 } from "@/lib/types";
+import { pode } from "@/lib/permissoes";
+import { carregarAcessoColaborador } from "@/lib/auth/acesso-colaborador";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
+import { CardAcessoFreelancer } from "./card-acesso";
 import { HeroFreelancer } from "../_components/hero-freelancer";
 import { AbasPerfil } from "../_components/abas-perfil";
 import { BlocoInfo, Linha } from "../_components/bloco-info";
@@ -347,6 +350,26 @@ export default async function FreelancerPerfilPage({
   const jobsNovaSolic: JobItem[] = jobsCarregados;
   const cargosNovaSolic = cargosRes.data ?? [];
 
+  // Card "Acesso ao sistema" — só admin/rh. Quando o freela já tem user_id,
+  // puxa dados do auth.users (invited_at, last_sign_in_at, email_confirmed_at)
+  // e o nome do profile pra mostrar quem é o usuário vinculado.
+  const podeVerAcesso = pode(session.activeRole, "freelancers.acessos.editar");
+  let acessoFreela: Awaited<ReturnType<typeof carregarAcessoColaborador>> = null;
+  let profileNomeFreela: string | null = null;
+  if (podeVerAcesso && freelancer.user_id) {
+    const [acessoRes, profileRes] = await Promise.all([
+      carregarAcessoColaborador(freelancer.user_id),
+      supabase
+        .from("profiles")
+        .select("nome")
+        .eq("id", freelancer.user_id)
+        .maybeSingle(),
+    ]);
+    acessoFreela = acessoRes;
+    profileNomeFreela =
+      (profileRes.data as { nome: string } | null)?.nome ?? null;
+  }
+
   const botaoSolicitarContrato = (
     <NovaSolicitacaoDialog
       jobs={jobsNovaSolic}
@@ -667,6 +690,18 @@ export default async function FreelancerPerfilPage({
         botaoSolicitarContrato={botaoSolicitarContrato}
         botaoEfetivar={botaoEfetivar}
       />
+      {podeVerAcesso && (
+        <CardAcessoFreelancer
+          freelancer={{
+            id: freelancer.id,
+            nome_social: freelancer.nome_social,
+            email: freelancer.email,
+            user_id: freelancer.user_id,
+          }}
+          acesso={acessoFreela}
+          profileNome={profileNomeFreela}
+        />
+      )}
       <AbasPerfil
         defaultTab={abaInicial}
         dados={dadosPessoais}

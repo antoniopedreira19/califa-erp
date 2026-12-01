@@ -6966,6 +6966,11 @@ export interface Freelancer {
   // ter; forms novos exigem.
   responsavel_id: string | null;
 
+  // Vínculo com auth.users — preenchido quando o freela ganha acesso ao ERP
+  // pelo card "Acesso ao sistema" no perfil. Nullable porque a maioria dos
+  // freelas nunca vai logar. Único por auth.users (uniq_freelancers_user_id).
+  user_id: string | null;
+
   // Auditoria
   created_at: string;
   updated_at: string;
