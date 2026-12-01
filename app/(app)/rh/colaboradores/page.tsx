@@ -345,42 +345,44 @@ export default async function ColaboradoresPage() {
 
   const nomeMesAnterior = `${NOMES_MES[prev.mes - 1].slice(0, 3)}/${prev.ano}`;
 
-  return (
-    <div className="space-y-6">
-      <BotaoVoltar reserva="/rh" />
-
-      <PageHeader
-        title="Colaboradores"
-        description="Quadro atual da agência, valor total da folha e alocação por empresa e regional. Clique em um colaborador para ver o detalhe."
-        icon={Users}
-        topActions={
-          <>
-            <Link
-              href="/rh/colaboradores/niveis"
-              prefetch={false}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 text-[13px] font-semibold text-foreground shadow-sm hover:border-california-red/30 hover:text-california-red transition-all"
-            >
-              <GraduationCap className="h-3.5 w-3.5" />
-              Níveis
-              {niveisAtivosCount > 0 && (
-                <span className="text-xs font-medium text-muted-foreground">
-                  ({niveisAtivosCount})
-                </span>
-              )}
-            </Link>
-            <Link
-              href="/rh/colaboradores/novo"
-              prefetch={false}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-california-red px-3.5 text-[13px] font-semibold text-white shadow-sm hover:bg-california-red-hover hover:shadow-brand transition-all"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Novo colaborador
-            </Link>
-          </>
-        }
-      />
-
-      {linhas.length === 0 ? (
+  // Com dados: o PageHeader (com o botão de exportar à esquerda de Níveis)
+  // é renderizado pelo client junto com as KPIs/filtros, porque depende do
+  // estado do filtro atual. O ramo "sem dados" mantém o PageHeader
+  // simples aqui no servidor pra evitar um client bundle inútil.
+  if (linhas.length === 0) {
+    return (
+      <div className="space-y-6">
+        <BotaoVoltar reserva="/rh" />
+        <PageHeader
+          title="Colaboradores"
+          description="Quadro atual da agência, valor total da folha e alocação por empresa e regional. Clique em um colaborador para ver o detalhe."
+          icon={Users}
+          topActions={
+            <>
+              <Link
+                href="/rh/colaboradores/niveis"
+                prefetch={false}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 text-[13px] font-semibold text-foreground shadow-sm hover:border-california-red/30 hover:text-california-red transition-all"
+              >
+                <GraduationCap className="h-3.5 w-3.5" />
+                Níveis
+                {niveisAtivosCount > 0 && (
+                  <span className="text-xs font-medium text-muted-foreground">
+                    ({niveisAtivosCount})
+                  </span>
+                )}
+              </Link>
+              <Link
+                href="/rh/colaboradores/novo"
+                prefetch={false}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-california-red px-3.5 text-[13px] font-semibold text-white shadow-sm hover:bg-california-red-hover hover:shadow-brand transition-all"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Novo colaborador
+              </Link>
+            </>
+          }
+        />
         <EmptyState
           icon={UserPlus}
           title="Nenhum colaborador cadastrado ainda"
@@ -396,16 +398,22 @@ export default async function ColaboradoresPage() {
             </Link>
           }
         />
-      ) : (
-        <ColaboradoresList
-          colaboradores={linhas}
-          empresasOpcoes={empresasOpcoes}
-          regionaisOpcoes={regionaisOpcoes}
-          janelaMesAtual={jAtual}
-          janelaMesAnterior={jPrev}
-          nomeMesAnterior={nomeMesAnterior}
-        />
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <BotaoVoltar reserva="/rh" />
+      <ColaboradoresList
+        colaboradores={linhas}
+        empresasOpcoes={empresasOpcoes}
+        regionaisOpcoes={regionaisOpcoes}
+        janelaMesAtual={jAtual}
+        janelaMesAnterior={jPrev}
+        nomeMesAnterior={nomeMesAnterior}
+        niveisAtivosCount={niveisAtivosCount}
+      />
     </div>
   );
 }

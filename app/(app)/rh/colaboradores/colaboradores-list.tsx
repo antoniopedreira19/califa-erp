@@ -16,7 +16,11 @@ import {
   ArrowDownRight,
   Minus,
   UserCheck,
+  Users,
+  Plus,
+  GraduationCap,
 } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   Popover,
   PopoverContent,
@@ -144,6 +148,7 @@ export function ColaboradoresList({
   janelaMesAtual,
   janelaMesAnterior,
   nomeMesAnterior,
+  niveisAtivosCount,
 }: {
   colaboradores: ColaboradorRow[];
   empresasOpcoes: EmpresaOpcao[];
@@ -151,6 +156,7 @@ export function ColaboradoresList({
   janelaMesAtual: { inicio: string; fim: string };
   janelaMesAnterior: { inicio: string; fim: string };
   nomeMesAnterior: string;
+  niveisAtivosCount: number;
 }) {
   const router = useRouter();
   const [busca, setBusca] = React.useState("");
@@ -379,8 +385,126 @@ export function ColaboradoresList({
     );
   }
 
+  const exportButton = (
+    <Popover open={exportOpen} onOpenChange={setExportOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background text-foreground shadow-sm transition-all hover:border-california-red/30 hover:text-california-red"
+          aria-label="Exportar colaboradores"
+          title="Exportar colaboradores"
+        >
+          <Download className="h-3.5 w-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        side="bottom"
+        avoidCollisions={false}
+        className="w-[300px] p-0"
+      >
+        <div className="border-b border-border px-3 py-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Colunas da planilha
+          </p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {filtered.length}{" "}
+            {filtered.length === 1 ? "colaborador" : "colaboradores"} no recorte
+            atual
+          </p>
+        </div>
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setColunasExport(COLUNAS_EXPORT.map((c) => c.key))}
+            className="rounded-md px-2 py-1 font-medium text-california-red hover:bg-california-red/5"
+          >
+            Marcar todas
+          </button>
+          <button
+            type="button"
+            onClick={() => setColunasExport([])}
+            className="rounded-md px-2 py-1 font-medium text-muted-foreground hover:bg-muted"
+          >
+            Limpar
+          </button>
+        </div>
+        <div className="max-h-72 overflow-y-auto py-1">
+          {COLUNAS_EXPORT.map((c) => {
+            const marcado = colunasExport.includes(c.key);
+            return (
+              <button
+                type="button"
+                key={c.key}
+                onClick={() => toggleColuna(c.key)}
+                className={cn(
+                  "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent",
+                  marcado && "bg-accent/40",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                    marcado
+                      ? "border-california-red bg-california-red text-white"
+                      : "border-border bg-white",
+                  )}
+                >
+                  {marcado && <Check className="h-3 w-3" />}
+                </span>
+                <span className="truncate">{c.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="border-t border-border p-2">
+          <button
+            type="button"
+            onClick={exportar}
+            disabled={colunasExport.length === 0 || exportando}
+            className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-california-red px-3 text-xs font-semibold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {exportando ? "Exportando..." : "Exportar planilha"}
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <PageHeader
+        title="Colaboradores"
+        description="Quadro atual da agência, valor total da folha e alocação por empresa e regional. Clique em um colaborador para ver o detalhe."
+        icon={Users}
+        topActions={
+          <>
+            {exportButton}
+            <Link
+              href="/rh/colaboradores/niveis"
+              prefetch={false}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 text-[13px] font-semibold text-foreground shadow-sm hover:border-california-red/30 hover:text-california-red transition-all"
+            >
+              <GraduationCap className="h-3.5 w-3.5" />
+              Níveis
+              {niveisAtivosCount > 0 && (
+                <span className="text-xs font-medium text-muted-foreground">
+                  ({niveisAtivosCount})
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/rh/colaboradores/novo"
+              prefetch={false}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-california-red px-3.5 text-[13px] font-semibold text-white shadow-sm hover:bg-california-red-hover hover:shadow-brand transition-all"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Novo colaborador
+            </Link>
+          </>
+        }
+      />
       {/* KPIs — refletem os filtros aplicados abaixo (não o banco inteiro). */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
@@ -429,10 +553,12 @@ export function ColaboradoresList({
         />
       </div>
 
-      {/* Linha de filtros: busca + N multi-select. A barra quebra conforme a
-          largura — o PageHeader mantém as ações do topo. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex items-center">
+      {/* Linha de filtros: busca + N multi-select em UMA linha só. Se a
+          viewport é estreita demais, scroll horizontal (pb-1 abre espaço
+          pra barra sem cortar a borda vermelha dos filtros ativos). O
+          botão de exportar vive no PageHeader (topActions), não aqui. */}
+      <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
+        <div className="relative flex shrink-0 items-center">
           <Search className="absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <input
             type="text"
@@ -510,92 +636,6 @@ export function ColaboradoresList({
           onChange={setFilhos}
           largura="w-[140px]"
         />
-        <Popover open={exportOpen} onOpenChange={setExportOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-white text-foreground transition-colors hover:border-california-red/40 hover:text-california-red"
-              aria-label="Exportar colaboradores"
-              title="Exportar colaboradores"
-            >
-              <Download className="h-3.5 w-3.5" />
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="end"
-            side="bottom"
-            avoidCollisions={false}
-            className="w-[300px] p-0"
-          >
-            <div className="border-b border-border px-3 py-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Colunas da planilha
-              </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {filtered.length}{" "}
-                {filtered.length === 1 ? "colaborador" : "colaboradores"} no
-                recorte atual
-              </p>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs">
-              <button
-                type="button"
-                onClick={() =>
-                  setColunasExport(COLUNAS_EXPORT.map((c) => c.key))
-                }
-                className="rounded-md px-2 py-1 font-medium text-california-red hover:bg-california-red/5"
-              >
-                Marcar todas
-              </button>
-              <button
-                type="button"
-                onClick={() => setColunasExport([])}
-                className="rounded-md px-2 py-1 font-medium text-muted-foreground hover:bg-muted"
-              >
-                Limpar
-              </button>
-            </div>
-            <div className="max-h-72 overflow-y-auto py-1">
-              {COLUNAS_EXPORT.map((c) => {
-                const marcado = colunasExport.includes(c.key);
-                return (
-                  <button
-                    type="button"
-                    key={c.key}
-                    onClick={() => toggleColuna(c.key)}
-                    className={cn(
-                      "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent",
-                      marcado && "bg-accent/40",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                        marcado
-                          ? "border-california-red bg-california-red text-white"
-                          : "border-border bg-white",
-                      )}
-                    >
-                      {marcado && <Check className="h-3 w-3" />}
-                    </span>
-                    <span className="truncate">{c.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="border-t border-border p-2">
-              <button
-                type="button"
-                onClick={exportar}
-                disabled={colunasExport.length === 0 || exportando}
-                className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-california-red px-3 text-xs font-semibold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {exportando ? "Exportando..." : "Exportar planilha"}
-              </button>
-            </div>
-          </PopoverContent>
-        </Popover>
       </div>
 
       {filtered.length === 0 ? (
@@ -827,7 +867,7 @@ function FiltroMulti({
         <button
           type="button"
           className={cn(
-            "inline-flex h-9 items-center justify-between gap-1.5 rounded-lg border border-input bg-white px-2.5 text-[13px] text-foreground outline-none hover:border-california-red/40",
+            "inline-flex h-9 shrink-0 items-center justify-between gap-1.5 rounded-lg border border-input bg-white px-2.5 text-[13px] text-foreground outline-none hover:border-california-red/40",
             !todasMarcadas && "border-california-red/40 bg-california-red/5",
             largura,
           )}
