@@ -553,19 +553,20 @@ export function ColaboradoresList({
         />
       </div>
 
-      {/* Linha de filtros: busca + N multi-select em UMA linha só. Se a
-          viewport é estreita demais, scroll horizontal (pb-1 abre espaço
-          pra barra sem cortar a borda vermelha dos filtros ativos). O
+      {/* Linha de filtros: busca + 8 multi-select em UMA linha só. Larguras
+          enxutas pra caber em viewports de uns 1400 px pra cima sem scroll
+          horizontal — o resumo "N selecionados" já serve quando o filtro
+          está apertado, e o texto inteiro aparece abrindo o popover. O
           botão de exportar vive no PageHeader (topActions), não aqui. */}
-      <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-nowrap items-center gap-2">
         <div className="relative flex shrink-0 items-center">
           <Search className="absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <input
             type="text"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar colaborador..."
-            className="h-9 w-56 rounded-lg border border-border bg-white pl-[30px] pr-3 text-xs text-foreground outline-none focus:border-california-red/40"
+            placeholder="Buscar..."
+            className="h-9 w-40 rounded-lg border border-border bg-white pl-[30px] pr-3 text-xs text-foreground outline-none focus:border-california-red/40"
           />
         </div>
         <FiltroMulti
@@ -573,28 +574,28 @@ export function ColaboradoresList({
           opcoes={OPCOES_STATUS.map((o) => ({ value: o.value, label: o.label }))}
           selecionados={status}
           onChange={setStatus}
-          largura="w-[130px]"
+          largura="w-[115px]"
         />
         <FiltroMulti
           label="Cargo"
           opcoes={cargosOpcoes.map((c) => ({ value: c, label: c }))}
           selecionados={cargos}
           onChange={setCargos}
-          largura="w-[170px]"
+          largura="w-[135px]"
         />
         <FiltroMulti
           label="Tipo"
           opcoes={OPCOES_TIPO.map((o) => ({ value: o.value, label: o.label }))}
           selecionados={tipos}
           onChange={setTipos}
-          largura="w-[150px]"
+          largura="w-[115px]"
         />
         <FiltroMulti
           label="Empresa"
           opcoes={empresasOpcoes.map((e) => ({ value: e.id, label: e.nome }))}
           selecionados={empresas}
           onChange={setEmpresas}
-          largura="w-[170px]"
+          largura="w-[135px]"
         />
         <FiltroMulti
           label="Regional"
@@ -604,7 +605,7 @@ export function ColaboradoresList({
           }))}
           selecionados={regionais}
           onChange={setRegionais}
-          largura="w-[170px]"
+          largura="w-[135px]"
         />
         <FiltroMulti
           label="Localização"
@@ -617,7 +618,7 @@ export function ColaboradoresList({
           ]}
           selecionados={localizacoes}
           onChange={setLocalizacoes}
-          largura="w-[170px]"
+          largura="w-[150px]"
         />
         <FiltroMulti
           label="Gênero"
@@ -627,14 +628,14 @@ export function ColaboradoresList({
           ]}
           selecionados={generos}
           onChange={setGeneros}
-          largura="w-[170px]"
+          largura="w-[125px]"
         />
         <FiltroMulti
           label="Filhos"
           opcoes={[...OPCOES_FILHO, { value: SEM, label: "Não informado" }]}
           selecionados={filhos}
           onChange={setFilhos}
-          largura="w-[140px]"
+          largura="w-[115px]"
         />
       </div>
 
