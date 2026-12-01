@@ -2216,3 +2216,20 @@ perto de zero quando tudo entrar.
   DRE. A PP-1167 (R$ 2.000,00, Trident Festa Debut) fica segurada até o GP
   explicar as PPs do job: a PP-246 está cancelada e o banco pagou três PIX de
   R$ 6.000,00 do job em outubro.
+- **01/10, 22/10, 30/10 e o BB (01/12/2026, Tiago: "Sim, os três", "Pelas PPs",
+  "Sim, cancelar e refazer", "Sim, as duas", "Sim, só DRE"):** em 01/10, a
+  baixa da NF 5903 (R$ 100.000,00) estava ligada às quatro linhas da nota, mas
+  uma delas ficava no só DRE e faltava no Extrato: a baixa foi cancelada e
+  refeita igual (o sistema só desfaz a ligação cancelando), e a nota inteira
+  foi para a cauda; a restituição de ISS da NF 6120 (R$ 2.600,00), já no sistema
+  e conciliada com o TED, saiu da cauda para o só DRE; a PP-294 teve a parte em
+  aberto (R$ 4.104,00) baixada pelo histórico; as PPs do Trident Festa Debut
+  criadas pelo GP em 12/11 foram aprovadas e baixadas nas datas do banco
+  (PP-1170, carrinho, em 01/10; PP-1166, chaveiros, em 01/10 e 20/10, a segunda
+  metade ligada à linha que já estava na cauda). PP-1167 e PP-1174 seguem em
+  aberto para o GP confirmar. Em 22/10, a PP-241 foi refeita em 20/10, ligada à
+  linha da cauda em que o banco a pagou, e a PP-234 foi aprovada e baixada em
+  22/10. A tarifa de 30/10 (R$ 35,64) e o rendimento de 31/10 do BB (R$ 21,17)
+  não estão nos extratos e foram para o só DRE (DIV-078 e DIV-079). Outubro
+  fecha dia a dia nas quatro contas, menos a PP-388 (06/10) e a PP-136 (08/10,
+  GoCrazy), que esperam o GP enviar.

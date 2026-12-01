@@ -287,9 +287,12 @@ export const LINHAS_NA_CAUDA_DECIDIDAS: Readonly<Record<string, string>> = {
   "8a33a2cf35a406f4": SEM_PP_NO_SISTEMA,
   "70b2a6bebe815f87": SEM_PP_NO_SISTEMA,
   "745b0088c9088d1b": SEM_PP_NO_SISTEMA,
-  // Insumos do Trident Festa Debut (linha 57747): R$ 6.000,00. No sistema, a PP-00246 está cancelada e a
-  // PP-01167 (R$ 2.000,00) aprovada e não paga: segurar a PP-01167 até o GP explicar (Tiago, 01/12/2026).
-  "0c317d7072538fe9": SEM_PP_NO_SISTEMA,
+  // Insumos do Trident Festa Debut (linha 57747): R$ 6.000,00, a segunda metade da PP-01166, baixada pelo
+  // histórico e ligada a esta linha (Tiago, 01/12/2026: "Pelas PPs").
+  "0c317d7072538fe9": "segunda metade da PP-01166, paga em 20/10 e ligada à baixa (Tiago, 01/12/2026)",
+  // 01/10, NF 5903 (linha 56126): a baixa de R$ 100.000,00 está ligada às quatro linhas da nota; com três
+  // na cauda e esta no só DRE, faltavam R$ 25.000,00 no Extrato. A nota inteira fica na cauda.
+  a0a55fff93e1b718: "NF 5903: a nota inteira na cauda, com a baixa ligada às quatro linhas (Tiago, 01/12/2026)",
   // A PP-00077: em 08/10 o PIX foi para a chave de outro fornecedor, que devolveu em 15/10; a PP foi paga de
   // novo em 20/10, e a baixa do sistema é essa. A saída e a volta (linhas 56731 e 57355) se anulam no DRE.
   "4fc636320a61f66f": "PIX da PP-00077 enviado à chave errada em 08/10 (Tiago, 01/12/2026)",
