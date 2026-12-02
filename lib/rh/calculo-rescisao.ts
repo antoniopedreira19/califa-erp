@@ -55,6 +55,62 @@ export function calcularAvos13Rescisao(
 }
 
 /**
+ * Dias de férias gozadas que caem entre o primeiro dia do mês da
+ * rescisão e o dia da rescisão. Serve pra abater do saldo de salário:
+ * o colaborador já recebeu esses dias no lançamento de férias, não
+ * pode cobrar de novo via saldo. Espelha a lógica de
+ * `fn_dias_ferias_na_competencia` — proporcional pra `abono_combinado`
+ * e integral pra `usufruto` — mas com teto em `dataDemissao`, não no
+ * último dia do mês. Só considera lançamentos `aprovado`/`concluido`.
+ */
+export async function calcularDiasFeriasNoSaldo(
+  supabase: SupabaseClient,
+  colaboradorId: string,
+  dataDemissao: string,
+): Promise<number> {
+  const dem = new Date(dataDemissao + "T00:00:00");
+  const primeiroDoMes = new Date(dem.getFullYear(), dem.getMonth(), 1);
+  const primeiroISO = `${primeiroDoMes.getFullYear()}-${String(primeiroDoMes.getMonth() + 1).padStart(2, "0")}-01`;
+
+  const { data: lancs } = await supabase
+    .from("colaboradores_ferias_lancamentos")
+    .select("tipo, dias, dias_abono, data_inicio, data_fim")
+    .eq("colaborador_id", colaboradorId)
+    .in("status", ["aprovado", "concluido"])
+    .in("tipo", ["usufruto", "abono_combinado"])
+    .lte("data_inicio", dataDemissao)
+    .gte("data_fim", primeiroISO);
+
+  if (!lancs || lancs.length === 0) return 0;
+
+  const umDia = 24 * 60 * 60 * 1000;
+  let total = 0;
+  for (const l of lancs) {
+    const ini = new Date((l.data_inicio as string) + "T00:00:00");
+    const fim = new Date((l.data_fim as string) + "T00:00:00");
+
+    const intIni = ini > primeiroDoMes ? ini : primeiroDoMes;
+    const intFim = fim < dem ? fim : dem;
+    if (intIni > intFim) continue;
+
+    const diasNoIntervalo =
+      Math.round((intFim.getTime() - intIni.getTime()) / umDia) + 1;
+    const periodoTotal =
+      Math.round((fim.getTime() - ini.getTime()) / umDia) + 1;
+    if (periodoTotal <= 0) continue;
+
+    const diasFolgaTotal =
+      l.tipo === "abono_combinado"
+        ? Number(l.dias ?? 0) - Number(l.dias_abono ?? 0)
+        : Number(l.dias ?? 0);
+
+    total += Math.round((diasNoIntervalo * diasFolgaTotal) / periodoTotal);
+  }
+
+  return total;
+}
+
+/**
  * Monta o snapshot do cálculo da rescisão. Retorna null se faltar
  * salário vigente (colaborador sem registro em colaboradores_salarios).
  */
@@ -86,7 +142,15 @@ export async function calcularSnapshotRescisao(
   const avosFerias = Number(avosFeriasData ?? 0);
 
   const dem = new Date(dataDemissao + "T00:00:00");
-  const saldoDias = dem.getDate();
+  const diasFeriasNoMes = await calcularDiasFeriasNoSaldo(
+    supabase,
+    colaboradorId,
+    dataDemissao,
+  );
+  // Saldo de salário desconta dias de férias já gozadas no mês. Larissa
+  // demitida em 27/11 com férias 09/10–07/11 = 7 dias de nov em férias
+  // → saldo = 27 - 7 = 20 dias efetivamente trabalhados.
+  const saldoDias = Math.max(0, dem.getDate() - diasFeriasNoMes);
   const avosDecimo = calcularAvos13Rescisao(dataAdmissao, dataDemissao);
 
   const saldoValor = round2((salario / 30) * saldoDias);

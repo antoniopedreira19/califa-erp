@@ -199,6 +199,17 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                   rotulo="Saldo de salário"
                   qtd={`${rescisao.saldo_salario_dias ?? 0} dias`}
                   valor={rescisao.saldo_salario_valor ?? 0}
+                  dica={(() => {
+                    const dem = new Date(
+                      rescisao.data_rescisao + "T00:00:00",
+                    );
+                    const diaDem = dem.getDate();
+                    const desconto =
+                      diaDem - (rescisao.saldo_salario_dias ?? 0);
+                    return desconto > 0
+                      ? `${desconto} dia(s) descontado(s) por férias no mês da rescisão`
+                      : undefined;
+                  })()}
                 />
                 <LinhaVerba
                   rotulo="Férias"
