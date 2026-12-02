@@ -85,6 +85,15 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   );
 
   const podeEditar = rescisao.status === "rascunho";
+  // Anexar distrato/NF é permitido enquanto a rescisão não foi paga nem
+  // cancelada. Depois que o pagamento sai, o estado fica congelado.
+  const podeAnexar =
+    rescisao.status === "rascunho" ||
+    rescisao.status === "enviada_financeiro";
+  // Gerar distrato (download do .docx preenchido) fica disponível
+  // sempre que RH precise de uma cópia — status não trava.
+  const podeGerarDistrato =
+    rescisao.status !== "cancelada" && rescisao.salario_vigente != null;
   const temSnapshot = rescisao.salario_vigente != null;
   const ajusteNum = Number(ajusteValor.replace(",", ".") || "0");
   const liquidoCalc =
@@ -374,7 +383,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                 </span>
               </>
             )}
-            . Agora o financeiro aprova e paga em Contas a Pagar · People.
+            .
           </div>
         )}
         {rescisao.status === "paga" && (
@@ -403,9 +412,9 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
         <CardAnexo
           titulo="Distrato assinado"
           icone={<FileText className="h-4 w-4 text-california-red" />}
-          descricao="Termo de encerramento assinado pelas duas partes. Em breve: gerar automaticamente a partir do modelo."
+          descricao="Termo de encerramento assinado pelas duas partes. Gere o modelo preenchido e anexe aqui depois da assinatura."
           anexo={rescisao.distrato}
-          podeEditar={podeEditar}
+          podeEditar={podeAnexar}
           onUpload={async (file) => {
             const fd = new FormData();
             fd.set("rescisaoId", rescisao.id);
@@ -421,7 +430,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
             removerTermoQuitacao({ rescisaoId: rescisao.id })
           }
           acaoExtra={
-            podeEditar ? (
+            podeGerarDistrato ? (
               <a
                 href={`/api/rescisao/${rescisao.id}/distrato`}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
@@ -445,7 +454,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
           }
           anexo={rescisao.nf}
           podeEditar={
-            podeEditar &&
+            podeAnexar &&
             (rescisao.colaborador.tipo_contratacao === "pj" ||
               rescisao.colaborador.tipo_contratacao === "mei" ||
               rescisao.colaborador.tipo_contratacao === "clt_recibo")
