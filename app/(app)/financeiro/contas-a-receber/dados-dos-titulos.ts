@@ -331,6 +331,7 @@ export function montarTitulosAReceber(e: {
       plano_conta_tipo_id: null,
       plano_conta_subtipo_id: null,
       conta_prevista_id: null,
+      sem_previsao: false,
     };
   });
 
@@ -365,7 +366,8 @@ export function montarTitulosAReceber(e: {
     // O atalho "vencidas" da Home vale para eles também.
     (a) =>
       !e.apenasVencidas ||
-      (a.status === "aprovada" && (a.data_pagamento ?? a.data_prevista_pagamento ?? "") < e.hoje),
+      // O avulso sem data (o a recuperar sem previsão) nunca está vencido.
+      (a.status === "aprovada" && !!(a.data_pagamento ?? a.data_prevista_pagamento) && (a.data_pagamento ?? a.data_prevista_pagamento ?? "") < e.hoje),
   );
   const linhasAvulsas: TituloRow[] = avulsasReceber.map((a) => {
     const baixas = baixasPorAvulsa.get(a.id) ?? [];
@@ -406,6 +408,8 @@ export function montarTitulosAReceber(e: {
       plano_conta_tipo_id: a.plano_conta_tipo_id,
       plano_conta_subtipo_id: a.plano_conta_subtipo_id,
       conta_prevista_id: a.conta_bancaria_prevista_id,
+      // O a recuperar sem previsão (revisão da 290, 02/12/2026): sem data nenhuma.
+      sem_previsao: a.status === "aprovada" && !(a.data_pagamento ?? a.data_prevista_pagamento),
     };
   });
   // A transferência é título (D16), mas sem empresa, sem plano e sem
@@ -484,6 +488,7 @@ export function montarTitulosAReceber(e: {
         plano_conta_tipo_id: null,
         plano_conta_subtipo_id: null,
         conta_prevista_id: null,
+        sem_previsao: false,
       };
     });
   return [...titulosRows, ...linhasAvulsas, ...linhasTransferencias].sort((a, b) =>

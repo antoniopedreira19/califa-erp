@@ -40,6 +40,15 @@ type ItensDaBaixa = EntradaDaBaixaEmLote["itens"];
 const UUID = z.string().uuid();
 const DATA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+/** A previsão da devolução do pagamento a maior é opcional (revisão da 290, 02/12/2026): vazia vira nula. */
+const previsaoOuNula = (v: string | null | undefined): string | null | false => {
+  const t = (v ?? "").trim();
+  if (!t) return null;
+  return DATA.safeParse(t).success ? t : false;
+};
+/** O fim da mensagem: a previsão, ou fora do fluxo de caixa. */
+const quandoVolta = (previsao: string | null) =>
+  previsao ? `previstos para ${ddmm(previsao)}` : "sem previsão de devolução (fora do fluxo de caixa)";
 
 async function gate() {
   const session = await requireSession();
@@ -714,13 +723,15 @@ export async function registrarPagoAMaisPelaLinha(entrada: {
   linhaId: string;
   itens: ItensDaBaixa;
   motivo: string;
-  previsao: string;
+  /** Opcional: sem data, o valor fica a recuperar, fora do fluxo de caixa. */
+  previsao?: string | null;
   lancamentoIds?: string[];
 }): Promise<Resultado> {
   const lancamentoIds = entrada.lancamentoIds ?? [];
+  const previsao = previsaoOuNula(entrada.previsao);
   if (
     !UUID.safeParse(entrada.linhaId).success ||
-    !DATA.safeParse(entrada.previsao).success ||
+    previsao === false ||
     !z.array(UUID).max(500).safeParse(lancamentoIds).success ||
     !Array.isArray(entrada.itens)
   ) {
@@ -741,7 +752,7 @@ export async function registrarPagoAMaisPelaLinha(entrada: {
     p_linha_id: entrada.linhaId,
     p_lancamento_ids: [...lancamentoIds, ...novas],
     p_motivo: motivo,
-    p_previsao: entrada.previsao,
+    p_previsao: previsao,
   });
   revalidar();
   if (error) {
@@ -761,7 +772,7 @@ export async function registrarPagoAMaisPelaLinha(entrada: {
         : `Linha conciliada com ${r.titulo ?? "o título"}.`;
   return {
     ok: true,
-    mensagem: `${inicio} Os ${moedaBr(Number(r.valor ?? 0))} pagos a mais ficam a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, previstos para ${ddmm(entrada.previsao)}.`,
+    mensagem: `${inicio} Os ${moedaBr(Number(r.valor ?? 0))} pagos a mais ficam a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, ${quandoVolta(previsao)}.`,
   };
 }
 
@@ -823,9 +834,11 @@ export async function registrarPagoEmDobroPelaLinha(entrada: {
   linhaId: string;
   lancamentoId: string;
   motivo: string;
-  previsao: string;
+  /** Opcional: sem data, o valor fica a recuperar, fora do fluxo de caixa. */
+  previsao?: string | null;
 }): Promise<Resultado> {
-  if (!UUID.safeParse(entrada.linhaId).success || !UUID.safeParse(entrada.lancamentoId).success || !DATA.safeParse(entrada.previsao).success) {
+  const previsao = previsaoOuNula(entrada.previsao);
+  if (!UUID.safeParse(entrada.linhaId).success || !UUID.safeParse(entrada.lancamentoId).success || previsao === false) {
     return { ok: false, message: "Entrada inválida." };
   }
   const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
@@ -836,7 +849,7 @@ export async function registrarPagoEmDobroPelaLinha(entrada: {
     p_linha_id: entrada.linhaId,
     p_lancamento_id: entrada.lancamentoId,
     p_motivo: motivo,
-    p_previsao: entrada.previsao,
+    p_previsao: previsao,
   });
   revalidar();
   if (error) {
@@ -846,7 +859,7 @@ export async function registrarPagoEmDobroPelaLinha(entrada: {
   const r = (data ?? {}) as { valor?: number; titulo?: string; codigo?: string };
   return {
     ok: true,
-    mensagem: `Linha conciliada como pagamento em dobro da ${r.titulo ?? "título"}. Os ${moedaBr(Number(r.valor ?? 0))} ficam a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, previstos para ${ddmm(entrada.previsao)}.`,
+    mensagem: `Linha conciliada como pagamento em dobro da ${r.titulo ?? "título"}. Os ${moedaBr(Number(r.valor ?? 0))} ficam a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, ${quandoVolta(previsao)}.`,
   };
 }
 
@@ -882,8 +895,9 @@ export async function abaterPagoAMaisPelaLinha(entrada: { linhaId: string; itens
 }
 
 /** Os juros e multa já lançados numa linha conciliada eram pagamento a maior. */
-export async function reclassificarJurosComoPagoAMais(entrada: { linhaId: string; motivo: string; previsao: string }): Promise<Resultado> {
-  if (!UUID.safeParse(entrada.linhaId).success || !DATA.safeParse(entrada.previsao).success) return { ok: false, message: "Entrada inválida." };
+export async function reclassificarJurosComoPagoAMais(entrada: { linhaId: string; motivo: string; previsao?: string | null }): Promise<Resultado> {
+  const previsao = previsaoOuNula(entrada.previsao);
+  if (!UUID.safeParse(entrada.linhaId).success || previsao === false) return { ok: false, message: "Entrada inválida." };
   const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
   if (motivo.length < 5) return { ok: false, message: "Escreva o que aconteceu no pagamento." };
   const g = await gate();
@@ -891,7 +905,7 @@ export async function reclassificarJurosComoPagoAMais(entrada: { linhaId: string
   const { data, error } = await g.supabase.rpc("reclassificar_juros_como_pago_a_mais", {
     p_linha_id: entrada.linhaId,
     p_motivo: motivo,
-    p_previsao: entrada.previsao,
+    p_previsao: previsao,
   });
   revalidar();
   if (error) {
@@ -901,7 +915,7 @@ export async function reclassificarJurosComoPagoAMais(entrada: { linhaId: string
   const r = (data ?? {}) as { valor?: number; codigo?: string };
   return {
     ok: true,
-    mensagem: `Os ${moedaBr(Number(r.valor ?? 0))} saíram de juros e multa e passaram a pagamento a maior, a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}. A conciliação da linha não mudou.`,
+    mensagem: `Os ${moedaBr(Number(r.valor ?? 0))} saíram de juros e multa e passaram a pagamento a maior, a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, ${quandoVolta(previsao)}. A conciliação da linha não mudou.`,
   };
 }
 

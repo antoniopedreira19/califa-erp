@@ -9638,3 +9638,15 @@ muda. Migration `20261202960001` (funções `titulos_pagos_do_mesmo_valor` e
 pop-up `DialogoPagoEmDobro` em `conciliacao/pago-a-mais-dialogos.tsx`. Ver a
 [290](../decisions/290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md).
 
+
+## ⚠️ Nota de 2026-12-02 — previsão da devolução opcional no pagamento a maior (revê a 290)
+
+Nos três caminhos do pagamento a maior (pago a mais, pagamento em dobro e "os
+juros eram pago a mais"), a previsão da devolução passou a ser opcional e abre
+vazia. Sem data, o valor fica a recuperar (Contas a Receber e aba Títulos com
+"sem previsão"), fora do fluxo de caixa e do saldo previsto. Migration
+`20261202960002` (as três funções sem a trava da previsão); ações em
+`conciliacao/actions-dia-a-dia.ts`; pop-ups em `conciliacao/pago-a-mais-dialogos.tsx`;
+`foraDoSaldo` em `lib/financeiro/planilha-de-titulos.ts`; `sem_previsao` em
+`contas-a-receber/dados-dos-titulos.ts`. Ver a
+[290](../decisions/290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md).

@@ -208,6 +208,37 @@ os que vieram num PIX só com o título (PP-00288) já cabiam no pagamento a mai
 de sempre; os que vieram em PIX à parte (PP-00281, PP-00299, PP-00616) entram por
 aqui.
 
+### ⚠️ A previsão da devolução fica opcional (2026-12-02)
+
+A previsão era obrigatória nos três caminhos (pago a mais, pagamento em dobro e
+"os juros eram pago a mais"). Com isso, quem não sabe quando o fornecedor devolve
+punha uma data qualquer, e o valor entrava no fluxo de caixa e no saldo previsto
+como se fosse voltar naquele dia.
+
+Agora o campo é **"Previsão da devolução (opcional)"** e abre vazio:
+
+- **Sem data:** o valor fica a recuperar (aparece em Contas a Receber e na aba
+  Títulos com "—" e "sem previsão"), mas fica **fora do fluxo de caixa** e **fora
+  do saldo previsto** da aba Títulos. Devolução, abatimento e Encerrar continuam
+  iguais.
+- **Com data:** como antes, o valor entra no fluxo de caixa e no saldo previsto
+  nesta data.
+
+O Fluxo de caixa já lê só o período escolhido (`fluxo_caixa_do_periodo`, data do
+evento entre o início e o fim), e o valor a recuperar não tem job, então nada
+sem data aparece lá. Na aba Títulos, a linha sem data não mexe no saldo
+(`foraDoSaldo` em `lib/financeiro/planilha-de-titulos.ts`). Em Contas a
+Receber, sem data não conta como vencido.
+
+Migration `20261202960002_previsao_do_pagamento_a_maior_opcional.sql`: as três
+funções (`registrar_pago_a_mais_pela_linha`, `registrar_pago_em_dobro_pela_linha`
+e `reclassificar_juros_como_pago_a_mais`) iguais às do banco, menos a trava "Informe a previsão da devolução.". Pedido do Tiago em 02/12 ("Sim, as duas"):
+os pagamentos a maior da Abdon e da MH Studios (24/11) não têm data de devolução.
+
+Conferido no Sandbox (Conta Teste, 02/12): linha de −321,45 de 31/10 registrada
+como pagamento em dobro sem data; AV-00020 sem previsão em Contas a Receber e na
+aba Títulos, e o saldo previsto igual antes e depois da linha (R$ 236.345,72).
+
 ## Em aberto
 
 - O recebido a mais de cliente (a mesma ideia do lado da entrada) não entrou: o

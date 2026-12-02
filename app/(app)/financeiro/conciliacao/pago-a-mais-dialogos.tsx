@@ -81,14 +81,29 @@ function Resumo({ linhas }: { linhas: Array<[string, React.ReactNode]> }) {
   );
 }
 
+/** A previsão da devolução é opcional (revisão da 290, 02/12/2026): vazia, o
+ *  valor fica a recuperar como possibilidade, fora do fluxo de caixa. */
 function Previsao({ valor, setValor }: { valor: string; setValor: (s: string) => void }) {
   return (
     <div className="space-y-1.5">
-      <div className="text-xs font-semibold">Previsão da devolução</div>
-      <DatePicker name="previsao_da_devolucao" value={valor} onDateChange={(d) => setValor(iso(d) ?? valor)} className="w-[200px]" />
+      <div className="text-xs font-semibold">
+        Previsão da devolução <span className="font-normal text-muted-foreground">(opcional)</span>
+      </div>
+      <DatePicker name="previsao_da_devolucao" value={valor} onDateChange={(d) => setValor(iso(d) ?? "")} placeholder="Sem previsão" className="w-[200px]" />
+      <p className="text-[11px] text-muted-foreground">
+        {valor
+          ? "O valor a recuperar entra no fluxo de caixa nesta data."
+          : "Sem data, o valor fica a recuperar (para baixar quando voltar, ou encerrar) e não entra no fluxo de caixa."}
+      </p>
     </div>
   );
 }
+
+/** A linha do resumo com a previsão (ou a falta dela). */
+const linhaDaPrevisao = (previsao: string): [string, React.ReactNode] => [
+  "Previsão da devolução",
+  previsao ? ddmmaaaa(previsao) : "sem previsão · fora do fluxo de caixa",
+];
 
 export function DialogoPagoAMais({
   linhaId,
@@ -116,7 +131,7 @@ export function DialogoPagoAMais({
   const excesso = Math.round((Math.abs(banco) - Math.abs(valorDoTitulo)) * 100) / 100;
   const [escolha, setEscolha] = React.useState(MOTIVOS[0]);
   const [texto, setTexto] = React.useState("");
-  const [previsao, setPrevisao] = React.useState(data);
+  const [previsao, setPrevisao] = React.useState("");
   const [gravando, setGravando] = React.useState(false);
   const motivo = motivoDe(escolha, texto);
   const gravar = async () => {
@@ -147,6 +162,7 @@ export function DialogoPagoAMais({
             linhas={[
               ["Baixa do título", `${titulo} · ${formatBRL(Math.abs(valorDoTitulo))}`],
               ["A recuperar do fornecedor", <span key="v" className="font-mono">{formatBRL(excesso)}</span>],
+              linhaDaPrevisao(previsao),
               ["Na DRE", "02 · Pagamento a maior, sem job, até voltar"],
               ["Linha do banco", `${ddmm(data)} · conciliada`],
             ]}
@@ -190,7 +206,7 @@ export function DialogoPagoEmDobro({
   const [erro, setErro] = React.useState<string | null>(null);
   const [escolhido, setEscolhido] = React.useState<string | null>(null);
   const [texto, setTexto] = React.useState("");
-  const [previsao, setPrevisao] = React.useState(data);
+  const [previsao, setPrevisao] = React.useState("");
   const [gravando, setGravando] = React.useState(false);
   React.useEffect(() => {
     let vivo = true;
@@ -271,6 +287,7 @@ export function DialogoPagoEmDobro({
             linhas={[
               ["Título", t ? `${t.tituloRef} · a baixa não muda` : "escolha acima"],
               ["A recuperar do fornecedor", <span key="v" className="font-mono">{formatBRL(Math.abs(banco))}</span>],
+              linhaDaPrevisao(previsao),
               ["Na DRE", "02 · Pagamento a maior, sem job, até voltar"],
               ["Linha do banco", `${ddmm(data)} · conciliada`],
             ]}
@@ -308,7 +325,7 @@ export function DialogoReclassificar({
 }) {
   const [escolha, setEscolha] = React.useState(MOTIVOS[0]);
   const [texto, setTexto] = React.useState("");
-  const [previsao, setPrevisao] = React.useState(data);
+  const [previsao, setPrevisao] = React.useState("");
   const [gravando, setGravando] = React.useState(false);
   const motivo = motivoDe(escolha, texto);
   const gravar = async () => {
@@ -340,6 +357,7 @@ export function DialogoReclassificar({
               ["Sai de", "11 · Despesa com Juros"],
               ["Vai para", "02 · Pagamento a maior, sem job"],
               ["Valor", <span key="v" className="font-mono">{formatBRL(juros)}</span>],
+              linhaDaPrevisao(previsao),
             ]}
           />
         </div>
