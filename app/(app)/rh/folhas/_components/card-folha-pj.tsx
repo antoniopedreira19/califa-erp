@@ -104,13 +104,15 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
 
   // Condições para link "Desaplicar": snapshot aplicado, sem avulsa paga,
   // e TODAS as linhas ainda em rascunho (nenhuma saiu de rascunho).
+  // Desaplicar opera só em rascunhos: aparece enquanto há pelo menos 1
+  // colaborador com desconto aplicado em rascunho (operação é parcial;
+  // linhas já enviadas/aprovadas/pagas ficam intocadas). Trava `avulsa_paga`
+  // continua bloqueando por completo.
   const mostrarDesaplicar =
     beneficios.aplicado &&
     !beneficios.avulsaPaga &&
-    pj.linhasEnviadas === 0 &&
-    pj.linhasAprovadas === 0 &&
-    pj.linhasPagas === 0 &&
-    pj.linhasPendenteCorrecao === 0 &&
+    pj.colaboradoresComDesconto > 0 &&
+    pj.linhasRascunho > 0 &&
     podeEditar &&
     beneficios.fechamentoId !== null;
 
