@@ -10,6 +10,7 @@ import {
   FileText,
   Receipt,
   Info,
+  Download,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -409,17 +410,15 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
             removerTermoQuitacao({ rescisaoId: rescisao.id })
           }
           acaoExtra={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled
-              className="w-full gap-1.5 opacity-60"
-              title="Em breve — preencherá o modelo .docx com os dados do colaborador"
-            >
-              <FileText className="h-3.5 w-3.5" />
-              Gerar distrato (em breve)
-            </Button>
+            podeEditar ? (
+              <a
+                href={`/api/rescisao/${rescisao.id}/distrato`}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Gerar distrato (.docx)
+              </a>
+            ) : null
           }
         />
 

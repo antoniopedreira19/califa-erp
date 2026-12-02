@@ -16,7 +16,7 @@ const nextConfig = {
     // serverComponentsExternalPackages tambem cobre server actions via
     // next-flight-action-entry-loader — evita webpack tentar bundlar
     // deps nativas e reduz cold start.
-    serverComponentsExternalPackages: ["pdfmake", "pdfkit", "docx"],
+    serverComponentsExternalPackages: ["pdfmake", "pdfkit", "docx", "pizzip"],
     // pdfkit carrega Helvetica.cjs/afm/etc por require dinamico; o
     // tracer da Vercel nao segue esses requires e o deploy sobe sem
     // as fontes -> "Cannot find module .../standard-fonts/Helvetica.cjs"
@@ -26,6 +26,10 @@ const nextConfig = {
         "./node_modules/pdfkit/js/data/**/*",
         "./node_modules/pdfkit/js/standard-fonts/**/*",
       ],
+      // Modelo .docx do distrato — lido em runtime pela rota
+      // /api/rescisao/[id]/distrato. Sem isso, deploy da Vercel sobe
+      // sem o arquivo (não é dependência JS, tracer ignora).
+      "/api/rescisao/**": ["./templates/distrato-modelo.docx"],
     },
   },
 };
