@@ -76,14 +76,15 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
 
   // Passo 2: Aplicar benefícios
   //   • locked: nada gerado OU catálogo incompleto
-  //   • current: há rascunho sem desconto aplicado (precisa aplicar/reaplicar)
-  //   • done: snapshot aplicado E nenhum rascunho sem desconto sobrou
-  const temRascunhoSemDesconto = pj.linhasRascunhoSemDesconto > 0;
+  //   • done: snapshot vigente (aplicou). Botão continua clicável pra reaplicar
+  //     idempotentemente em rascunhos sem desconto (ex: colab admitido após o
+  //     aplicar inicial, ou após desaplicar parcial).
+  //   • current: nunca aplicou OU desaplicou totalmente.
   const step2State: "done" | "current" | "locked" = vazioTotal
     ? "locked"
     : catalogoBloqueia
       ? "locked"
-      : beneficios.aplicado && !temRascunhoSemDesconto
+      : beneficios.aplicado
         ? "done"
         : "current";
 
@@ -261,14 +262,15 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
 
             <StepArrow />
 
-            {/* Passo 2: Aplicar benefícios */}
+            {/* Passo 2: Aplicar benefícios — clicável em current (primeira vez)
+                e done (idempotente: reaplica em rascunhos sem desconto). */}
             <BotaoAplicarBeneficiosPJ
               ano={ano}
               mes={mes}
               previewDescontoBeneficios={pj.previewDescontoBeneficios}
               previewQtdVinculos={pj.previewQtdVinculos}
               disabled={
-                step2State !== "current" || !podeEditar
+                step2State === "locked" || !podeEditar
               }
               renderTrigger={({ onClick, pending, disabled }) => (
                 <StepButton
