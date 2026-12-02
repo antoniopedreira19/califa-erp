@@ -11,6 +11,7 @@ import {
 import { roleLabel, tipoContratacaoLabel } from "@/lib/types";
 import type { AppRole, Colaborador, TipoContratacao } from "@/lib/types";
 import { EditarMeusDadosDrawer } from "./editar-meus-dados-drawer";
+import { AvatarPerfil } from "./foto-de-perfil";
 
 type Props = {
   nome: string;
@@ -27,6 +28,8 @@ type Props = {
    */
   colaboradorEditavel: Pick<
     Colaborador,
+    | "id"
+    | "tenant_id"
     | "telefone"
     | "email_pessoal"
     | "cep"
@@ -46,14 +49,9 @@ type Props = {
     | "pix_tipo"
     | "pix_chave"
   > | null;
+  /** URL da foto de perfil (lib/perfil/foto-de-perfil.ts). Null = iniciais. */
+  fotoUrl: string | null;
 };
-
-function iniciais(nome: string): string {
-  const partes = nome.trim().split(/\s+/);
-  if (partes.length === 0) return "?";
-  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
-  return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
-}
 
 function fmtDataLonga(iso: string | null | undefined): string | null {
   if (!iso) return null;
@@ -74,6 +72,7 @@ export function HeroPerfil({
   dataAdmissao,
   empresaPrincipal,
   colaboradorEditavel,
+  fotoUrl,
 }: Props) {
   const [editando, setEditando] = React.useState(false);
   const admissaoFmt = fmtDataLonga(dataAdmissao);
@@ -100,12 +99,7 @@ export function HeroPerfil({
         <div className="relative flex flex-col gap-5 p-6 md:flex-row md:items-start md:justify-between md:p-7">
           {/* Esquerda: avatar + nome + chips */}
           <div className="flex gap-5 min-w-0 flex-1">
-            <div
-              className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-california-red text-2xl font-bold tracking-tight text-white shadow-lg ring-1 ring-white/20"
-              aria-hidden
-            >
-              {iniciais(nome)}
-            </div>
+            <AvatarPerfil nome={nome} foto={fotoUrl} />
 
             <div className="min-w-0 flex-1 flex flex-col gap-3">
               <div className="min-w-0">
@@ -155,6 +149,10 @@ export function HeroPerfil({
         <EditarMeusDadosDrawer
           colaborador={colaboradorEditavel}
           onFechar={() => setEditando(false)}
+          nome={nome}
+          fotoUrl={fotoUrl}
+          colaboradorId={colaboradorEditavel.id}
+          tenantId={colaboradorEditavel.tenant_id}
         />
       )}
     </>

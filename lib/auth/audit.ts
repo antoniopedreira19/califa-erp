@@ -430,6 +430,8 @@ export type AuditAction =
   | "colaborador.criado"
   | "colaborador.editado"
   | "colaborador.editado_pelo_proprio"
+  | "perfil.foto_alterada"
+  | "perfil.foto_removida"
   | "colaborador.inativado"
   | "colaborador.reativado"
   | "colaborador.alocacao_aberta"

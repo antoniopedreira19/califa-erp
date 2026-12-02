@@ -420,3 +420,109 @@ export async function cancelarMinhaSolicitacao(
   revalidatePath("/perfil");
   return { ok: true, id: lanc.id };
 }
+
+// ---------- Server action: foto de perfil ----------
+
+const BUCKET_DOCUMENTOS = "colaboradores-documentos";
+
+/**
+ * Define (ou remove) a foto de perfil da própria pessoa.
+ *
+ * A foto é a mesma do cadastro de boas-vindas: o documento tipo "foto" em
+ * `colaboradores_documentos`, com o atalho em `colaboradores.foto_path`.
+ * O Editar sobe o JPEG recortado com `uploadDocumentoDoMeuPerfil` (que já
+ * registra o documento) e chama esta action com o id do documento novo.
+ *
+ * - `documentoId` preenchido: vira a foto atual; as fotos anteriores da
+ *   pessoa (arquivo e linha) são apagadas, para ficar uma só.
+ * - `documentoId` null: remove a foto (volta às iniciais) e apaga as fotos.
+ *
+ * Só a própria pessoa: o colaborador vem do login da sessão.
+ */
+export async function definirMinhaFotoDePerfil(input: {
+  documentoId: string | null;
+}): Promise<ActionResult> {
+  const session = await requireSession();
+  const supabase = createClient();
+
+  const { data: colab } = await supabase
+    .from("colaboradores")
+    .select("id, tenant_id, foto_path")
+    .eq("user_id", session.profile.id)
+    .eq("tenant_id", session.activeTenant.id)
+    .maybeSingle();
+
+  if (!colab) {
+    return {
+      ok: false,
+      message:
+        "Seu login não está vinculado a um colaborador. Procure o RH para fazer o vínculo.",
+    };
+  }
+
+  const { data: fotos } = await supabase
+    .from("colaboradores_documentos")
+    .select("id, arquivo_path")
+    .eq("tenant_id", colab.tenant_id)
+    .eq("colaborador_id", colab.id)
+    .eq("tipo", "foto");
+  const todas = (fotos ?? []) as Array<{ id: string; arquivo_path: string }>;
+
+  let novoPath: string | null = null;
+  if (input.documentoId) {
+    const nova = todas.find((f) => f.id === input.documentoId);
+    if (!nova) {
+      return { ok: false, message: "Foto não encontrada. Envie de novo." };
+    }
+    novoPath = nova.arquivo_path;
+  }
+
+  // Pela mesma RPC do cadastro de boas-vindas: o RLS de `colaboradores` só
+  // deixa admin/RH atualizarem a linha, e a RPC (security definer, filtrada
+  // por auth.uid()) grava só as chaves enviadas. '' vira null.
+  const { error: updErr } = await supabase.rpc(
+    "atualizar_meu_perfil_colaborador",
+    { p_dados: { foto_path: novoPath ?? "" } },
+  );
+
+  if (updErr) {
+    console.error("[perfil.foto.update]", updErr.message);
+    return {
+      ok: false,
+      message: "Não foi possível salvar a foto: " + updErr.message,
+    };
+  }
+
+  // Fica uma foto só: as anteriores saem (arquivo e linha).
+  const antigas = todas.filter((f) => f.id !== input.documentoId);
+  if (antigas.length > 0) {
+    await supabase.storage
+      .from(BUCKET_DOCUMENTOS)
+      .remove(antigas.map((f) => f.arquivo_path));
+    const { error: delErr } = await supabase
+      .from("colaboradores_documentos")
+      .delete()
+      .in(
+        "id",
+        antigas.map((f) => f.id),
+      );
+    if (delErr) {
+      console.error("[perfil.foto.limpar-antigas]", delErr.message);
+    }
+  }
+
+  await logAuditEvent({
+    acao: novoPath ? "perfil.foto_alterada" : "perfil.foto_removida",
+    tenantId: colab.tenant_id,
+    entidadeTipo: "colaborador",
+    entidadeId: colab.id,
+    metadata: {
+      documento_id: input.documentoId,
+      fotos_apagadas: antigas.length,
+    },
+  });
+
+  // O avatar da barra lateral fica no layout: revalida tudo.
+  revalidatePath("/", "layout");
+  return { ok: true, id: colab.id };
+}

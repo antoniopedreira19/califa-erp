@@ -26,7 +26,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Colaborador } from "@/lib/types";
-import { editarMeuPerfil } from "./actions";
+import { definirMinhaFotoDePerfil, editarMeuPerfil } from "./actions";
+import { uploadDocumentoDoMeuPerfil } from "@/lib/perfil/upload-documento-cliente";
+import { CampoFotoPerfil } from "./foto-de-perfil";
 
 type Props = {
   colaborador: Pick<
@@ -51,6 +53,11 @@ type Props = {
     | "pix_chave"
   >;
   onFechar: () => void;
+  /** Foto de perfil (mesma do cadastro de boas-vindas). */
+  nome: string;
+  fotoUrl: string | null;
+  colaboradorId: string;
+  tenantId: string;
 };
 
 type FormState = {
@@ -78,8 +85,17 @@ function toStr(v: unknown): string {
   return v == null ? "" : String(v);
 }
 
-export function EditarMeusDadosDrawer({ colaborador: c, onFechar }: Props) {
+export function EditarMeusDadosDrawer({
+  colaborador: c,
+  onFechar,
+  nome,
+  fotoUrl,
+  colaboradorId,
+  tenantId,
+}: Props) {
   const router = useRouter();
+  // URL da foto atual, data URL da foto recortada (ainda não salva) ou null.
+  const [fotoNova, setFotoNova] = React.useState<string | null>(fotoUrl);
   const [pending, startTransition] = React.useTransition();
   const [erro, setErro] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<
@@ -111,6 +127,27 @@ export function EditarMeusDadosDrawer({ colaborador: c, onFechar }: Props) {
     setForm((prev) => ({ ...prev, [k]: v }));
   }
 
+  /** Grava a foto (ou a remoção). Devolve a mensagem de erro, ou null. */
+  async function salvarFoto(foto: string | null): Promise<string | null> {
+    if (!foto) {
+      const r = await definirMinhaFotoDePerfil({ documentoId: null });
+      return r.ok ? null : r.message;
+    }
+    const blob = await (await fetch(foto)).blob();
+    const arquivo = new File([blob], "foto-de-perfil.jpg", {
+      type: "image/jpeg",
+    });
+    const up = await uploadDocumentoDoMeuPerfil({
+      tenant_id: tenantId,
+      colaborador_id: colaboradorId,
+      tipo: "foto",
+      arquivo,
+    });
+    if (!up.ok || !up.id) return up.message ?? "Falha ao enviar a foto.";
+    const r = await definirMinhaFotoDePerfil({ documentoId: up.id });
+    return r.ok ? null : r.message;
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErro(null);
@@ -123,6 +160,14 @@ export function EditarMeusDadosDrawer({ colaborador: c, onFechar }: Props) {
         setFieldErrors(res.fieldErrors ?? {});
         return;
       }
+      if (fotoNova !== fotoUrl) {
+        const msg = await salvarFoto(fotoNova);
+        if (msg) {
+          setErro(msg);
+          router.refresh();
+          return;
+        }
+      }
       router.refresh();
       onFechar();
     });
@@ -134,7 +179,7 @@ export function EditarMeusDadosDrawer({ colaborador: c, onFechar }: Props) {
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border shrink-0">
           <DialogTitle className="text-lg">Editar meus dados</DialogTitle>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Atualize contato, endereço e dados bancários. Alterações em dados
+            Atualize foto, contato, endereço e dados bancários. Alterações em dados
             oficiais (CPF, nome, cargo) precisam passar pelo RH.
           </p>
         </DialogHeader>
@@ -149,6 +194,14 @@ export function EditarMeusDadosDrawer({ colaborador: c, onFechar }: Props) {
               <span>{erro}</span>
             </div>
           )}
+
+          <div className="mb-5">
+            <CampoFotoPerfil
+              nome={nome}
+              foto={fotoNova}
+              onChange={setFotoNova}
+            />
+          </div>
 
           <Tabs defaultValue="contato" className="w-full">
             <TabsList className="w-full grid grid-cols-4">
