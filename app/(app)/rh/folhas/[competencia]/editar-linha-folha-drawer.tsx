@@ -661,21 +661,34 @@ function CalculoBreakdown({
 
   const desconto = Number(linha.desconto_beneficios);
   const diasFerias = linha.dias_ferias_mes;
+  const diasTrabalhados = linha.dias_trabalhados_mes;
   const contratual = linha.salario_contratual;
 
   const temDesconto = desconto > 0;
   const temFerias = diasFerias > 0;
+  const temProRataAdmissao = diasTrabalhados < 30 && diasTrabalhados > 0;
 
   const brutoMes = base + desconto; // antes do desconto de benefícios
-  const temBreakdownFerias =
-    temFerias && contratual !== null && contratual > brutoMes;
-  const descontoFerias = temBreakdownFerias
-    ? (contratual as number) - brutoMes
-    : 0;
   const diario = contratual !== null ? contratual / 30 : null;
 
+  // Pro-rata de admissão: dias "perdidos" (30 - trabalhados) × diário
+  const diasPerdidosAdmissao = temProRataAdmissao ? 30 - diasTrabalhados : 0;
+  const descontoAdmissao =
+    temProRataAdmissao && diario !== null
+      ? diasPerdidosAdmissao * diario
+      : 0;
+  const brutoPosAdmissao =
+    contratual !== null ? contratual - descontoAdmissao : brutoMes;
+
+  const temBreakdownFerias =
+    temFerias && contratual !== null && brutoPosAdmissao > brutoMes;
+  const descontoFerias = temBreakdownFerias
+    ? brutoPosAdmissao - brutoMes
+    : 0;
+
   const temAjustes = ajustes.length > 0;
-  const temBlocoHistorico = mostraBlocoContabil && (temDesconto || temFerias);
+  const temBlocoHistorico =
+    mostraBlocoContabil && (temDesconto || temFerias || temProRataAdmissao);
 
   if (!temBlocoHistorico && !temAjustes) {
     return null;
@@ -698,7 +711,7 @@ function CalculoBreakdown({
               {brl.format(contratual)}
             </p>
           </div>
-          {diario !== null && temBreakdownFerias && (
+          {diario !== null && (temBreakdownFerias || temProRataAdmissao) && (
             <div>
               <p className="text-muted-foreground">Diário (/ 30)</p>
               <p className="font-mono font-semibold text-sm mt-0.5">
@@ -711,27 +724,31 @@ function CalculoBreakdown({
 
       {temBlocoHistorico && (
         <div className="space-y-1.5 text-sm">
-          {temBreakdownFerias && (
+          {temProRataAdmissao && (
             <>
               <LinhaCalculo
-                label={`Férias (${diasFerias} dia${diasFerias === 1 ? "" : "s"} × diário)`}
-                valor={-descontoFerias}
+                label={`Admissão/saída (${diasPerdidosAdmissao} dia${diasPerdidosAdmissao === 1 ? "" : "s"} fora × diário)`}
+                valor={-descontoAdmissao}
                 cor="amber"
-              />
-              <LinhaCalculo
-                label="Bruto do mês (pós-férias)"
-                valor={brutoMes}
-                sutil
               />
             </>
           )}
-          {!temBreakdownFerias && (
+          {temBreakdownFerias && (
             <LinhaCalculo
-              label={temFerias ? "Bruto do mês" : "Bruto"}
-              valor={brutoMes}
-              sutil
+              label={`Férias (${diasFerias} dia${diasFerias === 1 ? "" : "s"} × diário)`}
+              valor={-descontoFerias}
+              cor="amber"
             />
           )}
+          <LinhaCalculo
+            label={
+              temBreakdownFerias || temProRataAdmissao
+                ? "Bruto do mês"
+                : "Bruto"
+            }
+            valor={brutoMes}
+            sutil
+          />
           {temDesconto && (
             <LinhaCalculo
               label="Benefícios (operadora)"

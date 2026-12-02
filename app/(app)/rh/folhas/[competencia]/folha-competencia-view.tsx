@@ -67,6 +67,10 @@ export type FolhaLinha = {
     funcao: string;
     tipo_contratacao: TipoContratacao;
     nivel_codigo: string | null;
+    /** ISO date (YYYY-MM-DD). Null quando não cadastrada. */
+    data_admissao: string | null;
+    /** ISO date. Null quando ativo. */
+    data_encerramento: string | null;
   };
   alocacoes: {
     id: string;
@@ -85,6 +89,9 @@ export type FolhaLinha = {
   /** Dias de férias que caíram no mês e foram descontados do salário.
    *  0 quando o colaborador não teve férias nesse mês. */
   dias_ferias_mes: number;
+  /** Dias trabalhados no mês (considera data_admissao e data_encerramento).
+   *  Mês cheio = 30 (divisor fixo CLT). Menor que 30 indica pro-rata. */
+  dias_trabalhados_mes: number;
   /** Salário contratual vigente do colaborador (base PJ; CLT-recibo já é só
    *  a parte "recibo"). Null quando colaborador não tem salário vigente. */
   salario_contratual: number | null;
@@ -467,6 +474,7 @@ export function FolhaCompetenciaView({
                     linhaId={l.id}
                     salarioContratual={l.salario_contratual}
                     diasFerias={l.dias_ferias_mes}
+                    diasTrabalhados={l.dias_trabalhados_mes}
                   />
                 </td>
                 <td className="px-4 py-3">
@@ -744,6 +752,7 @@ function ValorCell({
   linhaId,
   salarioContratual,
   diasFerias,
+  diasTrabalhados,
 }: {
   liquido: number;
   desconto: number;
@@ -751,10 +760,13 @@ function ValorCell({
   linhaId: string;
   salarioContratual: number | null;
   diasFerias: number;
+  diasTrabalhados: number;
 }) {
   // CLT não deve mostrar breakdown — já vem líquido da contabilidade.
   const temDescontoEfetivo = desconto > 0 && origem === "california";
   const temFeriasEfetiva = diasFerias > 0 && origem === "california";
+  const temProRataAdmissao =
+    origem === "california" && diasTrabalhados > 0 && diasTrabalhados < 30;
 
   if (desconto > 0 && origem !== "california") {
     console.warn(
@@ -764,25 +776,35 @@ function ValorCell({
   }
 
   // Caso simples: sem nada a quebrar — mostra só o valor.
-  if (!temDescontoEfetivo && !temFeriasEfetiva) {
+  if (!temDescontoEfetivo && !temFeriasEfetiva && !temProRataAdmissao) {
     return <span className="font-semibold">{brlFmt.format(liquido)}</span>;
   }
 
-  // bruto do mês = líquido + desconto (reverte o desconto de benefícios aplicado)
   const brutoMes = liquido + desconto;
-  // Só mostra "Total" + "Férias" se conseguirmos computar o desconto de férias:
-  // precisa de salarioContratual e deve ser consistente (contratual > brutoMes).
+  const diario =
+    salarioContratual !== null ? salarioContratual / 30 : null;
+  const temContratual = salarioContratual !== null;
+
+  // Desconto de admissão: dias "perdidos" × diário
+  const diasPerdidosAdmissao = temProRataAdmissao ? 30 - diasTrabalhados : 0;
+  const descontoAdmissao =
+    temProRataAdmissao && diario !== null
+      ? diasPerdidosAdmissao * diario
+      : 0;
+
+  // Desconto de férias: só mostra se contratual existe e bate a conta
+  const brutoAposAdmissao = temContratual
+    ? (salarioContratual as number) - descontoAdmissao
+    : brutoMes;
   const temBreakdownFerias =
-    temFeriasEfetiva &&
-    salarioContratual !== null &&
-    salarioContratual > brutoMes;
+    temFeriasEfetiva && temContratual && brutoAposAdmissao > brutoMes;
   const descontoFerias = temBreakdownFerias
-    ? (salarioContratual as number) - brutoMes
+    ? brutoAposAdmissao - brutoMes
     : 0;
 
   return (
     <div className="space-y-0.5 text-right">
-      {temBreakdownFerias ? (
+      {temContratual && (temBreakdownFerias || temProRataAdmissao) ? (
         <>
           <div className="text-xs text-muted-foreground">
             Total{" "}
@@ -790,12 +812,22 @@ function ValorCell({
               {brlFmt.format(salarioContratual as number)}
             </span>
           </div>
-          <div className="text-xs text-amber-700">
-            Férias ({diasFerias}d){" "}
-            <span className="tabular-nums">
-              −{brlFmt.format(descontoFerias)}
-            </span>
-          </div>
+          {temProRataAdmissao && (
+            <div className="text-xs text-amber-700">
+              Pro-rata ({diasTrabalhados}d){" "}
+              <span className="tabular-nums">
+                −{brlFmt.format(descontoAdmissao)}
+              </span>
+            </div>
+          )}
+          {temBreakdownFerias && (
+            <div className="text-xs text-amber-700">
+              Férias ({diasFerias}d){" "}
+              <span className="tabular-nums">
+                −{brlFmt.format(descontoFerias)}
+              </span>
+            </div>
+          )}
         </>
       ) : (
         <div className="text-xs text-muted-foreground">

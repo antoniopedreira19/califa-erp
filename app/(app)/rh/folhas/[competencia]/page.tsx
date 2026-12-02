@@ -50,6 +50,45 @@ function parseCompetencia(chave: string): { ano: number; mes: number } | null {
   return { ano, mes };
 }
 
+/**
+ * Dias trabalhados por um colaborador no mês da competência. Espelho JS da
+ * função SQL `fn_dias_trabalhados_na_competencia`. Regra CLT: mês cheio vale
+ * 30 (divisor fixo) mesmo que o calendário tenha 28 ou 31 dias.
+ */
+function computarDiasTrabalhados(
+  dataAdmissao: string | null,
+  dataEncerramento: string | null,
+  ano: number,
+  mes: number,
+): number {
+  if (!dataAdmissao) return 30;
+  const primeiro = new Date(Date.UTC(ano, mes - 1, 1));
+  const ultimo = new Date(Date.UTC(ano, mes, 0));
+  const ultimoDia = ultimo.getUTCDate();
+  const admissao = new Date(`${dataAdmissao}T00:00:00Z`);
+  const encerramento = dataEncerramento
+    ? new Date(`${dataEncerramento}T00:00:00Z`)
+    : null;
+
+  // Mês inteiro
+  if (
+    admissao <= primeiro &&
+    (encerramento === null || encerramento >= ultimo)
+  ) {
+    return 30;
+  }
+  if (admissao > ultimo) return 0;
+  if (encerramento !== null && encerramento < primeiro) return 0;
+
+  const diaInicio =
+    admissao > primeiro ? admissao.getUTCDate() : 1;
+  const diaFim =
+    encerramento !== null && encerramento <= ultimo
+      ? encerramento.getUTCDate()
+      : ultimoDia;
+  return Math.max(0, diaFim - diaInicio + 1);
+}
+
 function competenciaAnterior(ano: number, mes: number): { ano: number; mes: number } {
   if (mes === 1) return { ano: ano - 1, mes: 12 };
   return { ano, mes: mes - 1 };
@@ -161,7 +200,7 @@ export default async function FolhaCompetenciaPage({
       ? supabase
           .from("colaboradores")
           .select(
-            "id, nome, cpf, funcao, tipo_contratacao, nivel:niveis(codigo)",
+            "id, nome, cpf, funcao, tipo_contratacao, data_admissao, data_encerramento, nivel:niveis(codigo)",
           )
           .in("id", colaboradorIds)
       : Promise.resolve({ data: [] as any[], error: null }),
@@ -331,6 +370,8 @@ export default async function FolhaCompetenciaPage({
       funcao: string;
       tipo_contratacao: string;
       nivel_codigo: string | null;
+      data_admissao: string | null;
+      data_encerramento: string | null;
     }
   >();
   for (const c of ((colaboradoresRes.data ?? []) as any[])) {
@@ -341,6 +382,8 @@ export default async function FolhaCompetenciaPage({
       funcao: c.funcao,
       tipo_contratacao: c.tipo_contratacao,
       nivel_codigo: c.nivel_codigo ?? c.nivel?.codigo ?? null,
+      data_admissao: c.data_admissao ?? null,
+      data_encerramento: c.data_encerramento ?? null,
     });
   }
 
@@ -499,6 +542,8 @@ export default async function FolhaCompetenciaPage({
         funcao: c?.funcao ?? "—",
         tipo_contratacao: (c?.tipo_contratacao ?? "clt") as any,
         nivel_codigo: c?.nivel_codigo ?? null,
+        data_admissao: c?.data_admissao ?? null,
+        data_encerramento: c?.data_encerramento ?? null,
       },
       alocacoes: alocs,
       alocacoes_display: computaAlocacoesDisplay(alocs),
@@ -508,6 +553,12 @@ export default async function FolhaCompetenciaPage({
         salarioContratualPorColab.get(l.colaborador_id) ?? null,
       ajustes: ajustesPorFolha.get(l.id) ?? [],
       nf_anexos: anexosPorColab.get(l.colaborador_id) ?? [],
+      dias_trabalhados_mes: computarDiasTrabalhados(
+        c?.data_admissao ?? null,
+        c?.data_encerramento ?? null,
+        ano,
+        mes,
+      ),
     };
   });
 
