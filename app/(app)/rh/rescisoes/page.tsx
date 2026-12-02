@@ -37,60 +37,53 @@ export default async function RescisoesPage() {
   // Carrega todas as rescisões (todos status) + dados do colaborador.
   // Rescisões canceladas não aparecem no default (tab "Pendentes"), mas
   // continuam acessíveis na tab "Todas" pra auditoria.
-  const { data: rescisoesRaw, error } = await supabase
-    .from("rescisoes")
-    .select(
-      `
+  // Carrega rescisões + flag de distrato anexado (coluna termo_quitacao_path).
+  // A flag de NF anexada vem de query paralela em colaboradores_nf_anexos.
+  const [{ data: rescisoesRaw, error }, { data: nfRows }] = await Promise.all([
+    supabase
+      .from("rescisoes")
+      .select(
+        `
       id,
       status,
       data_rescisao,
-      salario_vigente,
-      saldo_salario_dias,
-      saldo_salario_valor,
-      avos_ferias,
-      valor_ferias,
-      valor_um_terco_ferias,
-      avos_decimo,
-      valor_decimo_terceiro,
-      ajuste_valor,
-      ajuste_motivo,
-      total_bruto,
       total_liquido,
-      conta_avulsa_id,
       enviada_em,
       paga_em,
+      termo_quitacao_path,
+      avos_decimo,
       colaborador:colaboradores!colaborador_id(
         id, nome, cpf, tipo_contratacao, data_admissao
       )
       `,
-    )
-    .eq("tenant_id", tenantId)
-    .order("data_rescisao", { ascending: false })
-    .limit(500);
+      )
+      .eq("tenant_id", tenantId)
+      .order("data_rescisao", { ascending: false })
+      .limit(500),
+    supabase
+      .from("colaboradores_nf_anexos")
+      .select("escopo_id")
+      .eq("tenant_id", tenantId)
+      .eq("escopo_tipo", "rescisao"),
+  ]);
 
   if (error) {
     console.error("[rh.rescisoes.page]", error.message);
   }
 
+  const nfsAnexadas = new Set(
+    (nfRows ?? []).map((r) => r.escopo_id as string),
+  );
+
   type Row = {
     id: string;
     status: RescisaoLinha["status"];
     data_rescisao: string;
-    salario_vigente: string | number | null;
-    saldo_salario_dias: number | null;
-    saldo_salario_valor: string | number | null;
-    avos_ferias: number | null;
-    valor_ferias: string | number | null;
-    valor_um_terco_ferias: string | number | null;
-    avos_decimo: number | null;
-    valor_decimo_terceiro: string | number | null;
-    ajuste_valor: string | number;
-    ajuste_motivo: string | null;
-    total_bruto: string | number | null;
     total_liquido: string | number | null;
-    conta_avulsa_id: string | null;
     enviada_em: string | null;
     paga_em: string | null;
+    termo_quitacao_path: string | null;
+    avos_decimo: number | null;
     colaborador: {
       id: string;
       nome: string;
@@ -106,24 +99,12 @@ export default async function RescisoesPage() {
       id: r.id,
       status: r.status,
       data_rescisao: r.data_rescisao,
-      salario_vigente: r.salario_vigente == null ? null : Number(r.salario_vigente),
-      saldo_salario_dias: r.saldo_salario_dias,
-      saldo_salario_valor:
-        r.saldo_salario_valor == null ? null : Number(r.saldo_salario_valor),
-      avos_ferias: r.avos_ferias,
-      valor_ferias: r.valor_ferias == null ? null : Number(r.valor_ferias),
-      valor_um_terco_ferias:
-        r.valor_um_terco_ferias == null ? null : Number(r.valor_um_terco_ferias),
       avos_decimo: r.avos_decimo,
-      valor_decimo_terceiro:
-        r.valor_decimo_terceiro == null ? null : Number(r.valor_decimo_terceiro),
-      ajuste_valor: Number(r.ajuste_valor ?? 0),
-      ajuste_motivo: r.ajuste_motivo,
-      total_bruto: r.total_bruto == null ? null : Number(r.total_bruto),
       total_liquido: r.total_liquido == null ? null : Number(r.total_liquido),
-      conta_avulsa_id: r.conta_avulsa_id,
       enviada_em: r.enviada_em,
       paga_em: r.paga_em,
+      distrato_anexado: r.termo_quitacao_path != null,
+      nf_anexada: nfsAnexadas.has(r.id),
       colaborador: r.colaborador!,
     }));
 

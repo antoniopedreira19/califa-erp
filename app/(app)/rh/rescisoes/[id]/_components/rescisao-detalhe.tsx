@@ -1,0 +1,515 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  Loader2,
+  Send,
+  RefreshCw,
+  AlertCircle,
+  FileText,
+  Receipt,
+  Info,
+} from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import {
+  rescisaoStatusLabel,
+  tipoContratacaoLabel,
+  type RescisaoStatus,
+  type TipoContratacao,
+} from "@/lib/types";
+import {
+  atualizarAjusteRescisao,
+  recalcularRescisao,
+  enviarRescisaoAoFinanceiro,
+} from "../../actions";
+import {
+  anexarTermoQuitacao,
+  removerTermoQuitacao,
+  baixarTermoQuitacao,
+} from "@/lib/rescisao/termo-quitacao-actions";
+import {
+  anexarNfPorEscopo,
+  baixarNfColaborador,
+  removerNfColaborador,
+} from "@/lib/nf/anexos-actions";
+import { CardAnexo, type AnexoInfo } from "./card-anexo";
+
+export type Rescisao = {
+  id: string;
+  status: RescisaoStatus;
+  data_rescisao: string;
+  salario_vigente: number | null;
+  saldo_salario_dias: number | null;
+  saldo_salario_valor: number | null;
+  avos_ferias: number | null;
+  valor_ferias: number | null;
+  valor_um_terco_ferias: number | null;
+  avos_decimo: number | null;
+  valor_decimo_terceiro: number | null;
+  ajuste_valor: number;
+  ajuste_motivo: string | null;
+  total_bruto: number | null;
+  total_liquido: number | null;
+  enviada_em: string | null;
+  paga_em: string | null;
+  distrato: AnexoInfo;
+  nf: (AnexoInfo & { id: string }) | null;
+  colaborador: {
+    id: string;
+    nome: string;
+    cpf: string | null;
+    tipo_contratacao: TipoContratacao;
+    data_admissao: string;
+  };
+};
+
+const brl = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
+  const router = useRouter();
+  const [salvando, startSalvar] = React.useTransition();
+  const [recalculando, startRecalcular] = React.useTransition();
+  const [enviando, startEnviar] = React.useTransition();
+  const [erro, setErro] = React.useState<string | null>(null);
+  const [ajusteValor, setAjusteValor] = React.useState(
+    rescisao.ajuste_valor > 0 ? rescisao.ajuste_valor.toFixed(2) : "",
+  );
+  const [ajusteMotivo, setAjusteMotivo] = React.useState(
+    rescisao.ajuste_motivo ?? "",
+  );
+
+  const podeEditar = rescisao.status === "rascunho";
+  const temSnapshot = rescisao.salario_vigente != null;
+  const ajusteNum = Number(ajusteValor.replace(",", ".") || "0");
+  const liquidoCalc =
+    (rescisao.total_bruto ?? 0) -
+    (Number.isFinite(ajusteNum) ? ajusteNum : 0);
+
+  const temDistrato = !!rescisao.distrato;
+  const temNf = !!rescisao.nf;
+  const prontoPraEnviar =
+    temSnapshot && liquidoCalc > 0 && temDistrato && temNf;
+
+  function salvarAjuste() {
+    setErro(null);
+    startSalvar(async () => {
+      const r = await atualizarAjusteRescisao({
+        rescisao_id: rescisao.id,
+        ajuste_valor: Number.isFinite(ajusteNum) ? ajusteNum : 0,
+        ajuste_motivo: ajusteMotivo.trim() || null,
+      });
+      if (!r.ok) {
+        setErro(r.message);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  function recalcular() {
+    setErro(null);
+    startRecalcular(async () => {
+      const r = await recalcularRescisao(rescisao.id);
+      if (!r.ok) {
+        setErro(r.message);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  function enviar() {
+    setErro(null);
+    const ajusteMudou =
+      Number(rescisao.ajuste_valor ?? 0) !==
+        (Number.isFinite(ajusteNum) ? ajusteNum : 0) ||
+      (rescisao.ajuste_motivo ?? "") !== ajusteMotivo.trim();
+    startEnviar(async () => {
+      if (ajusteMudou) {
+        const upd = await atualizarAjusteRescisao({
+          rescisao_id: rescisao.id,
+          ajuste_valor: Number.isFinite(ajusteNum) ? ajusteNum : 0,
+          ajuste_motivo: ajusteMotivo.trim() || null,
+        });
+        if (!upd.ok) {
+          setErro(upd.message);
+          return;
+        }
+      }
+      const r = await enviarRescisaoAoFinanceiro(rescisao.id);
+      if (!r.ok) {
+        setErro(r.message);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  const busy = salvando || recalculando || enviando;
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      {/* COLUNA ESQUERDA — breakdown + ajuste + botões */}
+      <div className="space-y-5">
+        <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
+          <div className="flex items-center justify-between">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">
+              {tipoContratacaoLabel(rescisao.colaborador.tipo_contratacao)} ·
+              Salário vigente
+            </p>
+            <StatusBadge status={rescisao.status} />
+          </div>
+          <p className="mt-2 text-2xl font-bold tabular-nums">
+            {brl.format(rescisao.salario_vigente ?? 0)}
+          </p>
+        </div>
+
+        {!temSnapshot ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex gap-3">
+            <AlertCircle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-amber-900">
+                Cálculo pendente
+              </p>
+              <p className="text-sm text-amber-800 mt-1">
+                Esta rescisão nasceu sem salário vigente registrado. Cadastre
+                o salário do colaborador e clique em Recalcular pra montar o
+                cálculo.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-border bg-card shadow-soft overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+                <tr>
+                  <th className="px-5 py-3 text-left">Verba</th>
+                  <th className="px-5 py-3 text-center">Quantidade</th>
+                  <th className="px-5 py-3 text-right">Valor</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                <LinhaVerba
+                  rotulo="Saldo de salário"
+                  qtd={`${rescisao.saldo_salario_dias ?? 0} dias`}
+                  valor={rescisao.saldo_salario_valor ?? 0}
+                />
+                <LinhaVerba
+                  rotulo="Férias"
+                  qtd={`${rescisao.avos_ferias ?? 0} avós`}
+                  valor={rescisao.valor_ferias ?? 0}
+                  dica="Regra dos avós: 12 por período + proporcional do atual (≥ 15 dias)."
+                />
+                <LinhaVerba
+                  rotulo="1/3 férias"
+                  qtd=""
+                  valor={rescisao.valor_um_terco_ferias ?? 0}
+                />
+                <LinhaVerba
+                  rotulo="13º proporcional"
+                  qtd={`${rescisao.avos_decimo ?? 0} meses`}
+                  valor={rescisao.valor_decimo_terceiro ?? 0}
+                />
+              </tbody>
+              <tfoot>
+                <tr className="bg-muted/30 font-medium">
+                  <td className="px-5 py-3" colSpan={2}>
+                    Subtotal bruto
+                  </td>
+                  <td className="px-5 py-3 text-right tabular-nums">
+                    {brl.format(rescisao.total_bruto ?? 0)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
+          <div className="flex items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Ajuste manual (desconto)
+            </p>
+            {!podeEditar && (
+              <span className="text-xs text-muted-foreground">
+                · bloqueado
+              </span>
+            )}
+          </div>
+          <div className="grid gap-3 md:grid-cols-[180px_1fr]">
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">
+                Valor a deduzir
+              </label>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                placeholder="0,00"
+                value={ajusteValor}
+                onChange={(e) => setAjusteValor(e.target.value)}
+                disabled={!podeEditar || busy}
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">
+                Motivo
+              </label>
+              <Input
+                placeholder="ex: plano de saúde, TotalPass, adiantamento..."
+                value={ajusteMotivo}
+                onChange={(e) => setAjusteMotivo(e.target.value)}
+                disabled={!podeEditar || busy}
+                maxLength={180}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+            <Info className="h-3.5 w-3.5" />
+            Entra como subtração no líquido. Benefícios recorrentes ainda
+            viram tema do subsistema de Benefícios — por enquanto é manual.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-california-red/30 bg-california-red/5 p-5">
+          <div className="flex items-baseline justify-between">
+            <p className="text-sm font-semibold uppercase">Total líquido</p>
+            <p className="text-3xl font-bold tabular-nums text-california-red">
+              {brl.format(liquidoCalc)}
+            </p>
+          </div>
+        </div>
+
+        {erro && (
+          <div className="rounded-lg border border-california-red/30 bg-california-red/5 p-3 text-sm text-california-red flex gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            {erro}
+          </div>
+        )}
+
+        {podeEditar && (
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={recalcular}
+              disabled={busy}
+              className="gap-1.5"
+            >
+              {recalculando ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              Recalcular
+            </Button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={salvarAjuste}
+                disabled={busy || !temSnapshot}
+              >
+                {salvando ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  "Salvar rascunho"
+                )}
+              </Button>
+              <Button
+                type="button"
+                onClick={enviar}
+                disabled={busy || !prontoPraEnviar}
+                className="gap-1.5 bg-california-red hover:bg-california-red/90"
+                title={
+                  !prontoPraEnviar
+                    ? "Anexe distrato e NF antes de enviar"
+                    : undefined
+                }
+              >
+                {enviando ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                Enviar ao financeiro
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {podeEditar && (!temDistrato || !temNf) && (
+          <p className="text-xs text-muted-foreground">
+            O botão &ldquo;Enviar ao financeiro&rdquo; só libera com distrato e NF
+            anexados — o financeiro precisa dos dois pra aprovar o pagamento.
+          </p>
+        )}
+
+        {rescisao.status === "enviada_financeiro" && (
+          <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+            Enviada ao financeiro
+            {rescisao.enviada_em && (
+              <>
+                {" "}em{" "}
+                <span className="tabular-nums">
+                  {formatarDataHora(rescisao.enviada_em)}
+                </span>
+              </>
+            )}
+            . Agora o financeiro aprova e paga em Contas a Pagar · People.
+          </div>
+        )}
+        {rescisao.status === "paga" && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+            Rescisão paga
+            {rescisao.paga_em && (
+              <>
+                {" "}em{" "}
+                <span className="tabular-nums">
+                  {formatarDataHora(rescisao.paga_em)}
+                </span>
+              </>
+            )}
+            .
+          </div>
+        )}
+        {rescisao.status === "cancelada" && (
+          <div className="rounded-lg border border-muted bg-muted/30 p-3 text-sm text-muted-foreground">
+            Cancelada — colaborador foi reativado antes do envio.
+          </div>
+        )}
+      </div>
+
+      {/* COLUNA DIREITA — anexos */}
+      <div className="space-y-5">
+        <CardAnexo
+          titulo="Distrato assinado"
+          icone={<FileText className="h-4 w-4 text-california-red" />}
+          descricao="Termo de encerramento assinado pelas duas partes. Em breve: gerar automaticamente a partir do modelo."
+          anexo={rescisao.distrato}
+          podeEditar={podeEditar}
+          onUpload={async (file) => {
+            const fd = new FormData();
+            fd.set("rescisaoId", rescisao.id);
+            fd.set("file", file);
+            return anexarTermoQuitacao(fd);
+          }}
+          onDownload={async () => {
+            const r = await baixarTermoQuitacao({ rescisaoId: rescisao.id });
+            if (!r.ok) return r;
+            return { ok: true, url: r.url, nome: r.arquivo_nome };
+          }}
+          onRemover={async () =>
+            removerTermoQuitacao({ rescisaoId: rescisao.id })
+          }
+          acaoExtra={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled
+              className="w-full gap-1.5 opacity-60"
+              title="Em breve — preencherá o modelo .docx com os dados do colaborador"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Gerar distrato (em breve)
+            </Button>
+          }
+        />
+
+        <CardAnexo
+          titulo="Nota fiscal"
+          icone={<Receipt className="h-4 w-4 text-california-red" />}
+          descricao={
+            rescisao.colaborador.tipo_contratacao === "pj" ||
+            rescisao.colaborador.tipo_contratacao === "mei" ||
+            rescisao.colaborador.tipo_contratacao === "clt_recibo"
+              ? "NF emitida pelo colaborador referente ao total líquido da rescisão."
+              : "Este tipo de contratação não emite NF."
+          }
+          anexo={rescisao.nf}
+          podeEditar={
+            podeEditar &&
+            (rescisao.colaborador.tipo_contratacao === "pj" ||
+              rescisao.colaborador.tipo_contratacao === "mei" ||
+              rescisao.colaborador.tipo_contratacao === "clt_recibo")
+          }
+          onUpload={async (file) =>
+            anexarNfPorEscopo({
+              escopoTipo: "rescisao",
+              escopoId: rescisao.id,
+              file,
+            })
+          }
+          onDownload={async () => {
+            if (!rescisao.nf) return { ok: false, message: "Sem NF anexada." };
+            const r = await baixarNfColaborador(rescisao.nf.id);
+            if (!r.ok) return r;
+            return { ok: true, url: r.url, nome: r.arquivo_nome };
+          }}
+          onRemover={
+            rescisao.nf
+              ? async () => removerNfColaborador(rescisao.nf!.id)
+              : undefined
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: RescisaoStatus }) {
+  const cores: Record<RescisaoStatus, string> = {
+    rascunho: "bg-muted text-muted-foreground",
+    enviada_financeiro: "bg-blue-50 text-blue-700",
+    paga: "bg-emerald-600 text-white",
+    cancelada: "bg-muted text-muted-foreground line-through",
+  };
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${cores[status]}`}
+    >
+      {rescisaoStatusLabel(status)}
+    </span>
+  );
+}
+
+function LinhaVerba({
+  rotulo,
+  qtd,
+  valor,
+  dica,
+}: {
+  rotulo: string;
+  qtd: string;
+  valor: number;
+  dica?: string;
+}) {
+  return (
+    <tr>
+      <td className="px-5 py-3">
+        <p>{rotulo}</p>
+        {dica && <p className="text-xs text-muted-foreground mt-0.5">{dica}</p>}
+      </td>
+      <td className="px-5 py-3 text-center text-muted-foreground">{qtd}</td>
+      <td className="px-5 py-3 text-right font-medium tabular-nums">
+        {brl.format(valor)}
+      </td>
+    </tr>
+  );
+}
+
+function formatarDataHora(iso: string): string {
+  const d = new Date(iso);
+  return (
+    d.toLocaleDateString("pt-BR") +
+    " às " +
+    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+  );
+}

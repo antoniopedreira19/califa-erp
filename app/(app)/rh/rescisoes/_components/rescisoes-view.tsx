@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Search, UserX } from "lucide-react";
+import Link from "next/link";
+import { Search, UserX, CheckCircle2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
@@ -10,27 +11,17 @@ import {
   type RescisaoStatus,
   type TipoContratacao,
 } from "@/lib/types";
-import { DrawerRescisao } from "./drawer-rescisao";
 
 export type RescisaoLinha = {
   id: string;
   status: RescisaoStatus;
   data_rescisao: string;
-  salario_vigente: number | null;
-  saldo_salario_dias: number | null;
-  saldo_salario_valor: number | null;
-  avos_ferias: number | null;
-  valor_ferias: number | null;
-  valor_um_terco_ferias: number | null;
   avos_decimo: number | null;
-  valor_decimo_terceiro: number | null;
-  ajuste_valor: number;
-  ajuste_motivo: string | null;
-  total_bruto: number | null;
   total_liquido: number | null;
-  conta_avulsa_id: string | null;
   enviada_em: string | null;
   paga_em: string | null;
+  distrato_anexado: boolean;
+  nf_anexada: boolean;
   colaborador: {
     id: string;
     nome: string;
@@ -63,9 +54,6 @@ const TABS: Array<{ key: TabKey; label: string; match: RescisaoStatus[] | "all" 
 export function RescisoesView({ linhas }: { linhas: RescisaoLinha[] }) {
   const [tab, setTab] = React.useState<TabKey>("pendentes");
   const [busca, setBusca] = React.useState("");
-  const [linhaAberta, setLinhaAberta] = React.useState<RescisaoLinha | null>(
-    null,
-  );
 
   const contagem = React.useMemo(() => {
     const c: Record<TabKey, number> = {
@@ -149,11 +137,12 @@ export function RescisoesView({ linhas }: { linhas: RescisaoLinha[] }) {
         <div className="rounded-2xl border border-border bg-card shadow-soft overflow-hidden">
           <table className="w-full text-sm">
             <colgroup>
-              <col className="w-[36%]" />
-              <col className="w-[16%]" />
-              <col className="w-[12%]" />
+              <col className="w-[32%]" />
+              <col className="w-[14%]" />
+              <col className="w-[10%]" />
               <col className="w-[8%]" />
-              <col className="w-[16%]" />
+              <col className="w-[14%]" />
+              <col className="w-[10%]" />
               <col className="w-[12%]" />
             </colgroup>
             <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
@@ -163,42 +152,85 @@ export function RescisoesView({ linhas }: { linhas: RescisaoLinha[] }) {
                 <th className="px-5 py-3 text-left">Tipo</th>
                 <th className="px-5 py-3 text-center">Avos 13º</th>
                 <th className="px-5 py-3 text-right">Total líquido</th>
+                <th className="px-5 py-3 text-center">Docs</th>
                 <th className="px-5 py-3 text-left">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {filtradas.map((l) => (
-                <tr
-                  key={l.id}
-                  onClick={() => setLinhaAberta(l)}
-                  className="cursor-pointer hover:bg-muted/30 transition-colors"
-                >
-                  <td className="px-5 py-3">
-                    <p className="font-medium uppercase truncate">
-                      {l.colaborador.nome}
-                    </p>
-                    {l.colaborador.cpf && (
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        {formatarCpf(l.colaborador.cpf)}
+                <tr key={l.id} className="hover:bg-muted/30 transition-colors">
+                  <td className="p-0">
+                    <Link
+                      href={`/rh/rescisoes/${l.id}`}
+                      prefetch={false}
+                      className="block px-5 py-3"
+                    >
+                      <p className="font-medium uppercase truncate">
+                        {l.colaborador.nome}
                       </p>
-                    )}
+                      {l.colaborador.cpf && (
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {formatarCpf(l.colaborador.cpf)}
+                        </p>
+                      )}
+                    </Link>
                   </td>
-                  <td className="px-5 py-3 tabular-nums">
-                    {formatarData(l.data_rescisao)}
+                  <td className="p-0">
+                    <Link
+                      href={`/rh/rescisoes/${l.id}`}
+                      prefetch={false}
+                      className="block px-5 py-3 tabular-nums"
+                    >
+                      {formatarData(l.data_rescisao)}
+                    </Link>
                   </td>
-                  <td className="px-5 py-3 text-muted-foreground">
-                    {tipoContratacaoLabel(l.colaborador.tipo_contratacao)}
+                  <td className="p-0">
+                    <Link
+                      href={`/rh/rescisoes/${l.id}`}
+                      prefetch={false}
+                      className="block px-5 py-3 text-muted-foreground"
+                    >
+                      {tipoContratacaoLabel(l.colaborador.tipo_contratacao)}
+                    </Link>
                   </td>
-                  <td className="px-5 py-3 text-center tabular-nums text-muted-foreground">
-                    {l.avos_decimo ?? "—"}
+                  <td className="p-0">
+                    <Link
+                      href={`/rh/rescisoes/${l.id}`}
+                      prefetch={false}
+                      className="block px-5 py-3 text-center tabular-nums text-muted-foreground"
+                    >
+                      {l.avos_decimo ?? "—"}
+                    </Link>
                   </td>
-                  <td className="px-5 py-3 text-right font-medium tabular-nums">
-                    {l.total_liquido != null
-                      ? brl.format(l.total_liquido)
-                      : "—"}
+                  <td className="p-0">
+                    <Link
+                      href={`/rh/rescisoes/${l.id}`}
+                      prefetch={false}
+                      className="block px-5 py-3 text-right font-medium tabular-nums"
+                    >
+                      {l.total_liquido != null
+                        ? brl.format(l.total_liquido)
+                        : "—"}
+                    </Link>
                   </td>
-                  <td className="px-5 py-3">
-                    <BadgeStatus status={l.status} />
+                  <td className="p-0">
+                    <Link
+                      href={`/rh/rescisoes/${l.id}`}
+                      prefetch={false}
+                      className="flex items-center justify-center gap-1.5 px-5 py-3"
+                    >
+                      <DocBadge ok={l.distrato_anexado} label="Distrato" />
+                      <DocBadge ok={l.nf_anexada} label="NF" />
+                    </Link>
+                  </td>
+                  <td className="p-0">
+                    <Link
+                      href={`/rh/rescisoes/${l.id}`}
+                      prefetch={false}
+                      className="block px-5 py-3"
+                    >
+                      <BadgeStatus status={l.status} />
+                    </Link>
                   </td>
                 </tr>
               ))}
@@ -206,14 +238,28 @@ export function RescisoesView({ linhas }: { linhas: RescisaoLinha[] }) {
           </table>
         </div>
       )}
-
-      <DrawerRescisao
-        linha={linhaAberta}
-        onOpenChange={(open) => {
-          if (!open) setLinhaAberta(null);
-        }}
-      />
     </div>
+  );
+}
+
+function DocBadge({ ok, label }: { ok: boolean; label: string }) {
+  if (ok) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700"
+        title={`${label} anexado`}
+      >
+        <CheckCircle2 className="h-3 w-3" /> {label}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center rounded-full border border-dashed border-muted-foreground/40 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70"
+      title={`${label} pendente`}
+    >
+      {label}
+    </span>
   );
 }
 
@@ -270,7 +316,7 @@ function BadgeStatus({ status }: { status: RescisaoStatus }) {
   };
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${cores[status]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${cores[status]}`}
     >
       {rescisaoStatusLabel(status)}
     </span>

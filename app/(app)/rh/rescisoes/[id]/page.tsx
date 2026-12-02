@@ -1,0 +1,198 @@
+import { redirect, notFound } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft, FileSignature } from "lucide-react";
+import { requireSession } from "@/lib/auth/session";
+import { createClient } from "@/lib/supabase/server";
+import type { RescisaoStatus, TipoContratacao } from "@/lib/types";
+import { RescisaoDetalhe } from "./_components/rescisao-detalhe";
+
+export const dynamic = "force-dynamic";
+
+type RescisaoRow = {
+  id: string;
+  status: RescisaoStatus;
+  data_rescisao: string;
+  salario_vigente: string | number | null;
+  saldo_salario_dias: number | null;
+  saldo_salario_valor: string | number | null;
+  avos_ferias: number | null;
+  valor_ferias: string | number | null;
+  valor_um_terco_ferias: string | number | null;
+  avos_decimo: number | null;
+  valor_decimo_terceiro: string | number | null;
+  ajuste_valor: string | number;
+  ajuste_motivo: string | null;
+  total_bruto: string | number | null;
+  total_liquido: string | number | null;
+  enviada_em: string | null;
+  paga_em: string | null;
+  termo_quitacao_path: string | null;
+  termo_quitacao_nome: string | null;
+  termo_quitacao_tamanho_bytes: number | null;
+  termo_quitacao_uploaded_at: string | null;
+  colaborador: {
+    id: string;
+    nome: string;
+    cpf: string | null;
+    tipo_contratacao: TipoContratacao;
+    data_admissao: string;
+  } | null;
+};
+
+export default async function RescisaoPage({
+  params,
+}: {
+  params: { id: string };
+}) {
+  const session = await requireSession();
+  if (
+    session.activeRole !== "administrador" &&
+    session.activeRole !== "rh" &&
+    session.activeRole !== "financeiro"
+  ) {
+    redirect("/home?reason=sem_permissao_rh");
+  }
+
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+
+  const { data: rescRaw, error } = await supabase
+    .from("rescisoes")
+    .select(
+      `
+      id,
+      status,
+      data_rescisao,
+      salario_vigente,
+      saldo_salario_dias,
+      saldo_salario_valor,
+      avos_ferias,
+      valor_ferias,
+      valor_um_terco_ferias,
+      avos_decimo,
+      valor_decimo_terceiro,
+      ajuste_valor,
+      ajuste_motivo,
+      total_bruto,
+      total_liquido,
+      enviada_em,
+      paga_em,
+      termo_quitacao_path,
+      termo_quitacao_nome,
+      termo_quitacao_tamanho_bytes,
+      termo_quitacao_uploaded_at,
+      colaborador:colaboradores!colaborador_id(
+        id, nome, cpf, tipo_contratacao, data_admissao
+      )
+      `,
+    )
+    .eq("id", params.id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle<RescisaoRow>();
+
+  if (error) {
+    console.error("[rh.rescisoes.detalhe]", error.message);
+  }
+  if (!rescRaw || !rescRaw.colaborador) {
+    notFound();
+  }
+
+  // NF anexada pra essa rescisão (escopo='rescisao', escopo_id=rescisao.id).
+  const { data: nfRow } = await supabase
+    .from("colaboradores_nf_anexos")
+    .select(
+      "id, arquivo_path, arquivo_nome, arquivo_tamanho_bytes, uploaded_at",
+    )
+    .eq("tenant_id", tenantId)
+    .eq("colaborador_id", rescRaw.colaborador.id)
+    .eq("escopo_tipo", "rescisao")
+    .eq("escopo_id", rescRaw.id)
+    .maybeSingle();
+
+  const rescisao = {
+    id: rescRaw.id,
+    status: rescRaw.status,
+    data_rescisao: rescRaw.data_rescisao,
+    salario_vigente:
+      rescRaw.salario_vigente == null ? null : Number(rescRaw.salario_vigente),
+    saldo_salario_dias: rescRaw.saldo_salario_dias,
+    saldo_salario_valor:
+      rescRaw.saldo_salario_valor == null
+        ? null
+        : Number(rescRaw.saldo_salario_valor),
+    avos_ferias: rescRaw.avos_ferias,
+    valor_ferias:
+      rescRaw.valor_ferias == null ? null : Number(rescRaw.valor_ferias),
+    valor_um_terco_ferias:
+      rescRaw.valor_um_terco_ferias == null
+        ? null
+        : Number(rescRaw.valor_um_terco_ferias),
+    avos_decimo: rescRaw.avos_decimo,
+    valor_decimo_terceiro:
+      rescRaw.valor_decimo_terceiro == null
+        ? null
+        : Number(rescRaw.valor_decimo_terceiro),
+    ajuste_valor: Number(rescRaw.ajuste_valor ?? 0),
+    ajuste_motivo: rescRaw.ajuste_motivo,
+    total_bruto:
+      rescRaw.total_bruto == null ? null : Number(rescRaw.total_bruto),
+    total_liquido:
+      rescRaw.total_liquido == null ? null : Number(rescRaw.total_liquido),
+    enviada_em: rescRaw.enviada_em,
+    paga_em: rescRaw.paga_em,
+    distrato: rescRaw.termo_quitacao_path
+      ? {
+          nome: rescRaw.termo_quitacao_nome ?? "distrato.pdf",
+          tamanho_bytes: rescRaw.termo_quitacao_tamanho_bytes ?? 0,
+          uploaded_at: rescRaw.termo_quitacao_uploaded_at,
+        }
+      : null,
+    nf: nfRow
+      ? {
+          id: nfRow.id as string,
+          nome: (nfRow.arquivo_nome as string) ?? "nf.pdf",
+          tamanho_bytes: (nfRow.arquivo_tamanho_bytes as number) ?? 0,
+          uploaded_at: nfRow.uploaded_at as string,
+        }
+      : null,
+    colaborador: rescRaw.colaborador,
+  };
+
+  return (
+    <div className="space-y-6 max-w-[1480px] mx-auto">
+      <div className="flex items-center gap-3">
+        <Link
+          href="/rh/rescisoes"
+          prefetch={false}
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Voltar
+        </Link>
+      </div>
+
+      <header className="flex items-start gap-3">
+        <div className="rounded-lg bg-california-red/10 p-2 mt-0.5">
+          <FileSignature className="h-5 w-5 text-california-red" />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold uppercase">
+            {rescisao.colaborador.nome}
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Rescisão de {formatarData(rescisao.data_rescisao)} · Admissão em{" "}
+            {formatarData(rescisao.colaborador.data_admissao)}
+          </p>
+        </div>
+      </header>
+
+      <RescisaoDetalhe rescisao={rescisao} />
+    </div>
+  );
+}
+
+function formatarData(iso: string): string {
+  const [ano, mes, dia] = iso.split("-");
+  if (!ano || !mes || !dia) return iso;
+  return `${dia}/${mes}/${ano}`;
+}
