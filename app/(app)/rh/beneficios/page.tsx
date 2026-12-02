@@ -111,7 +111,8 @@ export default async function BeneficiosPage({
             modoCusteio,
           })
         : Promise.resolve([]),
-      tab === "catalogo"
+      // Catálogo completo em quadro e catálogo: no quadro é pro modal de Novo
+      tab === "catalogo" || tab === "quadro"
         ? listarBeneficiosCompletos({ tenantId: session.activeTenant.id })
         : Promise.resolve([]),
       tab === "fechamentos"
@@ -145,6 +146,7 @@ export default async function BeneficiosPage({
           tab === "quadro" ? (
             <BotaoAdicionarBeneficiario
               colaboradores={colaboradoresParaPicker}
+              catalogo={catalogoCompleto.filter((b) => b.ativo)}
               ano={ano}
               mes={mes}
             />
