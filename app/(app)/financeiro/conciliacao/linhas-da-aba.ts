@@ -303,6 +303,7 @@ export function linhaAPagar(t: TituloAPagar, ctx: ContextoDasLinhas): Linha {
     status,
     cartaoPrevisto,
     editaData: EDITA_DATA_A_PAGAR.has(t.origem),
+    foraDoSaldo: false,
     urgente: t.urgente && !pago ? { justificativa: t.urgente_justificativa } : null,
     avisoDaContraparte: t.cadastro_do_fornecedor_mudou
       ? "Os dados de pagamento do fornecedor mudaram depois desta PP. Ela continua valendo pelos dados que estão no documento dela; o cadastro novo vale para as próximas."
@@ -377,7 +378,7 @@ export function linhaAReceber(t: TituloAReceber, ctx: ContextoDasLinhas): Linha 
         ...(t.jobs.length > 1 ? [`agrupada · ${t.jobs.length} jobs`] : []),
       ]
     : t.codigo_avulsa && !transferencia
-      ? [t.codigo_avulsa]
+      ? [t.codigo_avulsa, ...(t.sem_previsao ? ["sem previsão"] : [])]
       : [];
   const job =
     t.jobs.length > 0
@@ -393,8 +394,9 @@ export function linhaAReceber(t: TituloAReceber, ctx: ContextoDasLinhas): Linha 
     t,
     chave,
     origem: nota ? "nf" : transferencia ? "transferencia" : t.origem === "rendimento" ? "rendimento" : "recebimento_avulso",
-    dataPrevista: t.data_previsao_recebimento,
-    vencimento: t.data_vencimento,
+    // O a recuperar sem previsão fica sem data: a coluna mostra "—" e nada vence.
+    dataPrevista: t.sem_previsao ? null : t.data_previsao_recebimento,
+    vencimento: t.sem_previsao ? null : t.data_vencimento,
     pagoEm: pago ? t.pago_em ?? t.data_previsao_recebimento : null,
     entra: !transferencia,
     transferencia: pernas
@@ -426,6 +428,7 @@ export function linhaAReceber(t: TituloAReceber, ctx: ContextoDasLinhas): Linha 
     cartaoPrevisto: null,
     // O lápis "Editar previsão de recebimento" só existe na nota.
     editaData: nota,
+    foraDoSaldo: t.sem_previsao,
     urgente: null,
     avisoDaContraparte: null,
     situacaoDaVerba: null,
@@ -491,6 +494,7 @@ export function linhaDeImposto(t: ImpostoDaLista, ctx: ContextoDasLinhas): Linha
     status,
     cartaoPrevisto: null,
     editaData: false,
+    foraDoSaldo: false,
     urgente: null,
     avisoDaContraparte: null,
     situacaoDaVerba: null,

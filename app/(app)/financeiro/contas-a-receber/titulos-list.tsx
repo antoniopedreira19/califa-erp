@@ -167,6 +167,11 @@ export interface TituloRow {
   plano_conta_subtipo_id: string | null;
   /** Rendimento: a conta de aplicação, travada na baixa. */
   conta_prevista_id: string | null;
+  /** O recebimento avulso sem data nenhuma (o valor a recuperar do pagamento
+   *  a maior sem previsão, revisão da 290 de 02/12/2026): a lista mostra "—",
+   *  e ele fica fora do saldo previsto e das vencidas. `false` na nota e na
+   *  transferência. */
+  sem_previsao: boolean;
 }
 
 interface Props {

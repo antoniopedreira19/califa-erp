@@ -60,7 +60,7 @@
  */
 
 import * as React from "react";
-import { AlertCircle, ArrowDown, Check, CheckCheck, ChevronDown, ChevronRight, CircleSlash, FilePlus2, HandCoins, Link2, ListChecks, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Save, Search, Undo2, Wand2, X } from "lucide-react";
+import { AlertCircle, ArrowDown, Check, CheckCheck, ChevronDown, ChevronRight, CircleSlash, Copy, FilePlus2, HandCoins, Link2, ListChecks, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Save, Search, Undo2, Wand2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -75,7 +75,7 @@ import { celulasDoItem } from "./fila-linhas";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
 import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
 import type { ValorARecuperar } from "./a-recuperar-dados";
-import { DialogoEncerrar, DialogoPagoAMais, DialogoReclassificar } from "./pago-a-mais-dialogos";
+import { DialogoEncerrar, DialogoPagoAMais, DialogoPagoEmDobro, DialogoReclassificar } from "./pago-a-mais-dialogos";
 import { EditarDataPagamentoDialog } from "../contas-a-pagar/editar-data-pagamento-dialog";
 import { EditarPrevisaoDialog } from "../contas-a-receber/editar-previsao-dialog";
 import { naOrdemDoExtrato, saldosDoExtrato, type SaldoBase } from "@/lib/conciliacao/dia-a-dia";
@@ -1129,6 +1129,8 @@ export function TabelaDeComposicoes({
   const [movendo, setMovendo] = React.useState<{ destino: Comp; id: string; trocarDe: string | null } | null>(null);
   /** A linha de entrada com o "Recebimento antes da NF" aberto (decisão 262, D11). */
   const [recebidoAntes, setRecebidoAntes] = React.useState<Comp | null>(null);
+  // O título pago duas vezes em dois PIX (estende a 290, 02/12/2026).
+  const [emDobro, setEmDobro] = React.useState<Comp | null>(null);
   // O plano de contas para o centro de custo na linha (16/11/2026), lido uma vez.
   const [plano, setPlano] = React.useState<PlanoDeContas | null>(null);
   React.useEffect(() => {
@@ -1520,6 +1522,7 @@ export function TabelaDeComposicoes({
       onUsar={() => usar(c)}
       onDispensar={() => editar(c, [])}
       onRecebidoAntes={() => setRecebidoAntes(c)}
+      onEmDobro={() => setEmDobro(c)}
       pedeABaixa={semUmClique.has(c.r.mov.id)}
       motivoDoCompletar={semUmClique.has(c.r.mov.id) ? motivoDoCompletar(c) : null}
       onCentro={(id, centro) => editarCentro(c, id, centro)}
@@ -1718,6 +1721,20 @@ export function TabelaDeComposicoes({
           andamento={andamento}
           onFechar={() => !andamento && setResumo(false)}
           onConfirmar={conciliarTudo}
+        />
+      )}
+
+      {emDobro && (
+        <DialogoPagoEmDobro
+          linhaId={emDobro.r.mov.id}
+          data={emDobro.r.mov.data}
+          banco={emDobro.r.mov.valor}
+          onFechar={() => setEmDobro(null)}
+          onFeito={(m) => {
+            tirarAcerto(emDobro.r.mov.id);
+            avisarOk(m);
+          }}
+          onErro={avisar}
         />
       )}
 
@@ -2991,6 +3008,7 @@ function LinhaDoBanco({
   onUsar,
   onDispensar,
   onRecebidoAntes,
+  onEmDobro,
   pedeABaixa,
   motivoDoCompletar,
   onCentro,
@@ -3017,6 +3035,8 @@ function LinhaDoBanco({
   onDispensar: () => void;
   /** O "Recebimento antes da NF" do ⋯ da linha de entrada (decisão 262, D11). */
   onRecebidoAntes: () => void;
+  /** O "Pagamento em dobro" do ⋯ da linha de saída: o título já pago em outro PIX (estende a 290). */
+  onEmDobro: () => void;
   /** Acertada, mas não vai no "Conciliar tudo": pede a baixa completa (centro de custo, retenção, mútuo). */
   pedeABaixa: boolean;
   /** Por que pede (a dica do "Completar"). */
@@ -3050,6 +3070,8 @@ function LinhaDoBanco({
     { rotulo: "Lançar avulso", icone: FilePlus2, onClick: () => p.acoes.lancarAvulso(r) },
     // Decisão 262, D11: o recebimento antes da NF direto da linha de entrada.
     ...(r.mov.valor > 0 ? [{ rotulo: "Recebimento antes da NF", icone: HandCoins, onClick: onRecebidoAntes }] : []),
+    // O título pago duas vezes em dois PIX: esta linha inteira fica a recuperar (estende a 290, 02/12/2026).
+    ...(r.mov.valor < 0 ? [{ rotulo: "Pagamento em dobro", icone: Copy, onClick: onEmDobro }] : []),
     { rotulo: "Criar uma regra para este histórico", icone: Wand2, onClick: () => p.acoes.criarRegra(r) },
     ...(c.editada ? [{ rotulo: "Desfazer o acerto desta linha", dica: "A linha volta a ficar sem lançamento, com a sugestão do sistema.", icone: RotateCcw, onClick: onDesfazerEdicao }] : []),
     { rotulo: "Ignorar esta linha", icone: CircleSlash, onClick: () => p.acoes.ignorar(r), perigo: true },

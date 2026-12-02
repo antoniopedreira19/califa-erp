@@ -58,6 +58,7 @@ function linha(p: Partial<LinhaDaPlanilha> & { chave: string }): LinhaDaPlanilha
     status: "a_pagar",
     cartaoPrevisto: null,
     editaData: true,
+    foraDoSaldo: false,
     urgente: null,
     avisoDaContraparte: null,
     situacaoDaVerba: null,
@@ -284,6 +285,14 @@ const comSemData = [
   linha({ chave: "hoje", dataPrevista: HOJE }),
   linha({ chave: "vencido", dataPrevista: "2026-09-30" }),
 ];
+
+test("o valor a recuperar sem previsão fica fora do saldo previsto (revisão da 290, 02/12/2026)", () => {
+  const aRecuperar = linha({ chave: "receber|avulso|ar", lado: "receber", entra: true, dataPrevista: null, vencimento: null, foraDoSaldo: true });
+  assert.equal(efeitoNaConta(aRecuperar, CONTA), 0);
+  const r = comSaldoPrevisto([aRecuperar, linha({ chave: "pagar|pp|1" })], 1_000, CONTA, HOJE);
+  assert.deepEqual(r.map((l) => [l.chave, l.saldo]), [["pagar|pp|1", 900], ["receber|avulso|ar", 900]]);
+  assert.deepEqual(situacaoDaData(aRecuperar, HOJE), { tipo: "em_dia" });
+});
 
 test("o sem data prevista entra no dia de hoje, depois dos datados do dia, e o saldo o desconta hoje", () => {
   assert.deepEqual(

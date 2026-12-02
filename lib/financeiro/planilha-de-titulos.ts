@@ -168,6 +168,10 @@ export interface LinhaDaPlanilha {
   /** O lápis da data prevista: só onde ele grava (PP, avulso, recorrência,
    *  folha e a nota a receber — decisão 195, D1). */
   editaData: boolean;
+  /** Fica fora do saldo previsto (e sem data na coluna): o valor a recuperar
+   *  do pagamento a maior sem previsão de devolução (revisão da 290,
+   *  02/12/2026). `false` em todo o resto. */
+  foraDoSaldo: boolean;
   /** A PP urgente (decisão 077), com a justificativa da aprovação, enquanto
    *  não paga. */
   urgente: { justificativa: string | null } | null;
@@ -196,7 +200,7 @@ export function r2(n: number): number {
 /** O que a linha faz com o saldo da conta: + entra, − sai, 0 não mexe
  *  nela (já paga, de outra conta). */
 export function efeitoNaConta(l: LinhaDaPlanilha, contaId: string): number {
-  if (l.pagoEm || l.status === "cancelado") return 0;
+  if (l.pagoEm || l.status === "cancelado" || l.foraDoSaldo) return 0;
   const v = l.valor.conta;
   if (l.transferencia) {
     if (l.transferencia.origemContaId === contaId) return -v;

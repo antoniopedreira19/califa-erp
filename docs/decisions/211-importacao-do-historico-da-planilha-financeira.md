@@ -2248,3 +2248,30 @@ perto de zero quando tudo entrar.
   na véspera do início: BB + Rende Fácil e Hitlab + ContaMax em zero; Santander
   California + ContaMax em −R$ 11.063,54 (a PP-388, mais R$ 2,46 de centavos) e
   GoCrazy + ContaMax em −R$ 1.200,10 (a PP-136), as duas à espera do GP.
+- **As sete contas sem saldo do banco começam em 03/11 (01/12/2026, Tiago: "Sim,
+  com a planilha"):** XP California, XP GoCrazy, Bradesco California, Paypal
+  California, BB GoCrazy, BB Americas e Fundo Fixo California tinham saldo
+  inicial R$ 0,00 sem conferir o banco, início em 11/09 ou 01/10 e nenhum
+  extrato no sistema; o saldo delas saía errado (XP California −R$ 1,65 mi, XP
+  GoCrazy −R$ 2,50 mi). Em 02/11, o saldo da própria planilha (Fin de 01/12)
+  bate no centavo com o do sistema em seis delas, e a migration 20261201980003
+  passa as sete a começar em 03/11 com esse saldo, como as outras oito. O valor
+  é da planilha; o extrato, quando chegar, confirma. No Paypal, a baixa da
+  parcela 3 da NF 6539 (16/09) contava junto com a linha da planilha do mesmo
+  dia; com o início em 03/11, ela foi ligada à linha pela tela, e o Paypal
+  fecha em R$ 0,01 (centavo da planilha). As quinze contas fecham na véspera do
+  início, menos a PP-388 e a PP-136, à espera do GP.
+- **PP-388 e PP-136 regularizadas (01–02/12/2026, Tiago: "Pode enviar e aprovar
+  diretamente pelo sistema com o meu usuário" e "Sim, aprovar fora do
+  cadastro, mas depois da aprovação coloque como o método de pagamento pix"):**
+  as duas tinham sido pagas pelo banco e estavam "geradas". A PP-136 (frete,
+  R$ 1.200,00) foi enviada, aprovada com a NF 102 e baixada pelo histórico em
+  08/10; o PIX de R$ 2.400,00 do dia ficou conciliado com ela e a PP-137. A
+  PP-388 (ingressos do Baile MASP, R$ 11.066,00) teve o vencimento atualizado
+  para passar no prazo de envio, foi enviada, aprovada fora do cadastro com a
+  NF 01, forma de pagamento PIX, e baixada em 06/10 pelas duas linhas da
+  planilha (dois PIX, de R$ 9.054,00 e R$ 2.012,00). Os dois PIX seguem
+  pendentes na conciliação: a tela não concilia duas linhas do banco com uma
+  baixa só. Com isso, as quinze contas fecham na véspera do início (centavos
+  na Santander California, R$ 2,46, e na GoCrazy, R$ 0,10). Daqui em diante,
+  todo pagamento passa pelo sistema (Tiago).
