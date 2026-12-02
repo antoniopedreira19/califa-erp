@@ -75,7 +75,6 @@ export default async function BeneficiosPage({
   const ano = Number(searchParams.ano) || hoje.getFullYear();
   const mes = Number(searchParams.mes) || hoje.getMonth() + 1;
   const tab: Tab = normalizarTab(searchParams.tab);
-  const busca = searchParams.busca?.trim() || undefined;
   const beneficioId = searchParams.beneficioId?.trim() || undefined;
   const modoCusteio = normalizarModo(searchParams.modoCusteio);
 
@@ -106,7 +105,6 @@ export default async function BeneficiosPage({
             tenantId: session.activeTenant.id,
             ano,
             mes,
-            busca,
             beneficioId,
             modoCusteio,
           })
@@ -185,7 +183,6 @@ export default async function BeneficiosPage({
       {tab === "quadro" && (
         <div className="space-y-6">
           <FiltrosQuadro
-            busca={busca}
             beneficioId={beneficioId}
             modoCusteio={modoCusteio}
             ano={ano}

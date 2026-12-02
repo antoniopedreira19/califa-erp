@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useState, useTransition, useEffect } from "react";
-import { Search, X } from "lucide-react";
+import { useTransition } from "react";
+import { X } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -37,14 +37,12 @@ const MESES = [
 const SENTINEL = "__todos__";
 
 export function FiltrosQuadro({
-  busca: buscaInicial,
   beneficioId,
   modoCusteio,
   ano,
   mes,
   beneficios,
 }: {
-  busca?: string;
   beneficioId?: string;
   modoCusteio?: string;
   ano: number;
@@ -55,25 +53,9 @@ export function FiltrosQuadro({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
-  const [busca, setBusca] = useState<string>(buscaInicial ?? "");
 
   const anoAtual = new Date().getFullYear();
   const anos = [anoAtual - 2, anoAtual - 1, anoAtual, anoAtual + 1];
-
-  useEffect(() => {
-    const atual = searchParams.get("busca") ?? "";
-    if (busca === atual) return;
-    const timer = setTimeout(() => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (busca) params.set("busca", busca);
-      else params.delete("busca");
-      startTransition(() => router.push(`${pathname}?${params.toString()}`));
-    }, 300);
-    return () => clearTimeout(timer);
-    // searchParams omitido de propósito: usamos .get apenas pra comparação.
-    // Adicionar causa loop quando o próprio router.push atualiza searchParams.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busca]);
 
   function setParam(chave: string, valor: string | number | undefined) {
     const params = new URLSearchParams(searchParams.toString());
@@ -85,12 +67,10 @@ export function FiltrosQuadro({
     startTransition(() => router.push(`${pathname}?${params.toString()}`));
   }
 
-  const temFiltroAtivo = Boolean(busca || beneficioId || modoCusteio);
+  const temFiltroAtivo = Boolean(beneficioId || modoCusteio);
 
   function limparTodos() {
-    setBusca("");
     const params = new URLSearchParams(searchParams.toString());
-    params.delete("busca");
     params.delete("beneficioId");
     params.delete("modoCusteio");
     startTransition(() => router.push(`${pathname}?${params.toString()}`));
@@ -98,17 +78,6 @@ export function FiltrosQuadro({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <div className="relative min-w-[220px] max-w-sm flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          type="text"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar por nome"
-          className="h-9 w-full rounded-md border border-border bg-background pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-california-red/20"
-        />
-      </div>
-
       <Select
         value={beneficioId ?? SENTINEL}
         onValueChange={(v) => setParam("beneficioId", v)}

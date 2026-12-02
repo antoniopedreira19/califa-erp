@@ -142,9 +142,16 @@ export function BotaoAdicionarBeneficiario({
                 anoDefault={ano}
                 mesDefault={mes}
                 onVoltar={voltar}
-                onCriado={() => {
+                onCriado={(compAno, compMes) => {
                   setAberto(false);
-                  router.refresh();
+                  // Navega pra tela do colaborador: mais rapido que refresh
+                  // da lista principal (que faz 4+ queries pesadas).
+                  const params = new URLSearchParams();
+                  params.set("ano", String(compAno));
+                  params.set("mes", String(compMes));
+                  router.push(
+                    `/rh/beneficios/colaborador/${colabEscolhido.id}?${params.toString()}`,
+                  );
                 }}
               />
             )
@@ -366,7 +373,7 @@ function StepConfigurar({
   anoDefault: number;
   mesDefault: number;
   onVoltar: () => void;
-  onCriado: () => void;
+  onCriado: (ano: number, mes: number) => void;
 }) {
   const [loading, setLoading] = useState(true);
   const [dataNascimento, setDataNascimento] = useState<string | null>(null);
@@ -502,7 +509,7 @@ function StepConfigurar({
           return;
         }
       }
-      onCriado();
+      onCriado(compAno, compMes);
     });
   }
 
