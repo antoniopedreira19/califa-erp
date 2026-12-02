@@ -2261,3 +2261,17 @@ perto de zero quando tudo entrar.
   dia; com o início em 03/11, ela foi ligada à linha pela tela, e o Paypal
   fecha em R$ 0,01 (centavo da planilha). As quinze contas fecham na véspera do
   início, menos a PP-388 e a PP-136, à espera do GP.
+- **PP-388 e PP-136 regularizadas (01–02/12/2026, Tiago: "Pode enviar e aprovar
+  diretamente pelo sistema com o meu usuário" e "Sim, aprovar fora do
+  cadastro, mas depois da aprovação coloque como o método de pagamento pix"):**
+  as duas tinham sido pagas pelo banco e estavam "geradas". A PP-136 (frete,
+  R$ 1.200,00) foi enviada, aprovada com a NF 102 e baixada pelo histórico em
+  08/10; o PIX de R$ 2.400,00 do dia ficou conciliado com ela e a PP-137. A
+  PP-388 (ingressos do Baile MASP, R$ 11.066,00) teve o vencimento atualizado
+  para passar no prazo de envio, foi enviada, aprovada fora do cadastro com a
+  NF 01, forma de pagamento PIX, e baixada em 06/10 pelas duas linhas da
+  planilha (dois PIX, de R$ 9.054,00 e R$ 2.012,00). Os dois PIX seguem
+  pendentes na conciliação: a tela não concilia duas linhas do banco com uma
+  baixa só. Com isso, as quinze contas fecham na véspera do início (centavos
+  na Santander California, R$ 2,46, e na GoCrazy, R$ 0,10). Daqui em diante,
+  todo pagamento passa pelo sistema (Tiago).
