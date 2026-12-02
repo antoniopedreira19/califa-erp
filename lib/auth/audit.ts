@@ -437,6 +437,7 @@ export type AuditAction =
   | "colaborador.salario_mudou"
   | "colaborador.salario_corrigido"
   | "colaborador.dados_bancarios_editados"
+  | "colaborador.info_pessoais_editadas"
   // Vínculos trabalhistas (subsistema 70-vinculos-colaborador). Trocas
   // de modalidade (CLT ↔ PJ), encerramento formal, reingresso.
   | "colaborador.vinculo_criado"

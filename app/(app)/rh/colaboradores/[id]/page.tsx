@@ -13,6 +13,10 @@ import type {
   Nivel,
 } from "@/lib/types";
 import { CardDados } from "./card-dados";
+import { CardInformacoesPessoais } from "./card-informacoes-pessoais";
+import { CardEndereco } from "./card-endereco";
+import { CardDiversidadeSaude } from "./card-diversidade-saude";
+import { CardContatoSobre } from "./card-contato-sobre";
 import { CardAlocacoes } from "./card-alocacoes";
 import { CardSalarios } from "./card-salarios";
 import {
@@ -560,20 +564,10 @@ export default async function ColaboradorDetalhePage({
               lideresAtuais={lideresAtuais}
               pendencia={pendenciasPorCard.dados}
             />
-            <CardDadosBancarios
-              colaborador={colab}
-              pendencia={pendenciasPorCard.bancario}
-            />
-            <CardAlocacoes
-              colaboradorId={colab.id}
-              alocacoes={alocacoes}
-              empresas={empresas}
-              regionais={regionais}
-              rateiosDoAno={rateiosDoAno}
-              anoRateio={anoRateio}
-              pendencia={pendenciasPorCard.alocacao}
-              snapshotVigente={snapshotAlocacaoVigente}
-            />
+            <CardInformacoesPessoais colaborador={colab} />
+            <CardEndereco colaborador={colab} />
+            <CardDiversidadeSaude colaborador={colab} />
+            <CardContatoSobre colaborador={colab} />
           </div>
         }
         acesso={
@@ -599,6 +593,20 @@ export default async function ColaboradorDetalhePage({
         }
         financeiro={
           <div className="grid gap-4">
+            <CardAlocacoes
+              colaboradorId={colab.id}
+              alocacoes={alocacoes}
+              empresas={empresas}
+              regionais={regionais}
+              rateiosDoAno={rateiosDoAno}
+              anoRateio={anoRateio}
+              pendencia={pendenciasPorCard.alocacao}
+              snapshotVigente={snapshotAlocacaoVigente}
+            />
+            <CardDadosBancarios
+              colaborador={colab}
+              pendencia={pendenciasPorCard.bancario}
+            />
             <CardSalarios
               colaboradorId={colab.id}
               tipoContratacao={colab.tipo_contratacao}

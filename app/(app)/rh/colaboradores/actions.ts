@@ -11,6 +11,7 @@ import {
   alocacaoInicialSchema,
   salarioSchema,
   dadosBancariosColaboradorSchema,
+  informacoesPessoaisColaboradorSchema,
 } from "@/lib/validations/rh-colaboradores";
 import { alterarAlocacao } from "@/app/(app)/rh/colaboradores/[id]/actions-alocacao";
 import {
@@ -742,6 +743,130 @@ export async function salvarDadosBancariosColaborador(
       banco_codigo: parsed.data.banco_codigo,
       pix_tipo: parsed.data.pix_tipo,
     },
+  });
+
+  revalidatePath("/rh");
+  revalidatePath("/rh/colaboradores");
+  revalidatePath(`/rh/colaboradores/${id}`);
+  return { ok: true, id };
+}
+
+/**
+ * Edita as "informações pessoais" do colaborador — tudo que o wizard de
+ * boas-vindas coleta nos passos 1, 2, 3 (endereço+RG), 6 e 7, para o RH
+ * poder manter atualizado sem depender do próprio colaborador abrir o
+ * modal. Não mexe em dados fixos do cadastro (nome, CPF, tipo, função,
+ * líder, etc.) — esses continuam no `editarColaborador`.
+ *
+ * RH e administrador têm UPDATE direto em `colaboradores` via RLS
+ * (colab_update_admin_rh), então não precisa passar por RPC.
+ */
+export async function salvarInformacoesPessoaisColaborador(
+  id: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  const session = await requireSession();
+  const gate = await checarPermissao(session, "rh.colaboradores.editar");
+  if (!gate.ok) return gate;
+
+  const parsed = informacoesPessoaisColaboradorSchema.safeParse({
+    nome_preferido: formData.get("nome_preferido")?.toString() ?? "",
+    data_nascimento: formData.get("data_nascimento")?.toString() ?? "",
+    cidade_origem: formData.get("cidade_origem")?.toString() ?? "",
+    estado_civil:
+      formData.get("estado_civil")?.toString() || undefined,
+    tamanho_camiseta:
+      formData.get("tamanho_camiseta")?.toString() || undefined,
+    rg: formData.get("rg")?.toString() ?? "",
+    cep: formData.get("cep")?.toString() ?? "",
+    logradouro: formData.get("logradouro")?.toString() ?? "",
+    numero: formData.get("numero")?.toString() ?? "",
+    complemento: formData.get("complemento")?.toString() ?? "",
+    bairro: formData.get("bairro")?.toString() ?? "",
+    cidade: formData.get("cidade")?.toString() ?? "",
+    uf: formData.get("uf")?.toString() ?? "",
+    etnia: formData.get("etnia")?.toString() || undefined,
+    genero_identidade:
+      formData.get("genero_identidade")?.toString() || undefined,
+    orientacao_sexual:
+      formData.get("orientacao_sexual")?.toString() || undefined,
+    pcd: formData.get("pcd")?.toString() || undefined,
+    pcd_descricao: formData.get("pcd_descricao")?.toString() ?? "",
+    vegetariano: (formData.get("vegetariano")?.toString() ?? "") as
+      | "sim"
+      | "nao"
+      | "",
+    restricao_alimentar:
+      formData.get("restricao_alimentar")?.toString() ?? "",
+    observacao_saude: formData.get("observacao_saude")?.toString() ?? "",
+    emergencia_nome: formData.get("emergencia_nome")?.toString() ?? "",
+    emergencia_parentesco:
+      formData.get("emergencia_parentesco")?.toString() ?? "",
+    emergencia_telefone:
+      formData.get("emergencia_telefone")?.toString() ?? "",
+    hobbies: formData.get("hobbies")?.toString() ?? "",
+    curiosidade: formData.get("curiosidade")?.toString() ?? "",
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Verifique os campos destacados.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  // Se PCD não é "sim", descrição vira null — não guarda texto órfão.
+  const pcdDescricao =
+    parsed.data.pcd === "sim" ? parsed.data.pcd_descricao : null;
+
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("colaboradores")
+    .update({
+      nome_preferido: parsed.data.nome_preferido,
+      data_nascimento: parsed.data.data_nascimento,
+      cidade_origem: parsed.data.cidade_origem,
+      estado_civil: parsed.data.estado_civil,
+      tamanho_camiseta: parsed.data.tamanho_camiseta,
+      rg: parsed.data.rg,
+      cep: parsed.data.cep,
+      logradouro: parsed.data.logradouro,
+      numero: parsed.data.numero,
+      complemento: parsed.data.complemento,
+      bairro: parsed.data.bairro,
+      cidade: parsed.data.cidade,
+      uf: parsed.data.uf,
+      etnia: parsed.data.etnia,
+      genero_identidade: parsed.data.genero_identidade,
+      orientacao_sexual: parsed.data.orientacao_sexual,
+      pcd: parsed.data.pcd,
+      pcd_descricao: pcdDescricao,
+      vegetariano: parsed.data.vegetariano,
+      restricao_alimentar: parsed.data.restricao_alimentar,
+      observacao_saude: parsed.data.observacao_saude,
+      emergencia_nome: parsed.data.emergencia_nome,
+      emergencia_parentesco: parsed.data.emergencia_parentesco,
+      emergencia_telefone: parsed.data.emergencia_telefone,
+      hobbies: parsed.data.hobbies,
+      curiosidade: parsed.data.curiosidade,
+    })
+    .eq("id", id)
+    .eq("tenant_id", session.activeTenant.id);
+
+  if (error) {
+    console.error("[rh.colaborador.info_pessoais]", error.message);
+    return {
+      ok: false,
+      message: "Não foi possível salvar as informações pessoais.",
+    };
+  }
+
+  await logAuditEvent({
+    acao: "colaborador.info_pessoais_editadas",
+    tenantId: session.activeTenant.id,
+    entidadeTipo: "colaborador",
+    entidadeId: id,
   });
 
   revalidatePath("/rh");

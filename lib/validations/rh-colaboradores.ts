@@ -439,3 +439,229 @@ export const dadosBancariosColaboradorSchema = z
 export type DadosBancariosColaboradorInput = z.infer<
   typeof dadosBancariosColaboradorSchema
 >;
+
+/**
+ * Schema das "informações pessoais" do colaborador — tudo que o wizard de
+ * boas-vindas coleta nos passos 1, 2, 3 (identificação+endereço), 6 e 7,
+ * para o RH poder editar pelo detalhe do colaborador em vez de depender
+ * do próprio colaborador abrir o modal.
+ *
+ * Todos os campos são opcionais individualmente: o RH pode preencher o
+ * que tem em mãos e deixar o resto em branco. Validações presentes aqui
+ * batem com as do wizard (perfilRascunhoSchema) para manter consistência.
+ */
+export const informacoesPessoaisColaboradorSchema = z
+  .object({
+    // --- Passo 1 + 2 (apresentação + pessoais) -----------------------
+    nome_preferido: z
+      .string()
+      .trim()
+      .max(120, "Máximo 120 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    data_nascimento: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null))
+      .refine(
+        (v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v),
+        "Data inválida.",
+      ),
+    cidade_origem: z
+      .string()
+      .trim()
+      .max(120, "Máximo 120 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    estado_civil: z
+      .enum([
+        "solteiro",
+        "casado",
+        "uniao_estavel",
+        "divorciado",
+        "viuvo",
+        "separado",
+      ])
+      .optional()
+      .nullable()
+      .transform((v) => v ?? null),
+    tamanho_camiseta: z
+      .enum(["pp", "p", "m", "g", "gg", "xg", "xxg"])
+      .optional()
+      .nullable()
+      .transform((v) => v ?? null),
+    // --- Passo 3 (documentos + contato + endereço) --------------------
+    rg: z
+      .string()
+      .trim()
+      .max(30, "Máximo 30 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    cep: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v ?? "").replace(/\D/g, ""))
+      .transform((v) => (v.length > 0 ? v : null))
+      .refine(
+        (v) => v === null || v.length === 8,
+        "CEP precisa ter 8 dígitos.",
+      ),
+    logradouro: z
+      .string()
+      .trim()
+      .max(200, "Máximo 200 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    numero: z
+      .string()
+      .trim()
+      .max(20, "Máximo 20 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    complemento: z
+      .string()
+      .trim()
+      .max(100, "Máximo 100 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    bairro: z
+      .string()
+      .trim()
+      .max(100, "Máximo 100 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    cidade: z
+      .string()
+      .trim()
+      .max(120, "Máximo 120 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    uf: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v ? v.toUpperCase() : ""))
+      .transform((v) => (v.length > 0 ? v : null))
+      .refine(
+        (v) => v === null || /^[A-Z]{2}$/.test(v),
+        "UF precisa ter 2 letras.",
+      ),
+    // --- Passo 6 (diversidade + saúde) --------------------------------
+    etnia: z
+      .enum([
+        "branca",
+        "preta",
+        "parda",
+        "amarela",
+        "indigena",
+        "prefiro_nao_informar",
+      ])
+      .optional()
+      .nullable()
+      .transform((v) => v ?? null),
+    genero_identidade: z
+      .enum([
+        "mulher_cis",
+        "mulher_trans",
+        "homem_cis",
+        "homem_trans",
+        "nao_binario",
+        "outro",
+        "prefiro_nao_informar",
+      ])
+      .optional()
+      .nullable()
+      .transform((v) => v ?? null),
+    orientacao_sexual: z
+      .enum([
+        "heterossexual",
+        "homossexual",
+        "bissexual",
+        "assexual",
+        "pansexual",
+        "outro",
+        "prefiro_nao_informar",
+      ])
+      .optional()
+      .nullable()
+      .transform((v) => v ?? null),
+    pcd: z
+      .enum(["nao", "sim", "prefiro_nao_informar"])
+      .optional()
+      .nullable()
+      .transform((v) => v ?? null),
+    pcd_descricao: z
+      .string()
+      .trim()
+      .max(500, "Máximo 500 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    vegetariano: z
+      .enum(["sim", "nao", ""])
+      .optional()
+      .transform((v) =>
+        v === "sim" ? true : v === "nao" ? false : null,
+      ),
+    restricao_alimentar: z
+      .string()
+      .trim()
+      .max(200, "Máximo 200 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    observacao_saude: z
+      .string()
+      .trim()
+      .max(1000, "Máximo 1000 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    // --- Passo 7 (emergência + sobre) ---------------------------------
+    emergencia_nome: z
+      .string()
+      .trim()
+      .max(120, "Máximo 120 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    emergencia_parentesco: z
+      .string()
+      .trim()
+      .max(60, "Máximo 60 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    emergencia_telefone: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v ?? "").replace(/\D/g, ""))
+      .transform((v) => (v.length > 0 ? v : null))
+      .refine(
+        (v) => v === null || v.length === 10 || v.length === 11,
+        "Telefone precisa ter 10 (fixo) ou 11 (celular).",
+      ),
+    hobbies: z
+      .string()
+      .trim()
+      .max(500, "Máximo 500 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    curiosidade: z
+      .string()
+      .trim()
+      .max(500, "Máximo 500 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+  })
+  .superRefine((val, ctx) => {
+    // PCD='sim' sem descrição: aceita, mas sinaliza como opcional. O
+    // CHECK no banco não exige descrição — mantém coerência com o wizard.
+    if (val.pcd !== "sim" && val.pcd_descricao !== null) {
+      // Se PCD não é "sim", a descrição não faz sentido — limpa pra
+      // não ficar lixo salvo. Isto não é erro de validação, mas o
+      // tratamento é feito no caller antes do UPDATE.
+    }
+  });
+
+export type InformacoesPessoaisColaboradorInput = z.infer<
+  typeof informacoesPessoaisColaboradorSchema
+>;
