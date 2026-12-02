@@ -5754,7 +5754,7 @@ export function rescisaoStatusLabel(s: RescisaoStatus): string {
     case "rascunho":
       return "Rascunho";
     case "enviada_financeiro":
-      return "Enviada ao financeiro";
+      return "Enviada";
     case "paga":
       return "Paga";
     case "cancelada":
