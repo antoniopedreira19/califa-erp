@@ -11,10 +11,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  anexarNfColaborador,
+  anexarNfPorEscopoForm,
   baixarNfColaborador,
 } from "@/lib/nf/anexos-actions";
 import { janelaDaNf } from "@/lib/folha/janela-pagamento";
+import type { NfAnexoEscopo } from "@/lib/nf/anexos-escopo";
 
 const NOMES_MES = [
   "Janeiro","Fevereiro","Março","Abril","Maio","Junho",
@@ -24,9 +25,12 @@ const NOMES_MES = [
 type TipoFolha = "salario" | "ferias" | "13";
 
 interface LinhaHistorico {
+  escopo_tipo: NfAnexoEscopo;
+  escopo_id: string;
   competencia_ano: number;
   competencia_mes: number;
   tipo: TipoFolha;
+  detalhe: string | null;
   nf: { id: string; arquivo_nome: string; uploaded_at: string } | null;
   folha_status: string | null;
   data_pagamento: string | null;
@@ -65,7 +69,7 @@ export function HistoricoNfModal(props: {
     window.open(r.url, "_blank");
   }
 
-  function anexarPara(ano: number, mes: number) {
+  function anexarPara(escopoTipo: NfAnexoEscopo, escopoId: string) {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "application/pdf";
@@ -73,15 +77,11 @@ export function HistoricoNfModal(props: {
       const file = input.files?.[0];
       if (!file) return;
       startTransition(async () => {
-        const buf = await file.arrayBuffer();
-        const r = await anexarNfColaborador({
-          colaboradorId: props.colaboradorId,
-          ano,
-          mes,
-          arquivoBuffer: buf,
-          arquivoNome: file.name,
-          arquivoTamanhoBytes: file.size,
-        });
+        const formData = new FormData();
+        formData.append("escopoTipo", escopoTipo);
+        formData.append("escopoId", escopoId);
+        formData.append("file", file);
+        const r = await anexarNfPorEscopoForm(formData);
         if (!r.ok) {
           setErro(r.message);
           return;
@@ -157,7 +157,7 @@ export function HistoricoNfModal(props: {
                   const statusInfo = statusBadge(l.folha_status, !!l.nf);
                   return (
                     <tr
-                      key={`${l.competencia_ano}-${l.competencia_mes}-${l.tipo}`}
+                      key={`${l.escopo_tipo}__${l.escopo_id}`}
                       className="border-b border-border last:border-0 hover:bg-muted/40 transition-colors"
                     >
                       <td className="py-3 px-3">
@@ -165,6 +165,11 @@ export function HistoricoNfModal(props: {
                       </td>
                       <td className="py-3 px-3 font-medium">
                         {NOMES_MES[l.competencia_mes - 1]}/{l.competencia_ano}
+                        {l.detalhe ? (
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">
+                            ({l.detalhe})
+                          </span>
+                        ) : null}
                       </td>
                       <td className="py-3 px-3 text-muted-foreground">
                         {l.nf
@@ -198,7 +203,7 @@ export function HistoricoNfModal(props: {
                           <button
                             type="button"
                             onClick={() =>
-                              anexarPara(l.competencia_ano, l.competencia_mes)
+                              anexarPara(l.escopo_tipo, l.escopo_id)
                             }
                             disabled={pending}
                             className="inline-flex items-center gap-1 text-xs text-california-red hover:underline disabled:opacity-50"
