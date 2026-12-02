@@ -841,40 +841,13 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **6267 e 6268** (ANI-1002 e ANI-1003, 28/09, R$ 9.742,76 cada, pelo envio do GP): o XML de setembro não está disponível. O tomador registrado é o CNPJ de quem pagou o PIX de cada nota, com o OK do Tiago (01/12, "Sim, pelo PIX").
 - **Para confirmar:** conferir com o XML ou o PDF de setembro, quando chegarem.
 
-### DIV-076 · Notas da Nacional Gás sem linha na Fin: 6528, 6529 e 6530
+### DIV-076 · Notas da Nacional Gás sem job na Fin: 6528, 6529 e 6530
 
-- **No XML de Salvador:** as notas 6528 a 6530 ("Expositores", ordens de compra 17125 a 17127) foram emitidas para a Nacional Gás.
-- **Na Fin de 01/12:** não há linha dessas notas na aba Faturamento nem nas abas de conta, e não há job com essas ordens de compra. No sistema, o único job próximo é o NAG-1009 (Belém, R$ 841,43), que não bate.
-- **Sistema:** não registradas. Decisão do Tiago em 01/12: seguir a Fin.
-- **Para zerar:** o GP indica o job, e o financeiro lança as notas na aba Faturamento.
-
-### DIV-077 · Carrinho do Trident lançado no job Boca Rosa na Fin
-
-- **Na Fin de 29/11:** a linha 56233 da Santander California (01/10, R$ 6.000,00, "PP01170 - Carrinho de Trident") está no job Boca Rosa Festa Debut 4T 2026.
-- **Sistema:** a PP-01170 (carrinho, R$ 6.000,00) é do job HOU-1001 (Trident Festa Debut), criada pelo GP em 12/11. Aprovada e baixada pelo histórico em 01/12, na data do PIX, ligada à linha.
-- **Qual vale:** o job da PP, que tem a NF do fornecedor. O custo de R$ 6.000,00 sai do Boca Rosa e vai para o Trident na rentabilidade.
-- **Para zerar:** o financeiro troca o job da linha na Fin.
-
-### DIV-078 · Tarifa bancária da Fin sem débito no extrato (30/10)
-
-- **Na Fin de 29/11:** a linha 58202 da Santander California lança R$ 35,64 de tarifas bancárias em 30/10.
-- **No extrato:** não há débito de tarifa nesse valor em outubro nem até 30/11. As outras tarifas de outubro da Fin já estavam no só DRE pelo mesmo motivo.
-- **Sistema:** a linha foi para o só DRE (01/12, Tiago): conta no resultado e não no saldo. O dia 30/10 fecha com o banco.
-- **Para zerar:** se o extrato de novembro mostrar a cobrança depois, a divergência se resolve sozinha. Se não mostrar, é erro da planilha, e a tarifa sai do DRE no relatório final.
-
-### DIV-079 · Rendimento lançado na conta corrente do BB, que entrou na aplicação
-
-- **Na Fin de 29/11:** a linha 44266 do BB California lança R$ 21,17 de rendimento de aplicação em 31/10, na conta corrente.
-- **No extrato:** o BB California não tem esse crédito em outubro nem em novembro. O rendimento é da aplicação (BB Rende Fácil California), que está no sistema sem extrato.
-- **Sistema:** a linha foi para o só DRE (01/12, Tiago): o rendimento fica no resultado, e o saldo do BB fecha outubro com o banco.
-- **Para zerar:** o financeiro lança o rendimento na aba da aplicação. Quando a aplicação tiver extrato no sistema, o rendimento vai para ela.
-
-### DIV-080 · Saldo de setembro da Santander California acima do movimento na Fin de 29/11 (corrigido na de 01/12)
-
-- **Na Fin de 29/11:** o saldo da Santander California em 30/09 é R$ 27.017,74, mas o saldo de agosto (R$ 80.344,83) mais o movimento de setembro da mesma aba (−R$ 65.696,70) dá R$ 14.648,13, R$ 12.369,61 a menos. A causa são as linhas 54969 (R$ 1.906,60) e 54970 (R$ 10.463,01), de 08/09, tipo DC 3T 2026: têm débito e a célula de Saldo vazia, e o saldo corrido as pula. O erro segue em outubro (R$ 426.598,84 contra R$ 414.229,23).
-- **No banco:** a ContaMax California fecha exatamente no saldo pelo movimento, e a conta corrente começa a véspera do início zerada.
-- **Sistema:** soma as linhas, não a célula do saldo. Vale R$ 14.648,13 em 30/09 e R$ 414.229,23 em 02/11.
-- **Na Fin de 01/12:** já corrigido. A coluna Saldo bate com a soma das linhas em setembro (R$ 14.648,13), outubro (R$ 414.229,23) e novembro (R$ 507.164,85). A linha 54970 ganhou a fórmula, e a 54969 mudou de conteúdo e valor, com o mesmo total no mês. Recarregar o 3T com a Fin de 01/12 é decisão do Tiago.
+- **Na Fin de 01/12:** as notas estão na aba Faturamento California (linhas 6583 a 6585, R$ 879,97, R$ 955,16 e R$ 1.365,60, emitidas em 26/11, vencimento em 04/01/2027, cliente Nacional Gás), mas sem job na coluna de jobs.
+- **Pelo XML:** "Expositores", ordens de compra 17125 a 17127, item 17.10, sem ISS retido.
+- **O que é:** um job já faturado que a produção ainda não abriu.
+- **Sistema:** registradas em 01/12 como NF presa ao job da planilha (decisão 276), com o nome provisório "Nacional Gás - Expositores 4T 2026" (regional NO). Quando o financeiro abrir o job e escolher esse nome na sugestão, as notas e os títulos passam para ele sozinhos. Se o job for aberto sem escolher a sugestão, as notas ficam avulsas, e hoje não há como ligá-las depois.
+- **Para zerar na planilha:** pôr o nome do job na coluna de jobs das três linhas.
 
 ## Como refazer a conferência
 
