@@ -119,13 +119,20 @@ export async function obterResumoCardsFolha(args: {
   }
 
   const colaboradoresPjComDesconto = new Set<string>();
+  let pjRascunhoComDesconto = 0;
+  let pjRascunhoSemDesconto = 0;
 
   for (const linha of (linhasResult.data ?? []) as FolhaLinhaRaw[]) {
     const origem = linha.origem as FolhaOrigem;
     if (origem === "california") {
       acumularLinha(pjAcc, linha);
-      if (Number(linha.desconto_beneficios) > 0) {
+      const temDesconto = Number(linha.desconto_beneficios) > 0;
+      if (temDesconto) {
         colaboradoresPjComDesconto.add(linha.colaborador_id);
+      }
+      if (linha.status === "rascunho") {
+        if (temDesconto) pjRascunhoComDesconto += 1;
+        else pjRascunhoSemDesconto += 1;
       }
     } else if (origem === "contabilidade") {
       acumularLinha(cltAcc, linha);
@@ -205,6 +212,8 @@ export async function obterResumoCardsFolha(args: {
       ...pjAcc,
       previewDescontoBeneficios,
       previewQtdVinculos,
+      linhasRascunhoComDesconto: pjRascunhoComDesconto,
+      linhasRascunhoSemDesconto: pjRascunhoSemDesconto,
     },
     clt: cltAcc,
     beneficios: {

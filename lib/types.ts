@@ -7409,6 +7409,10 @@ export interface ResumoCardsFolha {
     previewDescontoBeneficios: number | null;
     /** Contagem de linhas da RPC — só preenchido quando snapshot não aplicado. */
     previewQtdVinculos: number | null;
+    /** Linhas PJ rascunho que já têm desconto_beneficios > 0 (reverteriam ao Desaplicar). */
+    linhasRascunhoComDesconto: number;
+    /** Linhas PJ rascunho sem desconto aplicado (seriam descontadas num novo Aplicar). */
+    linhasRascunhoSemDesconto: number;
   };
   clt: ResumoFolhaOrigem;
   beneficios: {

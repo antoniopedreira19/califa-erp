@@ -75,12 +75,16 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
     : "done";
 
   // Passo 2: Aplicar benefícios
+  //   • locked: nada gerado OU catálogo incompleto
+  //   • current: há rascunho sem desconto aplicado (precisa aplicar/reaplicar)
+  //   • done: snapshot aplicado E nenhum rascunho sem desconto sobrou
+  const temRascunhoSemDesconto = pj.linhasRascunhoSemDesconto > 0;
   const step2State: "done" | "current" | "locked" = vazioTotal
     ? "locked"
-    : beneficios.aplicado
-      ? "done"
-      : catalogoBloqueia
-        ? "locked"
+    : catalogoBloqueia
+      ? "locked"
+      : beneficios.aplicado && !temRascunhoSemDesconto
+        ? "done"
         : "current";
 
   // Passo 3: Enviar ao financeiro
@@ -111,8 +115,7 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
   const mostrarDesaplicar =
     beneficios.aplicado &&
     !beneficios.avulsaPaga &&
-    pj.colaboradoresComDesconto > 0 &&
-    pj.linhasRascunho > 0 &&
+    pj.linhasRascunhoComDesconto > 0 &&
     podeEditar &&
     beneficios.fechamentoId !== null;
 
