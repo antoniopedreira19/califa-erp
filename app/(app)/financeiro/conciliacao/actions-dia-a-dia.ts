@@ -765,6 +765,91 @@ export async function registrarPagoAMaisPelaLinha(entrada: {
   };
 }
 
+/** Um título já pago em outro PIX, candidato ao "Pagamento em dobro" desta linha. */
+export type TituloPagoDoMesmoValor = {
+  lancamentoId: string;
+  tituloRef: string;
+  fornecedor: string | null;
+  pagoEm: string;
+  valor: number;
+  conta: string | null;
+  outraLinhaData: string;
+};
+
+/**
+ * O pagamento em dobro num PIX à parte (estende a decisão 290, 02/12/2026):
+ * os títulos já pagos (baixa de PP ou de conta avulsa) com o mesmo valor da
+ * linha de saída, conciliados com OUTRA linha do banco, a até 60 dias.
+ */
+export async function titulosPagosDoMesmoValor(linhaId: string): Promise<{ ok: true; titulos: TituloPagoDoMesmoValor[] } | { ok: false; message: string }> {
+  if (!UUID.safeParse(linhaId).success) return { ok: false, message: "Entrada inválida." };
+  const g = await gate();
+  if (!g.ok) return g;
+  const { data, error } = await g.supabase.rpc("titulos_pagos_do_mesmo_valor", { p_linha_id: linhaId });
+  if (error) {
+    console.error("[conciliacao.titulos_pagos_do_mesmo_valor]", error.message);
+    return { ok: false, message: mensagemDoBanco(error.message, "Não foi possível buscar os títulos já pagos.") };
+  }
+  const linhas = (data ?? []) as Array<{
+    lancamento_id: string;
+    titulo_ref: string;
+    fornecedor: string | null;
+    pago_em: string;
+    valor: number | string;
+    conta: string | null;
+    outra_linha_data: string;
+  }>;
+  return {
+    ok: true,
+    titulos: linhas.map((l) => ({
+      lancamentoId: l.lancamento_id,
+      tituloRef: l.titulo_ref,
+      fornecedor: l.fornecedor,
+      pagoEm: l.pago_em,
+      valor: Number(l.valor),
+      conta: l.conta,
+      outraLinhaData: l.outra_linha_data,
+    })),
+  };
+}
+
+/**
+ * O título foi pago duas vezes, em dois PIX: esta linha inteira é o segundo
+ * pagamento. Vira a saída "02 · Pagamento a maior" (sem job) e o mesmo valor
+ * fica a recuperar do fornecedor; a baixa do título, na outra linha, não muda
+ * (`registrar_pago_em_dobro_pela_linha`).
+ */
+export async function registrarPagoEmDobroPelaLinha(entrada: {
+  linhaId: string;
+  lancamentoId: string;
+  motivo: string;
+  previsao: string;
+}): Promise<Resultado> {
+  if (!UUID.safeParse(entrada.linhaId).success || !UUID.safeParse(entrada.lancamentoId).success || !DATA.safeParse(entrada.previsao).success) {
+    return { ok: false, message: "Entrada inválida." };
+  }
+  const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
+  if (motivo.length < 5) return { ok: false, message: "Escreva o que aconteceu no pagamento." };
+  const g = await gate();
+  if (!g.ok) return g;
+  const { data, error } = await g.supabase.rpc("registrar_pago_em_dobro_pela_linha", {
+    p_linha_id: entrada.linhaId,
+    p_lancamento_id: entrada.lancamentoId,
+    p_motivo: motivo,
+    p_previsao: entrada.previsao,
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.pago_em_dobro]", error.message);
+    return { ok: false, message: mensagemDoBanco(error.message, "Não foi possível registrar o pagamento em dobro.") };
+  }
+  const r = (data ?? {}) as { valor?: number; titulo?: string; codigo?: string };
+  return {
+    ok: true,
+    mensagem: `Linha conciliada como pagamento em dobro da ${r.titulo ?? "título"}. Os ${moedaBr(Number(r.valor ?? 0))} ficam a recuperar do fornecedor${r.codigo ? ` (${r.codigo})` : ""}, previstos para ${ddmm(entrada.previsao)}.`,
+  };
+}
+
 /**
  * O fornecedor descontou do pagamento o que recebeu a mais antes: o título é
  * baixado pelo valor cheio e os valores a recuperar, pela diferença, na mesma

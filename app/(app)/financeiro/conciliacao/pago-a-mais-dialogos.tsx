@@ -10,6 +10,8 @@
  * - "Os juros eram pago a mais": a linha já conciliada com juros e multa.
  * - "Encerrar": o que não vai voltar; fecha o valor a recuperar sem despesa
  *   nova (o custo já está na DRE desde o pagamento).
+ * - "Pagamento em dobro" (02/12/2026): o título pago duas vezes em dois PIX;
+ *   a segunda linha inteira vira pagamento a maior a recuperar.
  */
 
 import * as React from "react";
@@ -20,7 +22,14 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
 import type { EntradaDaBaixaEmLote } from "@/lib/financeiro/baixa-em-lote";
-import { encerrarValorARecuperar, reclassificarJurosComoPagoAMais, registrarPagoAMaisPelaLinha } from "./actions-dia-a-dia";
+import {
+  encerrarValorARecuperar,
+  reclassificarJurosComoPagoAMais,
+  registrarPagoAMaisPelaLinha,
+  registrarPagoEmDobroPelaLinha,
+  titulosPagosDoMesmoValor,
+  type TituloPagoDoMesmoValor,
+} from "./actions-dia-a-dia";
 import type { ValorARecuperar } from "./a-recuperar-dados";
 
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -148,6 +157,130 @@ export function DialogoPagoAMais({
             Cancelar
           </Button>
           <Button onClick={gravar} disabled={gravando || motivo.length < 5}>
+            {gravando ? "Conciliando…" : "Conciliar e registrar o valor a recuperar"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * O título pago duas vezes em dois PIX (estende a 290, 02/12/2026): esta linha
+ * de saída inteira é o segundo pagamento. A lista traz os títulos já pagos em
+ * outra linha do banco com o mesmo valor; o escolhido não muda, e a linha vira
+ * pagamento a maior a recuperar do fornecedor dele.
+ */
+export function DialogoPagoEmDobro({
+  linhaId,
+  data,
+  banco,
+  onFechar,
+  onFeito,
+  onErro,
+}: {
+  linhaId: string;
+  data: string;
+  banco: number;
+  onFechar: () => void;
+  onFeito: (mensagem: string) => void;
+  onErro: (mensagem: string) => void;
+}) {
+  const [titulos, setTitulos] = React.useState<TituloPagoDoMesmoValor[] | null>(null);
+  const [erro, setErro] = React.useState<string | null>(null);
+  const [escolhido, setEscolhido] = React.useState<string | null>(null);
+  const [texto, setTexto] = React.useState("");
+  const [previsao, setPrevisao] = React.useState(data);
+  const [gravando, setGravando] = React.useState(false);
+  React.useEffect(() => {
+    let vivo = true;
+    titulosPagosDoMesmoValor(linhaId).then((r) => {
+      if (!vivo) return;
+      if (r.ok) {
+        setTitulos(r.titulos);
+        if (r.titulos.length === 1) setEscolhido(r.titulos[0].lancamentoId);
+      } else setErro(r.message);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [linhaId]);
+  const t = titulos?.find((x) => x.lancamentoId === escolhido) ?? null;
+  const motivo = `Pagamento em dobro${texto.trim() ? `: ${texto.trim()}` : "."}`;
+  const gravar = async () => {
+    if (!t) return;
+    setGravando(true);
+    try {
+      const r = await registrarPagoEmDobroPelaLinha({ linhaId, lancamentoId: t.lancamentoId, motivo, previsao });
+      if (r.ok) {
+        onFechar();
+        onFeito(r.mensagem ?? "Linha conciliada.");
+      } else onErro(r.message);
+    } finally {
+      setGravando(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !gravando && onFechar()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Pagamento em dobro: {formatBRL(Math.abs(banco))}</DialogTitle>
+          <DialogDescription>
+            Este PIX pagou de novo um título que já tinha sido pago em outra linha do banco. Escolha o título: a baixa dele não muda, e esta linha inteira fica a recuperar do fornecedor.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold">Título pago da primeira vez</div>
+            {erro ? (
+              <p className="text-sm text-destructive">{erro}</p>
+            ) : titulos === null ? (
+              <p className="text-sm text-muted-foreground">Buscando os títulos já pagos com este valor…</p>
+            ) : titulos.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhum título de {formatBRL(Math.abs(banco))} pago em outra linha do banco a até 60 dias. Se o primeiro pagamento ainda não foi conciliado, concilie-o antes.
+              </p>
+            ) : (
+              <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-border p-1">
+                {titulos.map((x) => (
+                  <label
+                    key={x.lancamentoId}
+                    className={cn("flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted", escolhido === x.lancamentoId && "bg-muted")}
+                  >
+                    <input type="radio" name="titulo_pago_em_dobro" className="mt-1" checked={escolhido === x.lancamentoId} onChange={() => setEscolhido(x.lancamentoId)} />
+                    <span className="min-w-0 flex-1">
+                      <span className="font-medium">{x.tituloRef}</span>
+                      {x.fornecedor ? <span className="text-muted-foreground"> · {x.fornecedor}</span> : null}
+                      <span className="block text-xs text-muted-foreground">
+                        Pago em {ddmmaaaa(x.pagoEm)}
+                        {x.conta ? ` · ${x.conta}` : ""} · linha do banco de {ddmm(x.outraLinhaData)}
+                      </span>
+                    </span>
+                    <span className="font-mono text-xs">{formatBRL(x.valor)}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold">Detalhe (opcional)</div>
+            <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} placeholder="Ex.: a planilha marca pagamento duplicado; quem combinou a devolução…" className="text-sm" />
+          </div>
+          <Previsao valor={previsao} setValor={setPrevisao} />
+          <Resumo
+            linhas={[
+              ["Título", t ? `${t.tituloRef} · a baixa não muda` : "escolha acima"],
+              ["A recuperar do fornecedor", <span key="v" className="font-mono">{formatBRL(Math.abs(banco))}</span>],
+              ["Na DRE", "02 · Pagamento a maior, sem job, até voltar"],
+              ["Linha do banco", `${ddmm(data)} · conciliada`],
+            ]}
+          />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onFechar} disabled={gravando}>
+            Cancelar
+          </Button>
+          <Button onClick={gravar} disabled={gravando || !t}>
             {gravando ? "Conciliando…" : "Conciliar e registrar o valor a recuperar"}
           </Button>
         </DialogFooter>

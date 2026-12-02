@@ -9628,3 +9628,13 @@ Regra completa na decisão 264. Substitui o fluxo antigo de desembolsos (drawer 
 - O imposto avulso ganhou "INSS retido de fornecedores" (`INSS_RET`), que a baixa grava em 02 · Custo Operacional (repasse), como ISS, CSRF e IRRF retidos; antes só cabia em "Outro" (03 · Custo Tributário). Migration `20261201960001` (trava do tributo + `baixar_imposto`), aplicada e conferida.
 - Conferido no Sandbox: guia de 70,00 + 7,70 de juros, baixa (02 · 999 e 11 · 999) e conciliação na linha do banco.
 
+## ⚠️ Nota de 2026-12-02 — pagamento em dobro num PIX à parte (revê a 290)
+
+O ⋯ da linha de saída na Conciliação ganhou "Pagamento em dobro": o título já
+pago em outro PIX, com o mesmo valor, e a linha inteira vira pagamento a maior a
+recuperar do fornecedor (02 · Pagamento a maior, sem job). A baixa do título não
+muda. Migration `20261202960001` (funções `titulos_pagos_do_mesmo_valor` e
+`registrar_pago_em_dobro_pela_linha`), ações em `conciliacao/actions-dia-a-dia.ts`,
+pop-up `DialogoPagoEmDobro` em `conciliacao/pago-a-mais-dialogos.tsx`. Ver a
+[290](../decisions/290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md).
+

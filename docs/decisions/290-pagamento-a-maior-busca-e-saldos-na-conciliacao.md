@@ -3,6 +3,7 @@
 **Data:** 2026-11-30
 **Status:** aceita e implementada em 30/11/2026, em duas partes, conferidas no Sandbox.
 Revista em 01/12/2026: o pagamento a maior aceita vários títulos e baixas já feitas.
+Revista em 02/12/2026: o pagamento em dobro num PIX à parte.
 O subtipo "02 · Pagamento a maior" fica **inativo** até o código estar no ar (ver
 "Ordem do deploy").
 **Quem decidiu:** Tiago, no protótipo "Diferenças, busca e saldos na conciliação"
@@ -175,6 +176,37 @@ pagou cinco PPs já baixadas e repetiu uma sexta (DIV-072). Conferido no Sandbox
 linha de −300,00 com o AV-00014 (123,45) baixado antes, 176,55 a recuperar
 (AV-00018); chamada sem título recusada com "Escolha o título que esta linha do
 banco pagou."
+
+### ⚠️ Pagamento em dobro num PIX à parte (2026-12-02)
+
+O pagamento a maior só cabia quando o mesmo PIX levava o título e o excesso. O
+título pago duas vezes em **dois** PIX não tinha caminho: o segundo PIX, sem
+título próprio, era recusado ("Escolha o título que esta linha do banco pagou"),
+e o dobro ficava como despesa, sem o valor a recuperar.
+
+Agora o ⋯ da linha de saída tem **"Pagamento em dobro"**. O pop-up lista os
+títulos já pagos (baixa de PP ou de conta avulsa) com o mesmo valor da linha,
+conciliados com outra linha do banco, a até 60 dias. Escolhido o título, a linha
+inteira vira a saída "02 · Pagamento a maior" (sem job) e o mesmo valor fica a
+recuperar do fornecedor, com a previsão da devolução, como no resto da 290. A
+baixa do título não muda; o registro em `pagamentos_a_maior` aponta para ela
+(`titulo_lancamento_id`). O Desfazer de sempre apaga a saída e o valor a
+recuperar, sem tocar no título.
+
+Travas: só linha de saída; o PIX e a baixa do título com o mesmo valor; o título
+já conciliado com outra linha (se não estiver, o caminho é conciliá-lo nesta);
+a saída de um pagamento a maior não conta como título.
+
+Migration `20261202960001_pagamento_em_dobro_num_pix_a_parte.sql` (aditiva: as
+funções `titulos_pagos_do_mesmo_valor` e `registrar_pago_em_dobro_pela_linha`);
+ações `titulosPagosDoMesmoValor` e `registrarPagoEmDobroPelaLinha`; pop-up
+`DialogoPagoEmDobro`.
+
+Pedido do Tiago em 02/12 ("Sim, estenda"), para os pagamentos marcados como
+"PAGAMENTO DUPLICADO" / "PAGO EM DUPLICIDADE" na planilha de 09/11 (Santander):
+os que vieram num PIX só com o título (PP-00288) já cabiam no pagamento a maior
+de sempre; os que vieram em PIX à parte (PP-00281, PP-00299, PP-00616) entram por
+aqui.
 
 ## Em aberto
 
