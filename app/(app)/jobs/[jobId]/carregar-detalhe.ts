@@ -1980,6 +1980,59 @@ export async function carregarDetalheDoJob(
       : Promise.resolve([]),
   ]);
 
+  // Decisão 295: a faixa de rejeição do envio para faturamento. Busca o
+  // envio rejeitado mais recente e verifica se o usuário atual já dispensou.
+  let envioRejeicao: {
+    envioId: string;
+    rejeitadoEm: string;
+    rejeitadoPorNome: string;
+    motivo: string;
+    valorFaturado: number;
+  } | null = null;
+  {
+    const { data: rejeicaoRow } = await supabase
+      .from("jobs_envio_faturamento")
+      .select("id, rejeitado_em, rejeitado_por, motivo_rejeicao, valor_faturado")
+      .eq("job_id", jobId)
+      .eq("tenant_id", session.activeTenant.id)
+      .not("rejeitado_em", "is", null)
+      .order("rejeitado_em", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (rejeicaoRow) {
+      // Verificar se o usuário atual já dispensou este envio.
+      const { data: dismissRow } = await supabase
+        .from("jobs_envio_rejeicao_dismiss")
+        .select("envio_id")
+        .eq("envio_id", rejeicaoRow.id as string)
+        .eq("user_id", session.profile.id)
+        .maybeSingle();
+
+      if (!dismissRow) {
+        // Buscar o nome de quem rejeitou.
+        const rejeitadoPorId = (rejeicaoRow as any).rejeitado_por as string | null;
+        let rejeitadoPorNome = "—";
+        if (rejeitadoPorId) {
+          const { data: perfilRow } = await supabase
+            .from("profiles")
+            .select("nome")
+            .eq("id", rejeitadoPorId)
+            .maybeSingle<{ nome: string | null }>();
+          rejeitadoPorNome = perfilRow?.nome ?? "—";
+        }
+
+        envioRejeicao = {
+          envioId: rejeicaoRow.id as string,
+          rejeitadoEm: (rejeicaoRow as any).rejeitado_em as string,
+          rejeitadoPorNome,
+          motivo: ((rejeicaoRow as any).motivo_rejeicao as string | null) ?? "— sem motivo informado",
+          valorFaturado: Number((rejeicaoRow as any).valor_faturado ?? 0),
+        };
+      }
+    }
+  }
+
   // Mídia Off (decisão 167): a planilha do job é a de mídia, só leitura —
   // as linhas da CÓPIA com as colunas da mídia (no formato de linha que a
   // planilha lê), no agrupamento do job, e o nome de cada veículo.
@@ -2307,5 +2360,8 @@ export async function carregarDetalheDoJob(
         ? ("prepara" as const)
         : null,
     errataPronta,
+    // Decisão 295: a rejeição do envio para faturamento ainda não dispensada
+    // pelo usuário atual. `null` quando não há rejeição ou já foi dispensada.
+    envioRejeicao,
   };
 }

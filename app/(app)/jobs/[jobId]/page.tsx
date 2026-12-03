@@ -66,6 +66,7 @@ import {
   FaixaCancelamentoRecusado,
   FaixaCancelamentoSolicitado,
 } from "./cancelamento/faixas-do-cancelamento";
+import { EnvioRejeitadoFaixa } from "./envio-rejeitado-faixa";
 
 import { montarThreadChat } from "@/lib/data/job-chat";
 import { montarThreadChatPPs } from "@/lib/data/job-chat-pps";
@@ -208,6 +209,7 @@ export default async function JobDetailPage({
     papelNaErrata,
     errataPronta,
     pagamentosAtrasados,
+    envioRejeicao,
   } = detalhe;
 
   // Decisão 259: os pagamentos atrasados do job fechado, para a planilha
@@ -456,6 +458,19 @@ export default async function JobDetailPage({
             session.activeRole === "gerente_producao" ||
             session.activeRole === "produtor"
           }
+        />
+      )}
+
+      {/* Decisão 295: faixa de envio para faturamento rejeitado pelo
+          financeiro. Visível até o GP dispensar com "Entendi". */}
+      {envioRejeicao && (
+        <EnvioRejeitadoFaixa
+          jobId={params.jobId}
+          envioId={envioRejeicao.envioId}
+          rejeitadoPorNome={envioRejeicao.rejeitadoPorNome}
+          rejeitadoEm={envioRejeicao.rejeitadoEm}
+          motivo={envioRejeicao.motivo}
+          valorFaturado={envioRejeicao.valorFaturado}
         />
       )}
 
