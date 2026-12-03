@@ -150,13 +150,13 @@ beneficios_descontam_em:  pj | clt | split_titular_clt_deps_pj
    → modal faz dry-run com preview
    → RH confere totalizadores, confirma
    → Linhas CLT nascem rascunho
-4. Clica "Revisar antes de enviar" (bloco acima dos cards)
-   → drawer mostra:
-     - Resumo PJ: N linhas · bruto − benefícios = líquido
-     - Resumo CLT: M linhas · líquido · totalizador PDF vs soma importada
-     - Pendências: sem NF, sem PIX, catálogo incompleto, divergência PDF
-   → Decide se envia agora ou volta e corrige
-5. Dentro do drawer, clica "Enviar PJ (N)" e "Enviar CLT (M)"
+4. Revisa as linhas na tabela da competência
+   → selos na coluna do colaborador avisam o que está pendente:
+     - "NF ✓" verde (anexada) ou cinza (pendente) pra PJ/MEI/Híbrido
+     - "Sem pagamento" âmbar quando o cadastro não tem PIX nem conta
+       bancária completa — serve pro RH preencher antes do envio
+     - "Férias · Nd" âmbar quando houve desconto proporcional de férias
+5. Clica "Enviar ao financeiro" no passo 3 do card PJ e no do card CLT
    → enviarFolhaPJ cria avulsas de operadora e marca linhas enviadas
    → enviarFolhaCLT só marca enviadas (sem avulsas)
 ```
@@ -320,10 +320,9 @@ app/(app)/rh/folhas/
 │   └── step-button.tsx                 ← primitivo da timeline
 └── [competencia]/
     ├── page.tsx                        ← SSR da competência
-    ├── folha-competencia-view.tsx      ← tabela de linhas + filtros
+    ├── folha-competencia-view.tsx      ← tabela de linhas + filtros + selos
     ├── editar-linha-folha-drawer.tsx   ← drawer editar rascunho
-    ├── cards-resumo-folha.tsx          ← resumos laterais
-    └── revisar-envio-drawer.tsx        ← pré-envio consolidado (dez/2026)
+    └── cards-resumo-folha.tsx          ← resumos laterais
 ```
 
 ### Portal do colaborador
@@ -363,7 +362,6 @@ lib/
 │   └── TipoContratacao, FolhaOrigem, FolhaLinhaStatus, FolhaTipo
 ├── queries/
 │   ├── folhas-resumo.ts                ← obterResumoCardsFolha (PJ+CLT+beneficios)
-│   ├── pendencias-conferencia.ts       ← obterPendenciasConferencia (dez/2026)
 │   └── beneficios.ts                   ← vínculos, fechamento vigente
 └── actions/beneficios/fechamento.ts    ← aplicarBeneficios, desaplicarBeneficios
 ```
@@ -399,6 +397,7 @@ lib/
 | 2026-12-03 | `gerarFolha` aplica benefícios automaticamente na jornada manual | Fase 2 do refactor dez/2026 |
 | 2026-12-03 | Drawer "Revisar antes de enviar" consolidado com pendências | Fase 3 do refactor dez/2026 |
 | 2026-12-03 | Este documento | Fase 4 do refactor dez/2026 |
+| 2026-12-03 | Drawer "Revisar antes de enviar" REVERTIDO (atrapalhava mais que ajudava); selo "Sem pagamento" na linha do colaborador substitui a pendência de dados bancários | pós-review user |
 
 ---
 

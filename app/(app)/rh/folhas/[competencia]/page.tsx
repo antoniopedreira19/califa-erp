@@ -18,10 +18,8 @@ import {
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import type { FolhaOrigem } from "@/lib/types";
 import { obterResumoCardsFolha } from "@/lib/queries/folhas-resumo";
-import { obterPendenciasConferencia } from "@/lib/queries/pendencias-conferencia";
 import { CardFolhaPJ } from "../_components/card-folha-pj";
 import { CardFolhaCLT } from "../_components/card-folha-clt";
-import { RevisarEnvioDrawer } from "./revisar-envio-drawer";
 
 export const dynamic = "force-dynamic";
 
@@ -95,6 +93,32 @@ function competenciaAnterior(ano: number, mes: number): { ano: number; mes: numb
   return { ano, mes: mes - 1 };
 }
 
+/** Considera dados de pagamento como presentes se há PIX, ou se há conta
+ *  bancária completa (banco_codigo + agência + conta). Serve pra sinalizar
+ *  visualmente na linha da folha; não é validação de envio. */
+function temDadosPagamentoColaborador(
+  c:
+    | {
+        pix_chave: string | null;
+        banco_codigo: string | null;
+        agencia: string | null;
+        conta: string | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!c) return false;
+  if (c.pix_chave && c.pix_chave.trim().length > 0) return true;
+  return !!(
+    c.banco_codigo &&
+    c.banco_codigo.trim().length > 0 &&
+    c.agencia &&
+    c.agencia.trim().length > 0 &&
+    c.conta &&
+    c.conta.trim().length > 0
+  );
+}
+
 export default async function FolhaCompetenciaPage({
   params,
 }: {
@@ -123,7 +147,6 @@ export default async function FolhaCompetenciaPage({
     linhasPrevRes,
     rateiosRes,
     resumo,
-    pendencias,
   ] = await Promise.all(
     [
       // Folha Mensal lista APENAS tipo='salario'. Férias e 13 têm fluxos
@@ -170,11 +193,6 @@ export default async function FolhaCompetenciaPage({
         .eq("tenant_id", session.activeTenant.id)
         .eq("ano_vigencia", ano),
       obterResumoCardsFolha({ tenantId: session.activeTenant.id, ano, mes }),
-      obterPendenciasConferencia({
-        tenantId: session.activeTenant.id,
-        ano,
-        mes,
-      }),
     ],
   );
 
@@ -214,7 +232,7 @@ export default async function FolhaCompetenciaPage({
       ? supabase
           .from("colaboradores")
           .select(
-            "id, nome, cpf, funcao, tipo_contratacao, data_admissao, data_encerramento, nivel:niveis(codigo)",
+            "id, nome, cpf, funcao, tipo_contratacao, data_admissao, data_encerramento, pix_chave, banco_codigo, agencia, conta, nivel:niveis(codigo)",
           )
           .in("id", colaboradorIds)
       : Promise.resolve({ data: [] as any[], error: null }),
@@ -386,6 +404,10 @@ export default async function FolhaCompetenciaPage({
       nivel_codigo: string | null;
       data_admissao: string | null;
       data_encerramento: string | null;
+      pix_chave: string | null;
+      banco_codigo: string | null;
+      agencia: string | null;
+      conta: string | null;
     }
   >();
   for (const c of ((colaboradoresRes.data ?? []) as any[])) {
@@ -398,6 +420,10 @@ export default async function FolhaCompetenciaPage({
       nivel_codigo: c.nivel_codigo ?? c.nivel?.codigo ?? null,
       data_admissao: c.data_admissao ?? null,
       data_encerramento: c.data_encerramento ?? null,
+      pix_chave: c.pix_chave ?? null,
+      banco_codigo: c.banco_codigo ?? null,
+      agencia: c.agencia ?? null,
+      conta: c.conta ?? null,
     });
   }
 
@@ -558,6 +584,7 @@ export default async function FolhaCompetenciaPage({
         nivel_codigo: c?.nivel_codigo ?? null,
         data_admissao: c?.data_admissao ?? null,
         data_encerramento: c?.data_encerramento ?? null,
+        tem_dados_pagamento: temDadosPagamentoColaborador(c),
       },
       alocacoes: alocs,
       alocacoes_display: computaAlocacoesDisplay(alocs),
@@ -630,14 +657,6 @@ export default async function FolhaCompetenciaPage({
         title={nomeCompetencia}
         description={descricao}
         icon={Receipt}
-      />
-
-      <RevisarEnvioDrawer
-        ano={ano}
-        mes={mes}
-        resumo={resumo}
-        pendencias={pendencias}
-        podeEditar={podeEditar}
       />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

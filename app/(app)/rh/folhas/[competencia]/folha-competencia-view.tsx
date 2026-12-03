@@ -8,6 +8,7 @@ import {
   ArrowUp,
   ArrowDown,
   Palmtree,
+  CreditCard,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
@@ -72,6 +73,9 @@ export type FolhaLinha = {
     data_admissao: string | null;
     /** ISO date. Null quando ativo. */
     data_encerramento: string | null;
+    /** True quando o cadastro tem PIX ou conta bancária completa
+     *  (banco_codigo + agência + conta). False → selo de atenção na linha. */
+    tem_dados_pagamento: boolean;
   };
   alocacoes: {
     id: string;
@@ -527,6 +531,9 @@ export function FolhaCompetenciaView({
                       }
                       temNf={l.tem_nf}
                     />
+                    {!l.colaborador.tem_dados_pagamento && (
+                      <SeloSemDadosBancarios />
+                    )}
                     {l.dias_ferias_mes > 0 && (
                       <SeloFerias dias={l.dias_ferias_mes} />
                     )}
@@ -778,6 +785,22 @@ function SeloFerias({ dias }: { dias: number }) {
     >
       <Palmtree className="h-3 w-3" />
       Férias · {dias}d
+    </span>
+  );
+}
+
+/** Sinaliza que o cadastro do colaborador não tem PIX nem conta bancária
+ *  completa. Serve de atenção pro RH preencher antes do Financeiro ter que
+ *  cobrar na hora da aprovação (ou de montar remessa CNAB). Visual âmbar
+ *  — não bloqueia nada, só avisa. */
+function SeloSemDadosBancarios() {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0 text-[10px] font-semibold text-amber-800"
+      title="Sem PIX nem conta bancária completa no cadastro. Preencha em /rh/colaboradores antes do envio."
+    >
+      <CreditCard className="h-3 w-3" />
+      Sem pagamento
     </span>
   );
 }
