@@ -401,6 +401,7 @@ export async function carregarDetalheDoJob(
       )
       .eq("job_id", jobId)
       .eq("tenant_id", session.activeTenant.id)
+      .is("rejeitado_em", null)
       .order("mes", { ascending: true, nullsFirst: true }),
     // Portais do cliente, para o formulário de envio.
     supabase
