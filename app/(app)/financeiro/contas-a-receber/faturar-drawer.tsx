@@ -52,6 +52,7 @@ import {
   Trash2,
   Upload,
   X,
+  XCircle,
 } from "lucide-react";
 import { ALIQUOTAS_IMPOSTO, ALIQUOTA_IMPOSTO_PADRAO } from "@/lib/impostos";
 import {
@@ -104,6 +105,7 @@ import {
 import { ImpostosDestaNota } from "./impostos-desta-nota";
 import { NotaEmitidaDrawer } from "./nota-emitida-drawer";
 import { ehNotasDeSocio } from "@/lib/financeiro/notas-de-socio";
+import { RejeitarEnvioDialog } from "./rejeitar-envio-dialog";
 
 export type DrawerState =
   /** `doNovo` (decisão 288): o Faturar do envio aberto pelo Novo faturamento,
@@ -216,6 +218,17 @@ interface Props {
   onAjustarValor?: (alvo: { jobId: string; codigo: string; nome: string; valorAtual: number; mes: string | null }) => void;
   /** Decisão 256: a última retenção de cada cliente (a mesma da baixa). */
   ultimasRetencoes: Record<string, { referencia: string; data: string; aliquotas: Record<string, number> }>;
+  /** ADR 295: admin ou financeiro pode rejeitar envios pendentes. */
+  podeRejeitar?: boolean;
+  /** ADR 295: por job, true quando há NF do Novo Faturamento aberta sobre
+   *  ele — muda o texto de aviso do RejeitarEnvioDialog. */
+  novoFaturamentoAbertoPorJob?: Record<string, boolean>;
+  /** ADR 295: ID do jobs_envio_faturamento por chave do envio
+   *  (chaveInfoDoEnvio), para passar ao Server Action de rejeição. */
+  envioIdPorChave?: Record<string, string>;
+  /** ADR 295: chamado quando um envio é rejeitado — o pai exibe toast e
+   *  atualiza a lista. */
+  onRejeitadoEnvio?: (codigoJob: string) => void;
 }
 
 export function FaturarDrawer(props: Props) {
@@ -590,6 +603,10 @@ function FormularioDeFaturar({
   onAjustarValor,
   saldoNoEnvio = SEM_SALDO,
   ultimasRetencoes,
+  podeRejeitar = false,
+  novoFaturamentoAbertoPorJob = {},
+  envioIdPorChave = {},
+  onRejeitadoEnvio,
 }: Props & { state: Exclude<DrawerState, { modo: "leitura" }> }) {
   const router = useRouter();
   const cad = fiscal.cadastro;
@@ -624,6 +641,16 @@ function FormularioDeFaturar({
   const [pending, startTransition] = React.useTransition();
   const [erro, setErro] = React.useState<string | null>(null);
   const [info, setInfo] = React.useState<InfoFaturamento | null>(null);
+  // ADR 295: o envio que está sendo rejeitado — abre o RejeitarEnvioDialog.
+  const [rejeitandoEnvio, setRejeitandoEnvio] = React.useState<null | {
+    envioId: string;
+    codigoJob: string;
+    nomeJob: string;
+    valorFaturado: number;
+    enviadoPorNome: string;
+    enviadoEm: string;
+    jobId: string;
+  }>(null);
 
   const jobPorId = React.useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]);
   const nomeDaEmpresa = (id: string | null) => empresas.find((e) => e.id === id)?.nome ?? "—";
@@ -2566,6 +2593,39 @@ function FormularioDeFaturar({
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
+              {/* ADR 295: botão rejeitar envio — apenas para jobs com envio do
+                  GP ainda não faturado em NF. */}
+              {(() => {
+                if (!podeRejeitar) return null;
+                if (l.origem_tipo !== "job") return null;
+                if (l.envio_parcela_id == null) return null;
+                if (l.saldo_do_novo_faturamento) return null;
+                if (l.valor_ja_faturado > 0.004) return null;
+                const jobId = l.job_id ?? l.origem_id;
+                const chave = chaveInfoDoEnvio(jobId, l.mes_referencia);
+                const envioId = envioIdPorChave[chave];
+                if (!envioId) return null;
+                return (
+                  <button
+                    type="button"
+                    title="Rejeitar envio para faturamento"
+                    onClick={() =>
+                      setRejeitandoEnvio({
+                        envioId,
+                        codigoJob: l.codigo ?? "",
+                        nomeJob: l.descricao,
+                        valorFaturado: l.saldo,
+                        enviadoPorNome: l.autor_nome ?? "—",
+                        enviadoEm: l.autor_em ?? "",
+                        jobId,
+                      })
+                    }
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-white text-muted-foreground transition-colors hover:border-california-red/40 hover:text-california-red"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                  </button>
+                );
+              })()}
             </div>
           );
         })}
@@ -3376,6 +3436,31 @@ function FormularioDeFaturar({
           if (!aberto) setInfo(null);
         }}
       />
+
+      {/* ADR 295: diálogo de rejeição de envio — renderizado uma vez só.
+          Ao rejeitar, o envio deixa de existir: fecha o drawer. */}
+      {rejeitandoEnvio && (
+        <RejeitarEnvioDialog
+          aberto
+          onFechar={() => setRejeitandoEnvio(null)}
+          envio={{
+            id: rejeitandoEnvio.envioId,
+            codigoJob: rejeitandoEnvio.codigoJob,
+            nomeJob: rejeitandoEnvio.nomeJob,
+            valorFaturado: rejeitandoEnvio.valorFaturado,
+            enviadoPorNome: rejeitandoEnvio.enviadoPorNome,
+            enviadoEm: rejeitandoEnvio.enviadoEm,
+            temNovoFaturamentoAberto: novoFaturamentoAbertoPorJob[rejeitandoEnvio.jobId] ?? false,
+          }}
+          onRejeitado={() => {
+            const codigo = rejeitandoEnvio.codigoJob;
+            setRejeitandoEnvio(null);
+            // O envio deixou de existir: fecha o drawer e sinaliza o pai.
+            onRejeitadoEnvio?.(codigo);
+            onClose();
+          }}
+        />
+      )}
     </>
   );
 }

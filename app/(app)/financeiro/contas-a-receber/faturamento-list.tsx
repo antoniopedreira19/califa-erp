@@ -2062,6 +2062,13 @@ export function FaturamentoList({
           }
           onAjustarValor={podeEditarPlanilha ? setAjusteDe : undefined}
           saldoNoEnvio={saldoNoEnvio}
+          podeRejeitar={podeRejeitar}
+          novoFaturamentoAbertoPorJob={novoFaturamentoAbertoPorJob}
+          envioIdPorChave={envioIdPorChave}
+          onRejeitadoEnvio={(codigoJob) => {
+            setToast({ texto: `Envio do ${codigoJob} rejeitado.`, apuracao: null });
+            router.refresh();
+          }}
         />
       )}
 
