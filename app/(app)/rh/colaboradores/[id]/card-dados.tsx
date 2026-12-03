@@ -67,15 +67,11 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendenc
   }, [inativarOpen]);
 
   const dataAdmissao = colaborador.data_admissao;
-  const hoje = HOJE_ISO();
 
   function validarData(d: string): string | null {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return "Data inválida.";
     if (d < dataAdmissao) {
       return `Data não pode ser anterior à admissão (${formatarData(dataAdmissao)}).`;
-    }
-    if (d > hoje) {
-      return "Data não pode ser futura.";
     }
     return null;
   }
@@ -246,15 +242,13 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendenc
                   setDataEncerramento(d ? toIso(d) : "");
                   setErroInativar(null);
                 }}
-                dateDisabled={(d) => {
-                  const iso = toIso(d);
-                  return iso < dataAdmissao || iso > hoje;
-                }}
+                dateDisabled={(d) => toIso(d) < dataAdmissao}
                 disabled={pending}
                 placeholder="Selecione a data"
               />
               <p className="text-xs text-muted-foreground mt-1">
-                Entre {formatarData(dataAdmissao)} (admissão) e hoje.
+                A partir de {formatarData(dataAdmissao)} (admissão). Use
+                data futura pra registrar aviso prévio.
               </p>
             </div>
 
