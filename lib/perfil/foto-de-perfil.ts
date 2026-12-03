@@ -32,6 +32,20 @@ export function urlDaFotoDePerfil(fotoPath: string | null | undefined): string |
   return `/api/perfil/foto?v=${encodeURIComponent(arquivo)}`;
 }
 
+/**
+ * URL da foto de outro colaborador, para a página de detalhes em RH.
+ * Servida por /api/rh/colaboradores/[id]/foto, só para admin/rh/financeiro.
+ */
+export function urlDaFotoDoColaborador(
+  colaboradorId: string,
+  fotoPath: string | null | undefined,
+): string | null {
+  if (!fotoPath) return null;
+  if (/\.(heic|heif)$/i.test(fotoPath)) return null;
+  const arquivo = fotoPath.split("/").pop() ?? fotoPath;
+  return `/api/rh/colaboradores/${encodeURIComponent(colaboradorId)}/foto?v=${encodeURIComponent(arquivo)}`;
+}
+
 /** Mensagem de erro do arquivo escolhido no Editar, ou null quando serve. */
 export function erroDoArquivoDeFoto(arquivo: {
   type: string;

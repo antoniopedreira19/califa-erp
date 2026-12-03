@@ -12,6 +12,7 @@ import {
 import type { Colaborador, Nivel, TipoContratacao } from "@/lib/types";
 import { tipoContratacaoLabel } from "@/lib/types";
 import { cn, initials, formatDate } from "@/lib/utils";
+import { urlDaFotoDoColaborador } from "@/lib/perfil/foto-de-perfil";
 
 interface Props {
   colaborador: Colaborador & {
@@ -29,6 +30,10 @@ export function HeroColaborador({
 }: Props) {
   const ativo = c.status === "ativo";
   const avatar = initials(c.nome);
+  const urlFoto = urlDaFotoDoColaborador(c.id, c.foto_path);
+  const [fotoFalhou, setFotoFalhou] = React.useState(false);
+  React.useEffect(() => setFotoFalhou(false), [urlFoto]);
+  const temFoto = urlFoto && !fotoFalhou;
 
   return (
     <header className="relative overflow-hidden rounded-2xl bg-california-dark text-white p-6 md:p-8 shadow-elevated">
@@ -43,9 +48,19 @@ export function HeroColaborador({
 
       <div className="relative flex items-start justify-between gap-6 flex-wrap md:flex-nowrap">
         <div className="flex items-start gap-5 min-w-0 flex-1">
-          <div className="flex h-16 w-16 md:h-20 md:w-20 items-center justify-center rounded-2xl bg-california-red text-white text-xl md:text-2xl font-bold shadow-brand shrink-0">
-            {avatar}
-          </div>
+          {temFoto ? (
+            // eslint-disable-next-line @next/next/no-img-element -- rota própria, já reduzida e em cache
+            <img
+              src={urlFoto!}
+              alt={`Foto de ${c.nome}`}
+              onError={() => setFotoFalhou(true)}
+              className="h-16 w-16 md:h-20 md:w-20 rounded-2xl object-cover shadow-brand ring-1 ring-white/20 shrink-0"
+            />
+          ) : (
+            <div className="flex h-16 w-16 md:h-20 md:w-20 items-center justify-center rounded-2xl bg-california-red text-white text-xl md:text-2xl font-bold shadow-brand shrink-0">
+              {avatar}
+            </div>
+          )}
           <div className="min-w-0">
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-balance text-white uppercase">
               {c.nome}
