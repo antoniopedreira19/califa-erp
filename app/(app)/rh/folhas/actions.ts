@@ -48,6 +48,31 @@ export type DescontoFerias = {
   salario_ajustado: number;
 };
 
+/** Resultado da tentativa de aplicar benefícios logo depois da geração.
+ *  - aplicou_junto: snapshot novo gravado e desconto aplicado nas linhas PJ
+ *  - ja_vigente: competência já tinha fechamento vigente — nada a fazer, o
+ *    botão "Aplicar" segue disponível pra reaplicar idempotente se precisar
+ *  - sem_vinculos: nenhum colaborador tem vínculo de benefício ativo
+ *  - catalogo_incompleto: algum benefício ativo sem fornecedor/empresa/etc.;
+ *    RH precisa corrigir em /rh/beneficios antes
+ *  - erro: qualquer outra falha do RPC (loggada, não quebra a geração)
+ *  - pulado_nada_criado: a geração não resultou em nenhuma linha PJ — não
+ *    faz sentido tentar aplicar */
+export type BeneficiosAutoResultado = {
+  aplicou: boolean;
+  motivo:
+    | "aplicou_junto"
+    | "ja_vigente"
+    | "sem_vinculos"
+    | "catalogo_incompleto"
+    | "erro"
+    | "pulado_nada_criado";
+  fechamento_id: string | null;
+  folha_linhas_afetadas: number;
+  qtd_vinculos: number;
+  total_colaborador: number;
+};
+
 export async function gerarFolha(input: {
   ano: number;
   mes: number;
@@ -59,6 +84,7 @@ export async function gerarFolha(input: {
     pulados_sem_alocacao: string[];
     pulados_sem_rateio: string[];
     descontados: DescontoFerias[];
+    beneficios_auto: BeneficiosAutoResultado;
   }>
 > {
   const session = await requireSession();
@@ -117,13 +143,74 @@ export async function gerarFolha(input: {
     });
   }
 
-  // Só revalida a lista: /rh/folhas. O hub /rh e a página da competência
-  // não precisam ser marcados stale aqui — o hub não muda visualmente com
-  // folha recém-criada (contagem no card é de pendências, não rascunhos),
-  // e a página da competência é hidratada no primeiro acesso. Marcar
-  // essas duas é trabalho de SSR gasto sem ninguém esperando.
+  // Tenta aplicar benefícios logo após gerar (jornada manual do RH).
+  // Erros do RPC são capturados e não derrubam a geração — a folha JÁ foi
+  // criada, o passo 2 da timeline continua disponível como fallback.
+  // O cron noturno não passa aqui: chama o RPC `gerar_folha_da_competencia`
+  // direto. Por design o cron NÃO aplica benefícios (o fechamento do mês
+  // provavelmente ainda não aconteceu quando a folha do mês seguinte nasce).
+  let beneficiosAuto: BeneficiosAutoResultado = {
+    aplicou: false,
+    motivo: "pulado_nada_criado",
+    fechamento_id: null,
+    folha_linhas_afetadas: 0,
+    qtd_vinculos: 0,
+    total_colaborador: 0,
+  };
+
+  const temLinhasPJ = resultado.criadas > 0 || resultado.ja_existiam > 0;
+  if (temLinhasPJ) {
+    const { data: aplicacao, error: errAplicar } = await supabase.rpc(
+      "aplicar_fechamento_beneficios",
+      { p_tenant_id: tenantId, p_ano: ano, p_mes: mes },
+    );
+
+    if (errAplicar) {
+      const msg = errAplicar.message ?? "";
+      if (msg.includes("competencia_ja_aplicada")) {
+        beneficiosAuto = { ...beneficiosAuto, motivo: "ja_vigente" };
+      } else if (msg.includes("nenhum_vinculo_ativo")) {
+        beneficiosAuto = { ...beneficiosAuto, motivo: "sem_vinculos" };
+      } else if (msg.includes("catalogo_incompleto")) {
+        beneficiosAuto = { ...beneficiosAuto, motivo: "catalogo_incompleto" };
+      } else {
+        console.error("[folha.gerar.beneficios_auto]", msg);
+        beneficiosAuto = { ...beneficiosAuto, motivo: "erro" };
+      }
+    } else {
+      const row = Array.isArray(aplicacao) ? aplicacao[0] : aplicacao;
+      beneficiosAuto = {
+        aplicou: true,
+        motivo: "aplicou_junto",
+        fechamento_id: row?.fechamento_id ?? null,
+        folha_linhas_afetadas: Number(row?.folha_linhas_afetadas ?? 0),
+        qtd_vinculos: Number(row?.qtd_vinculos ?? 0),
+        total_colaborador: Number(row?.total_colaborador ?? 0),
+      };
+      await logAuditEvent({
+        acao: "beneficio.fechamento.aplicado",
+        tenantId,
+        entidadeTipo: "beneficio_fechamento_mensal",
+        entidadeId:
+          beneficiosAuto.fechamento_id ??
+          `${ano}-${String(mes).padStart(2, "0")}`,
+        metadata: {
+          ano,
+          mes,
+          disparado_por: "gerar_folha_auto",
+          qtd_vinculos: beneficiosAuto.qtd_vinculos,
+          total_empresa: Number(row?.total_empresa ?? 0),
+          total_colaborador: beneficiosAuto.total_colaborador,
+          folha_linhas_afetadas: beneficiosAuto.folha_linhas_afetadas,
+        },
+      });
+      revalidatePath("/rh/beneficios");
+    }
+  }
+
   revalidatePath("/rh/folhas");
-  return { ok: true, ...resultado, descontados };
+  revalidatePath(`/rh/folhas/${ano}-${String(mes).padStart(2, "0")}`);
+  return { ok: true, ...resultado, descontados, beneficios_auto: beneficiosAuto };
 }
 
 /**

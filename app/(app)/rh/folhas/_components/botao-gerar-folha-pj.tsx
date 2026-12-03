@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, Loader2, Play, Palmtree } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Play, Palmtree, Zap } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { gerarFolha, type DescontoFerias } from "../actions";
+import { gerarFolha, type BeneficiosAutoResultado, type DescontoFerias } from "../actions";
 
 interface Resultado {
   criadas: number;
@@ -19,7 +19,13 @@ interface Resultado {
   pulados_sem_alocacao: string[];
   pulados_sem_rateio: string[];
   descontados: DescontoFerias[];
+  beneficios_auto: BeneficiosAutoResultado;
 }
+
+const brl = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
 
 export interface BotaoGerarFolhaPjProps {
   ano: number;
@@ -54,6 +60,7 @@ export function BotaoGerarFolhaPj(props: BotaoGerarFolhaPjProps) {
         pulados_sem_alocacao: res.pulados_sem_alocacao,
         pulados_sem_rateio: res.pulados_sem_rateio,
         descontados: res.descontados,
+        beneficios_auto: res.beneficios_auto,
       });
     });
   }
@@ -131,6 +138,52 @@ export function BotaoGerarFolhaPj(props: BotaoGerarFolhaPjProps) {
                   )}
                 </span>
               </div>
+
+              {resultado.beneficios_auto.aplicou && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                  <p className="font-semibold mb-1 flex items-center gap-1.5">
+                    <Zap className="h-3.5 w-3.5" />
+                    Benefícios aplicados automaticamente
+                  </p>
+                  <p>
+                    {resultado.beneficios_auto.folha_linhas_afetadas} linha
+                    {resultado.beneficios_auto.folha_linhas_afetadas === 1
+                      ? ""
+                      : "s"}{" "}
+                    com desconto · total descontado{" "}
+                    <strong>
+                      {brl.format(resultado.beneficios_auto.total_colaborador)}
+                    </strong>
+                    .
+                  </p>
+                  <p className="mt-1 opacity-70">
+                    Passo 2 da timeline (&quot;Aplicar benefícios&quot;) já
+                    está pronto. Você ainda pode reaplicar manualmente se
+                    precisar incluir alguém novo.
+                  </p>
+                </div>
+              )}
+
+              {!resultado.beneficios_auto.aplicou &&
+                resultado.beneficios_auto.motivo !== "pulado_nada_criado" && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                    <p className="font-semibold mb-1 flex items-center gap-1.5">
+                      <Zap className="h-3.5 w-3.5" />
+                      Benefícios não aplicados automaticamente
+                    </p>
+                    <p>
+                      {resultado.beneficios_auto.motivo === "ja_vigente" &&
+                        "Já existe um fechamento vigente dessa competência. Use o passo 2 pra reaplicar idempotente se precisar."}
+                      {resultado.beneficios_auto.motivo === "sem_vinculos" &&
+                        "Ninguém tem vínculo de benefício ativo nesta competência."}
+                      {resultado.beneficios_auto.motivo ===
+                        "catalogo_incompleto" &&
+                        "Catálogo de benefícios está incompleto. Corrija em /rh/beneficios → Catálogo antes de aplicar."}
+                      {resultado.beneficios_auto.motivo === "erro" &&
+                        "O passo automático falhou. Use o botão do passo 2 e veja o erro detalhado."}
+                    </p>
+                  </div>
+                )}
 
               {resultado.descontados.length > 0 && (
                 <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
