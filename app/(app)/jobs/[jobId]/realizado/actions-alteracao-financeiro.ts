@@ -382,7 +382,8 @@ async function montarAlteracao(
         "id, mes, valor_faturado, parcelas:jobs_envio_faturamento_parcelas(id, ordem, data_vencimento, valor)",
       )
       .eq("job_id", jobId)
-      .eq("tenant_id", tenantId),
+      .eq("tenant_id", tenantId)
+      .is("rejeitado_em", null), // ADR 295: envio rejeitado não expõe parcelas para edição
     notasEmitidasDosJobs(tenantId, [jobId]),
     entrada.parametros
       ? supabase

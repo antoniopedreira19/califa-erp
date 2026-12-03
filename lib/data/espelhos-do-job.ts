@@ -257,6 +257,7 @@ export async function lerBaseDosEspelhos(
         .eq("job_id", jobId)
         .eq("tenant_id", tenantId)
         .not("mes", "is", null)
+        .is("rejeitado_em", null) // ADR 295: mês rejeitado não bloqueia novo envio do mesmo mês
         .returns<{ mes: string }[]>(),
     ]);
     const erro = mesesRes.error ?? gruposRes.error ?? enviosRes.error;

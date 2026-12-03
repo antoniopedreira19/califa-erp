@@ -373,7 +373,12 @@ export async function conferirEnvioDoJob(
   // da trava do banco (`envio_faturamento_guarda_escrita_direta`). Lido
   // junto, pela função do banco, para a recusa sair com a frase certa em vez
   // do erro genérico da gravação.
-  const consultaEnvio = supabase.from("jobs_envio_faturamento").select("id").eq("job_id", jobId);
+  // ADR 295: envio rejeitado não bloqueia novo envio do mesmo job/mês.
+  const consultaEnvio = supabase
+    .from("jobs_envio_faturamento")
+    .select("id")
+    .eq("job_id", jobId)
+    .is("rejeitado_em", null);
   const [{ data: jaEnviado }, novoRes] = await Promise.all([
     (mes ? consultaEnvio.eq("mes", mes) : consultaEnvio.is("mes", null)).maybeSingle<{ id: string }>(),
     supabase.rpc("novo_faturamento_do_job", { p_job_id: jobId }),

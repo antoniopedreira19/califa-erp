@@ -220,6 +220,8 @@ export default async function ContasReceberPage({
     // onda paralela, sem custo de ida e volta extra.
     // Desde a decisão 123 o envio também traz os anexos da PO — pela FK do
     // envio, que a parcela (junção envio × nota) tornaria ambígua.
+    // ADR 295 (B): sem filtro rejeitado_em — a NF já foi emitida com base neste envio;
+    // exibir PO/instrução original no botão "i" independe de o envio ter sido rejeitado depois.
     supabase
       .from("jobs_envio_faturamento")
       .select(

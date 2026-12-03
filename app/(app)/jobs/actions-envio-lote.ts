@@ -140,6 +140,7 @@ async function lerEnviosAnteriores(
       .is("lote_id", null)
       .eq("job.cliente_id", cliente.id)
       .not("enviado_em", "is", null)
+      .is("rejeitado_em", null) // ADR 295: envio rejeitado não aparece na lista de anteriores do lote
       .order("enviado_em", { ascending: false })
       .limit(LIMITE_DE_ANTERIORES)
       .returns<

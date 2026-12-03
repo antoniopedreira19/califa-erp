@@ -1342,7 +1342,8 @@ async function montarErrata(
         .from("jobs_envio_faturamento")
         .select("id", { count: "exact", head: true })
         .eq("job_id", jobId)
-        .eq("tenant_id", session.activeTenant.id),
+        .eq("tenant_id", session.activeTenant.id)
+        .is("rejeitado_em", null), // ADR 295: envio rejeitado não trava a errata
       // Decisão 265: a nota do Novo faturamento trava como o envio.
       supabase.rpc("novo_faturamento_do_job", { p_job_id: jobId }),
     ]);

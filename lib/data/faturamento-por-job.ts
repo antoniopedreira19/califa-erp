@@ -196,7 +196,8 @@ export async function faturamentoPorJob(
   let enviosQuery = supabase
     .from("jobs_envio_faturamento")
     .select("job_id, mes, valor_faturado, enviado_em")
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .is("rejeitado_em", null); // ADR 295: envio rejeitado não conta como faturado
   // Linhas de job que consomem saldo de save. Cruzadas abaixo com o
   // faturamento previsto zero, dão o job que pula a etapa.
   let saveOnlyQuery = supabase

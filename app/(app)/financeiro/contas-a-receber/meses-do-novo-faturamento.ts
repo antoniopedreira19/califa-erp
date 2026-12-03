@@ -41,7 +41,8 @@ export async function lerMesesDoNovoFaturamento(
       .select("mes, valor_faturado")
       .eq("tenant_id", tenantId)
       .eq("job_id", jobId)
-      .not("mes", "is", null),
+      .not("mes", "is", null)
+      .is("rejeitado_em", null), // ADR 295: mês rejeitado não bloqueia o Novo faturamento
     supabase
       .from("vw_faturamento_pendente")
       .select("mes_referencia, saldo")

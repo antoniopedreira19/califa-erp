@@ -162,7 +162,8 @@ export async function alterarParametrosDoJob(
         "id, mes, valor_faturado, parcelas:jobs_envio_faturamento_parcelas(id, ordem, data_vencimento, valor)",
       )
       .eq("job_id", jobId)
-      .eq("tenant_id", tenantId),
+      .eq("tenant_id", tenantId)
+      .is("rejeitado_em", null), // ADR 295: envio rejeitado não expõe parcelas nos parâmetros do job
     notasEmitidasDosJobs(tenantId, [jobId]),
   ]);
   const job = jobRes.data as {

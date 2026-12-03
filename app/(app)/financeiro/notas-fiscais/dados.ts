@@ -199,6 +199,8 @@ export async function carregarEmitidas(supabase: Supabase, tenantId: string, hoj
           )
           .eq("tenant_id", tenantId)
           .in("job_id", jobIds)
+          // ADR 295 (B): sem filtro rejeitado_em — a NF já foi emitida com base neste envio;
+          // exibir PO/instrução original independe de o envio ter sido rejeitado depois.
       : Promise.resolve({ data: [] as Linha[], error: null }),
   ]);
   for (const [nome, r] of [
