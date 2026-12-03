@@ -12,13 +12,14 @@
  *  criada: depois do envio, nem errata nem save. A rede da 008 §3 fica
  *  para os jobs que já a tinham gravada.
  *
- *  ⚠️ Esta porta NÃO tem volta, e é assim de propósito. Não existe
- *  "desfazer o envio": `jobs_envio_faturamento` é única por job e nenhuma
- *  tela a apaga. A regra que sustenta isso é do Tiago (31/08/2026): a
- *  negociação com o cliente já terminou quando o job é enviado para
- *  faturamento, então errata depois do envio realmente não deve existir.
- *  A mensagem abaixo chegou a mandar o usuário pedir o desfazimento ao
- *  financeiro — mandava atrás de algo que ninguém pode fazer.
+ *  ⚠️ Antes de 03/12/2026 (ADR 295), este envio era porta sem volta. Desde
+ *  a decisão 295, financeiro e admin podem REJEITAR um envio ainda não
+ *  faturado em NF, via RPC `rejeitar_envio_faturamento`. A rejeição faz
+ *  soft-delete em `jobs_envio_faturamento` (campos `rejeitado_em`,
+ *  `rejeitado_por`, `motivo_rejeicao`), e todas as leituras daqui já
+ *  ignoram linhas rejeitadas. O lado `financeiro` (NF do Novo Faturamento)
+ *  NÃO é afetado pela rejeição — se o job já tem NF do Novo, a porta
+ *  segue fechada mesmo após rejeitar o envio.
  *
  *  ⚠️ Desde 22/09/2026 (decisão 099) o SAVE tem porta própria, e as duas
  *  deixaram de falar igual:
@@ -71,7 +72,8 @@ export async function jobJaEnviadoParaFaturamento(
       .select("id", { count: "exact", head: true })
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
-      .is("mes", null),
+      .is("mes", null)
+      .is("rejeitado_em", null),
     novoFaturamentoDoJob(supabase, jobId).catch((e: Error) => {
       console.error("[envio-faturamento.novo]", e.message);
       return { inteiro: false, meses: [] as string[] };
@@ -97,7 +99,8 @@ export async function mesesEnviadosDoJob(
       .select("mes")
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
-      .not("mes", "is", null),
+      .not("mes", "is", null)
+      .is("rejeitado_em", null),
     novoFaturamentoDoJob(supabase, jobId).catch((e: Error) => e),
   ]);
   if (error || novo instanceof Error) {

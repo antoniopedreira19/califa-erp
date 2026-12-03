@@ -242,6 +242,8 @@ export type AuditAction =
   | "job.contatos_cobranca_alterados"
   // Decisão 188: vários jobs de um cliente enviados para faturamento de uma vez.
   | "jobs.enviados_em_lote"
+  // ADR 295 (03/12/2026): rejeição de envio ainda não faturado em NF.
+  | "envio_faturamento.rejeitado"
   | "job.encerrado"
   | "job.finalizado"
   | "cliente_portal.criado"
