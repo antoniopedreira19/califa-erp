@@ -1827,7 +1827,7 @@ export function FaturamentoList({
                         return (
                           <button
                             type="button"
-                            title="Rejeitar envio para faturamento"
+                            title="Desfazer o envio e devolver o job para o GP"
                             onClick={(e) => {
                               e.stopPropagation();
                               setRejeitandoEnvio({
@@ -1840,7 +1840,7 @@ export function FaturamentoList({
                                 jobId,
                               });
                             }}
-                            className="absolute left-3 top-[calc(50%+18px)] flex h-[26px] w-[26px] items-center justify-center rounded-full border border-california-red/30 bg-white text-california-red/70 shadow-sm transition-colors hover:border-california-red hover:text-california-red"
+                            className="absolute left-3 top-[calc(50%+18px)] flex h-[26px] w-[26px] items-center justify-center rounded-full border border-california-red bg-california-red text-white shadow-sm transition-colors hover:bg-white hover:text-california-red"
                           >
                             <XCircle className="h-3.5 w-3.5" />
                           </button>

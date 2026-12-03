@@ -2608,7 +2608,7 @@ function FormularioDeFaturar({
                 return (
                   <button
                     type="button"
-                    title="Rejeitar envio para faturamento"
+                    title="Desfazer o envio e devolver o job para o GP"
                     onClick={() =>
                       setRejeitandoEnvio({
                         envioId,
@@ -2620,9 +2620,10 @@ function FormularioDeFaturar({
                         jobId,
                       })
                     }
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-white text-muted-foreground transition-colors hover:border-california-red/40 hover:text-california-red"
+                    className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-california-red/60 bg-california-red/5 px-2.5 text-[11.5px] font-semibold text-california-red transition-colors hover:border-california-red hover:bg-california-red hover:text-white"
                   >
                     <XCircle className="h-3.5 w-3.5" />
+                    Rejeitar envio
                   </button>
                 );
               })()}
