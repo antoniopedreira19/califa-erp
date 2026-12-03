@@ -51,7 +51,7 @@ async function carregarLancamento(id: string, tenantId: string) {
   const { data } = await supabase
     .from("colaboradores_ferias_lancamentos")
     .select(
-      "id, tenant_id, colaborador_id, periodo_id, tipo, dias, dias_abono, data_inicio, data_fim, status, solicitado_por",
+      "id, tenant_id, colaborador_id, periodo_id, tipo, dias, dias_abono, data_inicio, data_fim, status, solicitado_por, lancado_direto_por_rh",
     )
     .eq("id", id)
     .eq("tenant_id", tenantId)
@@ -691,6 +691,7 @@ export async function lancarDiretoPeloRh(
         data_fim: dados.data_fim,
         dias,
         dias_abono: dados.tipo === "abono_combinado" ? dados.dias_abono ?? 0 : 0,
+        lancado_direto_por_rh: true,
       },
       colaborador: colabInfo.data as {
         id: string;

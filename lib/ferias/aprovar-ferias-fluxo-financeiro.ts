@@ -23,6 +23,11 @@ export type LancamentoParaAprovar = {
   dias_abono: number;
   status: string;
   solicitado_por: string;
+  /** `true` só quando o RH usou `lancarDiretoPeloRh` pra registrar algo
+   *  que já aconteceu (retroativo). Controla o short-circuit em
+   *  `criarFolhasDePagamentoDeFerias`: fluxo normal (colab→RH) nunca
+   *  pula a criação de folha, mesmo que o RH aprove após data_inicio. */
+  lancado_direto_por_rh: boolean;
 };
 
 /** Monta a parte do UPDATE que grava valores (PJ/CLT_RECIBO). Pros tipos

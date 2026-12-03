@@ -183,6 +183,7 @@ export async function criarFolhasDePagamentoDeFerias(opts: {
     | "data_fim"
     | "dias"
     | "dias_abono"
+    | "lancado_direto_por_rh"
   >;
   colaborador: {
     id: string;
@@ -192,13 +193,22 @@ export async function criarFolhasDePagamentoDeFerias(opts: {
 }): Promise<CriarFolhasResult> {
   const { lancamento, colaborador, actorUserId } = opts;
 
-  // 1) Retroativo? Pula a criação da folha (pagamento foi feito fora do
-  //    sistema) e marca o lançamento como `concluido` — ficar `aprovado`
-  //    indefinidamente é mentira: não há NF nem fluxo financeiro pendente.
+  // 1) Retroativo lançado direto pelo RH? Pula a criação da folha
+  //    (pagamento foi feito fora do sistema) e marca como `concluido`.
+  //    Só vale pra `lancarDiretoPeloRh`: o RH está registrando algo
+  //    que já aconteceu e já foi pago, sem fluxo financeiro pendente.
+  //
+  //    IMPORTANTE: não vale pro fluxo colab→RH. Nesse fluxo, data_inicio
+  //    < hoje só significa que o RH levou alguns dias pra aprovar — a NF
+  //    e o envio ao financeiro continuam pendentes. Antes dessa guarda
+  //    de `lancado_direto_por_rh`, todo abono avulso aprovado 1+ dia
+  //    após solicitação caía em `concluido` sem gerar folha nem abrir
+  //    espaço pra NF/recibo. Ver backfill em migration
+  //    20261203130001_ferias_abono_puro_reabrir_bug_retroativo.sql.
   const hoje = new Date();
   hoje.setHours(0, 0, 0, 0);
   const dataInicio = new Date(lancamento.data_inicio + "T00:00:00");
-  if (dataInicio < hoje) {
+  if (lancamento.lancado_direto_por_rh && dataInicio < hoje) {
     const supabase = createClient();
     const { error: updErr } = await supabase
       .from("colaboradores_ferias_lancamentos")
