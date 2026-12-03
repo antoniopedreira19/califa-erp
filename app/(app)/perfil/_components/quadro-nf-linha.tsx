@@ -146,7 +146,15 @@ export function QuadroNfLinha({
     linha.label && !linha.label.toLowerCase().startsWith("folha mensal")
       ? labelEscopo(linha)
       : null;
-  const valorFormatado = formatarValor(linha.valor);
+  // Quando há desconto de benefícios, o valor principal é o BRUTO (= valor da NF
+  // a emitir) e o líquido vira subtítulo. Isso evita a confusão de o número
+  // "mudar sozinho" quando o benefício entra na folha.
+  const descontoNum = linha.desconto_beneficios ? parseFloat(linha.desconto_beneficios) : 0;
+  const temDescontoBeneficios = !isNaN(descontoNum) && descontoNum > 0;
+  const valorPrincipal = temDescontoBeneficios ? linha.valor_bruto : linha.valor;
+  const valorFormatado = formatarValor(valorPrincipal);
+  const valorLiquidoFormatado = formatarValor(linha.valor);
+  const descontoFormatado = formatarValor(linha.desconto_beneficios);
   const semEscopoId = linha.escopo_id === null;
   const emAtraso = isEmAtraso(linha.prazo_anexo);
 
@@ -182,6 +190,11 @@ export function QuadroNfLinha({
           {valorFormatado ? (
             <p className="text-base font-semibold tracking-tight text-foreground tabular-nums">
               {valorOculto ? "R$ ●●●●●●" : valorFormatado}
+              {temDescontoBeneficios && !valorOculto && (
+                <span className="ml-2 text-xs font-medium text-muted-foreground">
+                  (valor da NF)
+                </span>
+              )}
             </p>
           ) : (
             <p className="text-sm font-medium text-muted-foreground">
@@ -191,6 +204,20 @@ export function QuadroNfLinha({
           <p className="mt-0.5 text-sm font-semibold text-foreground">
             {titulo}
           </p>
+          {temDescontoBeneficios && valorLiquidoFormatado && (
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              Líquido a receber:{" "}
+              <span className="font-medium text-foreground/80">
+                {valorOculto ? "R$ ●●●●●●" : valorLiquidoFormatado}
+              </span>
+              {descontoFormatado && !valorOculto && (
+                <span>
+                  {" "}
+                  · {descontoFormatado} em benefícios
+                </span>
+              )}
+            </p>
+          )}
         </div>
 
         <div className="flex shrink-0 flex-col items-end gap-1">
