@@ -225,7 +225,7 @@ export default async function ContasReceberPage({
     supabase
       .from("jobs_envio_faturamento")
       .select(
-        "id, job_id, mes, numero_po, descricao_nf, enviado_por, enviado_em, anexos:jobs_envio_faturamento_anexos!jobs_envio_faturamento_anexos_envio_id_fkey(id, nome_arquivo, path, mime_type, tamanho_bytes)",
+        "id, job_id, mes, rejeitado_em, numero_po, descricao_nf, enviado_por, enviado_em, anexos:jobs_envio_faturamento_anexos!jobs_envio_faturamento_anexos_envio_id_fkey(id, nome_arquivo, path, mime_type, tamanho_bytes)",
       )
       .eq("tenant_id", tenantId),
     // As regionais do rateio da nota avulsa (decisão 086). O drawer oferece
@@ -403,6 +403,7 @@ export default async function ContasReceberPage({
     id: string;
     job_id: string;
     mes: string | null;
+    rejeitado_em: string | null;
     numero_po: string | null;
     descricao_nf: string | null;
     enviado_por: string | null;
@@ -419,15 +420,29 @@ export default async function ContasReceberPage({
     (e.anexos ?? []).map((a) => ({ ...a, tamanho_bytes: Number(a.tamanho_bytes) }));
   // Job mensal (decisão 078): cada mês na chave dele. A chave só do job,
   // que a nota já emitida consulta, junta as POs dos meses.
+  // ADR 295: prefere envio não-rejeitado quando ambos coexistem (rejeitou +
+  // reenviou). Isso é importante porque infoPorJob alimenta o botão "i" tanto
+  // de pendentes quanto de NFs já emitidas — não podemos simplesmente ignorar
+  // rejeitados (a NF pode ter sido emitida com base naquele envio antes da
+  // rejeição). Preferir não-rejeitado garante que o estado atual vence.
   const posDosMesesPorJob = new Map<string, Set<string>>();
+  // Rastreia se a entrada atual no mapa veio de um envio rejeitado.
+  const infoPorJobEhRejeitado: Record<string, boolean> = {};
   for (const e of envios) {
-    infoPorJob[chaveInfoDoEnvio(e.job_id, e.mes)] = {
-      po: e.numero_po,
-      descricaoNf: e.descricao_nf,
-      contatos: contatosPorJob.get(e.job_id) ?? [],
-      anexos: anexosDoEnvio(e),
-    };
-    if (e.mes) {
+    const chave = chaveInfoDoEnvio(e.job_id, e.mes);
+    const eRejeitado = e.rejeitado_em != null;
+    // Só sobrescreve se: ainda não há entrada, OU a entrada existente é de
+    // envio rejeitado e este não é (não-rejeitado vence rejeitado).
+    if (!infoPorJob[chave] || (infoPorJobEhRejeitado[chave] && !eRejeitado)) {
+      infoPorJob[chave] = {
+        po: e.numero_po,
+        descricaoNf: e.descricao_nf,
+        contatos: contatosPorJob.get(e.job_id) ?? [],
+        anexos: anexosDoEnvio(e),
+      };
+      infoPorJobEhRejeitado[chave] = eRejeitado;
+    }
+    if (e.mes && !eRejeitado) {
       const pos = posDosMesesPorJob.get(e.job_id) ?? new Set<string>();
       if (e.numero_po) pos.add(e.numero_po);
       posDosMesesPorJob.set(e.job_id, pos);
@@ -439,7 +454,7 @@ export default async function ContasReceberPage({
         po: pos.size > 0 ? [...pos].join(" · ") : null,
         descricaoNf: null,
         contatos: contatosPorJob.get(jobId) ?? [],
-        anexos: envios.filter((e) => e.job_id === jobId).flatMap(anexosDoEnvio),
+        anexos: envios.filter((e) => e.job_id === jobId && e.rejeitado_em == null).flatMap(anexosDoEnvio),
       };
     }
   }
@@ -853,8 +868,12 @@ export default async function ContasReceberPage({
 
   // `envioIdPorChave`: mapeia chaveInfoDoEnvio(job_id, mes) → id do envio,
   // para o botão de rejeitar passar ao Server Action o UUID correto.
+  // ADR 295: ignora envios rejeitados — só o envio ativo (não-rejeitado) pode
+  // ser rejeitado novamente; o unique parcial do schema garante no máximo um
+  // ativo por (tenant_id, job_id, mes).
   const envioIdPorChave: Record<string, string> = {};
   for (const e of envios) {
+    if (e.rejeitado_em != null) continue;
     envioIdPorChave[chaveInfoDoEnvio(e.job_id, e.mes)] = e.id;
   }
 
