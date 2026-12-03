@@ -37,7 +37,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { AlertCircle, AlertTriangle, ArrowRightLeft, CreditCard, Eye, Info, Landmark } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRightLeft, CreditCard, Download, Eye, FileSpreadsheet, Info, Landmark, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -320,6 +320,10 @@ export function BarraDeSelecao({
   onRemessa,
   remessaDesabilitada,
   remessaTitle,
+  onExportar,
+  exportando,
+  onBaixarNfs,
+  baixandoNfs,
 }: {
   itens: TituloParaLote[];
   onLimpar: () => void;
@@ -343,6 +347,14 @@ export function BarraDeSelecao({
    *  explicando o porquê. */
   remessaDesabilitada?: boolean;
   remessaTitle?: string;
+  /** "Exportar planilha": baixa Excel com os marcados. Hoje só a aba
+   *  Títulos a Pagar passa; a de People tem sticky próprio. */
+  onExportar?: () => void;
+  exportando?: boolean;
+  /** "Baixar NFs": baixa um zip com as NFs anexadas aos marcados (PP e
+   *  avulsas via `contas_avulsas_anexos`). Mesma observação de escopo. */
+  onBaixarNfs?: () => void;
+  baixandoNfs?: boolean;
 }) {
   if (itens.length === 0) return null;
   // Sai o que se paga (títulos a pagar e impostos); entra o que se recebe.
@@ -391,6 +403,38 @@ export function BarraDeSelecao({
           >
             <Eye className="h-3.5 w-3.5" />
             Ver no Extrato antes
+          </button>
+        )}
+        {onExportar && (
+          <button
+            type="button"
+            onClick={onExportar}
+            disabled={exportando}
+            title="Exportar planilha com os títulos marcados"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {exportando ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            )}
+            {exportando ? "Exportando…" : "Exportar planilha"}
+          </button>
+        )}
+        {onBaixarNfs && (
+          <button
+            type="button"
+            onClick={onBaixarNfs}
+            disabled={baixandoNfs}
+            title="Baixar um zip com as NFs anexadas aos títulos marcados"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {baixandoNfs ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            {baixandoNfs ? "Baixando NFs…" : "Baixar NFs"}
           </button>
         )}
         <button

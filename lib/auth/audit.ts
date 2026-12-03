@@ -320,6 +320,7 @@ export type AuditAction =
   // do estorno da PP inteira, que existiu até aqui.
   | "pedido_compra.parcela_baixa_estornada"
   | "titulo_pagar.data_repactuada"
+  | "titulo_pagar.nf_baixada"
   | "custo_c.utilizado"
   | "conta_bancaria.criada"
   | "conta_bancaria.atualizada"

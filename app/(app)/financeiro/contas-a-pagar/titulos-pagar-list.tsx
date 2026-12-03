@@ -492,6 +492,8 @@ export function TitulosPagarList({
   const [editando, setEditando] = React.useState<TituloRow | null>(null);
   const [erroAcao, setErroAcao] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
+  const [exportandoSticky, setExportandoSticky] = React.useState(false);
+  const [baixandoNfsSticky, setBaixandoNfsSticky] = React.useState(false);
 
   /**
    * "Criar e dar baixa": o lançamento é criado primeiro e a baixa vem
@@ -668,8 +670,10 @@ export function TitulosPagarList({
   // sticky conte os marcados escondidos pelo filtro — senão o botão "Dar
   // baixa em N" mentiria e o fluxo "marca, busca outro, marca" do Tiago
   // perderia o primeiro.
-  const selecionados = rowsBruto
-    .filter((r) => selecao.marcado(chaveDoLoteAPagar(r)))
+  const selecionadosRows = rowsBruto.filter((r) =>
+    selecao.marcado(chaveDoLoteAPagar(r)),
+  );
+  const selecionados = selecionadosRows
     .map(paraOLoteAPagar)
     .filter((t): t is TituloParaLote => t !== null);
 
@@ -1130,7 +1134,8 @@ export function TitulosPagarList({
 
       {/* Baixa em lote: a barra da seleção — quantos títulos, o que sai da
           conta e "Dar baixa". Gruda no pé da tela enquanto a lista rola, e
-          some sem seleção. */}
+          some sem seleção. Também carrega Exportar planilha e Baixar NFs,
+          espelho do sticky da aba People. */}
       <BarraDeSelecao
         itens={selecionados}
         onLimpar={selecao.limpar}
@@ -1146,6 +1151,81 @@ export function TitulosPagarList({
         }
         remessaDesabilitada={remessaDesabilitada}
         remessaTitle={remessaTitle}
+        exportando={exportandoSticky}
+        onExportar={async () => {
+          if (exportandoSticky || selecionadosRows.length === 0) return;
+          setExportandoSticky(true);
+          try {
+            const mod = await import("./_titulos-exportar-excel");
+            await mod.exportarTitulosEmExcel(selecionadosRows, nomesDasEmpresas);
+          } catch (err) {
+            setErroAcao(
+              `Falha ao exportar: ${err instanceof Error ? err.message : "erro desconhecido"}`,
+            );
+          } finally {
+            setExportandoSticky(false);
+          }
+        }}
+        baixandoNfs={baixandoNfsSticky}
+        onBaixarNfs={async () => {
+          if (baixandoNfsSticky || selecionadosRows.length === 0) return;
+          // Só PP (via parcela) e títulos vindos de contas_avulsas (avulso,
+          // recorrência, folha, desembolso) têm anexo de NF neste zip; o
+          // id do TituloRow já é o da parcela (pp) ou o da conta_avulsa
+          // (demais).
+          const itens = selecionadosRows
+            .map((r) => {
+              if (r.origem === "pp") return { tipo: "pp" as const, id: r.id };
+              if (
+                r.origem === "avulso" ||
+                r.origem === "recorrencia" ||
+                r.origem === "folha" ||
+                r.origem === "desembolso"
+              ) {
+                return { tipo: "avulsa" as const, id: r.id };
+              }
+              return null;
+            })
+            .filter((i): i is { tipo: "pp" | "avulsa"; id: string } => i !== null);
+          if (itens.length === 0) {
+            setToast("Nenhuma origem com NF anexável na seleção.");
+            return;
+          }
+          setBaixandoNfsSticky(true);
+          try {
+            const res = await fetch(
+              "/api/financeiro/contas-a-pagar/titulos/nfs-zip",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ itens }),
+              },
+            );
+            if (!res.ok) {
+              const texto = await res.text().catch(() => "");
+              setErroAcao(`Falha ao baixar NFs (${res.status}). ${texto}`);
+              return;
+            }
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            const nomeHoje = new Date()
+              .toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
+              .replace(/\//g, "-");
+            a.download = `nfs-titulos-${nomeHoje}.zip`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } catch (err) {
+            setErroAcao(
+              `Falha ao baixar NFs: ${err instanceof Error ? err.message : "erro desconhecido"}`,
+            );
+          } finally {
+            setBaixandoNfsSticky(false);
+          }
+        }}
       />
 
       {remessaDoSticky && cnabContas && (
