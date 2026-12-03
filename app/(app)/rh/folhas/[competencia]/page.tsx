@@ -18,8 +18,10 @@ import {
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import type { FolhaOrigem } from "@/lib/types";
 import { obterResumoCardsFolha } from "@/lib/queries/folhas-resumo";
+import { obterPendenciasConferencia } from "@/lib/queries/pendencias-conferencia";
 import { CardFolhaPJ } from "../_components/card-folha-pj";
 import { CardFolhaCLT } from "../_components/card-folha-clt";
+import { RevisarEnvioDrawer } from "./revisar-envio-drawer";
 
 export const dynamic = "force-dynamic";
 
@@ -114,7 +116,15 @@ export default async function FolhaCompetenciaPage({
   // anterior (só valor + status, pro card com delta). Empresas (4) e regionais (9)
   // do tenant são pequenas — vira Map local pra hidratar o snapshot de alocação
   // sem embed aninhado (docs/PERFORMANCE.md §C).
-  const [linhasRes, empresasRes, regionaisRes, linhasPrevRes, rateiosRes, resumo] = await Promise.all(
+  const [
+    linhasRes,
+    empresasRes,
+    regionaisRes,
+    linhasPrevRes,
+    rateiosRes,
+    resumo,
+    pendencias,
+  ] = await Promise.all(
     [
       // Folha Mensal lista APENAS tipo='salario'. Férias e 13 têm fluxos
       // próprios e não devem aparecer aqui. Linhas com status
@@ -160,6 +170,11 @@ export default async function FolhaCompetenciaPage({
         .eq("tenant_id", session.activeTenant.id)
         .eq("ano_vigencia", ano),
       obterResumoCardsFolha({ tenantId: session.activeTenant.id, ano, mes }),
+      obterPendenciasConferencia({
+        tenantId: session.activeTenant.id,
+        ano,
+        mes,
+      }),
     ],
   );
 
@@ -615,6 +630,14 @@ export default async function FolhaCompetenciaPage({
         title={nomeCompetencia}
         description={descricao}
         icon={Receipt}
+      />
+
+      <RevisarEnvioDrawer
+        ano={ano}
+        mes={mes}
+        resumo={resumo}
+        pendencias={pendencias}
+        podeEditar={podeEditar}
       />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
