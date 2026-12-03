@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import type { Colaborador, Empresa, Nivel } from "@/lib/types";
 import type { NivelPendencia } from "@/lib/rh/pendencias";
 import { tipoContratacaoLabel } from "@/lib/types";
@@ -38,6 +38,15 @@ type Props = {
 };
 
 const HOJE_ISO = () => new Date().toISOString().slice(0, 10);
+
+/** Date → "YYYY-MM-DD" respeitando o timezone local. toISOString() daria
+ *  UTC, o que pode trocar o dia em fusos negativos. */
+function toIso(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${dd}`;
+}
 
 export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendencia }: Props) {
   const router = useRouter();
@@ -229,17 +238,20 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendenc
               >
                 Data de desligamento
               </label>
-              <Input
+              <DatePicker
                 id="data-encerramento"
-                type="date"
+                name="data_encerramento"
                 value={dataEncerramento}
-                min={dataAdmissao}
-                max={hoje}
-                onChange={(e) => {
-                  setDataEncerramento(e.target.value);
+                onDateChange={(d) => {
+                  setDataEncerramento(d ? toIso(d) : "");
                   setErroInativar(null);
                 }}
+                dateDisabled={(d) => {
+                  const iso = toIso(d);
+                  return iso < dataAdmissao || iso > hoje;
+                }}
                 disabled={pending}
+                placeholder="Selecione a data"
               />
               <p className="text-xs text-muted-foreground mt-1">
                 Entre {formatarData(dataAdmissao)} (admissão) e hoje.
