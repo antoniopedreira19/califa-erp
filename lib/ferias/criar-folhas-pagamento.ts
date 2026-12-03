@@ -55,8 +55,12 @@ export function decidirFolhasAInserir(params: {
   } | null;
   /** Base salarial da parte "contabilidade" (CLT). Null pra PJ puro. */
   baseClt: number | null;
+  /** Dias totais do lançamento (usufruto + abono). Usado p/ proporcionalizar abono CLT. */
+  dias: number;
+  /** Dias de abono dentro do lançamento (abono_combinado). */
+  diasAbono: number;
 }): FolhaAInserir[] {
-  const { tipo, tipoContratacao, valoresCalifornia, baseClt } = params;
+  const { tipo, tipoContratacao, valoresCalifornia, baseClt, dias, diasAbono } = params;
   const inserts: FolhaAInserir[] = [];
 
   // --- Parte california (PJ / RPA do híbrido) ---
@@ -120,9 +124,12 @@ export function decidirFolhasAInserir(params: {
 
   // --- Parte contabilidade (CLT / estagio / parte CLT do híbrido) ---
   if (baseClt !== null && baseClt > 0) {
+    const diario = baseClt / 30;
     switch (tipo) {
       case "usufruto":
       case "abono_combinado": {
+        // Usufruto CLT: salario cheio como referência; o valor real
+        // vem do recibo da contabilidade quando o RH anexa.
         inserts.push({
           origem: "contabilidade",
           salario_base: baseClt.toFixed(2),
@@ -132,21 +139,25 @@ export function decidirFolhasAInserir(params: {
       }
       case "abono_avulso":
       case "abono_excepcional": {
+        // Abono puro CLT: `dias` é o total vendido; proporcionaliza.
+        const abonoProporcional = Math.round(diario * dias * 100) / 100;
         inserts.push({
           origem: "contabilidade",
-          salario_base: baseClt.toFixed(2),
+          salario_base: abonoProporcional.toFixed(2),
           tipo_folha_ferias: "abono",
         });
         break;
       }
     }
-    // Para abono_combinado, a contabilidade também gera folha de abono
-    // Nota: baseClt aqui é o valor total CLT, não há como separar usufruto/abono
-    // sem calcular — usamos o mesmo valor como referência (RH substitui pelo recibo).
+    // Para abono_combinado, a contabilidade também gera folha de abono.
+    // O valor é proporcional aos dias vendidos (não o salário CLT cheio).
+    // Esse valor é só uma estimativa — o recibo de abono California
+    // é emitido depois do pagamento e substitui como documento.
     if (tipo === "abono_combinado") {
+      const abonoProporcional = Math.round(diario * diasAbono * 100) / 100;
       inserts.push({
         origem: "contabilidade",
-        salario_base: baseClt.toFixed(2),
+        salario_base: abonoProporcional.toFixed(2),
         tipo_folha_ferias: "abono",
       });
     }
@@ -342,6 +353,8 @@ export async function criarFolhasDePagamentoDeFerias(opts: {
     tipoContratacao: colaborador.tipo_contratacao,
     valoresCalifornia,
     baseClt,
+    dias: lancamento.dias,
+    diasAbono: diasAbonoLanc,
   });
 
   // 7) Insere evitando duplicatas por (origem, tipo_folha_ferias).

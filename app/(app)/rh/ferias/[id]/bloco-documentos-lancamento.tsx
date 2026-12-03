@@ -161,8 +161,13 @@ export function BlocoDocumentosLancamento({
     escopo_id: lancamentoId,
   }));
   const resultado = lancamentoEnviavel(lancamentoId, folhas, nfsMin);
-  const totalFolhas = folhas.length;
-  const folhasAnexadas = folhas.filter((f) => {
+  // Recibo de abono California é pós-pagamento: fica fora do contador
+  // de anexados pra não ficar travado em "3/4" eternamente.
+  const folhasObrigatorias = folhas.filter(
+    (f) => !(f.origem === "contabilidade" && f.tipo_folha_ferias === "abono"),
+  );
+  const totalFolhas = folhasObrigatorias.length;
+  const folhasAnexadas = folhasObrigatorias.filter((f) => {
     if (f.origem === "contabilidade") return !!f.anexo_url;
     const escopo =
       f.tipo_folha_ferias === "abono" ? "ferias_abono" : "ferias_usufruto";
@@ -213,6 +218,12 @@ export function BlocoDocumentosLancamento({
           );
           const anexado =
             f.origem === "contabilidade" ? !!f.anexo_url : !!nfAnexada;
+          // Recibo de abono California é pós-pagamento: linha fica neutra
+          // (nem "anexado", nem "pendente que trava"), só documental.
+          const opcionalPosPagamento =
+            f.origem === "contabilidade" &&
+            f.tipo_folha_ferias === "abono" &&
+            !anexado;
           const nomeArquivo =
             f.origem === "contabilidade"
               ? nomeArquivoRecibo(f.anexo_url)
@@ -226,17 +237,21 @@ export function BlocoDocumentosLancamento({
               className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
                 anexado
                   ? "border-sky-200 bg-sky-50/50"
-                  : "border-dashed border-amber-300 bg-amber-50/40"
+                  : opcionalPosPagamento
+                    ? "border-dashed border-border bg-muted/30"
+                    : "border-dashed border-amber-300 bg-amber-50/40"
               }`}
             >
               {anexado ? (
                 <CheckCircle2 className="h-4 w-4 text-sky-700 shrink-0" />
               ) : (
-                <Clock className="h-4 w-4 text-amber-700 shrink-0" />
+                <Clock
+                  className={`h-4 w-4 shrink-0 ${opcionalPosPagamento ? "text-muted-foreground" : "text-amber-700"}`}
+                />
               )}
               <div className="min-w-0 flex-1">
                 <p
-                  className={`text-xs font-semibold ${anexado ? "text-sky-900" : "text-amber-900"}`}
+                  className={`text-xs font-semibold ${anexado ? "text-sky-900" : opcionalPosPagamento ? "text-muted-foreground" : "text-amber-900"}`}
                 >
                   {label}
                 </p>
@@ -246,12 +261,16 @@ export function BlocoDocumentosLancamento({
                     {uploadedAt ? ` · ${formatDiaBr(uploadedAt)}` : ""}
                   </p>
                 ) : (
-                  <p className="text-[11px] text-amber-800/80">
+                  <p
+                    className={`text-[11px] ${opcionalPosPagamento ? "text-muted-foreground" : "text-amber-800/80"}`}
+                  >
                     {f.origem === "california"
                       ? "Aguardando colaborador anexar no perfil."
-                      : ehRh
-                        ? "Aguardando o RH anexar o recibo da contabilidade."
-                        : "Aguardando RH anexar."}
+                      : f.tipo_folha_ferias === "abono"
+                        ? "Opcional — RH anexa o recibo após o pagamento."
+                        : ehRh
+                          ? "Aguardando o RH anexar o recibo da contabilidade."
+                          : "Aguardando RH anexar."}
                   </p>
                 )}
               </div>

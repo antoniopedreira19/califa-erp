@@ -49,6 +49,8 @@ test("pj + usufruto → 1 folha california usufruto", () => {
     tipoContratacao: "pj",
     valoresCalifornia: valoresUsufruto,
     baseClt: null,
+    dias: 10,
+    diasAbono: 0,
   });
 
   assert.equal(result.length, 1);
@@ -68,6 +70,8 @@ test("pj + abono_avulso → 1 folha california abono (inclui 1/3)", () => {
     tipoContratacao: "pj",
     valoresCalifornia: valoresAbono,
     baseClt: null,
+    dias: 5,
+    diasAbono: 0,
   });
 
   assert.equal(result.length, 1);
@@ -88,6 +92,8 @@ test("pj + abono_excepcional → 1 folha california abono (inclui 1/3)", () => {
     tipoContratacao: "pj",
     valoresCalifornia: valoresAbono,
     baseClt: null,
+    dias: 5,
+    diasAbono: 0,
   });
 
   assert.equal(result.length, 1);
@@ -107,6 +113,8 @@ test("pj + abono_combinado → 2 folhas california (usufruto + abono, 1/3 dividi
     tipoContratacao: "pj",
     valoresCalifornia: valoresCombinado,
     baseClt: null,
+    dias: 15,
+    diasAbono: 5,
   });
 
   assert.equal(result.length, 2);
@@ -136,12 +144,14 @@ test("pj + abono_combinado → 2 folhas california (usufruto + abono, 1/3 dividi
 // CLT puro — tipo abono_combinado → 2 folhas contabilidade
 // ---------------------------------------------------------------------------
 
-test("clt + abono_combinado → 2 folhas contabilidade (usufruto + abono)", () => {
+test("clt + abono_combinado → 2 folhas contabilidade (usufruto cheio + abono proporcional)", () => {
   const result = decidirFolhasAInserir({
     tipo: "abono_combinado",
     tipoContratacao: "clt",
     valoresCalifornia: null,
     baseClt: 5000,
+    dias: 15,
+    diasAbono: 5,
   });
 
   assert.equal(result.length, 2);
@@ -153,6 +163,10 @@ test("clt + abono_combinado → 2 folhas contabilidade (usufruto + abono)", () =
   assert.ok(abono);
   assert.equal(usufruto!.origem, "contabilidade");
   assert.equal(abono!.origem, "contabilidade");
+  // Usufruto CLT mantém salário cheio como referência (RH substitui pelo recibo).
+  assert.equal(usufruto!.salario_base, "5000.00");
+  // Abono CLT proporcional: (5000/30) × 5 = 833.33
+  assert.equal(abono!.salario_base, "833.33");
 });
 
 // ---------------------------------------------------------------------------
@@ -165,6 +179,8 @@ test("clt + usufruto → 1 folha contabilidade usufruto", () => {
     tipoContratacao: "clt",
     valoresCalifornia: null,
     baseClt: 3000,
+    dias: 10,
+    diasAbono: 0,
   });
 
   assert.equal(result.length, 1);
@@ -183,6 +199,8 @@ test("abono_combinado retorna tipos distintos (garantia de unicidade de chave)",
     tipoContratacao: "pj",
     valoresCalifornia: valoresCombinado,
     baseClt: null,
+    dias: 15,
+    diasAbono: 5,
   });
 
   // Chaves que a função caller usa pra idempotência: `${origem}|${tipo_folha_ferias}`
@@ -201,6 +219,8 @@ test("usufruto salario_base = valor_ferias + valor_um_terco (não valor_total)",
     tipoContratacao: "pj",
     valoresCalifornia: { valor_ferias: 2500, valor_um_terco: 833.33, valor_abono: 0, valor_total: 3333.33 },
     baseClt: null,
+    dias: 10,
+    diasAbono: 0,
   });
 
   assert.equal(result.length, 1);
@@ -212,12 +232,45 @@ test("usufruto salario_base = valor_ferias + valor_um_terco (não valor_total)",
 // Estagiário segue o mesmo fluxo que CLT (baseClt)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Híbrido (clt_recibo) + abono_combinado → 4 folhas, abono CLT proporcional
+// ---------------------------------------------------------------------------
+
+test("clt_recibo + abono_combinado → 4 folhas; abono CLT proporcional aos dias", () => {
+  // Híbrido com 10 dias usufruto + 5 abono, base PJ 8000, base CLT 2000.
+  // Abono CLT = (2000/30) × 5 = 333.33 (não 2000, que era o bug anterior).
+  const valoresPj = {
+    valor_ferias: 2666.67, // 8000/30 × 10
+    valor_um_terco: 1333.33, // (2666.67 + 1333.33) / 3
+    valor_abono: 1333.33, // 8000/30 × 5
+    valor_total: 5333.33,
+  };
+  const result = decidirFolhasAInserir({
+    tipo: "abono_combinado",
+    tipoContratacao: "clt_recibo",
+    valoresCalifornia: valoresPj,
+    baseClt: 2000,
+    dias: 15,
+    diasAbono: 5,
+  });
+
+  assert.equal(result.length, 4);
+
+  const abonoCt = result.find(
+    (r) => r.origem === "contabilidade" && r.tipo_folha_ferias === "abono",
+  );
+  assert.ok(abonoCt);
+  assert.equal(abonoCt!.salario_base, "333.33");
+});
+
 test("estagio + usufruto → 1 folha contabilidade usufruto", () => {
   const result = decidirFolhasAInserir({
     tipo: "usufruto",
     tipoContratacao: "estagio",
     valoresCalifornia: null,
     baseClt: 1500,
+    dias: 10,
+    diasAbono: 0,
   });
 
   assert.equal(result.length, 1);

@@ -52,6 +52,10 @@ export function lancamentoEnviavel(
         falta.push(rotuloDoc(f.origem, f.tipo_folha_ferias));
       }
     } else {
+      // contabilidade+abono (Recibo de abono California): o recibo só é
+      // emitido depois do pagamento, então não entra como pré-requisito
+      // pra enviar ao financeiro. RH anexa depois, puramente documental.
+      if (f.tipo_folha_ferias === "abono") continue;
       if (!f.anexo_url) {
         falta.push(rotuloDoc(f.origem, f.tipo_folha_ferias));
       }

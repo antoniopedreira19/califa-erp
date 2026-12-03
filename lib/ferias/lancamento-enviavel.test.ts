@@ -57,14 +57,29 @@ test("CLT sem anexo_url → falta 'Recibo da contabilidade'", () => {
   });
 });
 
-test("CLT abono sem anexo → falta 'Recibo de abono California'", () => {
+test("CLT abono sem anexo → ok (recibo é pós-pagamento)", () => {
+  // Recibo de abono California só existe depois que a California paga;
+  // não entra como pré-requisito. RH anexa depois, documental.
   const folhas: FolhaMin[] = [
     folha({ origem: "contabilidade", tipo_folha_ferias: "abono", anexo_url: null }),
   ];
-  assert.deepEqual(lancamentoEnviavel(LANC, folhas, []), {
-    ok: false,
-    falta: ["Recibo de abono California"],
-  });
+  assert.deepEqual(lancamentoEnviavel(LANC, folhas, []), { ok: true });
+});
+
+test("Híbrido abono_combinado com NFs + recibo usufruto, sem recibo abono → ok", () => {
+  // Híbrido: 2 folhas california com NFs anexadas,
+  // folha contabilidade/usufruto com recibo da contabilidade anexado,
+  // folha contabilidade/abono sem anexo (pós-pagamento) → liberar envio.
+  const folhas: FolhaMin[] = [
+    folha({ id: "ca-usu", origem: "california", tipo_folha_ferias: "usufruto" }),
+    folha({ id: "ca-abo", origem: "california", tipo_folha_ferias: "abono" }),
+    folha({ id: "ct-usu", origem: "contabilidade", tipo_folha_ferias: "usufruto", anexo_url: "x" }),
+    folha({ id: "ct-abo", origem: "contabilidade", tipo_folha_ferias: "abono", anexo_url: null }),
+  ];
+  assert.deepEqual(
+    lancamentoEnviavel(LANC, folhas, [nf("ferias_usufruto"), nf("ferias_abono")]),
+    { ok: true },
+  );
 });
 
 test("Híbrido completo (NF + recibo) → ok", () => {
