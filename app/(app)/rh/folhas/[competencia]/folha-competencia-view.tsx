@@ -196,10 +196,12 @@ export function FolhaCompetenciaView({
     [linhas],
   );
 
-  const filtradas = React.useMemo(() => {
+  // Linhas depois de todos os filtros EXCETO a tab de status. Usado pra
+  // alimentar as badges das tabs: quando o usuário busca "luis", as badges
+  // mostram quantos "luis" tem em cada status, não o total da competência.
+  const filtradasSemStatus = React.useMemo(() => {
     const q = busca.trim().toLowerCase();
-    const resultado = linhas.filter((l) => {
-      if (tab !== "todos" && l.status !== tab) return false;
+    return linhas.filter((l) => {
       if (tipo !== "todos" && l.colaborador.tipo_contratacao !== tipo)
         return false;
       if (origem !== "todas" && l.origem !== origem) return false;
@@ -216,6 +218,12 @@ export function FolhaCompetenciaView({
         l.colaborador.funcao.toLowerCase().includes(q)
       );
     });
+  }, [linhas, busca, tipo, origem, regionalId, somenteFerias]);
+
+  const filtradas = React.useMemo(() => {
+    const resultado = filtradasSemStatus.filter((l) =>
+      tab === "todos" ? true : l.status === tab,
+    );
 
     const sinal = ordenacao.direcao === "asc" ? 1 : -1;
     const ordenadas = [...resultado].sort((a, b) => {
@@ -230,16 +238,23 @@ export function FolhaCompetenciaView({
       return sinal * (Number(a.salario_base) - Number(b.salario_base));
     });
     return ordenadas;
-  }, [linhas, busca, tab, tipo, origem, regionalId, somenteFerias, ordenacao]);
+  }, [filtradasSemStatus, tab, ordenacao]);
 
-  const contagemPorTab: Record<StatusFiltro, number> = {
-    todos: linhas.length,
-    rascunho: contagem.rascunho,
-    enviada: contagem.enviada,
-    aprovada: contagem.aprovada,
-    pendente_correcao: contagem.pendente_correcao,
-    paga: contagem.paga,
-  };
+  const contagemPorTab: Record<StatusFiltro, number> = React.useMemo(() => {
+    const c: Record<StatusFiltro, number> = {
+      todos: filtradasSemStatus.length,
+      rascunho: 0,
+      enviada: 0,
+      aprovada: 0,
+      pendente_correcao: 0,
+      paga: 0,
+    };
+    for (const l of filtradasSemStatus) {
+      if (l.status === "cancelada_rescisao") continue;
+      c[l.status] += 1;
+    }
+    return c;
+  }, [filtradasSemStatus]);
 
   // Totais da competência inteira — pra mostrar o KPI quando nenhum filtro
   // estiver ativo e pra servir de referência ("X de Y da competência") quando
