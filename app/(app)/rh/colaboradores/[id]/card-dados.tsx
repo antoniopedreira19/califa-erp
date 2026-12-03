@@ -2,8 +2,17 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Power, PowerOff, User } from "lucide-react";
+import { AlertCircle, Loader2, Power, PowerOff, User } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { Colaborador, Empresa, Nivel } from "@/lib/types";
 import type { NivelPendencia } from "@/lib/rh/pendencias";
 import { tipoContratacaoLabel } from "@/lib/types";
@@ -28,65 +37,99 @@ type Props = {
   pendencia?: NivelPendencia;
 };
 
+const HOJE_ISO = () => new Date().toISOString().slice(0, 10);
+
 export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendencia }: Props) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
-  const [confirmando, setConfirmando] = React.useState<
-    "inativar" | "reativar" | null
-  >(null);
+  const [reativandoOpen, setReativandoOpen] = React.useState(false);
+  const [inativarOpen, setInativarOpen] = React.useState(false);
+  const [dataEncerramento, setDataEncerramento] = React.useState<string>(
+    HOJE_ISO(),
+  );
+  const [erroInativar, setErroInativar] = React.useState<string | null>(null);
 
-  function handleConfirm() {
-    if (!confirmando) return;
+  // Reinicia o estado sempre que o dialog abre.
+  React.useEffect(() => {
+    if (inativarOpen) {
+      setDataEncerramento(HOJE_ISO());
+      setErroInativar(null);
+    }
+  }, [inativarOpen]);
+
+  const dataAdmissao = colaborador.data_admissao;
+  const hoje = HOJE_ISO();
+
+  function validarData(d: string): string | null {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return "Data inválida.";
+    if (d < dataAdmissao) {
+      return `Data não pode ser anterior à admissão (${formatarData(dataAdmissao)}).`;
+    }
+    if (d > hoje) {
+      return "Data não pode ser futura.";
+    }
+    return null;
+  }
+
+  function confirmarInativar() {
+    const erro = validarData(dataEncerramento);
+    if (erro) {
+      setErroInativar(erro);
+      return;
+    }
+    setErroInativar(null);
     startTransition(async () => {
-      if (confirmando === "inativar") {
-        const res = await inativarColaborador(
-          colaborador.id,
-          new Date().toISOString().slice(0, 10),
-        );
-        if (!res.ok) {
-          alert(res.message);
-          return;
-        }
-        const partes: string[] = [];
-        if (res.resumo.folhas_canceladas > 0) {
-          partes.push(
-            `${res.resumo.folhas_canceladas} linha(s) de folha canceladas`,
-          );
-        }
-        if (res.resumo.decimo_terceiro_linhas_deletadas > 0) {
-          partes.push("13º do ano removido");
-        }
-        if (res.resumo.ferias_periodos_encerrados > 0) {
-          partes.push(
-            `${res.resumo.ferias_periodos_encerrados} período(s) de férias encerrado(s)`,
-          );
-        }
-        if (res.resumo.ferias_lancamentos_cancelados > 0) {
-          partes.push(
-            `${res.resumo.ferias_lancamentos_cancelados} solicitação(ões) de férias cancelada(s)`,
-          );
-        }
-        if (res.resumo.liderados_que_perderam_lider > 0) {
-          partes.push(
-            `${res.resumo.liderados_que_perderam_lider} liderado(s) agora sem este líder`,
-          );
-        }
-        if (res.resumo.auth_banido) {
-          partes.push("acesso ao sistema bloqueado");
-        }
-        if (partes.length > 0) {
-          alert(`Colaborador inativado.\n\n${partes.join("\n")}`);
-        }
-        setConfirmando(null);
-        router.refresh();
+      const res = await inativarColaborador(colaborador.id, dataEncerramento);
+      if (!res.ok) {
+        setErroInativar(res.message);
         return;
       }
+      const partes: string[] = [];
+      if (res.resumo.folhas_canceladas > 0) {
+        partes.push(
+          `${res.resumo.folhas_canceladas} linha(s) de folha canceladas`,
+        );
+      }
+      if (res.resumo.decimo_terceiro_linhas_deletadas > 0) {
+        partes.push("13º do ano removido");
+      }
+      if (res.resumo.ferias_periodos_encerrados > 0) {
+        partes.push(
+          `${res.resumo.ferias_periodos_encerrados} período(s) de férias encerrado(s)`,
+        );
+      }
+      if (res.resumo.ferias_lancamentos_cancelados > 0) {
+        partes.push(
+          `${res.resumo.ferias_lancamentos_cancelados} solicitação(ões) de férias cancelada(s)`,
+        );
+      }
+      if (res.resumo.liderados_que_perderam_lider > 0) {
+        partes.push(
+          `${res.resumo.liderados_que_perderam_lider} liderado(s) agora sem este líder`,
+        );
+      }
+      if (res.resumo.auth_banido) {
+        partes.push("acesso ao sistema bloqueado");
+      }
+      if (res.resumo.rescisao_criada) {
+        partes.push("rescisão criada em /rh/rescisões (rascunho)");
+      }
+      if (partes.length > 0) {
+        alert(`Colaborador inativado.\n\n${partes.join("\n")}`);
+      }
+      setInativarOpen(false);
+      router.refresh();
+    });
+  }
+
+  function confirmarReativar() {
+    startTransition(async () => {
       const res = await reativarColaborador(colaborador.id);
       if (!res.ok) {
         alert(res.message);
         return;
       }
-      setConfirmando(null);
+      setReativandoOpen(false);
       router.refresh();
     });
   }
@@ -111,9 +154,9 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendenc
           <button
             type="button"
             onClick={() =>
-              setConfirmando(
-                colaborador.status === "ativo" ? "inativar" : "reativar",
-              )
+              colaborador.status === "ativo"
+                ? setInativarOpen(true)
+                : setReativandoOpen(true)
             }
             className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           >
@@ -165,24 +208,82 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendenc
         />
       </div>
 
-      {confirmando && (
+      <Dialog open={inativarOpen} onOpenChange={setInativarOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Inativar colaborador</DialogTitle>
+            <DialogDescription>
+              A data de desligamento alimenta o cálculo da rescisão
+              (saldo de salário, avos de férias e 13º proporcional).
+              Acesso ao sistema é bloqueado. Folhas em andamento, 13º
+              não pago e férias não gozadas são encerrados. O histórico
+              já pago é preservado.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 pt-2">
+            <div>
+              <label
+                htmlFor="data-encerramento"
+                className="block text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1.5"
+              >
+                Data de desligamento
+              </label>
+              <Input
+                id="data-encerramento"
+                type="date"
+                value={dataEncerramento}
+                min={dataAdmissao}
+                max={hoje}
+                onChange={(e) => {
+                  setDataEncerramento(e.target.value);
+                  setErroInativar(null);
+                }}
+                disabled={pending}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Entre {formatarData(dataAdmissao)} (admissão) e hoje.
+              </p>
+            </div>
+
+            {erroInativar && (
+              <div className="rounded-lg border border-california-red/30 bg-california-red/5 p-2.5 text-xs text-california-red flex gap-1.5">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                {erroInativar}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setInativarOpen(false)}
+              disabled={pending}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={confirmarInativar}
+              disabled={pending || !!validarData(dataEncerramento)}
+              className="gap-1.5 bg-california-red hover:bg-california-red/90"
+            >
+              {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Inativar
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {reativandoOpen && (
         <ConfirmDialog
-          open={!!confirmando}
-          onOpenChange={(next) => {
-            if (!next) setConfirmando(null);
-          }}
-          title={
-            confirmando === "inativar"
-              ? "Inativar colaborador?"
-              : "Reativar colaborador?"
-          }
-          description={
-            confirmando === "inativar"
-              ? "Hoje vira a data de encerramento. Acesso ao sistema é bloqueado. Folhas em andamento, 13º não pago e férias não gozadas são encerrados. O histórico já pago é preservado."
-              : "Colaborador volta ao quadro ativo e acesso ao sistema é restaurado. Lançamentos cancelados pela rescisão não voltam automaticamente."
-          }
-          confirmLabel={confirmando === "inativar" ? "Inativar" : "Reativar"}
-          onConfirm={handleConfirm}
+          open={reativandoOpen}
+          onOpenChange={setReativandoOpen}
+          title="Reativar colaborador?"
+          description="Colaborador volta ao quadro ativo e acesso ao sistema é restaurado. Lançamentos cancelados pela rescisão não voltam automaticamente."
+          confirmLabel="Reativar"
+          onConfirm={confirmarReativar}
           pending={pending}
         />
       )}
