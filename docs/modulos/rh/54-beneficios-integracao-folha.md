@@ -619,3 +619,13 @@ Fase 3 pronta quando:
 - [ ] 1 competência real aplicada em produção com Daniel conferindo os valores contra a fatura antes do primeiro pagamento.
 - [ ] `tsc`, `lint`, `build` limpos.
 - [ ] Commits em `main`, sem push automático (padrão do projeto).
+
+## 14. Atualizações pós-spec
+
+Mudanças que aconteceram depois da entrega original da Fase 3 em 2026-10-14. A spec acima fica como contexto histórico; as mudanças abaixo são o que está em produção hoje.
+
+- **2026-10-14 (revisão)** — "Aplicar descontos" deixou de criar avulsas inline. Avulsas de operadora passaram a nascer no "Enviar ao financeiro" da folha PJ (portão único RH→Financeiro). Migration `20261014000004_beneficios_fase3_fluxo_portao_unico`.
+- **2026-11-26** — Trava de desaplicar: `desaplicar_fechamento_beneficios` bloqueia se qualquer linha PJ da competência saiu de rascunho OU se qualquer avulsa gerada já foi paga. Migration `20261126300002`.
+- **2026-11-30** — **Regime de desconto por VÍNCULO** (não só por colaborador). Enum `beneficios_descontam_em` com 3 valores (`pj`, `clt`, `split_titular_clt_deps_pj`). Coluna `colaborador_beneficio.regime_desconto` — o mesmo híbrido pode ter Bradesco Dental 'clt' e SulAmerica 'split' simultaneamente. Caso real validado no comentário da migration. `fn_beneficios_custo_mensal` e `fn_beneficios_calcular_fechamento` passaram a usar `cb.regime_desconto` do vínculo. Migrations `20261130120001` (enum por colaborador) + `20261130999001` (por vínculo).
+- **2026-12-03** — `aplicar_fechamento_beneficios` idempotente contra resíduos: zera `desconto_beneficios` em rascunhos antes do UPDATE principal e remove `and d.desc_total > 0` pra permitir zerar quando preciso. Migration `20261203200001`. Motivo real: colaborador híbrido que mudou regime PJ→CLT deixava resíduo silencioso que inflava o salário bruto na tela.
+- **2026-12-03** — Server action `gerarFolha` (em `app/(app)/rh/folhas/actions.ts`) passa a chamar `aplicar_fechamento_beneficios` automaticamente depois de criar as linhas no caminho manual. Erros defensivos (`ja_vigente`, `sem_vinculos`, `catalogo_incompleto`) não derrubam a geração. O passo 2 da timeline do card PJ ("Aplicar benefícios") continua disponível como fallback — cron noturno `gerar_folhas_automaticas` NÃO aplica (o fechamento do mês provavelmente ainda não aconteceu).

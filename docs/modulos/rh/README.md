@@ -19,6 +19,9 @@ O RH da California é hoje uma planilha Excel com múltiplas abas (Colaboradores
 ### Fase 3 — Modelagem (fechada para o MVP)
 - [`03-modelo-de-dados.md`](03-modelo-de-dados.md) — tabelas, enums, constraints, RLS, GRANTs, ordem sugerida de migration
 
+### Visão integrada (ponto de entrada do fluxo end-to-end — 2026-12-03)
+- [`15-visao-integrada-do-fluxo.md`](15-visao-integrada-do-fluxo.md) — **mapa/portal** do fluxo RH → Colaborador → Contabilidade → Financeiro → Remessa. Vocabulário canônico, jornadas end-to-end, anti-patterns conhecidos, ciclo de vida da linha, mapa de arquivos, mapa de ADRs. **Leia primeiro quando for mexer em algo que atravessa esses limites**; ele linka pros docs profundos de cada peça. Marcado em `CLAUDE.md` como leitura obrigatória antes de mexer no módulo de folha.
+
 ### Subsistema Folha Mensal (Rodadas 1, 2 e 3 entregues em 2026-09-18)
 - [`20-folha-mensal.md`](20-folha-mensal.md) — geração da folha mensal, revisão pelo RH, envio, aprovação/reprovação pelo financeiro, propagação para Camada 1. Rodadas 3 e 4 fundidas: aprovar já gera títulos em Contas a Pagar (via `contas_avulsas`).
 

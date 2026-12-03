@@ -1,8 +1,15 @@
-# Folha de pagamento — fonte-verdade do módulo
+# 15 — Visão integrada do fluxo RH → Financeiro
 
 > **Última atualização:** 2026-12-03
-> **Mantido por:** quem mexeu por último no módulo
-> **Propósito:** este documento é a **primeira fonte** a consultar antes de qualquer trabalho no módulo de folha. Leia o resumo e o vocabulário sempre; mergulhe nas seções específicas conforme a task.
+> **Propósito:** este documento é o **mapa/portal** do fluxo end-to-end da folha de pagamento (RH → colaborador → contabilidade → financeiro → remessa). Ele NÃO reescreve os docs específicos — serve como ponto de entrada integrado, com vocabulário canônico, jornadas end-to-end, anti-patterns conhecidos e links pros docs profundos. Para detalhes de design de cada peça, siga os links indicados.
+
+**Docs profundos linkados daqui:**
+- [20-folha-mensal.md](20-folha-mensal.md) — decisões D1-D14 da folha mensal (2026-09-18)
+- [50-beneficios.md](50-beneficios.md) + [54-beneficios-integracao-folha.md](54-beneficios-integracao-folha.md) — fluxo de benefícios e integração com folha
+- [60-decimo-terceiro.md](60-decimo-terceiro.md) — 13º
+- [41-ferias-fluxo-solicitacao.md](41-ferias-fluxo-solicitacao.md) — férias
+- [../pgto-remessa/04-fluxo-geracao.md](../pgto-remessa/04-fluxo-geracao.md) — pipeline CNAB Santander
+- [03-modelo-de-dados.md](03-modelo-de-dados.md) — modelagem base do RH
 
 ---
 
@@ -45,52 +52,47 @@ Termos usados neste documento e no código. Se você vir uma variação, prefira
 
 1. **Uma linha é uma unidade de pagamento.** Não existe "folha do mês aprovada" — cada linha tem seu próprio estado. Assimetrias são normais (um colaborador reprovado enquanto outros já pagos).
 2. **Duas origens coexistem na mesma competência.** O índice único inclui `origem` — um híbrido tem 2 linhas por competência (uma California + uma Contabilidade).
-3. **Valor é manual, não calculado.** O sistema **não** faz pro-rata, não calcula INSS/IRRF, não calcula encargos. O RH digita; os botões sugerem. A contabilidade cuida dos cálculos CLT antes de mandar o PDF. Decisão em [ADR 097](decisions/097-folha-mensal-em-duas-camadas.md).
+3. **Valor é manual, não calculado.** O sistema **não** faz pro-rata, não calcula INSS/IRRF, não calcula encargos. O RH digita; os botões sugerem. A contabilidade cuida dos cálculos CLT antes de mandar o PDF. Decisão em [ADR 097](../../decisions/097-folha-mensal-em-duas-camadas.md).
 4. **Camada 2 é congelada.** Alterar o salário do colaborador NÃO altera folhas já geradas. Pra atualizar uma linha em rascunho com o salário vigente novo, use o botão "Atualizar PJ".
 5. **Benefícios aplicam-se por VÍNCULO, não por colaborador.** O mesmo híbrido pode ter Bradesco Dental descontando na perna CLT e SulAmerica splittando (titular CLT, deps PJ).
 6. **Contabilidade é unidirecional.** Ela manda PDF, nós consumimos. Não há retorno automático.
 
 ---
 
-## Estrutura de dados (essencial)
+## Estrutura de dados — resumo + ponteiros
 
-### Tabelas
+Este doc **não** redescreve o esquema. Para o detalhe de cada peça, siga os links:
 
-- **[folhas_pagamento](../supabase/migrations/20260918000001_rh_folha_mensal.sql)** — linha mestre da folha.
-  - Chave única: `(tenant_id, competencia_ano, competencia_mes, colaborador_id, origem, tipo)` — permite 2 linhas pelo híbrido + linhas de 13º/férias/rescisão por mês.
-  - Campos-chave: `salario_base` (líquido), `desconto_beneficios` (auditoria), `origem`, `tipo`, `status`, FKs opcionais pra férias/13º/rescisão.
-- **folhas_pagamento_alocacoes** — rateio regional. Soma por `folha_id` sempre = 100 (constraint trigger DEFERRABLE INITIALLY DEFERRED permite swap atômico).
-- **folhas_pagamento_ajustes** — descontos/acréscimos avulsos ([migration 174](../supabase/migrations/20261029100001_folhas_pagamento_ajustes.sql)).
-- **[folha_importacoes](../supabase/migrations/20261006600007_folha_importacoes.sql)** — auditoria de importação do PDF (hash, totalizadores, warnings). Unique por `(tenant, competência, hash)`.
-- **colaboradores_nf_anexos** — NFs anexadas por `(escopo_tipo, escopo_id)`. Pra folha mensal, `escopo_tipo='folha_mensal'` e `escopo_id = folha.id`.
-- **contas_avulsas** — título a pagar. Quando `folha_id IS NOT NULL`, é a saída da folha. Uma avulsa por empresa (rateio regional dentro, ver [ADR 132](decisions/132-folha-paga-pela-remessa-com-o-liquido.md)).
+- **Tabelas da folha** (`folhas_pagamento`, `_alocacoes`, `_ajustes`, `folha_importacoes`) → [20-folha-mensal.md](20-folha-mensal.md)
+- **Modelagem base do RH** (colaboradores, alocações, salários, níveis) → [03-modelo-de-dados.md](03-modelo-de-dados.md)
+- **Benefícios** (`beneficios`, `beneficio_faixas_preco`, `colaborador_beneficio`, `beneficio_fechamento_mensal`) → [51-beneficios-modelo-de-dados.md](51-beneficios-modelo-de-dados.md) + [54-beneficios-integracao-folha.md](54-beneficios-integracao-folha.md)
+- **Vínculos de colaborador** (tabela `colaborador_vinculos`) → [71-vinculos-colaborador-modelo-de-dados.md](71-vinculos-colaborador-modelo-de-dados.md)
+- **Pagamento / remessa CNAB** (`contas_avulsas`, `cnab_remessas`, `_itens`) → [../pgto-remessa/03-modelo-de-dados.md](../pgto-remessa/03-modelo-de-dados.md)
 
-### Enums críticos
+**Enums que aparecem em mais de um doc** (vale ter aqui como referência rápida):
 
 ```text
-folha_linha_status: rascunho | enviada | aprovada | pendente_correcao | paga
-                                                    ↑ volta pro RH
-
-folha_origem:       california | contabilidade
-
-folha_tipo:         salario | ferias | decimo_terceiro_1a_parcela
-                            | decimo_terceiro_2a_parcela
-                            | decimo_terceiro_adiantamento
-                            | rescisao
-
-tipo_contratacao:   pj | mei | clt_recibo | clt | estagio | socio
-
-beneficios_descontam_em:  pj | clt | split_titular_clt_deps_pj
+folha_linha_status:  rascunho | enviada | aprovada | pendente_correcao | paga
+folha_origem:        california | contabilidade
+folha_tipo:          salario | ferias | decimo_terceiro_1a_parcela
+                             | decimo_terceiro_2a_parcela
+                             | decimo_terceiro_adiantamento
+                             | rescisao
+tipo_contratacao:    pj | mei | clt_recibo | clt | estagio | socio
+beneficios_descontam_em (por vínculo, nov/2026):
+                     pj | clt | split_titular_clt_deps_pj
 ```
 
-### RPCs principais
+**RPCs principais do fluxo** (uma linha cada; detalhe mora nas migrations):
 
-- **`gerar_folha_da_competencia(tenant, ano, mes)`** — cria linhas California (PJ+MEI+clt_recibo). Idempotente ([migration 20261028100004](../supabase/migrations/20261028100004_alocacao_rpc_gerar_folha_v2.sql)).
-- **`gerar_folhas_automaticas()`** — roda via pg_cron às 03:00 BRT. Cria a folha do mês seguinte ([ADR 218](decisions/218-folha-prevista-no-fluxo-de-caixa.md)).
-- **`aplicar_fechamento_beneficios(tenant, ano, mes)`** — cria snapshot e aplica desconto nas linhas PJ. Idempotente desde [migration 20261203200001](../supabase/migrations/20261203200001_aplicar_fechamento_beneficios_idempotente.sql).
-- **`desaplicar_fechamento_beneficios(fechamento_id)`** — reverte. Trava se qualquer linha PJ saiu de rascunho ([migration 20261126300002](../supabase/migrations/20261126300002_desaplicar_beneficios_trava_folha_enviada.sql)) ou se avulsa foi paga.
-- **`gerar_avulsas_fechamento_beneficios(fechamento_id)`** — cria uma `contas_avulsas` por operadora. Idempotente.
-- **`criar_conta_avulsa(linha_id, ...)`** — cria o título por empresa quando o Financeiro aprova a linha.
+| RPC | O que faz | Onde |
+|---|---|---|
+| `gerar_folha_da_competencia` | Cria linhas California (PJ+MEI+clt_recibo). Idempotente. | [20-folha-mensal.md §D](20-folha-mensal.md) |
+| `gerar_folhas_automaticas` | Cron 03:00 BRT. Cria folha do mês seguinte. | [ADR 218](../../decisions/218-folha-prevista-no-fluxo-de-caixa.md) |
+| `aplicar_fechamento_beneficios` | Snapshot + desconto nas linhas PJ. Idempotente (migration 20261203200001). | [54-beneficios-integracao-folha.md](54-beneficios-integracao-folha.md) |
+| `desaplicar_fechamento_beneficios` | Reverte. Trava se linha PJ saiu de rascunho OU avulsa paga. | [54-beneficios-integracao-folha.md](54-beneficios-integracao-folha.md) |
+| `gerar_avulsas_fechamento_beneficios` | 1 `contas_avulsas` por operadora. Idempotente. | [54-beneficios-integracao-folha.md](54-beneficios-integracao-folha.md) |
+| `criar_conta_avulsa` | Título por empresa na aprovação da linha. | [ADR 132](../../decisions/132-folha-paga-pela-remessa-com-o-liquido.md) |
 
 ---
 
@@ -227,8 +229,8 @@ linhas 314-322)
 4. **CLT (origem=contabilidade) nunca é tocada por `aplicar_fechamento_beneficios`.** Benefícios já vieram descontados no PDF.
 5. **Não existe folha sem rateio regional.** Se uma geração encontraria uma linha sem conseguir expandir alocação (ex.: empresa sem rateio do ano), o colaborador é **pulado** e volta no `pulados_sem_rateio`.
 6. **13º de PJ sai cheio, sem desconto trabalhista legal.** Decisão da California — ver [docs/60-decimo-terceiro.md](60-decimo-terceiro.md) (se existir) ou memórias do time.
-7. **Toda query de DRE de Pessoal/Benefícios usa `vw_dre_despesa_pessoal_ajustada_mensal`**, nunca `contas_avulsas` direto. Senão Benefícios infla ~R$ 54k/mês e Pessoal subavalia o mesmo. Ver [ADR 174](decisions/174-beneficios-integracao-folha-e-dre.md).
-8. **`force-dynamic` na página da competência não é redundante** — serve de freio pra prefetch. Ver [docs/PERFORMANCE.md](PERFORMANCE.md).
+7. **Toda query de DRE de Pessoal/Benefícios usa `vw_dre_despesa_pessoal_ajustada_mensal`**, nunca `contas_avulsas` direto. Senão Benefícios infla ~R$ 54k/mês e Pessoal subavalia o mesmo. Ver [ADR 174](../../decisions/174-beneficios-integracao-folha-e-dre.md).
+8. **`force-dynamic` na página da competência não é redundante** — serve de freio pra prefetch. Ver [docs/PERFORMANCE.md](../../PERFORMANCE.md).
 9. **Dados pessoais NUNCA em código/migração/comentário.** Ver seção "Dados pessoais nunca entram no repo" em [CLAUDE.md](../CLAUDE.md).
 
 ---
@@ -245,7 +247,7 @@ Infla Benefícios. Use `vw_dre_despesa_pessoal_ajustada_mensal`. Ver regra em CL
 Use **sempre** `tipoContratacaoLabel(tipo)` de [lib/types.ts](../lib/types.ts). Variações ("Recibo", "CLT + Recibo") já divergiram no passado. Em contextos onde é necessário diferenciar as 2 pernas, use o padrão da [people-list.tsx:60-71](../app/(app)/financeiro/contas-a-pagar/people-list.tsx): "Híbrido · PJ" / "Híbrido · CLT" / "Híbrido".
 
 ### ❌ Tentar desaplicar benefícios depois de enviar
-A trava em [migration 20261126300002](../supabase/migrations/20261126300002_desaplicar_beneficios_trava_folha_enviada.sql) existe por motivo: o Financeiro analisou com desconto, reverter quebra a aprovação. Se você PRECISA desfazer, o Financeiro reprova as linhas afetadas primeiro.
+A trava em [migration 20261126300002](../../../supabase/migrations/20261126300002_desaplicar_beneficios_trava_folha_enviada.sql) existe por motivo: o Financeiro analisou com desconto, reverter quebra a aprovação. Se você PRECISA desfazer, o Financeiro reprova as linhas afetadas primeiro.
 
 ### ❌ Mudar o label de um `tipo_contratacao` via map local
 Mudanças assim dispersas foram o motivo da Fase 1 de dezembro/2026. Use o helper central.
@@ -372,11 +374,11 @@ lib/
 
 | ADR | Decisão | Por que ler |
 |---|---|---|
-| [097 — Folha em duas camadas](decisions/097-folha-mensal-em-duas-camadas.md) | Valor manual, snapshot congelado, status por linha | Antes de propor cálculo automático |
-| [132 — Folha paga pela remessa com o líquido](decisions/132-folha-paga-pela-remessa-com-o-liquido.md) | 1 título por empresa, rateio regional dentro | Antes de mexer em `criar_conta_avulsa` |
-| [174 — Benefícios: integração folha e DRE](decisions/174-beneficios-integracao-folha-e-dre.md) | Repasse vai pra Pessoal, parte empresa pra Benefícios | Antes de query de DRE |
-| [218 — Folha prevista no fluxo de caixa](decisions/218-folha-prevista-no-fluxo-de-caixa.md) | Previsão aparece antes da aprovação, cron noturno | Antes de mexer em `gerar_folhas_automaticas` |
-| [220 — 13º integração com folha](decisions/220-decimo-terceiro-integracao-folha-pagamento.md) | 13º é tipo da folha; breakdown p/ híbrido | Antes de mexer em 13º |
+| [097 — Folha em duas camadas](../../decisions/097-folha-mensal-em-duas-camadas.md) | Valor manual, snapshot congelado, status por linha | Antes de propor cálculo automático |
+| [132 — Folha paga pela remessa com o líquido](../../decisions/132-folha-paga-pela-remessa-com-o-liquido.md) | 1 título por empresa, rateio regional dentro | Antes de mexer em `criar_conta_avulsa` |
+| [174 — Benefícios: integração folha e DRE](../../decisions/174-beneficios-integracao-folha-e-dre.md) | Repasse vai pra Pessoal, parte empresa pra Benefícios | Antes de query de DRE |
+| [218 — Folha prevista no fluxo de caixa](../../decisions/218-folha-prevista-no-fluxo-de-caixa.md) | Previsão aparece antes da aprovação, cron noturno | Antes de mexer em `gerar_folhas_automaticas` |
+| [220 — 13º integração com folha](../../decisions/220-decimo-terceiro-integracao-folha-pagamento.md) | 13º é tipo da folha; breakdown p/ híbrido | Antes de mexer em 13º |
 
 ---
 
@@ -416,9 +418,9 @@ Antes de abrir um Edit nesse módulo, confirme que:
 Antes de considerar a mudança pronta:
 
 - [ ] Rodei `npx tsc --noEmit` e `npx next lint` nos arquivos tocados.
-- [ ] Se migrei banco, segui o **ciclo do MCP** de [docs/FLUXO-BANCO.md](FLUXO-BANCO.md).
+- [ ] Se migrei banco, segui o **ciclo do MCP** de [docs/FLUXO-BANCO.md](../../FLUXO-BANCO.md).
 - [ ] Se afetei UI user-facing, revisei strings pt-BR (acento, cedilha).
-- [ ] Se mexi em query, apliquei o guia de [docs/PERFORMANCE.md](PERFORMANCE.md).
+- [ ] Se mexi em query, apliquei o guia de [docs/PERFORMANCE.md](../../PERFORMANCE.md).
 - [ ] Se mexi em DRE de pessoal/benefícios, usei `vw_dre_despesa_pessoal_ajustada_mensal`.
 
 ---

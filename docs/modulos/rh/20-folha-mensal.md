@@ -196,3 +196,19 @@ Novas ações previstas em `AuditAction`:
 3. **Rodada 3** ✅ **entregue em 2026-09-18** — envio pro financeiro (RH), aba nova "Folhas de Pagamento" em `/financeiro/contas-a-pagar` entre Recorrências e Títulos a Pagar, drawer de aprovação/reprovação (com edição de valor e alocação antes de aprovar). Aprovação gera N `contas_avulsas` rateadas por alocação (`folha_id` FK adicionada — migration `20260918000002`), propaga edição pra Camada 1 (D5) e some da aba Folhas — vira título em Títulos a Pagar. Reprovação exige motivo e volta linha pra RH em `pendente_correcao`. Rodadas 3 e 4 fundidas conforme decisão de UI.
 
 Cada rodada encerra com commit próprio.
+
+## Atualizações pós-spec
+
+Mudanças relevantes de desenho/UX que aconteceram depois da Rodada 3 e que impactam este subsistema. Mantém a spec original acima íntegra pra preservar o contexto da época.
+
+- **2026-10-06** — Fluxo PJ/CLT separado: coluna `origem` em `folhas_pagamento` (`california` vs `contabilidade`), índice único incluindo origem. PJ gera internamente; CLT importa do PDF da contabilidade. Ver [`../../superpowers/specs/2026-11-26-folha-pj-clt-fluxos-independentes-design.md`](../../superpowers/specs/2026-11-26-folha-pj-clt-fluxos-independentes-design.md) e migration `20261006600006_folhas_pagamento_origem.sql`.
+- **2026-10-21** — 13º integrado como tipo da folha (ADR 220); breakdown de parte CLT/parte PJ pro híbrido (migration `20261021000004`).
+- **2026-10-27** — Folha do mês seguinte nasce sozinha às 03:00 BRT (cron), vira previsão no fluxo de caixa (ADR 218).
+- **2026-11-13** — Folha mensal desconta dias de férias automaticamente na geração (migration `20261113200001`).
+- **2026-11-24** — Rescisão como tipo da folha (`folha_tipo='rescisao'`, migration `20261124100003`).
+- **2026-11-30** — Benefícios: regime de desconto por **vínculo** (não só por colaborador). Enum `beneficios_descontam_em` com `pj | clt | split_titular_clt_deps_pj`. Ver [`54-beneficios-integracao-folha.md`](54-beneficios-integracao-folha.md) e migrations `20261130120001` + `20261130999001`.
+- **2026-12-03** — Refactor UX da folha:
+  - Rótulo "Híbrido" padronizado via `tipoContratacaoLabel()` em `lib/types.ts` (antes dispersos em 4 maps locais como "CLT + Recibo"/"Recibo"). Na tabela da competência, a perna CLT do híbrido ganha o sufixo "Híbrido · CLT" (antes aparecia só como "CLT" e perdia contexto).
+  - Server action `gerarFolha` tenta aplicar benefícios automaticamente logo depois de criar as linhas na jornada manual (passo 2 da timeline do card PJ continua disponível como fallback). Erros defensivos: `ja_vigente`, `sem_vinculos`, `catalogo_incompleto`. O cron noturno NÃO aplica (por design).
+  - Selo âmbar "Sem pagamento" na linha do colaborador na tabela da competência quando o cadastro não tem PIX nem conta bancária completa. Substitui um drawer de pré-envio que foi experimentado e descartado por atrapalhar mais que ajudar.
+  - [`15-visao-integrada-do-fluxo.md`](15-visao-integrada-do-fluxo.md) criado como mapa/portal do fluxo end-to-end — vocabulário canônico, jornadas, anti-patterns.

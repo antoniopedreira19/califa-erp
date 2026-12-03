@@ -118,7 +118,7 @@ Ignorar a view = DRE infla a conta de Benefícios em ~R$ 54 mil/mês e subavalia
 
 ## Folha de pagamento tem fonte-verdade (regra transversal)
 
-**Antes de tocar em qualquer coisa do módulo de folha de pagamento, leia `docs/35-folha-pagamento.md`.** O módulo tem modelo de duas camadas (cadastro vivo vs snapshot congelado), dois fluxos paralelos (California/PJ e Contabilidade/CLT), regime de benefício por vínculo pra híbridos, e regras invariantes que já foram quebradas antes. O documento tem vocabulário canônico, jornadas executáveis, anti-patterns conhecidos e mapa de arquivos — é a primeira leitura obrigatória.
+**Antes de tocar em qualquer coisa do módulo de folha de pagamento, leia `docs/modulos/rh/15-visao-integrada-do-fluxo.md`.** O módulo tem modelo de duas camadas (cadastro vivo vs snapshot congelado), dois fluxos paralelos (California/PJ e Contabilidade/CLT), regime de benefício por vínculo pra híbridos, e regras invariantes que já foram quebradas antes. O documento tem vocabulário canônico, jornadas executáveis, anti-patterns conhecidos e mapa de arquivos — é a primeira leitura obrigatória.
 
 **Regras não negociáveis que vivem naquele doc:**
 - Rótulo "Híbrido" para `clt_recibo` vem SEMPRE de `tipoContratacaoLabel()` em `lib/types.ts`. Variação literal ("Recibo", "CLT + Recibo") é anti-pattern conhecido.
@@ -144,7 +144,7 @@ Regra de ouro: **se o usuário lê aquela string, ela é português correto**. S
 ## Regras para desenvolvimento com IA
 
 - Leia `docs/FLUXO-BANCO.md`, `README.md`, `docs/00-visao-geral.md`, `docs/01-stack-e-arquitetura.md`, `docs/PERFORMANCE.md` e a task ativa antes de implementar.
-- Se o trabalho tocar o módulo de folha de pagamento (RH → Colaborador → Financeiro → pagamento), leia **antes** `docs/35-folha-pagamento.md`. Ele tem o vocabulário canônico, as jornadas, as regras invariantes e os anti-patterns do módulo.
+- Se o trabalho tocar o módulo de folha de pagamento (RH → Colaborador → Financeiro → pagamento), leia **antes** `docs/modulos/rh/15-visao-integrada-do-fluxo.md`. Ele tem o vocabulário canônico, as jornadas, as regras invariantes e os anti-patterns do módulo.
 - Não implemente módulos futuros antes da documentação e validação com o setor responsável.
 - Mantenha escopo pequeno por task.
 - Faça alterações com migrations versionadas no Supabase, seguindo o ciclo de `docs/FLUXO-BANCO.md`.
