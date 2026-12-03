@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Loader2, Search, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Download, FileSpreadsheet, Loader2, Search, XCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -365,6 +365,8 @@ export function PeopleList({
   // Seleção em lote: Set de linha_id. Só linhas não-bloqueadas entram.
   const [selecionados, setSelecionados] = React.useState<Set<string>>(new Set());
   const [aprovando, startAprovar] = React.useTransition();
+  const [exportando, setExportando] = React.useState(false);
+  const [baixandoNfs, setBaixandoNfs] = React.useState(false);
   const [resumoAprovacao, setResumoAprovacao] = React.useState<string | null>(null);
 
   // Grupos híbridos (colab × escopo × competência com +1 parte) começam
@@ -787,6 +789,83 @@ export function PeopleList({
     });
   }
 
+  // Linhas (PeopleAprovarItem) atualmente selecionadas e visíveis — usadas
+  // pelos botões Exportar/Baixar NFs da barra. A mesma lista que entra no
+  // aprovar.
+  const itensSelecionadosVisiveis = React.useMemo(() => {
+    const porId = new Map(items.map((i) => [i.linha_id, i]));
+    return idsSelecionadosVisiveis
+      .map((id) => porId.get(id))
+      .filter((i): i is PeopleAprovarItem => !!i);
+  }, [items, idsSelecionadosVisiveis]);
+
+  async function handleExportarExcel() {
+    if (itensSelecionadosVisiveis.length === 0 || exportando) return;
+    setExportando(true);
+    try {
+      const mod = await import("./_people-exportar-excel");
+      await mod.exportarPeopleEmExcel(
+        itensSelecionadosVisiveis,
+        colaboradores,
+        alocacoesPorFolha,
+      );
+    } catch (err) {
+      setResumoAprovacao(
+        `Falha ao exportar: ${err instanceof Error ? err.message : "erro desconhecido"}`,
+      );
+    } finally {
+      setExportando(false);
+    }
+  }
+
+  async function handleBaixarNfs() {
+    if (baixandoNfs) return;
+    const anexoIds = itensSelecionadosVisiveis
+      .filter((i) => i.nf_anexada && i.nf_anexo_id)
+      .map((i) => i.nf_anexo_id as string);
+    if (anexoIds.length === 0) {
+      setResumoAprovacao("Nenhuma NF anexada na seleção.");
+      return;
+    }
+    setBaixandoNfs(true);
+    try {
+      const res = await fetch("/api/financeiro/contas-a-pagar/people/nfs-zip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ anexoIds }),
+      });
+      if (!res.ok) {
+        const texto = await res.text().catch(() => "");
+        setResumoAprovacao(`Falha ao baixar NFs (${res.status}). ${texto}`);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const nomeHoje = new Date()
+        .toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
+        .replace(/\//g, "-");
+      a.download = `nfs-people-${nomeHoje}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const naoAnexadas = itensSelecionadosVisiveis.length - anexoIds.length;
+      if (naoAnexadas > 0) {
+        setResumoAprovacao(
+          `${anexoIds.length} ${anexoIds.length === 1 ? "NF baixada" : "NFs baixadas"}; ${naoAnexadas} sem anexo foram ignoradas.`,
+        );
+      }
+    } catch (err) {
+      setResumoAprovacao(
+        `Falha ao baixar NFs: ${err instanceof Error ? err.message : "erro desconhecido"}`,
+      );
+    } finally {
+      setBaixandoNfs(false);
+    }
+  }
+
   if (items.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border py-16 text-center">
@@ -1031,8 +1110,12 @@ export function PeopleList({
         quantidade={idsSelecionadosVisiveis.length}
         total={totalSelecionado}
         aprovando={aprovando}
+        exportando={exportando}
+        baixandoNfs={baixandoNfs}
         onLimpar={() => setSelecionados(new Set())}
         onAprovar={handleAprovarLote}
+        onExportar={handleExportarExcel}
+        onBaixarNfs={handleBaixarNfs}
       />
     </div>
   );
@@ -1080,16 +1163,25 @@ function BarraAprovacaoEmLote({
   quantidade,
   total,
   aprovando,
+  exportando,
+  baixandoNfs,
   onLimpar,
   onAprovar,
+  onExportar,
+  onBaixarNfs,
 }: {
   quantidade: number;
   total: number;
   aprovando: boolean;
+  exportando: boolean;
+  baixandoNfs: boolean;
   onLimpar: () => void;
   onAprovar: () => void;
+  onExportar: () => void;
+  onBaixarNfs: () => void;
 }) {
   if (quantidade === 0) return null;
+  const ocupado = aprovando || exportando || baixandoNfs;
   return (
     <div className="pointer-events-none sticky bottom-4 z-20 flex justify-center">
       <div className="pointer-events-auto flex items-center gap-4 rounded-2xl bg-[#282828] py-2.5 pl-5 pr-2.5 text-sm text-white shadow-elevated">
@@ -1108,15 +1200,51 @@ function BarraAprovacaoEmLote({
         <button
           type="button"
           onClick={onLimpar}
-          disabled={aprovando}
+          disabled={ocupado}
           className="text-white/75 underline-offset-2 hover:text-white hover:underline disabled:opacity-50"
         >
           Limpar seleção
         </button>
         <button
           type="button"
+          onClick={onExportar}
+          disabled={ocupado}
+          className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-3 py-2 font-medium text-white transition-colors hover:bg-white/10 disabled:opacity-60"
+        >
+          {exportando ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Exportando…
+            </>
+          ) : (
+            <>
+              <FileSpreadsheet className="h-4 w-4" />
+              Exportar planilha
+            </>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={onBaixarNfs}
+          disabled={ocupado}
+          className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-3 py-2 font-medium text-white transition-colors hover:bg-white/10 disabled:opacity-60"
+        >
+          {baixandoNfs ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Baixando NFs…
+            </>
+          ) : (
+            <>
+              <Download className="h-4 w-4" />
+              Baixar NFs
+            </>
+          )}
+        </button>
+        <button
+          type="button"
           onClick={onAprovar}
-          disabled={aprovando}
+          disabled={ocupado}
           className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
         >
           {aprovando ? (
