@@ -71,6 +71,41 @@ function temDadosPagamento(c: ColabInfo): boolean {
   return !!temBanco;
 }
 
+/** Converte string brasileira "83.005,96" (ponto como separador de milhar,
+ *  vírgula como decimal) pra number. Retorna 0 se inválida. */
+function brlStringParaNumber(s: unknown): number {
+  if (typeof s === "number") return Number.isFinite(s) ? s : 0;
+  if (typeof s !== "string") return 0;
+  const limpa = s.replace(/\./g, "").replace(",", ".");
+  const n = Number(limpa);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Extrai o total_empresa do jsonb `totalizadores_pdf` da tabela
+ *  folha_importacoes. O formato canônico (ver lib/types.ts
+ *  FolhaImportacaoTotalizadores) é:
+ *    { empregados: { linhas, total }, estagiarios: {...}, contribuintes: {...},
+ *      total_empresa: "83.005,96" }
+ *  Preferimos `total_empresa` (string BR). Se ausente (importações antigas),
+ *  somamos os `total` das 3 seções como fallback. */
+function extrairTotalEmpresaDoPdf(raw: unknown): number {
+  if (!raw || typeof raw !== "object") return 0;
+  const tot = raw as Record<string, unknown>;
+
+  if (tot.total_empresa !== undefined) {
+    return brlStringParaNumber(tot.total_empresa);
+  }
+
+  let soma = 0;
+  for (const chave of ["empregados", "estagiarios", "contribuintes"]) {
+    const secao = tot[chave];
+    if (secao && typeof secao === "object" && "total" in secao) {
+      soma += brlStringParaNumber((secao as Record<string, unknown>).total);
+    }
+  }
+  return soma;
+}
+
 export async function obterPendenciasConferencia(args: {
   tenantId: string;
   ano: number;
@@ -79,53 +114,68 @@ export async function obterPendenciasConferencia(args: {
   const { tenantId, ano, mes } = args;
   const supabase = createClient();
 
-  // 1. Linhas de folha mensal da competência (PJ + CLT)
+  // 1. Linhas de folha mensal da competência (PJ + CLT), TODOS os status.
+  //
+  // Para "sem NF" e "sem dados de pagamento", só interessam linhas que ainda
+  // podem agir (rascunho | pendente_correcao | enviada). Mas para comparar
+  // soma CLT × totalizador do PDF, precisamos de TODAS as linhas CLT da
+  // competência — se filtrarmos por status, linhas já aprovadas/pagas somem
+  // da soma e a comparação com o PDF fica falsa (bug relatado 2026-12-03:
+  // folha CLT R$ 138.735,33 real, soma filtrada R$ 55.729,37, delta R$ 27k
+  // fantasma).
   const { data: linhasRaw } = await supabase
     .from("folhas_pagamento")
     .select("id, colaborador_id, salario_base, origem, status")
     .eq("tenant_id", tenantId)
     .eq("competencia_ano", ano)
     .eq("competencia_mes", mes)
-    .eq("tipo", "salario")
-    .in("status", ["rascunho", "pendente_correcao", "enviada"]);
+    .eq("tipo", "salario");
 
   const linhas = linhasRaw ?? [];
-  const idsFolhasPJ = linhas
+
+  // Subconjunto "agível": o que o RH ainda pode mexer ou enviar.
+  const STATUS_AGIVEIS = new Set([
+    "rascunho",
+    "pendente_correcao",
+    "enviada",
+  ]);
+  const linhasAgiveis = linhas.filter((l) => STATUS_AGIVEIS.has(l.status));
+  const idsFolhasPJAgiveis = linhasAgiveis
     .filter((l) => l.origem === "california")
     .map((l) => l.id);
-  const colabIds = Array.from(
-    new Set(linhas.map((l) => l.colaborador_id).filter(Boolean)),
+  const colabIdsAgiveis = Array.from(
+    new Set(linhasAgiveis.map((l) => l.colaborador_id).filter(Boolean)),
   );
 
-  // 2. Info dos colaboradores (nome, tipo, dados bancários)
-  const { data: colabsRaw } = colabIds.length
+  // 2. Info dos colaboradores (nome, tipo, dados bancários) só pros agíveis
+  const { data: colabsRaw } = colabIdsAgiveis.length
     ? await supabase
         .from("colaboradores")
         .select(
           "id, nome, tipo_contratacao, pix_chave, banco_codigo, agencia, conta",
         )
-        .in("id", colabIds)
+        .in("id", colabIdsAgiveis)
     : { data: [] as ColabInfo[] };
   const colabs: ColabInfo[] = (colabsRaw ?? []) as ColabInfo[];
   const colabPorId = new Map(colabs.map((c) => [c.id, c]));
 
-  // 3. NFs já anexadas pras folhas PJ desta competência
-  const { data: anexosRaw } = idsFolhasPJ.length
+  // 3. NFs já anexadas pras folhas PJ agíveis desta competência
+  const { data: anexosRaw } = idsFolhasPJAgiveis.length
     ? await supabase
         .from("colaboradores_nf_anexos")
         .select("escopo_id")
         .eq("tenant_id", tenantId)
         .eq("escopo_tipo", "folha_mensal")
-        .in("escopo_id", idsFolhasPJ)
+        .in("escopo_id", idsFolhasPJAgiveis)
     : { data: [] as { escopo_id: string }[] };
   const folhasComNf = new Set((anexosRaw ?? []).map((a) => a.escopo_id));
 
-  // 4. Montar listas de pendências
+  // 4. Montar listas de pendências — só pra linhas agíveis.
   const semNfLista: PendenciaColaborador[] = [];
   const semPagLista: PendenciaColaborador[] = [];
   const jaContadoPag = new Set<string>();
 
-  for (const l of linhas) {
+  for (const l of linhasAgiveis) {
     const c = colabPorId.get(l.colaborador_id);
     if (!c) continue;
 
@@ -175,37 +225,44 @@ export async function obterPendenciasConferencia(args: {
     qtdVinculosAtivos = count ?? 0;
   }
 
-  // 6. Importação mais recente da contabilidade + divergência
-  const { data: importacaoRaw } = await supabase
-    .from("folha_importacoes")
-    .select("arquivo_nome, uploaded_at, totalizadores_pdf")
-    .eq("tenant_id", tenantId)
-    .eq("competencia_ano", ano)
-    .eq("competencia_mes", mes)
-    .order("uploaded_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // 6. Importação mais recente da contabilidade + divergência.
+  //
+  // Só reporta divergência enquanto ainda há linha CLT agível — se tudo foi
+  // enviado/aprovado/pago, o RH não pode mais corrigir e o aviso vira ruído.
+  // Essa decisão é intencional: a divergência é um gate de pré-envio, não
+  // um relatório histórico.
+  const temCltAgivel = linhasAgiveis.some((l) => l.origem === "contabilidade");
 
   let importacao: DivergenciaImportacao | null = null;
-  if (importacaoRaw) {
-    const totalCLTAtual = linhas
-      .filter((l) => l.origem === "contabilidade")
-      .reduce((acc, l) => acc + Number(l.salario_base), 0);
-    const tot = importacaoRaw.totalizadores_pdf as Record<string, unknown> | null;
-    const totalizadorPdf =
-      tot && typeof tot === "object"
-        ? Object.values(tot).reduce<number>((acc, v) => {
-            const n = typeof v === "number" ? v : Number(v);
-            return Number.isFinite(n) ? acc + n : acc;
-          }, 0)
-        : 0;
-    importacao = {
-      arquivo_nome: importacaoRaw.arquivo_nome,
-      uploaded_at: importacaoRaw.uploaded_at,
-      soma_linhas: totalCLTAtual,
-      totalizador_pdf: totalizadorPdf,
-      delta: totalCLTAtual - totalizadorPdf,
-    };
+  if (temCltAgivel) {
+    const { data: importacaoRaw } = await supabase
+      .from("folha_importacoes")
+      .select("arquivo_nome, uploaded_at, totalizadores_pdf")
+      .eq("tenant_id", tenantId)
+      .eq("competencia_ano", ano)
+      .eq("competencia_mes", mes)
+      .order("uploaded_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (importacaoRaw) {
+      // Soma de TODAS as linhas CLT da competência (sem filtro de status).
+      const totalCLTAtual = linhas
+        .filter((l) => l.origem === "contabilidade")
+        .reduce((acc, l) => acc + Number(l.salario_base), 0);
+
+      const totalizadorPdf = extrairTotalEmpresaDoPdf(
+        importacaoRaw.totalizadores_pdf,
+      );
+
+      importacao = {
+        arquivo_nome: importacaoRaw.arquivo_nome,
+        uploaded_at: importacaoRaw.uploaded_at,
+        soma_linhas: totalCLTAtual,
+        totalizador_pdf: totalizadorPdf,
+        delta: totalCLTAtual - totalizadorPdf,
+      };
+    }
   }
 
   return {
