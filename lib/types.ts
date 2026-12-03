@@ -1393,6 +1393,13 @@ export interface JobEnvioFaturamento {
   lote_id: string | null;
   created_at: string;
   updated_at: string;
+  /** Decisão 295: soft-delete de rejeição. Preenchido quando financeiro/admin
+   *  rejeita o envio antes da emissão da NF. */
+  rejeitado_em: string | null;
+  /** Quem rejeitou (FK → profiles). */
+  rejeitado_por: string | null;
+  /** Motivo legível que o GP verá ao abrir o job. Mínimo 10 caracteres. */
+  motivo_rejeicao: string | null;
 }
 
 /**
@@ -5068,6 +5075,11 @@ export type TipoContratacao =
   | "estagio"
   | "socio";
 
+/** Rótulo canônico do tipo de contratação, como o produto chama na California:
+ *  - clt_recibo vira "Híbrido" (quem está no sistema é a parte PJ; a parte CLT
+ *    vem da contabilidade). Em telas que precisam diferenciar as duas pernas
+ *    (lista do financeiro, tabela de linhas de folha), use a origem da folha
+ *    pra sufixar "Híbrido · PJ" / "Híbrido · CLT". */
 export function tipoContratacaoLabel(tipo: TipoContratacao): string {
   switch (tipo) {
     case "pj":
@@ -5075,7 +5087,7 @@ export function tipoContratacaoLabel(tipo: TipoContratacao): string {
     case "mei":
       return "MEI";
     case "clt_recibo":
-      return "CLT + Recibo";
+      return "Híbrido";
     case "clt":
       return "CLT";
     case "estagio":
