@@ -409,18 +409,26 @@ export async function editarLinhaFolhaRh(
 }
 
 /**
- * Re-sincroniza o salario_base das linhas PJ em rascunho desta competência
- * com o salário vigente de cada colaborador (tabela colaboradores_salarios).
+ * Re-sincroniza as linhas PJ em rascunho desta competência com o estado atual
+ * do cadastro: salário vigente, pro-rata de férias/admissão, DESCONTO DE
+ * BENEFÍCIOS atualizado conforme vínculos vigentes do colaborador. Preserva
+ * ajustes avulsos (apenas lê pra compor o cálculo, nunca altera).
  *
- * Caso de uso: o RH reajusta o salário de alguém em colaboradores_salarios
- * depois que a folha do mês já foi gerada. A folha congela o valor antigo.
- * Esse botão "repuxa" os valores atuais pra evitar edição linha a linha.
+ * Caso de uso: o RH reajusta um salário ou um colaborador em rascunho
+ * adiciona/remove dependente depois que a folha foi gerada. A folha congela
+ * o snapshot inicial; esse botão repuxa os valores correntes pra todas as
+ * linhas em rascunho sem precisar abrir drawer uma a uma.
  *
  * Respeita CLT+Recibo: a linha da folha PJ guarda só a parte do recibo
  * (= salario_vigente.valor_recibo quando preenchido, senão metade do valor).
  *
  * Só mexe em status 'rascunho' — linhas já enviadas/aprovadas/pagas são
- * imutáveis por desenho.
+ * imutáveis por desenho. Linhas em 'pendente_correcao' são editadas no
+ * drawer da linha (o RH precisa decidir item a item como corrigir).
+ *
+ * NÃO mexe no snapshot `beneficio_fechamento_linha` (base das avulsas que
+ * vão pro financeiro). A fatura da operadora fica congelada; só o desconto
+ * do colaborador na folha PJ se atualiza.
  */
 export async function ressincronizarSalariosPj(input: {
   ano: number;
@@ -431,7 +439,7 @@ export async function ressincronizarSalariosPj(input: {
     inalteradas: number;
     puladas_sem_vigente: string[];
     recalculadas_ferias: number;
-    beneficios_auto: BeneficiosAutoResultado;
+    recalculadas_beneficios: number;
   }>
 > {
   const session = await requireSession();
@@ -469,11 +477,13 @@ export async function ressincronizarSalariosPj(input: {
     inalteradas?: number;
     puladas_sem_vigente?: string[];
     recalculadas_ferias?: number;
+    recalculadas_beneficios?: number;
   };
   const atualizadas = resultado.atualizadas ?? 0;
   const inalteradas = resultado.inalteradas ?? 0;
   const puladas_sem_vigente = resultado.puladas_sem_vigente ?? [];
   const recalculadas_ferias = resultado.recalculadas_ferias ?? 0;
+  const recalculadas_beneficios = resultado.recalculadas_beneficios ?? 0;
 
   if (atualizadas > 0) {
     await logAuditEvent({
@@ -488,68 +498,9 @@ export async function ressincronizarSalariosPj(input: {
         inalteradas,
         puladas_sem_vigente,
         recalculadas_ferias,
+        recalculadas_beneficios,
       },
     });
-  }
-
-  // Auto-apply de benefícios na ressincronização (mesmo padrão da gerarFolha,
-  // dez/2026). Idempotente: se fechamento já está vigente, `competencia_ja_aplicada`
-  // é tratado como "ja_vigente" — o snapshot existente continua válido. Nunca
-  // derruba a ressincronização por falha nessa etapa.
-  let beneficiosAuto: BeneficiosAutoResultado = {
-    aplicou: false,
-    motivo: "pulado_nada_criado",
-    fechamento_id: null,
-    folha_linhas_afetadas: 0,
-    qtd_vinculos: 0,
-    total_colaborador: 0,
-  };
-
-  const { data: aplicacao, error: errAplicar } = await supabase.rpc(
-    "aplicar_fechamento_beneficios",
-    { p_tenant_id: tenantId, p_ano: ano, p_mes: mes },
-  );
-
-  if (errAplicar) {
-    const msg = errAplicar.message ?? "";
-    if (msg.includes("competencia_ja_aplicada")) {
-      beneficiosAuto = { ...beneficiosAuto, motivo: "ja_vigente" };
-    } else if (msg.includes("nenhum_vinculo_ativo")) {
-      beneficiosAuto = { ...beneficiosAuto, motivo: "sem_vinculos" };
-    } else if (msg.includes("catalogo_incompleto")) {
-      beneficiosAuto = { ...beneficiosAuto, motivo: "catalogo_incompleto" };
-    } else {
-      console.error("[folha.ressync.beneficios_auto]", msg);
-      beneficiosAuto = { ...beneficiosAuto, motivo: "erro" };
-    }
-  } else {
-    const row = Array.isArray(aplicacao) ? aplicacao[0] : aplicacao;
-    beneficiosAuto = {
-      aplicou: true,
-      motivo: "aplicou_junto",
-      fechamento_id: row?.fechamento_id ?? null,
-      folha_linhas_afetadas: Number(row?.folha_linhas_afetadas ?? 0),
-      qtd_vinculos: Number(row?.qtd_vinculos ?? 0),
-      total_colaborador: Number(row?.total_colaborador ?? 0),
-    };
-    await logAuditEvent({
-      acao: "beneficio.fechamento.aplicado",
-      tenantId,
-      entidadeTipo: "beneficio_fechamento_mensal",
-      entidadeId:
-        beneficiosAuto.fechamento_id ??
-        `${ano}-${String(mes).padStart(2, "0")}`,
-      metadata: {
-        ano,
-        mes,
-        disparado_por: "atualizar_folha_auto",
-        qtd_vinculos: beneficiosAuto.qtd_vinculos,
-        total_empresa: Number(row?.total_empresa ?? 0),
-        total_colaborador: beneficiosAuto.total_colaborador,
-        folha_linhas_afetadas: beneficiosAuto.folha_linhas_afetadas,
-      },
-    });
-    revalidatePath("/rh/beneficios");
   }
 
   const chaveCompetencia = `${ano}-${String(mes).padStart(2, "0")}`;
@@ -561,7 +512,7 @@ export async function ressincronizarSalariosPj(input: {
     inalteradas,
     puladas_sem_vigente,
     recalculadas_ferias,
-    beneficios_auto: beneficiosAuto,
+    recalculadas_beneficios,
   };
 }
 

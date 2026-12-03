@@ -16,23 +16,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  ressincronizarSalariosPj,
-  type BeneficiosAutoResultado,
-} from "../actions";
+import { ressincronizarSalariosPj } from "../actions";
 
 interface Resultado {
   atualizadas: number;
   inalteradas: number;
   puladas_sem_vigente: string[];
   recalculadas_ferias: number;
-  beneficios_auto: BeneficiosAutoResultado;
+  recalculadas_beneficios: number;
 }
-
-const brl = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
 
 export interface BotaoAtualizarFolhaPjProps {
   ano: number;
@@ -68,7 +60,7 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
         inalteradas: res.inalteradas,
         puladas_sem_vigente: res.puladas_sem_vigente,
         recalculadas_ferias: res.recalculadas_ferias,
-        beneficios_auto: res.beneficios_auto,
+        recalculadas_beneficios: res.recalculadas_beneficios,
       });
     });
   }
@@ -164,53 +156,23 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
                 </div>
               )}
 
-              {resultado.beneficios_auto.aplicou && (
+              {resultado.recalculadas_beneficios > 0 && (
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
                   <p className="font-semibold mb-1 flex items-center gap-1.5">
                     <Zap className="h-3.5 w-3.5" />
-                    Benefícios aplicados automaticamente
+                    Benefícios recalculados em{" "}
+                    {resultado.recalculadas_beneficios}{" "}
+                    {resultado.recalculadas_beneficios === 1
+                      ? "linha"
+                      : "linhas"}
                   </p>
-                  <p>
-                    {resultado.beneficios_auto.folha_linhas_afetadas} linha
-                    {resultado.beneficios_auto.folha_linhas_afetadas === 1
-                      ? ""
-                      : "s"}{" "}
-                    com desconto · total descontado{" "}
-                    <strong>
-                      {brl.format(resultado.beneficios_auto.total_colaborador)}
-                    </strong>
-                    .
+                  <p className="opacity-80">
+                    O desconto de cada linha em rascunho foi ajustado conforme
+                    os vínculos vigentes do colaborador (adição/remoção de
+                    dependente, troca de plano, mudança de regime).
                   </p>
                 </div>
               )}
-
-              {!resultado.beneficios_auto.aplicou &&
-                resultado.beneficios_auto.motivo === "catalogo_incompleto" && (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                    <p className="font-semibold mb-1 flex items-center gap-1.5">
-                      <Zap className="h-3.5 w-3.5" />
-                      Benefícios não aplicados
-                    </p>
-                    <p>
-                      Catálogo de benefícios está incompleto. Corrija em
-                      /rh/beneficios → Catálogo e rode de novo.
-                    </p>
-                  </div>
-                )}
-
-              {!resultado.beneficios_auto.aplicou &&
-                resultado.beneficios_auto.motivo === "erro" && (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                    <p className="font-semibold mb-1 flex items-center gap-1.5">
-                      <Zap className="h-3.5 w-3.5" />
-                      Benefícios não aplicados
-                    </p>
-                    <p>
-                      O passo automático falhou. A folha foi atualizada
-                      normalmente; verifique a configuração de benefícios.
-                    </p>
-                  </div>
-                )}
 
               {resultado.puladas_sem_vigente.length > 0 && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
