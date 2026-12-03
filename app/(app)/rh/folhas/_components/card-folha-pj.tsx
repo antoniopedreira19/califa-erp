@@ -88,6 +88,14 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
         ? "done"
         : "current";
 
+  // Com o auto-apply da `gerarFolha` (fase 2 do refactor dez/2026), o passo 2
+  // vira redundante quando tudo que precisava descontar já foi descontado. Só
+  // aparece na timeline quando ainda há algo pra reaplicar (rascunho sem
+  // desconto) ou quando a aplicação ainda não aconteceu. O link "Desaplicar"
+  // segue disponível abaixo da timeline pra reverter se preciso.
+  const ocultarPasso2 =
+    beneficios.aplicado && pj.linhasRascunhoSemDesconto === 0;
+
   // Passo 3: Enviar ao financeiro
   const step3State: "done" | "current" | "locked" = tudoEnviado
     ? "done"
@@ -260,43 +268,47 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
               />
             )}
 
-            <StepArrow />
+            {!ocultarPasso2 && (
+              <>
+                <StepArrow />
 
-            {/* Passo 2: Aplicar benefícios — clicável em current (primeira vez)
-                e done (idempotente: reaplica em rascunhos sem desconto). */}
-            <BotaoAplicarBeneficiosPJ
-              ano={ano}
-              mes={mes}
-              previewDescontoBeneficios={pj.previewDescontoBeneficios}
-              previewQtdVinculos={pj.previewQtdVinculos}
-              disabled={
-                step2State === "locked" || !podeEditar
-              }
-              renderTrigger={({ onClick, pending, disabled }) => (
-                <StepButton
-                  step={2}
-                  label="Aplicar benefícios"
-                  state={step2State}
-                  icon={Zap}
-                  onClick={onClick}
-                  pending={pending}
-                  disabled={disabled || !podeEditar}
-                  title={
-                    step2State === "locked" && catalogoBloqueia
-                      ? "Corrija o catálogo de benefícios primeiro."
-                      : step2State === "locked" && vazioTotal
-                        ? "Gere a folha PJ antes de aplicar benefícios."
-                        : undefined
-                  }
+                {/* Passo 2: Aplicar benefícios — clicável em current (primeira vez)
+                    e done (idempotente: reaplica em rascunhos sem desconto).
+                    Fica oculto quando o auto-apply da gerarFolha já cobriu tudo
+                    (beneficios.aplicado + nenhum rascunho sem desconto). */}
+                <BotaoAplicarBeneficiosPJ
+                  ano={ano}
+                  mes={mes}
+                  previewDescontoBeneficios={pj.previewDescontoBeneficios}
+                  previewQtdVinculos={pj.previewQtdVinculos}
+                  disabled={step2State === "locked" || !podeEditar}
+                  renderTrigger={({ onClick, pending, disabled }) => (
+                    <StepButton
+                      step={2}
+                      label="Aplicar benefícios"
+                      state={step2State}
+                      icon={Zap}
+                      onClick={onClick}
+                      pending={pending}
+                      disabled={disabled || !podeEditar}
+                      title={
+                        step2State === "locked" && catalogoBloqueia
+                          ? "Corrija o catálogo de benefícios primeiro."
+                          : step2State === "locked" && vazioTotal
+                            ? "Gere a folha PJ antes de aplicar benefícios."
+                            : undefined
+                      }
+                    />
+                  )}
                 />
-              )}
-            />
+              </>
+            )}
 
             <StepArrow />
 
-            {/* Passo 3: Enviar ao financeiro */}
+            {/* Passo 3 (ou 2 quando o Aplicar está oculto): Enviar ao financeiro */}
             <StepButton
-              step={3}
+              step={ocultarPasso2 ? 2 : 3}
               label="Enviar ao financeiro"
               state={step3State}
               icon={Send}
