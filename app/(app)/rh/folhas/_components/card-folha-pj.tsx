@@ -8,13 +8,10 @@ import {
   PlayCircle,
   RefreshCw,
   Send,
-  Zap,
 } from "lucide-react";
 import type { ResumoCardsFolha } from "@/lib/types";
 import { BotaoGerarFolhaPj } from "./botao-gerar-folha-pj";
 import { BotaoAtualizarFolhaPj } from "./botao-atualizar-folha-pj";
-import { BotaoAplicarBeneficiosPJ } from "./botao-aplicar-beneficios-pj";
-import { BotaoDesaplicarBeneficios } from "./botao-desaplicar-beneficios";
 import { ModalEnviarFolhaPJ } from "./modal-enviar-folha-pj";
 import { StepArrow, StepButton } from "./step-button";
 
@@ -60,73 +57,39 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
   const linhasRascunhoOuPendente = pj.linhasRascunho + pj.linhasPendenteCorrecao;
 
   const vazioTotal = totalLinhas === 0;
-  const temRascunhoOuPendente = linhasRascunhoOuPendente > 0;
-  const tudoEnviado = !vazioTotal && !temRascunhoOuPendente;
+  const temRascunho = pj.linhasRascunho > 0;
+  const temPendenteCorrecao = pj.linhasPendenteCorrecao > 0;
+
+  // "Tudo enviado" = não há mais nada em rascunho. Linhas em pendente_correcao
+  // já passaram pelo envio uma vez (o financeiro reprovou e devolveu) — o
+  // passo "Enviar" aparece como done; a correção vira um alerta separado
+  // com botão próprio pra reenviar depois de ajustar.
+  const tudoEnviado = !vazioTotal && !temRascunho;
 
   // Bruto = líquido + desconto (quando snapshot não aplicado, desconto=0)
   const totalBruto = pj.totalLiquido + pj.totalDescontoBeneficios;
 
   const catalogoBloqueia = catalogoIncompleto !== null;
 
-  // ── Estado de cada passo da timeline ─────────────────────────────────────────
-  // Passo 1: Gerar/Atualizar PJ
+  // ── Estado dos 2 passos da timeline ────────────────────────────────────────
+  // Passo 1: Gerar/Atualizar PJ (ambos aplicam benefícios automaticamente)
   const step1State: "done" | "current" | "locked" = vazioTotal
     ? "current"
     : "done";
 
-  // Passo 2: Aplicar benefícios
-  //   • locked: nada gerado OU catálogo incompleto
-  //   • done: snapshot vigente (aplicou). Botão continua clicável pra reaplicar
-  //     idempotentemente em rascunhos sem desconto (ex: colab admitido após o
-  //     aplicar inicial, ou após desaplicar parcial).
-  //   • current: nunca aplicou OU desaplicou totalmente.
-  const step2State: "done" | "current" | "locked" = vazioTotal
-    ? "locked"
-    : catalogoBloqueia
-      ? "locked"
-      : beneficios.aplicado
-        ? "done"
-        : "current";
-
-  // Com o auto-apply da `gerarFolha` (fase 2 do refactor dez/2026), o passo 2
-  // vira redundante quando tudo que precisava descontar já foi descontado. Só
-  // aparece na timeline quando ainda há algo pra reaplicar (rascunho sem
-  // desconto) ou quando a aplicação ainda não aconteceu. O link "Desaplicar"
-  // segue disponível abaixo da timeline pra reverter se preciso.
-  const ocultarPasso2 =
-    beneficios.aplicado && pj.linhasRascunhoSemDesconto === 0;
-
-  // Passo 3: Enviar ao financeiro
-  const step3State: "done" | "current" | "locked" = tudoEnviado
+  // Passo 2: Enviar ao financeiro
+  //   • locked: nada gerado, catálogo incompleto, ou nenhum rascunho pra enviar
+  //   • done: nenhum rascunho sobrou (tudo foi enviado ao menos uma vez)
+  //   • current: tem rascunho (ou pendente_correcao) pra mandar
+  const step2State: "done" | "current" | "locked" = tudoEnviado
     ? "done"
-    : !beneficios.aplicado ||
-        !temRascunhoOuPendente ||
-        catalogoBloqueia ||
-        vazioTotal
+    : catalogoBloqueia || vazioTotal
       ? "locked"
       : "current";
 
-  // Tooltip explicativo quando Enviar está locked
   const tooltipEnviar = catalogoBloqueia
     ? "Corrija o catálogo de benefícios antes de enviar."
-    : !beneficios.aplicado
-      ? "Aplique os benefícios antes de enviar."
-      : !temRascunhoOuPendente
-        ? "Nenhuma linha pendente de envio."
-        : undefined;
-
-  // Condições para link "Desaplicar": snapshot aplicado, sem avulsa paga,
-  // e TODAS as linhas ainda em rascunho (nenhuma saiu de rascunho).
-  // Desaplicar opera só em rascunhos: aparece enquanto há pelo menos 1
-  // colaborador com desconto aplicado em rascunho (operação é parcial;
-  // linhas já enviadas/aprovadas/pagas ficam intocadas). Trava `avulsa_paga`
-  // continua bloqueando por completo.
-  const mostrarDesaplicar =
-    beneficios.aplicado &&
-    !beneficios.avulsaPaga &&
-    pj.linhasRascunhoComDesconto > 0 &&
-    podeEditar &&
-    beneficios.fechamentoId !== null;
+    : undefined;
 
   // ── Alerta de catálogo incompleto ─────────────────────────────────────────
   const alertaCatalogo = catalogoBloqueia ? (
@@ -268,61 +231,42 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
               />
             )}
 
-            {!ocultarPasso2 && (
-              <>
-                <StepArrow />
-
-                {/* Passo 2: Aplicar benefícios — clicável em current (primeira vez)
-                    e done (idempotente: reaplica em rascunhos sem desconto).
-                    Fica oculto quando o auto-apply da gerarFolha já cobriu tudo
-                    (beneficios.aplicado + nenhum rascunho sem desconto). */}
-                <BotaoAplicarBeneficiosPJ
-                  ano={ano}
-                  mes={mes}
-                  previewDescontoBeneficios={pj.previewDescontoBeneficios}
-                  previewQtdVinculos={pj.previewQtdVinculos}
-                  disabled={step2State === "locked" || !podeEditar}
-                  renderTrigger={({ onClick, pending, disabled }) => (
-                    <StepButton
-                      step={2}
-                      label="Aplicar benefícios"
-                      state={step2State}
-                      icon={Zap}
-                      onClick={onClick}
-                      pending={pending}
-                      disabled={disabled || !podeEditar}
-                      title={
-                        step2State === "locked" && catalogoBloqueia
-                          ? "Corrija o catálogo de benefícios primeiro."
-                          : step2State === "locked" && vazioTotal
-                            ? "Gere a folha PJ antes de aplicar benefícios."
-                            : undefined
-                      }
-                    />
-                  )}
-                />
-              </>
-            )}
-
             <StepArrow />
 
-            {/* Passo 3 (ou 2 quando o Aplicar está oculto): Enviar ao financeiro */}
+            {/* Passo 2: Enviar ao financeiro. Benefícios já foram aplicados
+                automaticamente nos passos de Gerar / Atualizar. */}
             <StepButton
-              step={ocultarPasso2 ? 2 : 3}
+              step={2}
               label="Enviar ao financeiro"
-              state={step3State}
+              state={step2State}
               icon={Send}
               onClick={() => setModalEnvioAberto(true)}
-              disabled={step3State !== "current" || !podeEditar}
+              disabled={step2State !== "current" || !podeEditar}
               title={tooltipEnviar}
             />
           </div>
 
-          {mostrarDesaplicar && (
-            <div className="mt-3 flex justify-end">
-              <BotaoDesaplicarBeneficios
-                fechamentoId={beneficios.fechamentoId!}
-              />
+          {temPendenteCorrecao && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>
+                  {pj.linhasPendenteCorrecao}{" "}
+                  {pj.linhasPendenteCorrecao === 1
+                    ? "linha pendente de correção"
+                    : "linhas pendentes de correção"}{" "}
+                  — corrija nas linhas e reenvie.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalEnvioAberto(true)}
+                disabled={!podeEditar}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50 transition-colors"
+              >
+                <Send className="h-3 w-3" />
+                Reenviar
+              </button>
             </div>
           )}
         </>

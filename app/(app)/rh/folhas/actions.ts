@@ -431,6 +431,7 @@ export async function ressincronizarSalariosPj(input: {
     inalteradas: number;
     puladas_sem_vigente: string[];
     recalculadas_ferias: number;
+    beneficios_auto: BeneficiosAutoResultado;
   }>
 > {
   const session = await requireSession();
@@ -491,6 +492,66 @@ export async function ressincronizarSalariosPj(input: {
     });
   }
 
+  // Auto-apply de benefícios na ressincronização (mesmo padrão da gerarFolha,
+  // dez/2026). Idempotente: se fechamento já está vigente, `competencia_ja_aplicada`
+  // é tratado como "ja_vigente" — o snapshot existente continua válido. Nunca
+  // derruba a ressincronização por falha nessa etapa.
+  let beneficiosAuto: BeneficiosAutoResultado = {
+    aplicou: false,
+    motivo: "pulado_nada_criado",
+    fechamento_id: null,
+    folha_linhas_afetadas: 0,
+    qtd_vinculos: 0,
+    total_colaborador: 0,
+  };
+
+  const { data: aplicacao, error: errAplicar } = await supabase.rpc(
+    "aplicar_fechamento_beneficios",
+    { p_tenant_id: tenantId, p_ano: ano, p_mes: mes },
+  );
+
+  if (errAplicar) {
+    const msg = errAplicar.message ?? "";
+    if (msg.includes("competencia_ja_aplicada")) {
+      beneficiosAuto = { ...beneficiosAuto, motivo: "ja_vigente" };
+    } else if (msg.includes("nenhum_vinculo_ativo")) {
+      beneficiosAuto = { ...beneficiosAuto, motivo: "sem_vinculos" };
+    } else if (msg.includes("catalogo_incompleto")) {
+      beneficiosAuto = { ...beneficiosAuto, motivo: "catalogo_incompleto" };
+    } else {
+      console.error("[folha.ressync.beneficios_auto]", msg);
+      beneficiosAuto = { ...beneficiosAuto, motivo: "erro" };
+    }
+  } else {
+    const row = Array.isArray(aplicacao) ? aplicacao[0] : aplicacao;
+    beneficiosAuto = {
+      aplicou: true,
+      motivo: "aplicou_junto",
+      fechamento_id: row?.fechamento_id ?? null,
+      folha_linhas_afetadas: Number(row?.folha_linhas_afetadas ?? 0),
+      qtd_vinculos: Number(row?.qtd_vinculos ?? 0),
+      total_colaborador: Number(row?.total_colaborador ?? 0),
+    };
+    await logAuditEvent({
+      acao: "beneficio.fechamento.aplicado",
+      tenantId,
+      entidadeTipo: "beneficio_fechamento_mensal",
+      entidadeId:
+        beneficiosAuto.fechamento_id ??
+        `${ano}-${String(mes).padStart(2, "0")}`,
+      metadata: {
+        ano,
+        mes,
+        disparado_por: "atualizar_folha_auto",
+        qtd_vinculos: beneficiosAuto.qtd_vinculos,
+        total_empresa: Number(row?.total_empresa ?? 0),
+        total_colaborador: beneficiosAuto.total_colaborador,
+        folha_linhas_afetadas: beneficiosAuto.folha_linhas_afetadas,
+      },
+    });
+    revalidatePath("/rh/beneficios");
+  }
+
   const chaveCompetencia = `${ano}-${String(mes).padStart(2, "0")}`;
   revalidatePath("/rh/folhas");
   revalidatePath(`/rh/folhas/${chaveCompetencia}`);
@@ -500,6 +561,7 @@ export async function ressincronizarSalariosPj(input: {
     inalteradas,
     puladas_sem_vigente,
     recalculadas_ferias,
+    beneficios_auto: beneficiosAuto,
   };
 }
 
