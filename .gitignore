@@ -48,7 +48,9 @@ supabase/.temp
 
 # scratch dos apply_migration do MCP (SQL temporario da chamada; a migration
 # versionada mora em supabase/migrations/)
-.tmp-migration.sql
+# Também cobre .tmp-*.json / .tmp-*.sql / .tmp-*.js usados pra imports one-shot
+# com dados sensíveis.
+.tmp-*
 
 # pacote de design recebido do time (referência local, não é código)
 design_handoff_califa/
