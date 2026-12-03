@@ -5075,11 +5075,6 @@ export type TipoContratacao =
   | "estagio"
   | "socio";
 
-/** Rótulo canônico do tipo de contratação, como o produto chama na California:
- *  - clt_recibo vira "Híbrido" (quem está no sistema é a parte PJ; a parte CLT
- *    vem da contabilidade). Em telas que precisam diferenciar as duas pernas
- *    (lista do financeiro, tabela de linhas de folha), use a origem da folha
- *    pra sufixar "Híbrido · PJ" / "Híbrido · CLT". */
 export function tipoContratacaoLabel(tipo: TipoContratacao): string {
   switch (tipo) {
     case "pj":
@@ -5087,7 +5082,7 @@ export function tipoContratacaoLabel(tipo: TipoContratacao): string {
     case "mei":
       return "MEI";
     case "clt_recibo":
-      return "Híbrido";
+      return "CLT + Recibo";
     case "clt":
       return "CLT";
     case "estagio":
