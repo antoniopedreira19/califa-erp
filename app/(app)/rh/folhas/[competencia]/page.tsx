@@ -15,7 +15,6 @@ import {
   type FolhaLinha,
   type ContagemStatus,
 } from "./folha-competencia-view";
-import { CardsResumoFolha } from "./cards-resumo-folha";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import type { FolhaOrigem } from "@/lib/types";
 import { obterResumoCardsFolha } from "@/lib/queries/folhas-resumo";
@@ -571,7 +570,6 @@ export default async function FolhaCompetenciaPage({
 
   const podeEditar = pode(session.activeRole, "rh.folhas.editar_rh");
 
-  const totalGeral = linhas.reduce((acc, l) => acc + Number(l.salario_base), 0);
   const contagem: ContagemStatus = {
     rascunho: 0,
     enviada: 0,
@@ -587,7 +585,7 @@ export default async function FolhaCompetenciaPage({
   const linhasPrev = (linhasPrevRes.data ?? []) as {
     salario_base: string | number;
   }[];
-  const totalPrev = linhasPrev.reduce(
+  const totalLiquidoPrev = linhasPrev.reduce(
     (acc, l) => acc + Number(l.salario_base),
     0,
   );
@@ -657,18 +655,6 @@ export default async function FolhaCompetenciaPage({
           </div>
         )}
 
-      {linhas.length > 0 && (
-        <CardsResumoFolha
-          totalAtual={totalGeral}
-          totalAnterior={totalPrev}
-          colaboradoresAtual={linhas.length}
-          colaboradoresAnterior={colaboradoresPrev}
-          contagem={contagem}
-          nomeCompetenciaAnterior={nomeCompetenciaAnterior}
-          temMesAnterior={linhasPrev.length > 0}
-        />
-      )}
-
       <FolhaCompetenciaView
         linhas={linhas}
         empresas={empresas}
@@ -676,6 +662,10 @@ export default async function FolhaCompetenciaPage({
         contagem={contagem}
         podeEditar={podeEditar}
         beneficiosAplicado={resumo.beneficios.aplicado}
+        totalLiquidoAnterior={totalLiquidoPrev}
+        colaboradoresAnterior={colaboradoresPrev}
+        nomeCompetenciaAnterior={nomeCompetenciaAnterior}
+        temMesAnterior={linhasPrev.length > 0}
       />
     </div>
   );

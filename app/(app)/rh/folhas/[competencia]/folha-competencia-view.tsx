@@ -27,6 +27,7 @@ import type {
 } from "@/lib/types";
 import { folhaLinhaStatusLabel, tipoContratacaoLabel } from "@/lib/types";
 import { EditarLinhaFolhaDrawer } from "./editar-linha-folha-drawer";
+import { CardsResumoFolha } from "./cards-resumo-folha";
 
 type TipoFiltro = "todos" | TipoContratacao;
 type OrigemFiltro = "todas" | FolhaOrigem;
@@ -141,6 +142,10 @@ export function FolhaCompetenciaView({
   contagem,
   podeEditar,
   beneficiosAplicado,
+  totalLiquidoAnterior,
+  colaboradoresAnterior,
+  nomeCompetenciaAnterior,
+  temMesAnterior,
 }: {
   linhas: FolhaLinha[];
   empresas: Pick<Empresa, "id" | "nome_fantasia">[];
@@ -148,6 +153,10 @@ export function FolhaCompetenciaView({
   contagem: ContagemStatus;
   podeEditar: boolean;
   beneficiosAplicado: boolean;
+  totalLiquidoAnterior: number;
+  colaboradoresAnterior: number;
+  nomeCompetenciaAnterior: string;
+  temMesAnterior: boolean;
 }) {
   const [busca, setBusca] = React.useState("");
   const [tab, setTab] = React.useState<StatusFiltro>("todos");
@@ -232,6 +241,60 @@ export function FolhaCompetenciaView({
     paga: contagem.paga,
   };
 
+  // Totais da competência inteira — pra mostrar o KPI quando nenhum filtro
+  // estiver ativo e pra servir de referência ("X de Y da competência") quando
+  // o usuário filtra.
+  const totaisGlobais = React.useMemo(() => {
+    let bruto = 0;
+    let liquido = 0;
+    for (const l of linhas) {
+      const sb = Number(l.salario_base);
+      const db = Number(l.desconto_beneficios);
+      liquido += sb;
+      bruto += sb + db;
+    }
+    return { bruto, liquido };
+  }, [linhas]);
+
+  // Totais das linhas visíveis (filtradas). Cards refletem isso quando algum
+  // filtro está ativo.
+  const totaisFiltrados = React.useMemo(() => {
+    let bruto = 0;
+    let liquido = 0;
+    for (const l of filtradas) {
+      const sb = Number(l.salario_base);
+      const db = Number(l.desconto_beneficios);
+      liquido += sb;
+      bruto += sb + db;
+    }
+    return { bruto, liquido };
+  }, [filtradas]);
+
+  const contagemFiltrada: ContagemStatus = React.useMemo(() => {
+    const c: ContagemStatus = {
+      rascunho: 0,
+      enviada: 0,
+      aprovada: 0,
+      pendente_correcao: 0,
+      paga: 0,
+    };
+    for (const l of filtradas) {
+      if (l.status === "cancelada_rescisao") continue;
+      c[l.status] += 1;
+    }
+    return c;
+  }, [filtradas]);
+
+  // Qualquer filtro que reduza a visão da tabela conta como "ativo". Ordenação
+  // não entra — ela só reordena, não filtra.
+  const filtroAtivo =
+    busca.trim() !== "" ||
+    tab !== "todos" ||
+    tipo !== "todos" ||
+    origem !== "todas" ||
+    regionalId !== SENTINEL_TODAS_REGIONAIS ||
+    somenteFerias;
+
   if (linhas.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-border bg-card py-16 text-center">
@@ -243,7 +306,22 @@ export function FolhaCompetenciaView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <CardsResumoFolha
+        liquidoAtual={filtroAtivo ? totaisFiltrados.liquido : totaisGlobais.liquido}
+        brutoAtual={filtroAtivo ? totaisFiltrados.bruto : totaisGlobais.bruto}
+        liquidoAnterior={totalLiquidoAnterior}
+        colaboradoresAtual={filtroAtivo ? filtradas.length : linhas.length}
+        colaboradoresAnterior={colaboradoresAnterior}
+        contagem={filtroAtivo ? contagemFiltrada : contagem}
+        nomeCompetenciaAnterior={nomeCompetenciaAnterior}
+        temMesAnterior={temMesAnterior}
+        filtroAtivo={filtroAtivo}
+        totalColaboradoresGlobal={linhas.length}
+        totalLiquidoGlobal={totaisGlobais.liquido}
+      />
+
+      <div className="space-y-4">
       <div
         role="tablist"
         aria-label="Filtrar por status"
@@ -500,6 +578,7 @@ export function FolhaCompetenciaView({
             )}
           </tbody>
         </table>
+      </div>
       </div>
 
       {linhaEditando && (

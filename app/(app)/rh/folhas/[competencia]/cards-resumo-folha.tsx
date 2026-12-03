@@ -19,43 +19,65 @@ const brl = new Intl.NumberFormat("pt-BR", {
  *
  * Padrão visual:
  * - Header top-left: ícone sutil + label em uppercase muted.
- * - Main centralizado: valor principal grande em bold.
- * - Footer bottom-left: contexto discreto (delta vs mês anterior ou aviso).
+ * - Main centralizado: valor principal grande em bold + bruto como subtexto.
+ * - Footer bottom-left: contexto discreto (delta vs mês anterior, indicador
+ *   "X de Y da competência" quando algum filtro está ativo, ou aviso).
  *
  * O card de Progresso tem corpo diferente (duas métricas + barra + legenda),
  * mas segue o mesmo header e a mesma caixa.
+ *
+ * Quando `filtroAtivo=true`, os valores atuais refletem só as linhas visíveis
+ * na tabela; a comparação muda de "vs mês anterior" para "X de Y da
+ * competência" pra ficar claro que a métrica é escopada ao filtro.
  */
 export function CardsResumoFolha({
-  totalAtual,
-  totalAnterior,
+  liquidoAtual,
+  brutoAtual,
+  liquidoAnterior,
   colaboradoresAtual,
   colaboradoresAnterior,
   contagem,
   nomeCompetenciaAnterior,
   temMesAnterior,
+  filtroAtivo,
+  totalColaboradoresGlobal,
+  totalLiquidoGlobal,
 }: {
-  totalAtual: number;
-  totalAnterior: number;
+  liquidoAtual: number;
+  brutoAtual: number;
+  liquidoAnterior: number;
   colaboradoresAtual: number;
   colaboradoresAnterior: number;
   contagem: ContagemStatus;
   nomeCompetenciaAnterior: string;
   temMesAnterior: boolean;
+  filtroAtivo: boolean;
+  totalColaboradoresGlobal: number;
+  totalLiquidoGlobal: number;
 }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <CardKpi
         icone={<Wallet className="h-3.5 w-3.5" />}
         rotulo="Total da folha"
-        valorPrincipal={brl.format(totalAtual)}
+        valorPrincipal={brl.format(liquidoAtual)}
+        valorSecundario={`Bruto ${brl.format(brutoAtual)}`}
         rodape={
-          <Delta
-            atual={totalAtual}
-            anterior={totalAnterior}
-            temAnterior={temMesAnterior}
-            nomeAnterior={nomeCompetenciaAnterior}
-            formatador={(v) => brl.format(v)}
-          />
+          filtroAtivo ? (
+            <IndicadorFiltro
+              atual={liquidoAtual}
+              total={totalLiquidoGlobal}
+              formatador={(v) => brl.format(v)}
+            />
+          ) : (
+            <Delta
+              atual={liquidoAtual}
+              anterior={liquidoAnterior}
+              temAnterior={temMesAnterior}
+              nomeAnterior={nomeCompetenciaAnterior}
+              formatador={(v) => brl.format(v)}
+            />
+          )
         }
       />
       <CardKpi
@@ -63,14 +85,23 @@ export function CardsResumoFolha({
         rotulo="Colaboradores"
         valorPrincipal={String(colaboradoresAtual)}
         rodape={
-          <Delta
-            atual={colaboradoresAtual}
-            anterior={colaboradoresAnterior}
-            temAnterior={temMesAnterior}
-            nomeAnterior={nomeCompetenciaAnterior}
-            formatador={(v) => String(v)}
-            unidadeSufixo=" pessoas"
-          />
+          filtroAtivo ? (
+            <IndicadorFiltro
+              atual={colaboradoresAtual}
+              total={totalColaboradoresGlobal}
+              formatador={(v) => String(v)}
+              unidadeSufixo=" pessoas"
+            />
+          ) : (
+            <Delta
+              atual={colaboradoresAtual}
+              anterior={colaboradoresAnterior}
+              temAnterior={temMesAnterior}
+              nomeAnterior={nomeCompetenciaAnterior}
+              formatador={(v) => String(v)}
+              unidadeSufixo=" pessoas"
+            />
+          )
         }
       />
       <CardKpi
@@ -81,6 +112,10 @@ export function CardsResumoFolha({
           contagem.pendente_correcao > 0 ? (
             <span className="text-xs font-medium text-california-red">
               Corrigir e reenviar ao financeiro
+            </span>
+          ) : filtroAtivo ? (
+            <span className="text-xs text-muted-foreground">
+              Nenhuma pendência no filtro
             </span>
           ) : (
             <span className="text-xs text-muted-foreground">
@@ -96,19 +131,21 @@ export function CardsResumoFolha({
 }
 
 /**
- * Molde: header top-left (icon+label) · main centralizado (valor grande) ·
- * footer bottom-left (rodape).
+ * Molde: header top-left (icon+label) · main centralizado (valor grande,
+ * opcionalmente com subtexto) · footer bottom-left (rodape).
  */
 function CardKpi({
   icone,
   rotulo,
   valorPrincipal,
+  valorSecundario,
   rodape,
   tom,
 }: {
   icone: React.ReactNode;
   rotulo: string;
   valorPrincipal: string;
+  valorSecundario?: string;
   rodape: React.ReactNode;
   tom?: "vermelho";
 }) {
@@ -127,17 +164,56 @@ function CardKpi({
       </div>
 
       {/* Main: valor centralizado (horizontal + vertical) no espaço disponível */}
-      <div className="flex-1 flex items-center justify-center py-3">
+      <div className="flex-1 flex flex-col items-center justify-center py-3 gap-1">
         <p
           className={`text-3xl font-bold tabular-nums leading-none ${corValor}`}
         >
           {valorPrincipal}
         </p>
+        {valorSecundario && (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {valorSecundario}
+          </p>
+        )}
       </div>
 
       {/* Footer: contexto discreto, bottom-left */}
       <div className="text-left">{rodape}</div>
     </div>
+  );
+}
+
+/** Rodapé usado quando algum filtro da tabela está ativo. Mostra "X de Y da
+ *  competência" com percentual pra deixar claro que a métrica reflete só as
+ *  linhas filtradas. */
+function IndicadorFiltro({
+  atual,
+  total,
+  formatador,
+  unidadeSufixo,
+}: {
+  atual: number;
+  total: number;
+  formatador: (v: number) => string;
+  unidadeSufixo?: string;
+}) {
+  if (total <= 0) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        Filtrado da competência
+      </span>
+    );
+  }
+  const pct = (atual / total) * 100;
+  return (
+    <span className="text-xs text-muted-foreground">
+      {formatador(atual)}
+      {unidadeSufixo ?? ""} de {formatador(total)}
+      {unidadeSufixo ?? ""}{" "}
+      <span className="tabular-nums">
+        ({pct.toFixed(1).replace(".", ",")}%)
+      </span>
+    </span>
   );
 }
 
