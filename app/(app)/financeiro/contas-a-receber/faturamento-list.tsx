@@ -61,6 +61,7 @@ import {
   Search,
   Sheet,
   X,
+  XCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
@@ -97,6 +98,7 @@ import {
   type RecebidoAntesDaNf,
 } from "./recebimento-antes-nf-dialog";
 import { cancelarRecebimentoAntesNf } from "./actions-recebimento-antes-nf";
+import { RejeitarEnvioDialog } from "./rejeitar-envio-dialog";
 import {
   BarraDosFiltrosDeColuna,
   celulaData,
@@ -560,6 +562,14 @@ interface Props {
   /** Decisão 288: quem pode editar a Planilha Interna do job pelo
    *  Faturamento (`jobs.editar_orcado_financeiro`). */
   podeEditarPlanilha: boolean;
+  /** ADR 295: admin ou financeiro pode rejeitar envios pendentes. */
+  podeRejeitar: boolean;
+  /** ADR 295: por job, true quando há NF do Novo Faturamento aberta sobre
+   *  ele — muda o texto de aviso do RejeitarEnvioDialog. */
+  novoFaturamentoAbertoPorJob: Record<string, boolean>;
+  /** ADR 295: ID do jobs_envio_faturamento por chave do envio
+   *  (chaveInfoDoEnvio), para passar ao Server Action de rejeição. */
+  envioIdPorChave: Record<string, string>;
 }
 
 /** A chave do recebimento antes da NF desta parcela: a nota ou o BV. */
@@ -586,6 +596,9 @@ export function FaturamentoList({
   cnpjsPorCliente,
   honorariosPorCliente,
   podeEditarPlanilha,
+  podeRejeitar,
+  novoFaturamentoAbertoPorJob,
+  envioIdPorChave,
   ultimasRetencoes,
 }: Props & { ultimasRetencoes: Record<string, { referencia: string; data: string; aliquotas: Record<string, number> }> }) {
   const router = useRouter();
@@ -615,6 +628,16 @@ export function FaturamentoList({
   const [verAntes, setVerAntes] = React.useState<string | null>(null);
   const [erroAntes, setErroAntes] = React.useState<string | null>(null);
   const [pendingAntes, startAntes] = React.useTransition();
+  // ADR 295: o envio que está sendo rejeitado — abre o RejeitarEnvioDialog.
+  const [rejeitandoEnvio, setRejeitandoEnvio] = React.useState<null | {
+    envioId: string;
+    codigoJob: string;
+    nomeJob: string;
+    valorFaturado: number;
+    enviadoPorNome: string;
+    enviadoEm: string;
+    jobId: string;
+  }>(null);
 
   React.useEffect(() => {
     if (!toast) return;
@@ -1790,6 +1813,39 @@ export function FaturamentoList({
                         setInfo(infoDaPendente(linha));
                       }}
                     />
+                    {/* ADR 295: botão rejeitar envio — apenas para jobs com
+                        envio do GP ainda não faturado em NF. */}
+                    {podeRejeitar &&
+                      p.origem_tipo === "job" &&
+                      p.envio_parcela_id != null &&
+                      !p.saldo_do_novo_faturamento &&
+                      linha.jaFaturado <= 0.004 && (() => {
+                        const jobId = p.job_id ?? p.origem_id;
+                        const chave = chaveInfoDoEnvio(jobId, p.mes_referencia);
+                        const envioId = envioIdPorChave[chave];
+                        if (!envioId) return null;
+                        return (
+                          <button
+                            type="button"
+                            title="Rejeitar envio para faturamento"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRejeitandoEnvio({
+                                envioId,
+                                codigoJob: p.codigo ?? "",
+                                nomeJob: p.descricao,
+                                valorFaturado: linha.saldo,
+                                enviadoPorNome: p.autor_nome ?? "—",
+                                enviadoEm: p.autor_em ?? "",
+                                jobId,
+                              });
+                            }}
+                            className="absolute left-3 top-[calc(50%+18px)] flex h-[26px] w-[26px] items-center justify-center rounded-full border border-california-red/30 bg-white text-california-red/70 shadow-sm transition-colors hover:border-california-red hover:text-california-red"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                          </button>
+                        );
+                      })()}
                   </td>
                 </tr>
               );
@@ -2042,6 +2098,29 @@ export function FaturamentoList({
           if (!aberto) setInfo(null);
         }}
       />
+
+      {/* ADR 295: diálogo de rejeição de envio — renderizado uma vez só. */}
+      {rejeitandoEnvio && (
+        <RejeitarEnvioDialog
+          aberto
+          onFechar={() => setRejeitandoEnvio(null)}
+          envio={{
+            id: rejeitandoEnvio.envioId,
+            codigoJob: rejeitandoEnvio.codigoJob,
+            nomeJob: rejeitandoEnvio.nomeJob,
+            valorFaturado: rejeitandoEnvio.valorFaturado,
+            enviadoPorNome: rejeitandoEnvio.enviadoPorNome,
+            enviadoEm: rejeitandoEnvio.enviadoEm,
+            temNovoFaturamentoAberto: novoFaturamentoAbertoPorJob[rejeitandoEnvio.jobId] ?? false,
+          }}
+          onRejeitado={() => {
+            const codigo = rejeitandoEnvio.codigoJob;
+            setRejeitandoEnvio(null);
+            setToast({ texto: `Envio do ${codigo} rejeitado.`, apuracao: null });
+            router.refresh();
+          }}
+        />
+      )}
 
       {toast && (
         <div

@@ -225,7 +225,7 @@ export default async function ContasReceberPage({
     supabase
       .from("jobs_envio_faturamento")
       .select(
-        "job_id, mes, numero_po, descricao_nf, enviado_por, enviado_em, anexos:jobs_envio_faturamento_anexos!jobs_envio_faturamento_anexos_envio_id_fkey(id, nome_arquivo, path, mime_type, tamanho_bytes)",
+        "id, job_id, mes, numero_po, descricao_nf, enviado_por, enviado_em, anexos:jobs_envio_faturamento_anexos!jobs_envio_faturamento_anexos_envio_id_fkey(id, nome_arquivo, path, mime_type, tamanho_bytes)",
       )
       .eq("tenant_id", tenantId),
     // As regionais do rateio da nota avulsa (decisão 086). O drawer oferece
@@ -400,6 +400,7 @@ export default async function ContasReceberPage({
    */
   const infoPorJob: Record<string, InfoJob> = {};
   const envios = (enviosRes.data ?? []) as unknown as Array<{
+    id: string;
     job_id: string;
     mes: string | null;
     numero_po: string | null;
@@ -838,6 +839,25 @@ export default async function ContasReceberPage({
     }
   }
 
+  // --- ADR 295: rejeição de envio -----------------------------------------
+  // `podeRejeitar`: mesma regra do gate do Server Action — admin ou financeiro.
+  const podeRejeitar =
+    session.activeRole === "administrador" || session.activeRole === "financeiro";
+
+  // `novoFaturamentoAbertoPorJob`: true quando o job tem NF do Novo Faturamento.
+  // Os conjuntos `novoNoJob` e `novoPorMes` já foram calculados acima a partir
+  // das notas faturadas pelo financeiro — reutilizamos sem nova query.
+  const novoFaturamentoAbertoPorJob: Record<string, boolean> = {};
+  for (const jobId of novoNoJob) novoFaturamentoAbertoPorJob[jobId] = true;
+  for (const jobId of novoPorMes) novoFaturamentoAbertoPorJob[jobId] = true;
+
+  // `envioIdPorChave`: mapeia chaveInfoDoEnvio(job_id, mes) → id do envio,
+  // para o botão de rejeitar passar ao Server Action o UUID correto.
+  const envioIdPorChave: Record<string, string> = {};
+  for (const e of envios) {
+    envioIdPorChave[chaveInfoDoEnvio(e.job_id, e.mes)] = e.id;
+  }
+
   // O custo AR (repasse) de cada job — a sugestão das deduções no Faturar —
   // e os meses dos jobs mensais que já têm Novo faturamento por mês (a linha
   // do saldo do mês). Os meses dos outros jobs mensais o Faturar lê quando
@@ -1019,6 +1039,9 @@ export default async function ContasReceberPage({
             cnpjsPorCliente={cnpjsPorCliente}
             honorariosPorCliente={honorariosPorCliente}
             podeEditarPlanilha={pode(session.activeRole, "jobs.editar_orcado_financeiro")}
+            podeRejeitar={podeRejeitar}
+            novoFaturamentoAbertoPorJob={novoFaturamentoAbertoPorJob}
+            envioIdPorChave={envioIdPorChave}
             ultimasRetencoes={mapearUltimasRetencoes(ultimasRetencoesRes.data)}
           />
         }
