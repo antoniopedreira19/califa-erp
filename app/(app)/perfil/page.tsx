@@ -20,6 +20,7 @@ import { CardDocumentos } from "./card-documentos";
 import { CardMinhasFerias } from "./card-minhas-ferias";
 import { CardMinhaEquipe } from "./card-minha-equipe";
 import { BotaoEditarPerfilCompleto } from "./botao-editar-perfil-completo";
+import { urlDaFotoDePerfil } from "@/lib/perfil/foto-de-perfil";
 import type { NfPendenteQuadro } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -85,6 +86,7 @@ export default async function PerfilPage() {
           email={session.profile.email ?? ""}
           role={session.activeRole as AppRole}
           colaboradorEditavel={null}
+          fotoUrl={null}
         />
 
         <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
@@ -212,7 +214,10 @@ export default async function PerfilPage() {
         tipoContratacao={colab.tipo_contratacao}
         funcao={colab.funcao}
         dataAdmissao={colab.data_admissao}
+        fotoUrl={urlDaFotoDePerfil(colab.foto_path)}
         colaboradorEditavel={{
+          id: colab.id,
+          tenant_id: colab.tenant_id,
           telefone: colab.telefone,
           email_pessoal: colab.email_pessoal,
           cep: colab.cep,

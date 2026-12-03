@@ -338,6 +338,27 @@ export async function removerDocumentoDoMeuPerfil(
     };
   }
 
+  // A foto removida pelo card de Documentos também deixa de ser a foto de
+  // perfil (cabeçalho e barra lateral voltam às iniciais).
+  if ((doc as ColaboradorDocumento).tipo === "foto") {
+    const { data: atual } = await supabase
+      .from("colaboradores")
+      .select("foto_path")
+      .eq("id", colab.id)
+      .maybeSingle();
+    if (
+      (atual as { foto_path: string | null } | null)?.foto_path ===
+      (doc as ColaboradorDocumento).arquivo_path
+    ) {
+      // RPC do próprio perfil: o RLS de colaboradores não deixa o
+      // colaborador atualizar a linha direto. '' vira null.
+      await supabase.rpc("atualizar_meu_perfil_colaborador", {
+        p_dados: { foto_path: "" },
+      });
+      revalidatePath("/", "layout");
+    }
+  }
+
   await logAuditEvent({
     acao: "perfil.documento_removido",
     tenantId: (doc as ColaboradorDocumento).tenant_id,

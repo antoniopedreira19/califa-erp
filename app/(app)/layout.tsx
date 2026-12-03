@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { souMembroDoComite } from "@/lib/data/comite";
 import { Sidebar } from "@/components/sidebar";
+import { urlDaFotoDePerfil } from "@/lib/perfil/foto-de-perfil";
 import { RastroDeNavegacao } from "@/components/voltar/rastro-de-navegacao";
 import { AvisoDeVersaoNova } from "@/components/aviso-de-versao-nova";
 import { InjetarBoasVindas } from "./_boas-vindas/injetar-boas-vindas";
@@ -50,16 +51,31 @@ export default async function AppLayout({
   // sempre; os outros, se forem membros. Uma leitura curta e indexada, só
   // para quem não é administrador nem freelancer.
   const supabaseLayout = createClient();
-  const doComite =
+  // Foto de perfil no avatar do rodapé (a mesma do cadastro de boas-vindas,
+  // colaboradores.foto_path). Leitura curta pelo índice único de user_id,
+  // em paralelo com a do Comitê.
+  const [doComite, fotoUrl] = await Promise.all([
     session.activeRole === "administrador"
       ? true
       : session.activeRole !== "freelancer"
-        ? await souMembroDoComite(
+        ? souMembroDoComite(
             supabaseLayout,
             session.activeTenant.id,
             session.profile.id,
           )
-        : false;
+        : false,
+    supabaseLayout
+      .from("colaboradores")
+      .select("foto_path")
+      .eq("user_id", session.profile.id)
+      .eq("tenant_id", session.activeTenant.id)
+      .maybeSingle()
+      .then(({ data }) =>
+        urlDaFotoDePerfil(
+          (data as { foto_path: string | null } | null)?.foto_path,
+        ),
+      ),
+  ]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -67,6 +83,7 @@ export default async function AppLayout({
         role={session.activeRole}
         nome={session.profile.nome}
         doComite={doComite}
+        fotoUrl={fotoUrl}
       />
       {/* Rastro das páginas desta aba, para o botão Voltar (decisão 108).
           Não desenha nada; o Suspense é exigência do useSearchParams. */}

@@ -120,15 +120,21 @@ export function Sidebar({
   role,
   nome,
   doComite,
+  fotoUrl,
 }: {
   role: AppRole;
   nome: string;
+  /** Foto de perfil (lib/perfil/foto-de-perfil.ts). Null = iniciais. */
+  fotoUrl: string | null;
   /** Membro do Comitê de Aprovações ou administrador (decisão 223). */
   doComite: boolean;
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [hovered, setHovered] = React.useState(false);
+  // Foto que não abre (arquivo apagado, formato sem suporte) → iniciais.
+  const [fotoFalhou, setFotoFalhou] = React.useState(false);
+  React.useEffect(() => setFotoFalhou(false), [fotoUrl]);
 
   const expanded = hovered || mobileOpen;
 
@@ -352,9 +358,19 @@ export function Sidebar({
             >
               {/* Slot do avatar (44px fixos, centralizado quando colapsado) */}
               <div className="flex h-full w-11 shrink-0 items-center justify-center">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-california-red text-white text-[11px] font-semibold">
-                  {initials(nome)}
-                </div>
+                {fotoUrl && !fotoFalhou ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- rota própria, já reduzida e em cache
+                  <img
+                    src={fotoUrl}
+                    alt=""
+                    onError={() => setFotoFalhou(true)}
+                    className="h-8 w-8 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-california-red text-white text-[11px] font-semibold">
+                    {initials(nome)}
+                  </div>
+                )}
               </div>
               <div
                 style={transitionStyle}
