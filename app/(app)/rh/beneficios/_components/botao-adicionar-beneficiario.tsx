@@ -30,22 +30,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { BeneficioCompleto } from "@/lib/queries/beneficios";
-import type { BeneficioModoCusteio } from "@/lib/types";
+import {
+  tipoContratacaoLabel,
+  type BeneficioModoCusteio,
+  type TipoContratacao,
+} from "@/lib/types";
 import {
   calcularPreviewVinculo,
   modosDisponiveisParaBeneficio,
 } from "@/lib/beneficios/calcular-preview";
 import { criarVinculo } from "@/lib/actions/beneficios/vinculos";
 import { obterDadosColaboradorParaVinculo } from "@/lib/actions/beneficios/adicionar-wizard";
-
-const TIPO_LABEL: Record<string, string> = {
-  pj: "PJ",
-  mei: "MEI",
-  clt_recibo: "CLT + Recibo",
-  clt: "CLT",
-  estagio: "Estagiário",
-  socio: "Sócio",
-};
 
 const MODO_LABEL: Record<BeneficioModoCusteio, string> = {
   rateado: "Rateado",
@@ -320,7 +315,7 @@ function LinhaColaborador({ c, onClick }: { c: ColaboradorPicker; onClick: () =>
               {c.nome}
             </span>
             <span className="text-[11px] text-muted-foreground">
-              {TIPO_LABEL[c.tipo_contratacao] ?? c.tipo_contratacao}
+              {tipoContratacaoLabel(c.tipo_contratacao as TipoContratacao)}
             </span>
           </span>
         </span>

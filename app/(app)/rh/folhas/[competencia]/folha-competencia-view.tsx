@@ -720,10 +720,11 @@ function rotuloFluxo(
   origem: FolhaOrigem,
 ): { label: string; tom: "azul" | "verde" } {
   if (origem === "california") {
-    if (tipo === "clt_recibo") return { label: "Recibo", tom: "azul" };
+    if (tipo === "clt_recibo") return { label: "Híbrido · PJ", tom: "azul" };
     return { label: "PJ", tom: "azul" };
   }
   // origem === "contabilidade"
+  if (tipo === "clt_recibo") return { label: "Híbrido · CLT", tom: "verde" };
   if (tipo === "estagio") return { label: "Estagiário", tom: "verde" };
   if (tipo === "socio") return { label: "Sócio", tom: "verde" };
   return { label: "CLT", tom: "verde" };

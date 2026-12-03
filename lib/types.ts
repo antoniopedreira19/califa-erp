@@ -5676,6 +5676,7 @@ export type NfPendenteQuadro = {
   label: string;
   competencia_ano: number | null;
   competencia_mes: number | null;
+  /** Líquido a receber (salario_base, já com benefícios descontados). */
   valor: string | null;
   prazo_anexo: string | null; // ISO date
   /** Null quando tipo != 'ferias'. 'usufruto' | 'abono' quando tipo = 'ferias'. */
@@ -5684,6 +5685,10 @@ export type NfPendenteQuadro = {
   nf_anexo_id: string | null;
   nf_arquivo_nome: string | null;
   nf_uploaded_at: string | null;
+  /** Bruto = valor + desconto_beneficios. É o valor com que a NF deve ser emitida. */
+  valor_bruto: string | null;
+  /** Desconto de benefícios já abatido do salario_base (plano de saúde, VR, etc). */
+  desconto_beneficios: string | null;
 };
 
 /** Uma linha da view vw_people_aprovar_financeiro.

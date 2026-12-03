@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { HeartPulse, Smile, Users2, UserRound, Search } from "lucide-react";
 import type { LinhaColaboradorBeneficios } from "@/lib/queries/beneficios";
-import type { BeneficioTipo } from "@/lib/types";
+import { tipoContratacaoLabel, type BeneficioTipo, type TipoContratacao } from "@/lib/types";
 import {
   coresBeneficio,
   compararPlanosParaChip,
@@ -16,15 +16,6 @@ const formatarBrl = (n: number) =>
     currency: "BRL",
     minimumFractionDigits: 2,
   });
-
-const TIPO_LABEL: Record<string, string> = {
-  pj: "PJ",
-  mei: "MEI",
-  clt_recibo: "CLT + Recibo",
-  clt: "CLT",
-  estagio: "Estagiário",
-  socio: "Sócio",
-};
 
 /** Normaliza string pra busca sem acento. */
 function normalizar(s: string): string {
@@ -111,7 +102,7 @@ export function TabelaColaboradores({
                         prefetch={false}
                         className="block px-4 py-3 text-muted-foreground"
                       >
-                        {TIPO_LABEL[l.tipo_contratacao] ?? l.tipo_contratacao}
+                        {tipoContratacaoLabel(l.tipo_contratacao as TipoContratacao)}
                       </Link>
                     </td>
                     <td className="p-0">

@@ -52,11 +52,11 @@ function categoriaContratacao(tipo: TipoContratacao): CategoriaContratacao {
   return "clt"; // clt, estagio, socio
 }
 
-// Label local que substitui "CLT + Recibo" por "Híbrido" só nesta tela.
-// Quando a origem é conhecida (linha simples ou filha de grupo), diferencia
-// "Híbrido · CLT" (parte CLT importada da contabilidade) de "Híbrido · PJ"
-// (parte recibo gerada pela California). Sem origem, usa só "Híbrido" (linha
-// pai do grupo, que agrega as duas partes).
+// Para híbrido (clt_recibo), quando a origem é conhecida (linha simples ou
+// filha de grupo), diferencia "Híbrido · CLT" (parte CLT da contabilidade) de
+// "Híbrido · PJ" (parte recibo gerada pela California). Sem origem, usa só
+// "Híbrido" (linha pai do grupo, que agrega as duas partes). Para os demais
+// tipos, delega pro label canônico em lib/types.
 function labelContratacaoLocal(
   tipo: TipoContratacao,
   origem?: FolhaOrigem | null,
@@ -64,7 +64,7 @@ function labelContratacaoLocal(
   if (tipo !== "clt_recibo") return tipoContratacaoLabel(tipo);
   if (origem === "contabilidade") return "Híbrido · CLT";
   if (origem === "california") return "Híbrido · PJ";
-  return "Híbrido";
+  return tipoContratacaoLabel(tipo);
 }
 
 const NOMES_MES = [

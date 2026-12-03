@@ -5,15 +5,7 @@ import type {
   ColaboradorBasico,
   VinculoDoColaborador,
 } from "@/lib/queries/beneficios";
-
-const TIPO_LABEL: Record<string, string> = {
-  pj: "PJ",
-  mei: "MEI",
-  clt_recibo: "CLT + Recibo",
-  clt: "CLT",
-  estagio: "Estagiário",
-  socio: "Sócio",
-};
+import { tipoContratacaoLabel, type TipoContratacao } from "@/lib/types";
 
 const formatarData = (iso: string | null) => {
   if (!iso) return "—";
@@ -41,7 +33,7 @@ export function HeaderColaborador({
   colaboradorTemDataNasc: boolean;
 }) {
   const meta = [
-    TIPO_LABEL[colaborador.tipo_contratacao] ?? colaborador.tipo_contratacao,
+    tipoContratacaoLabel(colaborador.tipo_contratacao as TipoContratacao),
     colaborador.funcao,
     `Admissão ${formatarData(colaborador.data_admissao)}`,
   ]

@@ -112,7 +112,7 @@ const brl = new Intl.NumberFormat("pt-BR", {
 
 const OPCOES_TIPO: { value: TipoContratacao; label: string }[] = [
   { value: "pj", label: "PJ" },
-  { value: "clt_recibo", label: "CLT + Recibo" },
+  { value: "clt_recibo", label: "Híbrido" },
   { value: "clt", label: "CLT" },
   { value: "estagio", label: "Estágio" },
   { value: "socio", label: "Sócio" },
