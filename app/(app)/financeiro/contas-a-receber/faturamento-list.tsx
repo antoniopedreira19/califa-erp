@@ -1260,9 +1260,11 @@ export function FaturamentoList({
                   <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-muted-foreground/80">
                     {formatMoney(f.valor_total)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right text-muted-foreground">—</td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">
-                    {f.qtd_parcelas}x
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right text-muted-foreground">
+                    <span className="block">—</span>
+                    <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground/80">
+                      {f.qtd_parcelas}x
+                    </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-muted-foreground">
                     {formatDate(f.primeiro_vencimento)}
@@ -1451,7 +1453,7 @@ export function FaturamentoList({
         {/* Decisão 260: a grade fixa da lista de PPs (decisão 257).
             Linhas de até duas alturas; quem enviou ganhou coluna; Empresa,
             Situação e o ícone da Planilha Interna entraram. */}
-        <table className="w-full min-w-[1500px] table-fixed text-[13px]">
+        <table className="w-full min-w-[1400px] table-fixed text-[13px]">
           <colgroup>
             {modoSelecao && <col className="w-[38px]" />}
             {/* Job: o código e a origem; embaixo, o nome do financeiro */}
@@ -1461,12 +1463,13 @@ export function FaturamentoList({
             {/* Empresa (gerencial): de onde sai a nota */}
             <col className="w-[108px]" />
             {/* Valor, Já faturado e A faturar: cabem R$ 9.999.999,99 (a produção
-                tem job de R$ 4,7 milhões); a linha do câmbio pede 136 px. */}
+                tem job de R$ 4,7 milhões); a linha do câmbio pede 136 px.
+                A quantidade de parcelas ("1x", "2x") mora embaixo do valor A faturar
+                em fonte menor, cinza — a coluna Parcela separada saiu em 03/12/2026
+                para a tabela caber sem cortar os ícones da direita. */}
             <col className="w-[124px]" />
             <col className="w-[124px]" />
             <col className="w-[136px]" />
-            {/* Parcela (o título com o funil pede 100 px) */}
-            <col className="w-[100px]" />
             {/* Vencimento (o título com o funil pede 116 px) */}
             <col className="w-[116px]" />
             {/* Enviado por */}
@@ -1512,7 +1515,6 @@ export function FaturamentoList({
               <th className="px-3 py-2.5 text-right font-semibold">{colunas.titulo("valor")}</th>
               <th className="px-3 py-2.5 text-right font-semibold">{colunas.titulo("jaFaturado")}</th>
               <th className="px-3 py-2.5 text-right font-semibold">{colunas.titulo("saldo")}</th>
-              <th className="px-3 py-2.5 font-semibold">{colunas.titulo("nota")}</th>
               <th className="px-3 py-2.5 font-semibold">{colunas.titulo("vencimento")}</th>
               <th className="px-3 py-2.5 font-semibold">{colunas.titulo("enviadoPor")}</th>
               <th className="px-3 py-2.5 font-semibold">Situação</th>
@@ -1525,7 +1527,7 @@ export function FaturamentoList({
           <tbody>
             {doTopo.length === 0 && (
               <tr>
-                <td colSpan={modoSelecao ? 13 : 12} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                <td colSpan={modoSelecao ? 12 : 11} className="px-4 py-12 text-center text-sm text-muted-foreground">
                   {filtroSit === "a_faturar"
                     ? "Nada aguardando faturamento com esses filtros."
                     : "Nenhuma nota nesta situação com esses filtros."}
@@ -1534,7 +1536,7 @@ export function FaturamentoList({
             )}
             {doTopo.length > 0 && colunas.visiveis.length === 0 && (
               <tr>
-                <td colSpan={modoSelecao ? 13 : 12} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                <td colSpan={modoSelecao ? 12 : 11} className="px-4 py-12 text-center text-sm text-muted-foreground">
                   Nenhuma nota com esse filtro.
                 </td>
               </tr>
@@ -1686,17 +1688,21 @@ export function FaturamentoList({
                         {formatMoney(variacao)}
                       </span>
                     )}
-                  </td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">
-                    <span className="block">{Math.max(1, linha.vencimentos)}x</span>
-                    {(p.lote?.total ?? p.nota_total ?? 1) > 1 && (
-                      <span
-                        className="block whitespace-nowrap font-sans text-[10.5px]"
-                        title={p.lote ? "A posição desta nota no lote" : "A posição desta nota no envio"}
-                      >
-                        nota {p.lote?.ordem ?? p.nota_ordem ?? 1}/{p.lote?.total ?? p.nota_total ?? 1}
-                      </span>
-                    )}
+                    <span
+                      className="mt-0.5 block whitespace-nowrap font-mono text-[11px] text-muted-foreground"
+                      title={
+                        (p.lote?.total ?? p.nota_total ?? 1) > 1
+                          ? p.lote
+                            ? "A posição desta nota no lote"
+                            : "A posição desta nota no envio"
+                          : undefined
+                      }
+                    >
+                      {Math.max(1, linha.vencimentos)}x
+                      {(p.lote?.total ?? p.nota_total ?? 1) > 1
+                        ? ` · nota ${p.lote?.ordem ?? p.nota_ordem ?? 1}/${p.lote?.total ?? p.nota_total ?? 1}`
+                        : ""}
+                    </span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-muted-foreground">
                     <span className="block">{formatDate(linha.primeiroVencimento)}</span>
