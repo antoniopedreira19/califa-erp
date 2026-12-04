@@ -18,6 +18,7 @@ export type AgregacaoRegional = {
   regional_id: string | null;
   regional_nome: string;
   colaboradores: number;
+  lancamentos: LancamentoAgregado[];
 };
 
 export type AgregacaoLider = {
@@ -25,6 +26,7 @@ export type AgregacaoLider = {
   lider_nome: string;
   lider_funcao: string | null;
   colaboradores: number;
+  lancamentos: LancamentoAgregado[];
 };
 
 export type AlocacaoRegionalItem = {
@@ -97,7 +99,11 @@ export function agruparPorRegional(
   lancamentos: LancamentoAgregado[],
   regionalPorColaborador: Map<string, { id: string; nome: string } | null>,
 ): AgregacaoRegional[] {
-  type Grupo = { nome: string; set: Set<string> };
+  type Grupo = {
+    nome: string;
+    set: Set<string>;
+    lancamentos: LancamentoAgregado[];
+  };
   const grupos = new Map<string | null, Grupo>();
 
   for (const l of lancamentos) {
@@ -106,10 +112,11 @@ export function agruparPorRegional(
     const nome = regional?.nome ?? "Sem regional";
     let grupo = grupos.get(chave);
     if (!grupo) {
-      grupo = { nome, set: new Set<string>() };
+      grupo = { nome, set: new Set<string>(), lancamentos: [] };
       grupos.set(chave, grupo);
     }
     grupo.set.add(l.colaborador_id);
+    grupo.lancamentos.push(l);
   }
 
   const resultado: AgregacaoRegional[] = [];
@@ -118,6 +125,7 @@ export function agruparPorRegional(
       regional_id: chave,
       regional_nome: grupo.nome,
       colaboradores: grupo.set.size,
+      lancamentos: grupo.lancamentos,
     });
   }
   resultado.sort((a, b) => b.colaboradores - a.colaboradores);
@@ -131,7 +139,12 @@ export function agruparPorLider(
     { id: string; nome: string; funcao: string | null } | null
   >,
 ): AgregacaoLider[] {
-  type Grupo = { nome: string; funcao: string | null; set: Set<string> };
+  type Grupo = {
+    nome: string;
+    funcao: string | null;
+    set: Set<string>;
+    lancamentos: LancamentoAgregado[];
+  };
   const grupos = new Map<string | null, Grupo>();
 
   for (const l of lancamentos) {
@@ -141,10 +154,11 @@ export function agruparPorLider(
     const funcao = lider?.funcao ?? null;
     let grupo = grupos.get(chave);
     if (!grupo) {
-      grupo = { nome, funcao, set: new Set<string>() };
+      grupo = { nome, funcao, set: new Set<string>(), lancamentos: [] };
       grupos.set(chave, grupo);
     }
     grupo.set.add(l.colaborador_id);
+    grupo.lancamentos.push(l);
   }
 
   const resultado: AgregacaoLider[] = [];
@@ -154,6 +168,7 @@ export function agruparPorLider(
       lider_nome: grupo.nome,
       lider_funcao: grupo.funcao,
       colaboradores: grupo.set.size,
+      lancamentos: grupo.lancamentos,
     });
   }
   resultado.sort((a, b) => b.colaboradores - a.colaboradores);

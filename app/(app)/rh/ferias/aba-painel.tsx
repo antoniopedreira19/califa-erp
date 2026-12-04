@@ -4,12 +4,8 @@ import {
   Palmtree,
   ArrowRight,
   ArrowLeft,
-  AlertTriangle,
   AlertOctagon,
   Hourglass,
-  Send,
-  Users,
-  FileClock,
   ChevronRight,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -20,16 +16,9 @@ import {
   type NovidadeNfAnexada,
   type NovidadeFeriasPagas,
 } from "./pill-novidades-ferias";
-import {
-  agruparPorRegional,
-  agruparPorLider,
-  agruparPorMes,
-  type LancamentoAgregado,
-} from "@/lib/ferias/dashboard-agregacoes";
+import { type LancamentoAgregado } from "@/lib/ferias/dashboard-agregacoes";
 import { carregarRegionalDominantePorColaborador } from "@/lib/ferias/alocacao-dominante";
-import { SecaoPorRegional } from "./secao-por-regional";
-import { SecaoPorLider } from "./secao-por-lider";
-import { SecaoProgramacaoMes } from "./secao-programacao-mes";
+import { PanoramicaComFiltro } from "./panoramica-cliente";
 
 type Props = {
   tenantId: string;
@@ -381,15 +370,16 @@ export async function AbaPainel({ tenantId }: Props) {
     (dismissedRes.data ?? []) as Array<{ notification_id: string }>
   ).map((d) => d.notification_id);
 
-  // Agregações do panorama anual. O SELECT acima traz exatamente as 7
-  // colunas de LancamentoAgregado; passar por `.map` com tipo inline era
-  // anti-pattern CLAUDE.md "field dropped silently if LancamentoAgregado
-  // ganhar coluna nova" (review final 2026-12-04, fix #4).
+  // Lançamentos do ano pra panorâmica. SELECT traz exatamente as 7 colunas
+  // de LancamentoAgregado; passar por .map com tipo inline era anti-pattern
+  // (review final 2026-12-04 fix #4).
   const lancamentosAno = (lancsAnoRes.data ?? []) as LancamentoAgregado[];
-  const agregacoesRegional = agruparPorRegional(
-    lancamentosAno,
-    regionalPorColaborador,
-  );
+
+  // Serializa Map → Record pra atravessar a fronteira server→client.
+  type RegionalInfo = { id: string; nome: string } | null;
+  type LiderInfo = { id: string; nome: string; funcao: string | null } | null;
+  const regionalPorColaboradorPlain: Record<string, RegionalInfo> = {};
+  for (const [k, v] of regionalPorColaborador) regionalPorColaboradorPlain[k] = v;
 
   type ColabComLider = {
     id: string;
@@ -398,20 +388,14 @@ export async function AbaPainel({ tenantId }: Props) {
     lider: { id: string; nome: string } | null;
   };
   const colabsComLider = (colabsComLiderRes.data ?? []) as unknown as ColabComLider[];
-  const liderPorColaborador = new Map<
-    string,
-    { id: string; nome: string; funcao: string | null } | null
-  >();
-  const nomesColaboradores = new Map<string, string>();
+  const liderPorColaboradorPlain: Record<string, LiderInfo> = {};
+  const nomesColaboradoresPlain: Record<string, string> = {};
   for (const c of colabsComLider) {
-    liderPorColaborador.set(
-      c.id,
-      c.lider ? { id: c.lider.id, nome: c.lider.nome, funcao: null } : null,
-    );
-    nomesColaboradores.set(c.id, c.nome);
+    liderPorColaboradorPlain[c.id] = c.lider
+      ? { id: c.lider.id, nome: c.lider.nome, funcao: null }
+      : null;
+    nomesColaboradoresPlain[c.id] = c.nome;
   }
-  const agregacoesLider = agruparPorLider(lancamentosAno, liderPorColaborador);
-  const agregacoesMes = agruparPorMes(lancamentosAno, anoVigente);
 
   const primeiroNome = session.profile.nome.split(" ")[0];
   const agora = new Date();
@@ -435,106 +419,87 @@ export async function AbaPainel({ tenantId }: Props) {
         dismissedIds={dismissedIds}
       />
 
-      {/* PRECISA DE AÇÃO */}
-      <section className="space-y-3">
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground flex items-center gap-2">
-          <span className="inline-block h-4 w-1 rounded-full bg-california-red" />
-          Precisa de ação
-        </h2>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-          <CardAcao
-            href="/rh/ferias?tab=colaboradores&filtro=vencida_recente"
-            icon={AlertOctagon}
-            label="Férias vencidas"
-            descricao="Precisam agendar"
-            value={kpis.vencidasRecentes}
-            tom="danger"
-          />
-          <CardAcao
-            href="/rh/ferias?tab=solicitacoes"
-            icon={Hourglass}
-            label="Pendentes aprovação"
-            descricao="RH precisa aprovar"
-            value={kpis.pendentesAprovacao}
-            tom="warning"
-          />
-          <CardAcao
-            href="/rh/ferias?tab=colaboradores&filtro=aguardando_nf"
-            icon={FileClock}
-            label="Aguardando NF"
-            descricao="Colaborador precisa anexar"
-            value={kpis.aguardandoNf}
-            tom="info"
-          />
-          <CardAcao
-            href="/rh/ferias?tab=solicitacoes"
-            icon={Send}
-            label="Aguardando envio"
-            descricao="NF anexada, enviar ao financeiro"
-            value={kpis.aguardandoFinanceiro}
-            tom="roxo"
-          />
-          <CardAcao
-            href="/rh/ferias?tab=colaboradores&filtro=vencendo_30d"
-            icon={AlertTriangle}
-            label="Vencendo em 30d"
-            descricao="Concessivo chegando no fim"
-            value={kpis.vencendo30d}
-            tom="warning"
-          />
-        </div>
-      </section>
-
-      {/* ESTA SEMANA */}
-      <section className="space-y-3">
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground flex items-center gap-2">
-          <span className="inline-block h-4 w-1 rounded-full bg-sky-500" />
-          Esta semana
-        </h2>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <CardAcao
-            href="/rh/ferias?tab=colaboradores&filtro=em_ferias_hoje"
-            icon={Palmtree}
-            label="Em férias hoje"
-            descricao="Afastados agora"
-            value={kpis.emFeriasHoje}
-            tom="info"
-          />
-          <CardAcao
-            href="/rh/ferias?tab=colaboradores&filtro=saindo_7d"
-            icon={ArrowRight}
-            label="Saindo em 7 dias"
-            descricao="Vão iniciar as férias"
-            value={kpis.saindo7d}
-            tom="warning"
-          />
-          <CardAcao
-            href="/rh/ferias?tab=colaboradores&filtro=voltando_7d"
-            icon={ArrowLeft}
-            label="Voltando em 7 dias"
-            descricao="Encerram as férias"
-            value={kpis.voltando7d}
-            tom="ok"
-          />
-          <CardAcao
-            href="/rh/ferias?tab=colaboradores"
-            icon={Users}
-            label="Total ativos"
-            descricao="Colaboradores no quadro"
-            value={kpis.totalAtivos}
-            tom="neutro"
-          />
-        </div>
-      </section>
-
-      <SecaoProgramacaoMes
-        agregacoes={agregacoesMes}
-        ano={anoVigente}
-        nomesColaboradores={nomesColaboradores}
+      <PanoramicaComFiltro
+        anoVigente={anoVigente}
+        lancamentosAno={lancamentosAno}
+        regionalPorColaborador={regionalPorColaboradorPlain}
+        liderPorColaborador={liderPorColaboradorPlain}
+        nomesColaboradores={nomesColaboradoresPlain}
+        cards={
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <CardAcao
+              href="/rh/ferias?tab=colaboradores&filtro=vencida_recente"
+              icon={AlertOctagon}
+              label="Férias vencidas"
+              descricao="Precisam agendar"
+              value={kpis.vencidasRecentes}
+              tom="danger"
+            />
+            <CardAcao
+              href="/rh/ferias?tab=solicitacoes"
+              icon={Hourglass}
+              label="Pendentes aprovação"
+              descricao="RH precisa aprovar"
+              value={kpis.pendentesAprovacao}
+              tom="warning"
+            />
+            <CardAcao
+              href="/rh/ferias?tab=colaboradores&filtro=em_ferias_hoje"
+              icon={Palmtree}
+              label="Em férias hoje"
+              descricao="Afastados agora"
+              value={kpis.emFeriasHoje}
+              tom="info"
+            />
+            <CardFluxoSemana
+              saindo={kpis.saindo7d}
+              voltando={kpis.voltando7d}
+            />
+          </div>
+        }
       />
-      <SecaoPorRegional agregacoes={agregacoesRegional} />
-      <SecaoPorLider agregacoes={agregacoesLider} />
     </div>
+  );
+}
+
+/* --------------------- CARD FLUXO DA SEMANA --------------------- */
+
+function CardFluxoSemana({
+  saindo,
+  voltando,
+}: {
+  saindo: number;
+  voltando: number;
+}) {
+  return (
+    <Link
+      href="/rh/ferias?tab=colaboradores&filtro=saindo_7d"
+      prefetch={false}
+      className="block rounded-xl border p-4 transition-colors shadow-soft bg-emerald-50/40 border-emerald-300/40 hover:border-emerald-500/60"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-1.5">
+          <ArrowRight className="h-4 w-4 text-amber-600" />
+          <ArrowLeft className="h-4 w-4 text-emerald-600" />
+        </div>
+        <ChevronRight className="h-4 w-4 text-muted-foreground" />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div>
+          <p className="text-3xl font-bold tracking-tight text-amber-700 tabular-nums">
+            {saindo}
+          </p>
+          <p className="text-xs font-medium text-muted-foreground">Saindo</p>
+        </div>
+        <div>
+          <p className="text-3xl font-bold tracking-tight text-emerald-700 tabular-nums">
+            {voltando}
+          </p>
+          <p className="text-xs font-medium text-muted-foreground">Voltando</p>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">Fluxo da semana · 7d</p>
+    </Link>
   );
 }
 
