@@ -381,26 +381,11 @@ export async function AbaPainel({ tenantId }: Props) {
     (dismissedRes.data ?? []) as Array<{ notification_id: string }>
   ).map((d) => d.notification_id);
 
-  // Agregações do panorama anual
-  const lancamentosAno: LancamentoAgregado[] = (lancsAnoRes.data ?? []).map(
-    (l: {
-      id: string;
-      colaborador_id: string;
-      tipo: LancamentoAgregado["tipo"];
-      data_inicio: string;
-      data_fim: string;
-      dias: number;
-      status: LancamentoAgregado["status"];
-    }) => ({
-      id: l.id,
-      colaborador_id: l.colaborador_id,
-      tipo: l.tipo,
-      data_inicio: l.data_inicio,
-      data_fim: l.data_fim,
-      dias: l.dias,
-      status: l.status,
-    }),
-  );
+  // Agregações do panorama anual. O SELECT acima traz exatamente as 7
+  // colunas de LancamentoAgregado; passar por `.map` com tipo inline era
+  // anti-pattern CLAUDE.md "field dropped silently if LancamentoAgregado
+  // ganhar coluna nova" (review final 2026-12-04, fix #4).
+  const lancamentosAno = (lancsAnoRes.data ?? []) as LancamentoAgregado[];
   const agregacoesRegional = agruparPorRegional(
     lancamentosAno,
     regionalPorColaborador,

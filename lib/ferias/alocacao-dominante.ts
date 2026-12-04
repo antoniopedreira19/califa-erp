@@ -27,56 +27,60 @@ export async function carregarRegionalDominantePorColaborador(
   supabase: SupabaseClient,
   tenantId: string,
 ): Promise<Map<string, { id: string; nome: string } | null>> {
-  // SELECT em cascata: alocacoes vigentes → itens (não-rateio) → regionais → nome.
-  // O Supabase retorna arrays aninhados nos embeds — "pacote vigente" vem via
-  // inner-join por `!inner`.
+  // Ancora na alocação VIGENTE (data_fim IS NULL) com inner-join nos itens
+  // não-rateio e nas regionais explícitas. Evita puxar histórico de anos
+  // anteriores — review final 2026-12-04, fix #3.
   const { data, error } = await supabase
-    .from("colaboradores_alocacoes_itens_regionais")
+    .from("colaboradores_alocacoes")
     .select(
       `
-      percentual_regional,
-      regional_id,
-      regional:regionais!regional_id ( nome ),
-      item:colaboradores_alocacoes_itens!alocacao_item_id!inner (
+      colaborador_id,
+      itens:colaboradores_alocacoes_itens!alocacao_id!inner (
         percentual_empresa,
         usa_rateio_empresa,
-        pacote:colaboradores_alocacoes!alocacao_id!inner (
-          colaborador_id,
-          data_fim
+        regionais:colaboradores_alocacoes_itens_regionais!alocacao_item_id!inner (
+          percentual_regional,
+          regional_id,
+          regional:regionais!regional_id ( nome )
         )
       )
       `,
     )
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .is("data_fim", null);
 
   if (error) throw error;
 
-  const linhas: AlocacaoLinha[] = [];
-  type Row = {
+  type RegionalRow = {
     percentual_regional: string | number;
     regional_id: string;
     regional: { nome: string } | null;
-    item: {
-      percentual_empresa: string | number;
-      usa_rateio_empresa: boolean;
-      pacote: { colaborador_id: string; data_fim: string | null } | null;
-    } | null;
   };
-  for (const raw of (data ?? []) as unknown as Row[]) {
-    const item = raw.item;
-    if (!item) continue;
-    if (item.usa_rateio_empresa) continue;
-    const pacote = item.pacote;
-    if (!pacote) continue;
-    if (pacote.data_fim !== null) continue;
-    linhas.push({
-      colaborador_id: pacote.colaborador_id,
-      alocacao_item_id: "",
-      percentual_empresa: Number(item.percentual_empresa),
-      percentual_regional: Number(raw.percentual_regional),
-      regional_id: raw.regional_id,
-      regional_nome: raw.regional?.nome ?? "—",
-    });
+  type ItemRow = {
+    percentual_empresa: string | number;
+    usa_rateio_empresa: boolean;
+    regionais: RegionalRow[] | null;
+  };
+  type PacoteRow = {
+    colaborador_id: string;
+    itens: ItemRow[] | null;
+  };
+
+  const linhas: AlocacaoLinha[] = [];
+  for (const pacote of (data ?? []) as unknown as PacoteRow[]) {
+    for (const item of pacote.itens ?? []) {
+      if (item.usa_rateio_empresa) continue;
+      for (const reg of item.regionais ?? []) {
+        linhas.push({
+          colaborador_id: pacote.colaborador_id,
+          alocacao_item_id: "",
+          percentual_empresa: Number(item.percentual_empresa),
+          percentual_regional: Number(reg.percentual_regional),
+          regional_id: reg.regional_id,
+          regional_nome: reg.regional?.nome ?? "—",
+        });
+      }
+    }
   }
 
   // Consolida por (colaborador, regional) com peso = empresa × regional / 100
