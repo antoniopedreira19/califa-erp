@@ -6959,3 +6959,23 @@ locação). Regra completa na decisão 284.
 - **Antes:** a PP nova da linha B das plataformas vinha com o valor da nota da plataforma.
 - **Agora:** vem só com o veículo e o serviço; valor e "última PP" em branco (`sugestaoDaPPDoRepasse` devolve o valor nulo e `SugestaoDaPP` aceita nulo em `gerar-pp-drawer.tsx`). No B, o valor é negociado com o veículo e não se destrincha na nota; não há trava (Tiago, 30/11).
 - **Conferido no Sandbox (TET-1009/26):** PP-00961 gerada com R$ 4.500 contra a nota de 5.000; o resultado realizado foi a R$ 2.081,30. Na tradicional (TET-1010/26), errata e edição do financeiro gravaram o planejado igual ao orçado; no digital de outubro (TET-1011/26), o mês foi enviado só com a NF.
+
+
+## ⚠️ Nota de 2026-12-04 — "Renomear job" no menu "⋯" (decisão 296)
+
+- **O que muda:** no cabeçalho do job, o "⋯" ao lado da Equipe ganha
+  "Renomear job" (acima do "Solicitar cancelamento"). O pop-up tem só o
+  campo "Nome do job" (2 a 200 caracteres). Salvo, o nome novo aparece no
+  cabeçalho, na faixa do projeto, na ficha, em "Jobs do projeto" e nas
+  listas; o orçamento de origem ganha o mesmo nome. O nome do financeiro
+  fica como está.
+- **Quem e quando:** GP e administrador, job aberto (inclusive em
+  faturamento e com pedido de cancelamento). Encerrado, finalizado, antes da
+  abertura e job de pagamentos, não. Para quem só pode renomear, o "⋯"
+  aparece com esse item só.
+- **Onde:** `actions-renomear.ts`, `cancelamento/menu-do-job.tsx`, a página
+  do job e a função `renomear_job` (migration `20261204980001`). Auditoria
+  `job.renomeado` (de → para).
+- **A 174 foi revista:** depois da abertura o job continua sem "Editar",
+  menos o nome.
+

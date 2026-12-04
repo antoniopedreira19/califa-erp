@@ -292,6 +292,11 @@ export default async function JobDetailPage({
   // e sem pedido no ar.
   const mostraMenuDoJob =
     podePedirCancelamento && jobAberto && !comPedido && job.data_abertura_financeiro !== null;
+  // O "Renomear job" do mesmo menu (decisão 296): GP e administrador, job
+  // aberto (com pedido de cancelamento no ar também), fora o de pagamentos.
+  // Muda o nome da produção e o do orçamento; o do financeiro fica.
+  const podeRenomear =
+    pode(session.activeRole, "jobs.renomear") && jobAberto && !detalhe.pagamentos;
   const ppsDoPedido: PPDoPedido[] = ppsDoJob
     .filter((pp) => pp.status !== "cancelada")
     .map((pp) => ({
@@ -347,7 +352,8 @@ export default async function JobDetailPage({
               {/* Decisão 216: o job auditado pelo cliente. */}
               <SeloMidiaSystem midia={detalhe.midiaSystem} />
               {/* O "Editar" saiu na decisão 174: depois da abertura, o job
-                  não muda. No lugar dele, a Equipe — membros do projeto,
+                  não muda — menos o nome da produção, que o "⋯" renomeia
+                  (decisão 296). No lugar dele, a Equipe — membros do projeto,
                   responsáveis do job e a chave do envio de PP pelo
                   Produtor Responsável. */}
               {equipeDePagamentos && (
@@ -368,12 +374,14 @@ export default async function JobDetailPage({
                   podeTrocarResponsaveis={pode(session.activeRole, "jobs.trocar_responsaveis")}
                 />
               )}
-              {mostraMenuDoJob && (
+              {(mostraMenuDoJob || podeRenomear) && (
                 <MenuDoJob
                   jobId={job.id}
                   jobCodigo={job.codigo}
                   pps={ppsDoPedido}
                   travaForaDasPPs={travaDoPedido}
+                  podeCancelar={mostraMenuDoJob}
+                  renomear={podeRenomear ? { nome: job.nome } : null}
                 />
               )}
             </div>

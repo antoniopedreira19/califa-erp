@@ -302,6 +302,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 293 | [O recebimento avulso: uma regional ou TD, qualquer centro de custo](293-recebimento-avulso-regional-ou-td-e-centro-de-custo.md) | 2026-11-30 |
 | 294 | [Foto de perfil no Editar do /perfil](294-foto-de-perfil-no-editar.md) | 2026-12-02 |
 | 295 | [Rejeitar envio para faturamento (financeiro / admin)](295-rejeitar-envio-para-faturamento.md) | 2026-12-03 |
+| 296 | [Renomear o job aberto pelo "⋯" do cabeçalho](296-renomear-job-aberto.md) | 2026-12-04 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a
@@ -314,4 +315,4 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 > definitivamente pra 097 no pull de 21/09/2026 — a data é a da decisão
 > original, não a da posição final.
 
-**Próximo número livre: 296**. (A 289 existe na pasta e ainda não está nesta tabela.) (A 287 está em uso por outra sessão — a planilha escolhida no orçamento de Mídia —, ainda sem arquivo nesta pasta.) (A 281, 282, 283 existem na pasta e ainda não estão nesta tabela — sessões em paralelo.) (A 270 está em uso por outra sessão, ainda sem arquivo nesta pasta.) (A 267 existe na pasta e ainda não está nesta tabela.) (A 264 existe na pasta e ainda não está nesta tabela.) (A 240 está em uso por outra frente, ainda sem arquivo neste índice.) (091 e 092 existem na pasta e ainda não estão nesta tabela.)
+**Próximo número livre: 297**. (A 289 existe na pasta e ainda não está nesta tabela.) (A 287 está em uso por outra sessão — a planilha escolhida no orçamento de Mídia —, ainda sem arquivo nesta pasta.) (A 281, 282, 283 existem na pasta e ainda não estão nesta tabela — sessões em paralelo.) (A 270 está em uso por outra sessão, ainda sem arquivo nesta pasta.) (A 267 existe na pasta e ainda não está nesta tabela.) (A 264 existe na pasta e ainda não está nesta tabela.) (A 240 está em uso por outra frente, ainda sem arquivo neste índice.) (091 e 092 existem na pasta e ainda não estão nesta tabela.)
