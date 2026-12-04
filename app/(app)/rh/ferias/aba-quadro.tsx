@@ -6,6 +6,7 @@ import type {
   FeriasPeriodoStatus,
   TipoContratacao,
 } from "@/lib/types";
+import { carregarRegionalDominantePorColaborador } from "@/lib/ferias/alocacao-dominante";
 import { QuadroListaCliente } from "./quadro-lista-cliente";
 
 type Props = {
@@ -46,6 +47,12 @@ export type QuadroColaboradorRow = {
     aguardando_nf: boolean; // status = aprovado (colaborador precisa anexar)
     aguardando_financeiro: boolean; // status = nf_anexada (RH precisa enviar)
   };
+  // Atributos pra filtros parametrizados (regional:<id>, lider:<id>, mes:<N>)
+  lider_id: string | null;
+  lider_nome: string | null;
+  regional_id: string | null;
+  regional_nome: string | null;
+  meses_programados: number[];
 };
 
 const PERIODO_SELECT =
@@ -63,11 +70,23 @@ export async function AbaQuadro({ tenantId, filtroInicial }: Props) {
     return d.toISOString().slice(0, 10);
   })();
 
-  const [colaboradoresRes, periodosRes, lancamentosRes, lancamentosFluxoRes] =
-    await Promise.all([
+  const anoVigente = new Date().getFullYear();
+  const inicioAnoISO = `${anoVigente}-01-01`;
+  const fimAnoISO = `${anoVigente}-12-31`;
+
+  const [
+    colaboradoresRes,
+    periodosRes,
+    lancamentosRes,
+    lancamentosFluxoRes,
+    regionalPorColaborador,
+    lancsAnoRes,
+  ] = await Promise.all([
       supabase
         .from("colaboradores")
-        .select("id, nome, tipo_contratacao, funcao, data_admissao")
+        .select(
+          "id, nome, tipo_contratacao, funcao, data_admissao, lider_id, lider:profiles!lider_id(id, nome)",
+        )
         .eq("tenant_id", tenantId)
         .eq("status", "ativo")
         .neq("tipo_contratacao", "socio")
@@ -94,12 +113,31 @@ export async function AbaQuadro({ tenantId, filtroInicial }: Props) {
         .select("colaborador_id, status, data_inicio, data_fim, tipo")
         .eq("tenant_id", tenantId)
         .eq("lancado_direto_por_rh", false),
+      carregarRegionalDominantePorColaborador(supabase, tenantId),
+      // Lançamentos do ano vigente — alimenta meses_programados (filtro mes:N).
+      // Mesmos status elegíveis do dashboard panorâmico.
+      supabase
+        .from("colaboradores_ferias_lancamentos")
+        .select("colaborador_id, data_inicio")
+        .eq("tenant_id", tenantId)
+        .gte("data_inicio", inicioAnoISO)
+        .lte("data_inicio", fimAnoISO)
+        .in("status", [
+          "aguardando_gestor",
+          "pendente_aprovacao",
+          "aguardando_financeiro",
+          "aprovado",
+          "nf_anexada",
+          "enviado_financeiro",
+          "concluido",
+        ]),
     ]);
 
-  const colaboradores = (colaboradoresRes.data ?? []) as Pick<
+  type ColabQuadroRaw = Pick<
     Colaborador,
-    "id" | "nome" | "tipo_contratacao" | "funcao" | "data_admissao"
-  >[];
+    "id" | "nome" | "tipo_contratacao" | "funcao" | "data_admissao" | "lider_id"
+  > & { lider: { id: string; nome: string } | null };
+  const colaboradores = (colaboradoresRes.data ?? []) as unknown as ColabQuadroRaw[];
 
   type PeriodoLite = Pick<
     ColaboradorFeriasPeriodo,
@@ -126,6 +164,17 @@ export async function AbaQuadro({ tenantId, filtroInicial }: Props) {
     data_fim: string;
     tipo: string;
   }>;
+
+  // Meses programados por colaborador (1..12) no ano vigente
+  const mesesProgramadosPorColab = new Map<string, Set<number>>();
+  type LancAno = { colaborador_id: string; data_inicio: string };
+  for (const l of ((lancsAnoRes.data ?? []) as LancAno[])) {
+    const mes = Number(l.data_inicio.slice(5, 7));
+    if (mes < 1 || mes > 12) continue;
+    const set = mesesProgramadosPorColab.get(l.colaborador_id) ?? new Set<number>();
+    set.add(mes);
+    mesesProgramadosPorColab.set(l.colaborador_id, set);
+  }
 
   const periodosPorColab = new Map<string, PeriodoLite[]>();
   for (const p of periodos) {
@@ -268,6 +317,8 @@ export async function AbaQuadro({ tenantId, filtroInicial }: Props) {
 
     const flagsFluxo = flagsPorColab.get(c.id);
 
+    const regional = regionalPorColaborador.get(c.id) ?? null;
+    const mesesSet = mesesProgramadosPorColab.get(c.id);
     return {
       id: c.id,
       nome: c.nome,
@@ -285,6 +336,11 @@ export async function AbaQuadro({ tenantId, filtroInicial }: Props) {
         aguardando_nf: flagsFluxo?.aguardando_nf ?? false,
         aguardando_financeiro: flagsFluxo?.aguardando_financeiro ?? false,
       },
+      lider_id: c.lider?.id ?? null,
+      lider_nome: c.lider?.nome ?? null,
+      regional_id: regional?.id ?? null,
+      regional_nome: regional?.nome ?? null,
+      meses_programados: mesesSet ? Array.from(mesesSet).sort((a, b) => a - b) : [],
     };
   });
 

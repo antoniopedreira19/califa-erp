@@ -48,6 +48,17 @@ type FiltroKey =
   | "aguardando_nf"
   | "aguardando_financeiro";
 
+// Filtros parametrizados vindos do Dashboard panorâmico. O valor do estado
+// é FiltroKey (chip) OU `sem_regional` / `sem_lider` / `regional:<id>` /
+// `lider:<id>` / `mes:<1..12>`. Chips só casam com a parte closed union;
+// filtros parametrizados escapam dos chips e aparecem como tag descartável.
+type FiltroEstado = FiltroKey | string;
+
+const MESES_ABREV = [
+  "jan", "fev", "mar", "abr", "mai", "jun",
+  "jul", "ago", "set", "out", "nov", "dez",
+];
+
 type CardAcaoConfig = {
   key: FiltroKey;
   label: string;
@@ -175,17 +186,64 @@ const TODAS_FILTRO_KEYS: FiltroKey[] = [
   "aguardando_financeiro",
 ];
 
-function parseFiltro(v: string | undefined): FiltroKey {
-  return (TODAS_FILTRO_KEYS as string[]).includes(v ?? "")
-    ? (v as FiltroKey)
-    : "";
+function parseFiltro(v: string | undefined): FiltroEstado {
+  if (!v) return "";
+  if ((TODAS_FILTRO_KEYS as string[]).includes(v)) return v as FiltroKey;
+  if (v === "sem_regional" || v === "sem_lider") return v;
+  if (/^regional:[\w-]+$/.test(v)) return v;
+  if (/^lider:[\w-]+$/.test(v)) return v;
+  if (/^mes:(?:[1-9]|1[0-2])$/.test(v)) return v;
+  return "";
+}
+
+function rotuloFiltroParametrizado(
+  filtro: string,
+  rows: QuadroColaboradorRow[],
+): string | null {
+  if (filtro === "sem_regional") return "Sem regional";
+  if (filtro === "sem_lider") return "Sem líder";
+  if (filtro.startsWith("regional:")) {
+    const id = filtro.slice("regional:".length);
+    const match = rows.find((r) => r.regional_id === id);
+    return `Regional: ${match?.regional_nome ?? id}`;
+  }
+  if (filtro.startsWith("lider:")) {
+    const id = filtro.slice("lider:".length);
+    const match = rows.find((r) => r.lider_id === id);
+    return `Líder: ${match?.lider_nome ?? id}`;
+  }
+  if (filtro.startsWith("mes:")) {
+    const n = Number(filtro.slice("mes:".length));
+    if (n >= 1 && n <= 12) return `Mês: ${MESES_ABREV[n - 1]}`;
+  }
+  return null;
+}
+
+function aplicarFiltro(row: QuadroColaboradorRow, filtro: FiltroEstado): boolean {
+  if (!filtro) return true;
+  if ((TODAS_FILTRO_KEYS as string[]).includes(filtro)) {
+    return row.flags[filtro as Exclude<FiltroKey, "">];
+  }
+  if (filtro === "sem_regional") return row.regional_id === null;
+  if (filtro === "sem_lider") return row.lider_id === null;
+  if (filtro.startsWith("regional:")) {
+    return row.regional_id === filtro.slice("regional:".length);
+  }
+  if (filtro.startsWith("lider:")) {
+    return row.lider_id === filtro.slice("lider:".length);
+  }
+  if (filtro.startsWith("mes:")) {
+    const n = Number(filtro.slice("mes:".length));
+    return row.meses_programados.includes(n);
+  }
+  return true;
 }
 
 export function QuadroListaCliente({ rows, filtroInicial }: Props) {
   const [busca, setBusca] = React.useState("");
   const [tipoContratacao, setTipoContratacao] = React.useState(TIPO_TODOS);
   const [ordem, setOrdem] = React.useState<OrdemKey>(ORDEM_ALFABETICA);
-  const [filtro, setFiltro] = React.useState<FiltroKey>(
+  const [filtro, setFiltro] = React.useState<FiltroEstado>(
     parseFiltro(filtroInicial),
   );
 
@@ -228,7 +286,7 @@ export function QuadroListaCliente({ rows, filtroInicial }: Props) {
     }
 
     if (filtro) {
-      res = res.filter((r) => r.flags[filtro]);
+      res = res.filter((r) => aplicarFiltro(r, filtro));
     }
 
     // Ordenação:
@@ -252,6 +310,11 @@ export function QuadroListaCliente({ rows, filtroInicial }: Props) {
   const temFiltroAtivo = Boolean(
     busca || tipoContratacao !== TIPO_TODOS || filtro,
   );
+
+  const rotuloParametrizado =
+    filtro && !(TODAS_FILTRO_KEYS as string[]).includes(filtro)
+      ? rotuloFiltroParametrizado(filtro, rows)
+      : null;
 
   function limparFiltros() {
     setBusca("");
@@ -344,6 +407,22 @@ export function QuadroListaCliente({ rows, filtroInicial }: Props) {
             {rowsFiltradas.length === 1 ? "colaborador" : "colaboradores"}
           </span>
         </div>
+
+        {rotuloParametrizado && (
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-california-red/10 text-california-red px-3 py-1 text-xs font-medium">
+              Filtrando por {rotuloParametrizado}
+              <button
+                type="button"
+                onClick={() => setFiltro("")}
+                className="hover:bg-california-red/20 rounded-full p-0.5"
+                aria-label="Limpar filtro"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center gap-2 flex-wrap">
           {CHIPS_SEMANA.map((f) => {
