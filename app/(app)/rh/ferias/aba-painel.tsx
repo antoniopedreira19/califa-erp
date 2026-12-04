@@ -22,10 +22,12 @@ import {
 } from "./pill-novidades-ferias";
 import {
   agruparPorRegional,
+  agruparPorLider,
   type LancamentoAgregado,
 } from "@/lib/ferias/dashboard-agregacoes";
 import { carregarRegionalDominantePorColaborador } from "@/lib/ferias/alocacao-dominante";
 import { SecaoPorRegional } from "./secao-por-regional";
+import { SecaoPorLider } from "./secao-por-lider";
 
 type Props = {
   tenantId: string;
@@ -111,6 +113,7 @@ export async function AbaPainel({ tenantId }: Props) {
     dismissedRes,
     lancsAnoRes,
     regionalPorColaborador,
+    colabsComLiderRes,
   ] = await Promise.all([
     supabase
       .from("colaboradores")
@@ -218,6 +221,15 @@ export async function AbaPainel({ tenantId }: Props) {
     // Regional dominante por colaborador — consolida empresa × regional
     // explícita e aplica regionalDominante (empate por nome ASC).
     carregarRegionalDominantePorColaborador(supabase, tenantId),
+    // Colaboradores ativos com nome do líder — alimenta a seção Por líder.
+    // profiles não tem 'funcao' (lib/types.ts Profile), então líder vem só
+    // com id+nome. Função fica null no AgregacaoLider.
+    supabase
+      .from("colaboradores")
+      .select("id, lider_id, lider:profiles!lider_id(id, nome)")
+      .eq("tenant_id", tenantId)
+      .eq("status", "ativo")
+      .neq("tipo_contratacao", "socio"),
   ]);
 
   // Dedup distintos por colaborador para pendente_aprovacao e nf_anexada.
@@ -392,6 +404,23 @@ export async function AbaPainel({ tenantId }: Props) {
     regionalPorColaborador,
   );
 
+  type ColabComLider = {
+    id: string;
+    lider_id: string | null;
+    lider: { id: string; nome: string } | null;
+  };
+  const liderPorColaborador = new Map<
+    string,
+    { id: string; nome: string; funcao: string | null } | null
+  >();
+  for (const c of (colabsComLiderRes.data ?? []) as unknown as ColabComLider[]) {
+    liderPorColaborador.set(
+      c.id,
+      c.lider ? { id: c.lider.id, nome: c.lider.nome, funcao: null } : null,
+    );
+  }
+  const agregacoesLider = agruparPorLider(lancamentosAno, liderPorColaborador);
+
   const primeiroNome = session.profile.nome.split(" ")[0];
   const agora = new Date();
   const dataFormatada =
@@ -507,6 +536,7 @@ export async function AbaPainel({ tenantId }: Props) {
       </section>
 
       <SecaoPorRegional agregacoes={agregacoesRegional} />
+      <SecaoPorLider agregacoes={agregacoesLider} />
     </div>
   );
 }
