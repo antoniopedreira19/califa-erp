@@ -125,6 +125,9 @@ Ignorar a view = DRE infla a conta de Benefícios em ~R$ 54 mil/mês e subavalia
 - Linha com `status != 'rascunho' | 'pendente_correcao'` é imutável pelo RH — Financeiro reprova antes se precisa corrigir.
 - Benefícios em híbrido respeitam `colaborador_beneficio.regime_desconto`, não a regra do colaborador sozinho.
 - `aplicar_fechamento_beneficios` nunca toca linhas `origem = 'contabilidade'`.
+- **Folha aberta vs fechada:** folha está "aberta" enquanto tem linha PJ em `status='rascunho'`. Depois que tudo foi enviado (`enviada`/`aprovada`/`paga`), está "fechada" pro RH. PJ e CLT fecham separadas.
+- **`ressincronizar_salarios_pj` só mexe em `status='rascunho'`.** Nunca em `pendente_correcao` (edita pelo drawer) nem em qualquer outro status. Se não tem rascunho, retorna `sem_rascunho=true` sem mexer em nada.
+- **Enviar folha PJ NÃO cria mais avulsa de operadora automática** (desde 2026-12-03). Avulsa de SulAmérica/Bradesco é criada manualmente pelo Financeiro quando a fatura real chegar. Não restaurar o comportamento automático sem revisar o ADR 174.
 
 ## Ortografia em português (regra transversal)
 

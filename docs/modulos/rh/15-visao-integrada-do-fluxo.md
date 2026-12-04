@@ -158,9 +158,31 @@ beneficios_descontam_em (por vínculo, nov/2026):
      - "Sem pagamento" âmbar quando o cadastro não tem PIX nem conta
        bancária completa — serve pro RH preencher antes do envio
      - "Férias · Nd" âmbar quando houve desconto proporcional de férias
-5. Clica "Enviar ao financeiro" no passo 3 do card PJ e no do card CLT
-   → enviarFolhaPJ cria avulsas de operadora e marca linhas enviadas
-   → enviarFolhaCLT só marca enviadas (sem avulsas)
+5. Clica "Enviar ao financeiro" no passo 2 do card PJ e no do card CLT
+   → enviarFolhaPJ marca linhas PJ como enviadas (NÃO cria avulsa automática
+     de operadora desde 2026-12-03 — o Financeiro cria à mão quando a fatura
+     real chegar)
+   → enviarFolhaCLT marca linhas CLT como enviadas
+```
+
+**Atualizar folha (opcional, só quando folha está aberta):**
+```
+A qualquer momento antes do Envio, se o cadastro de algum colaborador mudou
+(salário, benefícios, dependentes, admissão, rescisão), o RH clica no botão
+"Atualizar folha" do card PJ. A RPC ressincronizar_salarios_pj:
+  - Se a competência não tem rascunho: retorna sem_rascunho=true, dialog
+    mostra "0 folhas atualizadas, todas estão enviadas"
+  - Se tem rascunho: para cada linha rascunho:
+    - Passo 0: se colaborador tem data_encerramento <= último dia da
+      competência → marca linha como cancelada_rescisao
+    - Salário vigente (colaboradores_salarios WHERE data_fim IS NULL)
+    - Pro-rata de férias (fn_dias_ferias_na_competencia)
+    - Pro-rata de admissão/encerramento (fn_dias_trabalhados_na_competencia)
+    - Desconto de benefícios via fn_beneficios_custo_mensal (catálogo vivo +
+      regime de desconto por vínculo)
+    - Preserva ajustes avulsos (nunca altera, só soma no cálculo)
+NÃO mexe em linhas enviada/aprovada/paga/pendente_correcao.
+NÃO mexe no snapshot beneficio_fechamento_linha (auditoria da foto).
 ```
 
 ### Jornada 2 — Colaborador PJ anexa NF
@@ -400,6 +422,10 @@ lib/
 | 2026-12-03 | Drawer "Revisar antes de enviar" consolidado com pendências | Fase 3 do refactor dez/2026 |
 | 2026-12-03 | Este documento | Fase 4 do refactor dez/2026 |
 | 2026-12-03 | Drawer "Revisar antes de enviar" REVERTIDO (atrapalhava mais que ajudava); selo "Sem pagamento" na linha do colaborador substitui a pendência de dados bancários | pós-review user |
+| 2026-12-03 | Timeline PJ vira 2 passos (Gerar/Atualizar → Enviar); passo "Aplicar benefícios" e link "Desaplicar" removidos | commit `ce97c43e` |
+| 2026-12-03 | `ressincronizar_salarios_pj` recalcula desconto de benefícios por linha rascunho via `fn_beneficios_custo_mensal` (vínculos vigentes do colaborador) | migration `20261203990001` |
+| 2026-12-03 | `ressincronizar_salarios_pj` cancela linhas rascunho de colab rescindido (`data_encerramento <= último_dia`) e devolve `sem_rascunho=true` quando não há mais o que atualizar | migration `20261203995001` |
+| 2026-12-03 | **FIM das avulsas automáticas de operadora no envio da folha PJ.** `enviarFolhaPJ` não cria mais avulsas SulAmérica/Bradesco. Financeiro cria manualmente quando fatura real chegar. As 2 avulsas pendentes de Nov/26 foram deletadas direto no banco | — |
 
 ---
 

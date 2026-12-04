@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
+  Info,
   Loader2,
   RefreshCw,
+  UserMinus,
   Zap,
 } from "lucide-react";
 import {
@@ -24,6 +26,8 @@ interface Resultado {
   puladas_sem_vigente: string[];
   recalculadas_ferias: number;
   recalculadas_beneficios: number;
+  canceladas_rescisao: number;
+  sem_rascunho: boolean;
 }
 
 export interface BotaoAtualizarFolhaPjProps {
@@ -61,6 +65,8 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
         puladas_sem_vigente: res.puladas_sem_vigente,
         recalculadas_ferias: res.recalculadas_ferias,
         recalculadas_beneficios: res.recalculadas_beneficios,
+        canceladas_rescisao: res.canceladas_rescisao,
+        sem_rascunho: res.sem_rascunho,
       });
     });
   }
@@ -115,7 +121,20 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
             </div>
           )}
 
-          {resultado && (
+          {resultado && resultado.sem_rascunho && (
+            <div className="space-y-3">
+              <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+                <Info className="h-4 w-4 mt-0.5 shrink-0" />
+                <span>
+                  <strong>0 folhas atualizadas</strong> — todas as linhas PJ
+                  desta competência já foram enviadas ao financeiro. A folha
+                  está fechada, nada a fazer.
+                </span>
+              </div>
+            </div>
+          )}
+
+          {resultado && !resultado.sem_rascunho && (
             <div className="space-y-3">
               <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
                 <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
@@ -124,9 +143,7 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
                     <>
                       {resultado.atualizadas} linha
                       {resultado.atualizadas === 1 ? "" : "s"} atualizada
-                      {resultado.atualizadas === 1 ? "" : "s"} (salário vigente
-                      {resultado.recalculadas_ferias > 0 ? " + pro-rata de férias" : ""}
-                      ).
+                      {resultado.atualizadas === 1 ? "" : "s"}.
                     </>
                   ) : (
                     <>Nenhuma linha precisou de ajuste — tudo já alinhado.</>
@@ -140,6 +157,24 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
                   )}
                 </span>
               </div>
+
+              {resultado.canceladas_rescisao > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <p className="font-semibold mb-1 flex items-center gap-1.5">
+                    <UserMinus className="h-3.5 w-3.5" />
+                    {resultado.canceladas_rescisao} linha
+                    {resultado.canceladas_rescisao === 1 ? "" : "s"} cancelada
+                    {resultado.canceladas_rescisao === 1 ? "" : "s"} por
+                    rescisão
+                  </p>
+                  <p className="opacity-80">
+                    O cadastro mostra colaborador(es) com data de encerramento
+                    dentro ou antes desta competência. A linha mensal foi
+                    marcada como <code>cancelada_rescisao</code>. Confirme o
+                    TRCT em <code>/rh/rescisoes</code> se ainda não abriu.
+                  </p>
+                </div>
+              )}
 
               {resultado.recalculadas_ferias > 0 && (
                 <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">

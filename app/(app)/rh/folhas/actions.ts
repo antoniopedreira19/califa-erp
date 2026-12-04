@@ -410,8 +410,9 @@ export async function editarLinhaFolhaRh(
 
 /**
  * Re-sincroniza as linhas PJ em rascunho desta competência com o estado atual
- * do cadastro: salário vigente, pro-rata de férias/admissão, DESCONTO DE
- * BENEFÍCIOS atualizado conforme vínculos vigentes do colaborador. Preserva
+ * do cadastro: salário vigente, pro-rata de férias/admissão/encerramento,
+ * DESCONTO DE BENEFÍCIOS atualizado conforme vínculos vigentes do colaborador,
+ * e CANCELAMENTO AUTOMÁTICO de linhas de colaborador rescindido. Preserva
  * ajustes avulsos (apenas lê pra compor o cálculo, nunca altera).
  *
  * Caso de uso: o RH reajusta um salário ou um colaborador em rascunho
@@ -426,9 +427,13 @@ export async function editarLinhaFolhaRh(
  * imutáveis por desenho. Linhas em 'pendente_correcao' são editadas no
  * drawer da linha (o RH precisa decidir item a item como corrigir).
  *
- * NÃO mexe no snapshot `beneficio_fechamento_linha` (base das avulsas que
- * vão pro financeiro). A fatura da operadora fica congelada; só o desconto
- * do colaborador na folha PJ se atualiza.
+ * Se a competência não tem NENHUMA linha rascunho PJ, a RPC devolve
+ * `sem_rascunho: true` e a UI mostra aviso específico ("0 folhas atualizadas,
+ * todas estão enviadas").
+ *
+ * NÃO mexe no snapshot `beneficio_fechamento_linha`. A foto do mês é
+ * regenerada pelo caminho de desaplicar/aplicar em /rh/beneficios quando
+ * permitido.
  */
 export async function ressincronizarSalariosPj(input: {
   ano: number;
@@ -440,6 +445,8 @@ export async function ressincronizarSalariosPj(input: {
     puladas_sem_vigente: string[];
     recalculadas_ferias: number;
     recalculadas_beneficios: number;
+    canceladas_rescisao: number;
+    sem_rascunho: boolean;
   }>
 > {
   const session = await requireSession();
@@ -455,9 +462,7 @@ export async function ressincronizarSalariosPj(input: {
   const supabase = createClient();
   const tenantId = session.activeTenant.id;
 
-  // RPC faz: puxa salário contratual vigente → aplica pro-rata de férias
-  // (fn_dias_ferias_na_competencia) → preserva desconto_beneficios já aplicado.
-  // Migration 20261127800001.
+  // Ver migration 20261203995001: sem_rascunho + canceladas_rescisao.
   const { data, error } = await supabase.rpc("ressincronizar_salarios_pj", {
     p_tenant_id: tenantId,
     p_ano: ano,
@@ -478,14 +483,18 @@ export async function ressincronizarSalariosPj(input: {
     puladas_sem_vigente?: string[];
     recalculadas_ferias?: number;
     recalculadas_beneficios?: number;
+    canceladas_rescisao?: number;
+    sem_rascunho?: boolean;
   };
   const atualizadas = resultado.atualizadas ?? 0;
   const inalteradas = resultado.inalteradas ?? 0;
   const puladas_sem_vigente = resultado.puladas_sem_vigente ?? [];
   const recalculadas_ferias = resultado.recalculadas_ferias ?? 0;
   const recalculadas_beneficios = resultado.recalculadas_beneficios ?? 0;
+  const canceladas_rescisao = resultado.canceladas_rescisao ?? 0;
+  const sem_rascunho = resultado.sem_rascunho ?? false;
 
-  if (atualizadas > 0) {
+  if (atualizadas > 0 || canceladas_rescisao > 0) {
     await logAuditEvent({
       acao: "folha.pj.ressincronizada",
       tenantId,
@@ -499,6 +508,7 @@ export async function ressincronizarSalariosPj(input: {
         puladas_sem_vigente,
         recalculadas_ferias,
         recalculadas_beneficios,
+        canceladas_rescisao,
       },
     });
   }
@@ -513,6 +523,8 @@ export async function ressincronizarSalariosPj(input: {
     puladas_sem_vigente,
     recalculadas_ferias,
     recalculadas_beneficios,
+    canceladas_rescisao,
+    sem_rascunho,
   };
 }
 

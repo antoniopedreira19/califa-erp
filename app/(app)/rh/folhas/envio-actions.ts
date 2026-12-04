@@ -4,12 +4,12 @@
  * Server actions de envio de folha por origem.
  *
  * - enviarFolhaPJ  → origem "california" (PJ gerado internamente).
- *   EXIGE que os benefícios já tenham sido aplicados (snapshot vigente).
- *   Gera as avulsas de operadora e marca as linhas como enviadas.
+ *   Marca as linhas rascunho/pendente_correcao como enviadas. A partir de
+ *   2026-12-03 NÃO gera mais avulsa de operadora automaticamente. Quando a
+ *   fatura real da SulAmérica/Bradesco chegar, o Financeiro cria a avulsa
+ *   manualmente em /financeiro/contas-a-pagar/avulsa com o valor real.
  * - enviarFolhaCLT → origem "contabilidade" (CLT importado via PDF).
- *   Sem benefícios: só marca as linhas como enviadas.
- *
- * Spec: docs/superpowers/specs/2026-11-27-aplicar-beneficios-passo-separado-design.md
+ *   Só marca as linhas como enviadas.
  */
 
 import { revalidatePath } from "next/cache";
@@ -17,7 +17,6 @@ import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { checarPermissao } from "@/lib/permissoes-server";
 import { createClient } from "@/lib/supabase/server";
-import type { AvulsaGerada } from "@/lib/types";
 
 type ActionResult<T = Record<string, unknown>> =
   | ({ ok: true } & T)
@@ -30,15 +29,16 @@ type ActionResult<T = Record<string, unknown>> =
 /**
  * Envia todas as linhas PJ (origem "california") de uma competência.
  *
- * Pré-requisito: fechamento de benefícios vigente (aplicado pela Kika via o botão
- * "Aplicar benefícios" no card PJ ANTES de enviar). Esta action NÃO aplica mais
- * benefícios inline — se o snapshot não existir, devolve erro amigável.
+ * Pré-requisito: fechamento de benefícios vigente (foto do mês). O "Atualizar
+ * folha" cria/atualiza o fechamento como parte da jornada normal.
  *
  * Fluxo:
- * 1. Verifica fechamento vigente. Se não existir → devolve "Aplique os benefícios".
- * 2. Gera as avulsas de operadora (idempotente).
- * 3. Atualiza o status das linhas rascunho/pendente_correcao → enviada.
- * 4. Registra auditoria e revalida paths.
+ * 1. Verifica fechamento vigente. Se não existir → devolve mensagem clara.
+ * 2. Atualiza o status das linhas rascunho/pendente_correcao → enviada.
+ * 3. Registra auditoria e revalida paths.
+ *
+ * NÃO cria avulsa de operadora (removido 2026-12-03). O Financeiro cria à mão
+ * quando a fatura real chegar.
  */
 export async function enviarFolhaPJ(args: {
   ano: number;
@@ -47,7 +47,6 @@ export async function enviarFolhaPJ(args: {
   ActionResult<{
     linhas_enviadas: number;
     fechamento_id: string;
-    avulsas: AvulsaGerada[];
   }>
 > {
   const { ano, mes } = args;
@@ -62,7 +61,7 @@ export async function enviarFolhaPJ(args: {
   const mesPad2 = String(mes).padStart(2, "0");
 
   // -------------------------------------------------------------------------
-  // Passo 1: Exigir fechamento de benefícios vigente
+  // Passo 1: Exigir fechamento de benefícios vigente (foto do mês)
   // -------------------------------------------------------------------------
   const { data: fechamentoVigente } = await supabase
     .from("beneficio_fechamento_mensal")
@@ -81,29 +80,9 @@ export async function enviarFolhaPJ(args: {
   }
 
   const fechamentoId = fechamentoVigente.id;
-  let avulsas: AvulsaGerada[] = [];
 
   // -------------------------------------------------------------------------
-  // Passo 2: Gerar avulsas de operadora (idempotente)
-  // -------------------------------------------------------------------------
-  {
-    const { data: avulsasData, error: errAvulsas } = await supabase.rpc(
-      "gerar_avulsas_fechamento_beneficios",
-      { p_fechamento_id: fechamentoId },
-    );
-
-    if (errAvulsas) {
-      return {
-        ok: false,
-        message: `Falha ao gerar avulsas de benefícios: ${errAvulsas.message}`,
-      };
-    }
-
-    avulsas = ((avulsasData as AvulsaGerada[] | null) ?? []);
-  }
-
-  // -------------------------------------------------------------------------
-  // Passo 3: UPDATE folhas_pagamento (rascunho | pendente_correcao → enviada)
+  // Passo 2: UPDATE folhas_pagamento (rascunho | pendente_correcao → enviada)
   // -------------------------------------------------------------------------
   const { data: afetadas, error: errUpdate } = await supabase
     .from("folhas_pagamento")
@@ -139,7 +118,7 @@ export async function enviarFolhaPJ(args: {
   const linhasEnviadas = afetadas.length;
 
   // -------------------------------------------------------------------------
-  // Passo 4: Auditoria
+  // Passo 3: Auditoria
   // -------------------------------------------------------------------------
   await logAuditEvent({
     acao: "folha_competencia.enviada",
@@ -152,12 +131,11 @@ export async function enviarFolhaPJ(args: {
       origem: "california",
       linhas_enviadas: linhasEnviadas,
       fechamento_id: fechamentoId,
-      avulsas,
     },
   });
 
   // -------------------------------------------------------------------------
-  // Passo 5: Revalidar paths
+  // Passo 4: Revalidar paths
   // -------------------------------------------------------------------------
   revalidatePath("/rh/folhas");
   revalidatePath(`/rh/folhas/${ano}-${mesPad2}`);
@@ -168,7 +146,6 @@ export async function enviarFolhaPJ(args: {
     ok: true,
     linhas_enviadas: linhasEnviadas,
     fechamento_id: fechamentoId,
-    avulsas,
   };
 }
 

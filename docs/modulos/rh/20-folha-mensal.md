@@ -212,3 +212,21 @@ Mudanças relevantes de desenho/UX que aconteceram depois da Rodada 3 e que impa
   - Server action `gerarFolha` tenta aplicar benefícios automaticamente logo depois de criar as linhas na jornada manual (passo 2 da timeline do card PJ continua disponível como fallback). Erros defensivos: `ja_vigente`, `sem_vinculos`, `catalogo_incompleto`. O cron noturno NÃO aplica (por design).
   - Selo âmbar "Sem pagamento" na linha do colaborador na tabela da competência quando o cadastro não tem PIX nem conta bancária completa. Substitui um drawer de pré-envio que foi experimentado e descartado por atrapalhar mais que ajudar.
   - [`15-visao-integrada-do-fluxo.md`](15-visao-integrada-do-fluxo.md) criado como mapa/portal do fluxo end-to-end — vocabulário canônico, jornadas, anti-patterns.
+- **2026-12-03** — Timeline PJ simplificada e contrato novo do "Atualizar folha":
+  - Timeline PJ do card vira **2 passos**: Gerar/Atualizar → Enviar. O passo "Aplicar benefícios" e o link "Desaplicar" foram removidos da UI. Benefícios entram no fluxo automático do Gerar e do Atualizar.
+  - **"Atualizar folha" (RPC `ressincronizar_salarios_pj`)** ganha novo contrato — enquanto a folha está **aberta** (tem rascunho), ao clicar deve refletir o estado atual do cadastro em todas as linhas rascunho:
+    - Salário vigente (`colaboradores_salarios WHERE data_fim IS NULL`)
+    - Pro-rata de férias (`fn_dias_ferias_na_competencia`)
+    - Pro-rata de admissão/encerramento (`fn_dias_trabalhados_na_competencia`)
+    - **Desconto de benefícios vigentes** (via `fn_beneficios_custo_mensal` — lê catálogo vivo e regime de desconto por vínculo), migration `20261203990001`
+    - **Cancelamento automático de linha por rescisão** (regra agressiva: `data_encerramento <= último dia da competência` → linha vira `cancelada_rescisao`), migration `20261203995001`
+  - Preserva **ajustes avulsos** em `folhas_pagamento_ajustes` (só soma, nunca altera).
+  - **NÃO mexe em linhas fora de rascunho** (enviada/aprovada/paga/pendente_correcao ficam imutáveis). Linhas `pendente_correcao` são editadas item a item pelo drawer.
+  - **Zero rascunho → aviso "0 folhas atualizadas, todas estão enviadas"**. A RPC curto-circuita e retorna `sem_rascunho: true`. A folha está fechada, nada a fazer.
+  - Alerta âmbar fora da timeline se houver `linhasPendenteCorrecao > 0` com botão "Reenviar".
+- **2026-12-03** — **Fim das avulsas automáticas de operadora no envio da folha PJ:**
+  - Antes: `enviarFolhaPJ` chamava `gerar_avulsas_fechamento_beneficios` que criava 2 avulsas (SulAmérica + Bradesco) no financeiro, com valores lidos do snapshot `beneficio_fechamento_linha`.
+  - Problema: o snapshot é congelado na aplicação inicial. Se o catálogo muda depois, a avulsa automática saía com valor antigo, divergindo da fatura real da operadora.
+  - Agora: `enviarFolhaPJ` só marca as linhas PJ como enviada. **Não cria avulsa.** Quando a fatura real chega, o Financeiro abre `/financeiro/contas-a-pagar/avulsa` e cria manualmente com o valor real.
+  - As 2 avulsas automáticas que existiam em Nov/26 (SulAmérica R$ 110.591,48 vencendo 05/12 + Bradesco R$ 1.128,80 vencendo 29/12, nenhuma paga) foram apagadas diretamente no banco (SQL em commit — não há lançamento ou remessa ligada) antes da mudança entrar em produção. Nenhuma avulsa de operadora automática existe daí em diante.
+  - A RPC `gerar_avulsas_fechamento_beneficios` continua existindo no banco por enquanto (deprecated; não é mais chamada). Pode ser removida em uma migration futura depois de verificação.
