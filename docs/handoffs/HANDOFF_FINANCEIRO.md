@@ -9663,3 +9663,7 @@ A aba Conciliação automática e os Títulos da conciliação leem o mesmo que 
 ## ⚠️ Nota de 2026-12-04 — o Extrato da conciliação não lê mais o banco inteiro
 
 O Extrato rodava o carregador inteiro da Conciliação automática só para o número do selo da aba. Agora usa `contarPendentesDoBanco` (`app/(app)/financeiro/conciliacao/banco-dados.ts`), com a mesma regra: linhas nem conciliadas nem ignoradas desde o início da conta, ou "novo" sem extrato importado. Conferido nas 19 contas ativas: o mesmo número. A aba Títulos continua lendo o banco inteiro, porque roda o motor para as sugestões. Ver `docs/PERFORMANCE.md`, case study 10.
+
+## ⚠️ Nota de 2026-12-04 — a Conciliação automática lê o "como no Extrato" por uma função
+
+Fornecedor, job, regional, tipo, trimestre e subtipo de cada lançamento da Conciliação automática vêm agora da função `conciliacao_como_no_extrato` (migrations `20261204970001` e `20261204970002`), e não mais da leitura inteira do Extrato em lotes. Na tela, nada muda: os campos e a ordem dos lançamentos ligados foram comparados, antigo × novo, em todos os lançamentos e em todas as contas (produção e Sandbox). **A função repete a regra de `montarLinhasDeLancamentos` (`lib/data/lancamento-linha.ts`)**: quem mudar lá como se chega a um desses campos muda a função também. Ver `docs/PERFORMANCE.md`, case study 10.

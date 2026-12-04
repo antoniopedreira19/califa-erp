@@ -29,8 +29,7 @@ import type { createClient } from "@/lib/supabase/server";
 import type { ConciliadaComo, ExtratoLinhaComSituacao, ResolucaoSozinha } from "@/lib/types";
 import type { LancamentoDoMotor, RegraDoMotor } from "@/lib/conciliacao/motor";
 import type { HistoricoDoMotor } from "@/lib/conciliacao/historico";
-import { montarLinhasDeLancamentos, SELECT_LANCAMENTO_LINHA } from "@/lib/data/lancamento-linha";
-import { juntarRateio } from "@/lib/financeiro/planilha-de-titulos";
+import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import type { ContextoDoMutuoNaConta, ParteDoMutuo } from "@/lib/financeiro/mutuo";
 import { contextoDoMutuoNaConta } from "../mutuos/dados";
 import { somaDias } from "@/lib/conciliacao/motor";
@@ -203,8 +202,9 @@ export interface DadosDaAbaBanco {
    *  banco, pelo cadastro (só os que aparecem; chave = só os dígitos). */
   quemPorDocumento: Record<string, { nome: string; papel: string }>;
   /** Decisão 243: de cada baixa da fila (as sem linha e as ligadas), o
-   *  fornecedor, o job e a regional como o Extrato mostra — a mesma leitura
-   *  (`montarLinhasDeLancamentos`), então as duas abas nunca divergem. */
+   *  fornecedor, o job e a regional como o Extrato mostra — pela função
+   *  `conciliacao_como_no_extrato`, que repete a regra de
+   *  `montarLinhasDeLancamentos` (mudou lá, muda na função). */
   extratoPorLancamento: Record<string, { fornecedor: string | null; job: { codigo: string; nome: string } | null; jobs: number; reg: string | null; tipo: string | null; tri: string | null; /** Decisão 262: a coluna Subtipo da conciliação. */ subtipo: string | null }>;
   /** Decisão 262: o acerto guardado de cada linha do banco ainda sem conciliação. */
   acertos: Record<string, { itens: string[]; ajuste: "juros" | "retencao" | "parcial" | "correcao" | "valor" | null; especial: { k: "regra" | "par" | "mutuo"; texto: string } | null }>;
@@ -220,19 +220,22 @@ export interface DadosDaAbaBanco {
   empresaDaPlanilha: Record<string, string | null>;
 }
 
-/** `.in()` com muitos ids estoura o tamanho do endereço da consulta: com
- *  ~1.400 linhas conciliadas na California Santander, o PostgREST devolvia
- *  "Bad Request" (06/11/2026). Em lotes, todos ao mesmo tempo. */
-const LOTE_DO_IN = 150;
-export function emLotes(ids: string[]): string[][] {
-  const lotes: string[][] = [];
-  for (let i = 0; i < ids.length; i += LOTE_DO_IN) lotes.push(ids.slice(i, i + LOTE_DO_IN));
-  return lotes;
-}
-
 /** Os lançamentos como o Extrato os mostra (decisão 243): pelos ids, ou
  *  pelas linhas do banco a que estão ligados (`extrato_linha_id`), que é
- *  como a leitura dos ligados os acha — assim as duas correm juntas. */
+ *  como a leitura dos ligados os acha — assim as duas correm juntas.
+ *
+ *  Pela função `conciliacao_como_no_extrato` (04/12/2026, a lentidão da
+ *  conciliação, fase 2): antes era a leitura inteira do Extrato
+ *  (`SELECT_LANCAMENTO_LINHA` + `montarLinhasDeLancamentos`) em lotes de
+ *  150, 14 consultas pesadas por abertura na California Santander (~1,5 s
+ *  de CPU no banco). A função devolve os mesmos sete campos numa consulta
+ *  só, e os ligados crus junto. ⚠️ Ela repete a regra de
+ *  `montarLinhasDeLancamentos` (lib/data/lancamento-linha.ts): quem mudar
+ *  lá como se chega ao fornecedor, ao job, à regional, ao tipo, ao
+ *  trimestre ou ao subtipo muda também a migration
+ *  `20261204970001_conciliacao_como_no_extrato.sql`. Os ids vão no corpo do
+ *  pedido (POST), então não há mais o limite de tamanho do endereço que
+ *  pedia os lotes; a resposta vem paginada, pelo corte de 1.000 linhas. */
 async function comoNoExtrato(
   supabase: Supabase,
   tenantId: string,
@@ -241,47 +244,34 @@ async function comoNoExtrato(
   const out: DadosDaAbaBanco["extratoPorLancamento"] = {};
   const crus: LigadoCru[] = [];
   if (!filtro.ids.length) return { porLancamento: out, crus };
-  // A mesma leitura do Extrato, lote a lote (ela também faz `.in()` por id).
-  // Pela linha, a leitura traz também a linha de cada lançamento: é ela que
-  // dá os ligados de cada linha conciliada, sem uma segunda leitura dos
-  // mesmos lançamentos (eram 10 lotes a mais, ao mesmo tempo, na Santander).
-  const select = filtro.coluna === "extrato_linha_id" ? `${SELECT_LANCAMENTO_LINHA}, extrato_linha_id` : SELECT_LANCAMENTO_LINHA;
-  const linhas = (
-    await Promise.all(
-      emLotes(filtro.ids).map(async (lote) => {
-        const { data, error } = await supabase.from("lancamentos_financeiros").select(select).eq("tenant_id", tenantId).in(filtro.coluna, lote);
-        if (error) {
-          console.error("[conciliacao.banco.extrato]", error.message);
-          return [];
-        }
-        crus.push(...((data ?? []) as unknown as LigadoCru[]));
-        return montarLinhasDeLancamentos(supabase as never, tenantId, data ?? []);
-      }),
-    )
-  ).flat();
-  for (const l of linhas) {
-    const partes = juntarRateio(
-      l.regional_nome ? [{ regional: l.regional_nome, percentual: 100 }] : l.rateio.map((r) => ({ regional: r.regional_nome, percentual: r.percentual })),
-    );
-    const jobs = new Map<string, string | null>();
-    if (l.job_codigo) jobs.set(l.job_codigo, (l as { job_nome?: string | null }).job_nome ?? null);
-    else for (const o of l.origens) if (o.codigo) jobs.set(o.codigo, o.nome);
-    const [primeiro] = jobs.entries();
+  type Linha = LigadoCru & {
+    fornecedor: string | null;
+    job_codigo: string | null;
+    job_nome: string | null;
+    jobs: number;
+    reg: string | null;
+    tipo: string | null;
+    tri: string | null;
+    subtipo: string | null;
+    /** A posição pela ordem física da tabela: a ordem em que a leitura
+     *  antiga devolvia os ligados de uma linha (a tela mostra o primeiro). */
+    ordem: number;
+  };
+  const args = filtro.coluna === "id" ? { p_tenant: tenantId, p_ids: filtro.ids } : { p_tenant: tenantId, p_linhas: filtro.ids };
+  const { data, error } = await todasAsLinhas<Linha>((de, ate) =>
+    supabase.rpc("conciliacao_como_no_extrato", args).order("id").range(de, ate) as unknown as PromiseLike<{ data: Linha[] | null; error: { message: string } | null }>,
+  );
+  if (error) console.error("[conciliacao.banco.extrato]", error.message);
+  for (const l of [...data].sort((x, y) => x.ordem - y.ordem)) {
+    crus.push({ id: l.id, descricao: l.descricao, natureza: l.natureza, valor: l.valor, origem: l.origem, extrato_linha_id: l.extrato_linha_id });
     out[l.id] = {
-      fornecedor: l.fornecedor_nome && l.fornecedor_nome !== "—" ? l.fornecedor_nome : null,
-      job: jobs.size === 1 && primeiro ? { codigo: primeiro[0], nome: primeiro[1] ?? primeiro[0] } : null,
-      jobs: jobs.size,
-      reg: partes.length === 0 ? null : partes.length === 1 ? partes[0].regional : "TD",
-      tipo: (l as { eh_mutuo?: boolean }).eh_mutuo
-        ? "MÚTUO INT"
-        : (l as { eh_estorno?: boolean }).eh_estorno
-          ? "ESTORNO"
-          : (l as { outra_conta?: string | null }).outra_conta
-            ? String((l as { outra_conta?: string | null }).outra_conta).toUpperCase()
-            : l.tipo_codigo || null,
-      tri: l.tri_do_tipo ?? null,
-      // Decisão 262: a coluna Subtipo (centro de custo) da conciliação.
-      subtipo: l.subtipo_nome && !["—", "fora do DRE"].includes(l.subtipo_nome) ? l.subtipo_nome : null,
+      fornecedor: l.fornecedor,
+      job: l.job_codigo ? { codigo: l.job_codigo, nome: l.job_nome ?? l.job_codigo } : null,
+      jobs: l.jobs,
+      reg: l.reg,
+      tipo: l.tipo,
+      tri: l.tri,
+      subtipo: l.subtipo,
     };
   }
   return { porLancamento: out, crus };
