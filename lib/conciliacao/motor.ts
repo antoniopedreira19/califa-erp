@@ -203,9 +203,20 @@ export function diasEntre(a: string, b: string): number {
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
 }
 
+const diasSomados = new Map<string, string>();
 export function somaDias(iso: string, n: number): string {
+  // Guardado por data e deslocamento (04/12/2026, a lentidão da Conciliação
+  // automática): o motor chama isto a cada par linha × lançamento, ~160 ms
+  // por render na California Santander. A conta é pura; a data inválida
+  // continua estourando igual, porque só se guarda depois de calcular.
+  const k = `${iso}|${n}`;
+  const guardado = diasSomados.get(k);
+  if (guardado !== undefined) return guardado;
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+  const v = new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+  if (diasSomados.size >= 50_000) diasSomados.clear();
+  diasSomados.set(k, v);
+  return v;
 }
 
 const cents = (v: number) => Math.round(Math.abs(v) * 100);

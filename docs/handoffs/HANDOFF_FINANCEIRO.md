@@ -9667,3 +9667,7 @@ O Extrato rodava o carregador inteiro da Conciliação automática só para o n�
 ## ⚠️ Nota de 2026-12-04 — a Conciliação automática lê o "como no Extrato" por uma função
 
 Fornecedor, job, regional, tipo, trimestre e subtipo de cada lançamento da Conciliação automática vêm agora da função `conciliacao_como_no_extrato` (migrations `20261204970001` e `20261204970002`), e não mais da leitura inteira do Extrato em lotes. Na tela, nada muda: os campos e a ordem dos lançamentos ligados foram comparados, antigo × novo, em todos os lançamentos e em todas as contas (produção e Sandbox). **A função repete a regra de `montarLinhasDeLancamentos` (`lib/data/lancamento-linha.ts`)**: quem mudar lá como se chega a um desses campos muda a função também. Ver `docs/PERFORMANCE.md`, case study 10.
+
+## ⚠️ Nota de 2026-12-04 — a Conciliação automática não trava mais o navegador por segundos
+
+Abrir a Automática da California Santander travava o navegador num quadro de 3,6 s. Quase tudo era `donosDaPlanilha` (`lib/conciliacao/planilha-de-titulo.ts`), que normalizava os textos de novo a cada par linha da planilha × título. Agora cada texto é normalizado uma vez, com as buscas na mesma ordem; `somaDias` do motor guarda o resultado. A tela, o motor e os donos saem idênticos (comparados nos dados reais). Ver `docs/PERFORMANCE.md`, case study 10.
