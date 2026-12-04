@@ -313,6 +313,104 @@ export async function gerarContrato(id: string): Promise<ActionResult> {
 }
 
 /**
+ * Regenera o PDF do contrato PJ sobrescrevendo o arquivo no Storage.
+ * Só roda enquanto o contrato está em `contrato_gerado` e ainda não
+ * houve assinado anexado — depois disso o PDF gerado perde o sentido.
+ *
+ * Útil quando o template do contrato muda e queremos refazer o PDF com
+ * o visual novo sem voltar a trilha pra `dados_completos`.
+ */
+export async function regerarContrato(id: string): Promise<ActionResult> {
+  const session = await requireSession();
+  const gate = await checarPermissao(session, "rh.contratacoes.editar");
+  if (!gate.ok) return gate;
+
+  const supabase = createClient();
+  const { data: contratacao, error: fetchError } = await supabase
+    .from("contratacoes")
+    .select("*")
+    .eq("id", id)
+    .eq("tenant_id", session.activeTenant.id)
+    .maybeSingle();
+  if (fetchError || !contratacao) {
+    return { ok: false, message: "Contratação não encontrada." };
+  }
+  const c = contratacao as unknown as Contratacao;
+  if (c.status !== "contrato_gerado") {
+    return {
+      ok: false,
+      message: "Só é possível regerar enquanto o status é Contrato gerado.",
+    };
+  }
+  if (c.contrato_assinado_path) {
+    return {
+      ok: false,
+      message:
+        "Contrato assinado já foi anexado — não dá pra regerar o PDF gerado.",
+    };
+  }
+  if (
+    !TIPOS_PJ_QUE_GERAM_CONTRATO.includes(c.tipo_contratacao) ||
+    !c.pj_natureza
+  ) {
+    return {
+      ok: false,
+      message: "Regeração só vale pra contratos PJ.",
+    };
+  }
+
+  let pdfBuffer: Buffer;
+  try {
+    const { gerarContratoPJ } = await import("@/lib/rh/gerar-contrato-pj");
+    pdfBuffer = await gerarContratoPJ(c);
+  } catch (e: any) {
+    console.error("[rh.contratacao.regerar]", e?.message);
+    return {
+      ok: false,
+      message: e?.message ?? "Falha ao gerar o PDF do contrato.",
+    };
+  }
+
+  const path = `${session.activeTenant.id}/${id}/contrato-gerado.pdf`;
+  const { error: upErr } = await supabase.storage
+    .from("contratacoes-anexos")
+    .upload(path, pdfBuffer, {
+      contentType: "application/pdf",
+      upsert: true,
+    });
+  if (upErr) {
+    console.error("[rh.contratacao.regerar.upload]", upErr.message);
+    return { ok: false, message: "Falha ao subir o PDF regerado." };
+  }
+
+  const { error: updErr } = await supabase
+    .from("contratacoes")
+    .update({
+      contrato_gerado_path: path,
+      contrato_gerado_em: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .eq("tenant_id", session.activeTenant.id);
+  if (updErr) {
+    return { ok: false, message: mapDbError(updErr.message) };
+  }
+
+  await logAuditEvent({
+    acao: "contratacao.contrato_regerado",
+    tenantId: session.activeTenant.id,
+    entidadeTipo: "contratacao",
+    entidadeId: id,
+    metadata: {
+      pj_natureza: c.pj_natureza,
+      tamanho_bytes: pdfBuffer.length,
+    },
+  });
+
+  revalidatePath(`/rh/contratacoes/${id}`);
+  return { ok: true, id };
+}
+
+/**
  * Finaliza o anexo do contrato assinado depois que o browser subiu o
  * PDF direto pro Supabase Storage. Segue o padrão dos outros anexos do
  * sistema (Pedidos Compra, Desembolsos, etc): a RLS do bucket

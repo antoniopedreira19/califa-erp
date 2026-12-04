@@ -43,6 +43,7 @@ import {
   enviarProposta,
   renovarLink,
   gerarContrato,
+  regerarContrato,
   finalizarAnexoContrato,
   efetivar,
   marcarDesistiu,
@@ -649,6 +650,20 @@ function AcoesContextuais({
               onProgresso={onProgressoAnexo}
               onSucesso={onSucessoAnexo}
             />
+          <button
+            type="button"
+            onClick={() =>
+              onAcao(async () => {
+                const r = await regerarContrato(c.id);
+                return { ok: r.ok, message: r.ok ? undefined : r.message };
+              })
+            }
+            disabled={pending}
+            className="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted disabled:opacity-50 transition-colors"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Regerar contrato
+          </button>
           <DesistirButton status={c.status} id={c.id} pending={pending} onAcao={onAcao} />
         </div>
       </div>

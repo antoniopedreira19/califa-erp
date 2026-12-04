@@ -498,6 +498,7 @@ export type AuditAction =
   | "contratacao.recusada"
   | "contratacao.dados_salvos"
   | "contratacao.contrato_gerado"
+  | "contratacao.contrato_regerado"
   | "contratacao.contrato_anexado"
   | "contratacao.efetivada"
   | "contratacao.desistiu"
