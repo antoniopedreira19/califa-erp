@@ -29,7 +29,7 @@ import { AbasDaConta, type AbaDaConta } from "./abas-da-conta";
 import { AbaTitulos } from "./aba-titulos";
 import { AbaBanco } from "./aba-banco";
 import { carregarTitulosDaConciliacao } from "./titulos-dados";
-import { carregarBancoDaConciliacao } from "./banco-dados";
+import { carregarBancoDaConciliacao, contarPendentesDoBanco } from "./banco-dados";
 import { carregarFechamentoDaConciliacao } from "./fechamento-dados";
 import { FaixaDoFechamento } from "./fechamento";
 import { carregarSaldosDoBanco } from "./saldos-dados";
@@ -143,17 +143,20 @@ export default async function ConciliacaoPage({
         }).then((s) => s.saldoAnterior)
       : Promise.resolve(0),
     // O extrato importado do banco: as linhas pendentes de qualquer data e
-    // as resolvidas do período aberto (decisão 199). As três abas o leem: o
-    // Extrato para as marcas da coluna Banco e os Títulos para o sinal do
-    // título que já está no banco (decisão 202).
-    carregarBancoDaConciliacao(supabase, {
-      tenantId: session.activeTenant.id,
-      contaId,
-      dataDe,
-      dataAte,
-      // Na Automática, as resolvidas dos dias em aberto (decisão 254).
-      diasAbertos: aba === "banco",
-    }),
+    // as resolvidas do período aberto (decisão 199). A Automática e os
+    // Títulos (o sinal do título que já está no banco, decisão 202) o leem
+    // inteiro; o Extrato não mostra o banco desde a decisão 234 e só precisa
+    // do número do selo da aba (04/12/2026: era o carregador inteiro).
+    aba === "extrato"
+      ? contarPendentesDoBanco(supabase, { tenantId: session.activeTenant.id, contaId })
+      : carregarBancoDaConciliacao(supabase, {
+          tenantId: session.activeTenant.id,
+          contaId,
+          dataDe,
+          dataAte,
+          // Na Automática, as resolvidas dos dias em aberto (decisão 254).
+          diasAbertos: aba === "banco",
+        }),
     // O fechamento da conciliação (decisão 205): a faixa das três abas, o
     // cadeado do Extrato e, na Conciliação automática, as condições do botão
     // de fechar.
@@ -365,10 +368,14 @@ export default async function ConciliacaoPage({
               : null
           }
           pendentesNoBanco={
-            dadosBanco.ultima ? dadosBanco.linhas.filter((l) => !l.conciliada && !l.ignorada).length : "novo"
+            typeof dadosBanco !== "object"
+              ? dadosBanco
+              : dadosBanco.ultima
+                ? dadosBanco.linhas.filter((l) => !l.conciliada && !l.ignorada).length
+                : "novo"
           }
         >
-          {aba === "banco" && dadosTitulos ? (
+          {aba === "banco" && dadosTitulos && typeof dadosBanco === "object" ? (
             <AbaBanco
               banco={dadosBanco}
               dados={dadosTitulos}
@@ -384,7 +391,7 @@ export default async function ConciliacaoPage({
                 )
                 .map((c) => ({ id: c.id, nome: c.nome }))}
             />
-          ) : dadosTitulos ? (
+          ) : dadosTitulos && typeof dadosBanco === "object" ? (
             <AbaTitulos
               dados={dadosTitulos}
               contaId={contaId}

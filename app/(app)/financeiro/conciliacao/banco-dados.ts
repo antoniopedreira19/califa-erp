@@ -230,18 +230,31 @@ export function emLotes(ids: string[]): string[][] {
   return lotes;
 }
 
-async function comoNoExtrato(supabase: Supabase, tenantId: string, ids: string[]): Promise<DadosDaAbaBanco["extratoPorLancamento"]> {
+/** Os lançamentos como o Extrato os mostra (decisão 243): pelos ids, ou
+ *  pelas linhas do banco a que estão ligados (`extrato_linha_id`), que é
+ *  como a leitura dos ligados os acha — assim as duas correm juntas. */
+async function comoNoExtrato(
+  supabase: Supabase,
+  tenantId: string,
+  filtro: { coluna: "id" | "extrato_linha_id"; ids: string[] },
+): Promise<{ porLancamento: DadosDaAbaBanco["extratoPorLancamento"]; crus: LigadoCru[] }> {
   const out: DadosDaAbaBanco["extratoPorLancamento"] = {};
-  if (!ids.length) return out;
+  const crus: LigadoCru[] = [];
+  if (!filtro.ids.length) return { porLancamento: out, crus };
   // A mesma leitura do Extrato, lote a lote (ela também faz `.in()` por id).
+  // Pela linha, a leitura traz também a linha de cada lançamento: é ela que
+  // dá os ligados de cada linha conciliada, sem uma segunda leitura dos
+  // mesmos lançamentos (eram 10 lotes a mais, ao mesmo tempo, na Santander).
+  const select = filtro.coluna === "extrato_linha_id" ? `${SELECT_LANCAMENTO_LINHA}, extrato_linha_id` : SELECT_LANCAMENTO_LINHA;
   const linhas = (
     await Promise.all(
-      emLotes(ids).map(async (lote) => {
-        const { data, error } = await supabase.from("lancamentos_financeiros").select(SELECT_LANCAMENTO_LINHA).eq("tenant_id", tenantId).in("id", lote);
+      emLotes(filtro.ids).map(async (lote) => {
+        const { data, error } = await supabase.from("lancamentos_financeiros").select(select).eq("tenant_id", tenantId).in(filtro.coluna, lote);
         if (error) {
           console.error("[conciliacao.banco.extrato]", error.message);
           return [];
         }
+        crus.push(...((data ?? []) as unknown as LigadoCru[]));
         return montarLinhasDeLancamentos(supabase as never, tenantId, data ?? []);
       }),
     )
@@ -271,8 +284,11 @@ async function comoNoExtrato(supabase: Supabase, tenantId: string, ids: string[]
       subtipo: l.subtipo_nome && !["—", "fora do DRE"].includes(l.subtipo_nome) ? l.subtipo_nome : null,
     };
   }
-  return out;
+  return { porLancamento: out, crus };
 }
+
+/** O que a linha conciliada mostra de cada lançamento ligado a ela. */
+type LigadoCru = Pick<LancamentoCru, "id" | "descricao" | "natureza" | "valor" | "origem" | "extrato_linha_id">;
 
 /** Os CNPJs (14 dígitos) e CPFs (11) soltos no texto do banco. */
 export function documentosDoTexto(texto: string): string[] {
@@ -389,15 +405,25 @@ async function todasAsPaginas<T>(
   rotulo: string,
 ): Promise<T[]> {
   const PAGINA = 1000;
+  // Três páginas de cada vez, e não uma depois da outra (04/12/2026, a
+  // lentidão da Conciliação automática): as 1.710 linhas da Santander
+  // eram 2 idas ao banco em fila, e a cauda do histórico 4. A página
+  // pedida além do fim volta vazia e é descartada; o resultado é o mesmo
+  // da leitura em fila, na mesma ordem, e para no mesmo erro.
+  const DE_CADA_VEZ = 3;
   const saida: T[] = [];
-  for (let de = 0; de < 50_000; de += PAGINA) {
-    const { data, error } = await ler(de, de + PAGINA - 1);
-    if (error) {
-      console.error(`[conciliacao.banco.${rotulo}]`, error.message);
-      break;
+  for (let de = 0; de < 50_000; de += PAGINA * DE_CADA_VEZ) {
+    const paginas = await Promise.all(
+      Array.from({ length: DE_CADA_VEZ }, (_, i) => de + i * PAGINA).map((inicio) => ler(inicio, inicio + PAGINA - 1)),
+    );
+    for (const { data, error } of paginas) {
+      if (error) {
+        console.error(`[conciliacao.banco.${rotulo}]`, error.message);
+        return saida;
+      }
+      saida.push(...(data ?? []));
+      if (!data || data.length < PAGINA) return saida;
     }
-    saida.push(...(data ?? []));
-    if (!data || data.length < PAGINA) break;
   }
   return saida;
 }
@@ -478,7 +504,82 @@ type CaudaCrua = {
   carga: { tipo: string; planilha_versao: string | null } | null;
 };
 
-const assinado = (l: LancamentoCru) => (l.natureza === "entrada" ? Number(l.valor) : -Number(l.valor));
+/** A cauda do histórico separada: a ligada a uma linha do banco, as
+ *  previsões (decisão 232) e o histórico solto. */
+function separarACauda(caudaCrua: CaudaCrua[]): {
+  caudaPorLinha: Map<string, LinhaDoBanco["historicos"]>;
+  historico: HistoricoDoMotor[];
+  previsoes: HistoricoDoMotor[];
+  previsoesDesde: string | null;
+} {
+  const caudaPorLinha = new Map<string, LinhaDoBanco["historicos"]>();
+  const historico: HistoricoDoMotor[] = [];
+  const previsoes: HistoricoDoMotor[] = [];
+  let previsoesDesde: string | null = null;
+  for (const h of caudaCrua) {
+    const item = {
+      id: h.id,
+      data: h.data,
+      valor: Number(h.valor),
+      job: h.job_nome,
+      descricao: h.descricao,
+      fornecedor: h.fornecedor,
+      // Decisão 243: a regional da planilha ("TD" quando é de todas).
+      regional: h.regional_todas ? "TD" : h.regional_nome,
+      grupo: h.grupo,
+      // Decisão 262: a coluna Subtipo da conciliação.
+      subtipo: (h as { subtipo?: { nome: string } | null }).subtipo?.nome ?? null,
+      // Decisão 254: a data que a planilha tem, quando a tela ajustou a da previsão.
+      dataDaPlanilha: h.data_prevista && h.data_prevista !== h.data ? h.data_prevista : null,
+      // Decisão 276: as NFs que a linha cita.
+      nfs: numerosDeNf([h.descricao, h.documento, h.observacao, h.parcela].filter(Boolean).join(" ")),
+    };
+    if (h.extrato_linha_id) {
+      caudaPorLinha.set(h.extrato_linha_id, [...(caudaPorLinha.get(h.extrato_linha_id) ?? []), item]);
+    } else if (h.carga?.tipo === "previsao") {
+      previsoes.push(item);
+      const dia = h.carga.planilha_versao;
+      if (dia && (!previsoesDesde || dia > previsoesDesde)) previsoesDesde = dia;
+    } else {
+      historico.push(item);
+    }
+  }
+  return { caudaPorLinha, historico, previsoes, previsoesDesde };
+}
+
+const assinado = (l: Pick<LancamentoCru, "natureza" | "valor">) => (l.natureza === "entrada" ? Number(l.valor) : -Number(l.valor));
+
+/**
+ * O número do selo da aba Conciliação automática, para quando ela não está
+ * aberta (04/12/2026, a lentidão da conciliação): no Extrato, o carregador
+ * inteiro do banco rodava só para este número. É a mesma conta que a página
+ * fazia sobre `carregarBancoDaConciliacao(...).linhas`: as linhas pendentes
+ * (nem conciliadas nem ignoradas) a partir do início da conta, e "novo"
+ * quando a conta ainda não tem extrato importado.
+ */
+export async function contarPendentesDoBanco(
+  supabase: Supabase,
+  args: { tenantId: string; contaId: string },
+): Promise<number | "novo"> {
+  const { tenantId, contaId } = args;
+  const [conta, importacoes] = await Promise.all([
+    supabase.from("contas_bancarias").select("saldo_inicial_data").eq("tenant_id", tenantId).eq("id", contaId).maybeSingle<{ saldo_inicial_data: string | null }>(),
+    supabase.from("extrato_importacoes").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("conta_bancaria_id", contaId),
+  ]);
+  if (!importacoes.count) return "novo";
+  let q = supabase
+    .from("vw_extrato_linhas")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .eq("conta_bancaria_id", contaId)
+    .eq("conciliada", false)
+    .is("ignorada_em", null);
+  // A pendente de antes do início da conta é histórico (decisão 211).
+  if (conta.data?.saldo_inicial_data) q = q.gte("data", conta.data.saldo_inicial_data);
+  const { count, error } = await q;
+  if (error) console.error("[conciliacao.banco.selo]", error.message);
+  return count ?? 0;
+}
 
 export async function carregarBancoDaConciliacao(
   supabase: Supabase,
@@ -486,34 +587,19 @@ export async function carregarBancoDaConciliacao(
 ): Promise<DadosDaAbaBanco> {
   const { tenantId, contaId } = args;
   let { dataDe, dataAte } = args;
+  // Cada leitura começa assim que tem o que precisa (04/12/2026, a
+  // lentidão da Conciliação automática). Antes eram quatro rodadas em fila,
+  // e cada uma esperava a anterior inteira: a cauda do histórico, que só
+  // depende da conta, esperava as linhas do extrato; os acertos e as
+  // regionais, que não dependem de nada, esperavam tudo. O resultado é o
+  // mesmo, campo a campo.
+  //
+  // `Promise.resolve` em volta da consulta: o supabase-js refaz o pedido a
+  // cada `then`, e a conta, por exemplo, é esperada por três caminhos.
+
   // Decisão 290: lido em paralelo com o resto, desde o começo.
   const aRecuperarP = carregarValoresARecuperar(supabase, tenantId);
-  // Na Conciliação automática (decisão 254, revê a 239), as resolvidas são
-  // as dos dias em aberto: do começo da conta, ou do dia seguinte ao último
-  // fechado, em diante. A tela é dia a dia e precisa de cada dia inteiro (o
-  // "N de M linhas conciliadas" do dia e o saldo depois de cada linha).
-  if (args.diasAbertos) {
-    const [inicio, fechado] = await Promise.all([
-      supabase.from("contas_bancarias").select("saldo_inicial_data").eq("tenant_id", tenantId).eq("id", contaId).maybeSingle<{ saldo_inicial_data: string | null }>(),
-      supabase
-        .from("conciliacao_fechamentos")
-        .select("ate")
-        .eq("tenant_id", tenantId)
-        .eq("conta_bancaria_id", contaId)
-        .eq("ativo", true)
-        .maybeSingle<{ ate: string }>(),
-    ]);
-    const depoisDoFechado = fechado.data?.ate ? somaDias(fechado.data.ate, 1) : null;
-    const comeco = inicio.data?.saldo_inicial_data ?? null;
-    const de = [depoisDoFechado, comeco].filter((d): d is string => !!d).sort().pop();
-    if (de) {
-      dataDe = de;
-      dataAte = "9999-12-31";
-    }
-  }
-
-  // ---- Rodada 1: a conta, as importações, as linhas, as remessas e as regras ----
-  const [contaRes, importacoesRes, linhasLidas, itensRes, regrasRes, regionaisRes] = await Promise.all([
+  const contaP = Promise.resolve(
     supabase
       .from("contas_bancarias")
       .select(
@@ -522,6 +608,8 @@ export async function carregarBancoDaConciliacao(
       .eq("tenant_id", tenantId)
       .eq("id", contaId)
       .maybeSingle(),
+  );
+  const importacoesP = Promise.resolve(
     supabase
       .from("extrato_importacoes")
       .select(
@@ -530,8 +618,88 @@ export async function carregarBancoDaConciliacao(
       .eq("tenant_id", tenantId)
       .eq("conta_bancaria_id", contaId)
       .order("created_at", { ascending: true }),
-    // As pendentes de qualquer data e as resolvidas do período aberto; as
-    // pendentes de antes do início da conta saem logo depois da leitura.
+  );
+  // Os itens das remessas vivas da conta. Embed pelo nome da FK: o par
+  // de tabelas só tem uma.
+  const itensP = Promise.resolve(
+    supabase
+      .from("cnab_remessas_itens")
+      .select("remessa_id, origem_tipo, origem_id, valor, remessa:cnab_remessas!inner(sequencial_arquivo, data_geracao, status, conta_bancaria_id)")
+      .eq("tenant_id", tenantId)
+      .eq("remessa.status", "gerado")
+      .eq("remessa.conta_bancaria_id", contaId),
+  );
+  const regrasP = Promise.resolve(
+    supabase
+      .from("extrato_regras")
+      .select(
+        "id, conta_bancaria_id, padrao, usos, created_at, empresa_id, plano_conta_tipo_id, plano_conta_subtipo_id, conta_destino_id, " +
+          "regional_id, tipo:plano_contas_tipos(codigo, nome), subtipo:plano_contas_subtipos(nome), " +
+          "empresa:empresas(nome_fantasia, razao_social), regional:regionais(nome), " +
+          "destino:contas_bancarias!extrato_regras_conta_destino_id_fkey(nome)",
+      )
+      .eq("tenant_id", tenantId)
+      .eq("ativa", true)
+      .or(`conta_bancaria_id.is.null,conta_bancaria_id.eq.${contaId}`),
+  );
+  const regionaisP = Promise.resolve(
+    supabase.from("regionais").select("id, nome, empresa_id").eq("tenant_id", tenantId).eq("ativo", true).order("nome"),
+  );
+  const acertosP = Promise.resolve(
+    supabase
+      .from("conciliacao_acertos")
+      .select("extrato_linha_id, itens, ajuste, especial")
+      .eq("tenant_id", tenantId)
+      .eq("conta_bancaria_id", contaId),
+  );
+  const centrosP = Promise.resolve(
+    supabase
+      .from("conciliacao_centros")
+      .select("item, plano_conta_tipo_id, plano_conta_subtipo_id")
+      .eq("tenant_id", tenantId)
+      .eq("conta_bancaria_id", contaId),
+  );
+  // Decisão 280: a regional escolhida na linha e a tabela de rateio (TD) das empresas.
+  const regionaisEscolhidasP = Promise.resolve(
+    supabase
+      .from("conciliacao_regionais")
+      .select("item, regional_id, td")
+      .eq("tenant_id", tenantId)
+      .eq("conta_bancaria_id", contaId),
+  );
+  const rateiosTdP = Promise.resolve(
+    supabase.from("empresas_rateios_regionais").select("empresa_id, ano_vigencia, regional_id, percentual").eq("tenant_id", tenantId),
+  );
+
+  // Na Conciliação automática (decisão 254, revê a 239), as resolvidas são
+  // as dos dias em aberto: do começo da conta, ou do dia seguinte ao último
+  // fechado, em diante. A tela é dia a dia e precisa de cada dia inteiro (o
+  // "N de M linhas conciliadas" do dia e o saldo depois de cada linha). O
+  // começo da conta vem da própria leitura da conta.
+  const periodoP: Promise<void> = args.diasAbertos
+    ? Promise.all([
+        contaP,
+        supabase
+          .from("conciliacao_fechamentos")
+          .select("ate")
+          .eq("tenant_id", tenantId)
+          .eq("conta_bancaria_id", contaId)
+          .eq("ativo", true)
+          .maybeSingle<{ ate: string }>(),
+      ]).then(([inicio, fechado]) => {
+        const depoisDoFechado = fechado.data?.ate ? somaDias(fechado.data.ate, 1) : null;
+        const comeco = (inicio.data as { saldo_inicial_data: string | null } | null)?.saldo_inicial_data ?? null;
+        const de = [depoisDoFechado, comeco].filter((d): d is string => !!d).sort().pop();
+        if (de) {
+          dataDe = de;
+          dataAte = "9999-12-31";
+        }
+      })
+    : Promise.resolve();
+
+  // As pendentes de qualquer data e as resolvidas do período aberto; as
+  // pendentes de antes do início da conta saem logo depois da leitura.
+  const linhasLidasP = periodoP.then(() =>
     todasAsPaginas<ExtratoLinhaComSituacao>(
       (de, ate) =>
         supabase
@@ -546,26 +714,56 @@ export async function carregarBancoDaConciliacao(
           .range(de, ate),
       "linhas",
     ),
-    // Os itens das remessas vivas da conta. Embed pelo nome da FK: o par
-    // de tabelas só tem uma.
-    supabase
-      .from("cnab_remessas_itens")
-      .select("remessa_id, origem_tipo, origem_id, valor, remessa:cnab_remessas!inner(sequencial_arquivo, data_geracao, status, conta_bancaria_id)")
-      .eq("tenant_id", tenantId)
-      .eq("remessa.status", "gerado")
-      .eq("remessa.conta_bancaria_id", contaId),
-    supabase
-      .from("extrato_regras")
-      .select(
-        "id, conta_bancaria_id, padrao, usos, created_at, empresa_id, plano_conta_tipo_id, plano_conta_subtipo_id, conta_destino_id, " +
-          "regional_id, tipo:plano_contas_tipos(codigo, nome), subtipo:plano_contas_subtipos(nome), " +
-          "empresa:empresas(nome_fantasia, razao_social), regional:regionais(nome), " +
-          "destino:contas_bancarias!extrato_regras_conta_destino_id_fkey(nome)",
-      )
-      .eq("tenant_id", tenantId)
-      .eq("ativa", true)
-      .or(`conta_bancaria_id.is.null,conta_bancaria_id.eq.${contaId}`),
-    supabase.from("regionais").select("id, nome, empresa_id").eq("tenant_id", tenantId).eq("ativo", true).order("nome"),
+  );
+
+  // A cauda do histórico (A6) e as previsões (decisão 232): desde o início
+  // da conta, das cargas ativas. Só depende da conta.
+  const caudaP = contaP.then((res) => {
+    const inicioDaConta = (res.data as { saldo_inicial_data: string | null } | null)?.saldo_inicial_data ?? null;
+    return inicioDaConta
+      ? todasAsPaginas<CaudaCrua>(
+          (de, ate) =>
+            supabase
+              .from("historico_movimentos")
+              .select("id, data, data_prevista, valor, job_nome, descricao, documento, observacao, parcela, fornecedor, regional_nome, regional_todas, empresa_id, grupo, extrato_linha_id, subtipo:plano_contas_subtipos(nome), carga:historico_cargas!inner(tipo, situacao, planilha_versao)")
+              .eq("tenant_id", tenantId)
+              .eq("conta_bancaria_id", contaId)
+              .in("carga.tipo", ["cauda", "previsao"])
+              .eq("carga.situacao", "ativa")
+              .gte("data", inicioDaConta)
+              .order("data", { ascending: true })
+              .order("id", { ascending: true })
+              .range(de, ate)
+              .returns<CaudaCrua[]>(),
+          "cauda",
+        )
+      : Promise.resolve([] as CaudaCrua[]);
+  });
+  const caudaSeparadaP = caudaP.then(separarACauda);
+  // As PPs e NFs da planilha que já estão pagas: dependem só da cauda.
+  const pagasDaPlanilhaP = caudaSeparadaP.then(({ historico, previsoes }) =>
+    Promise.all([
+      ppsPagasDaPlanilha(supabase, tenantId, [...previsoes, ...historico]),
+      nfsPagasDaPlanilha(supabase, tenantId, [...previsoes, ...historico]),
+    ]),
+  );
+  // O saldo do sistema no fim do extrato: depende só das importações.
+  const saldoNoFimP = importacoesP.then((res) => {
+    const lista = (res.data ?? []) as Array<{ periodo_fim: string | null }>;
+    const fim = lista.length ? lista[lista.length - 1].periodo_fim : null;
+    return fim
+      ? calcularSaldoAnterior(supabase, { tenantId, contaId, dataDe: somaDias(fim, 1) }).then((s) => s.saldoAnterior)
+      : null;
+  });
+
+  // ---- Rodada 1: a conta, as importações, as linhas, as remessas e as regras ----
+  const [contaRes, importacoesRes, linhasLidas, itensRes, regrasRes, regionaisRes] = await Promise.all([
+    contaP,
+    importacoesP,
+    linhasLidasP,
+    itensP,
+    regrasP,
+    regionaisP,
   ]);
   for (const [nome, res] of [
     ["conta", contaRes],
@@ -727,8 +925,11 @@ export async function carregarBancoDaConciliacao(
 
   const corrigidas = conciliadas.filter((l) => l.conciliada_como === "correcao").map((l) => l.id);
   const docsDoTexto = [...new Set(linhasCruas.flatMap((l) => documentosDoTexto(l.historico ?? "")))];
-  const [semLinhaCrus, ligadosRes, saldoNoFim, correcoesRes, caudaCrua, quemPorDocumento] = await Promise.all([
-    janela
+  // Os lançamentos das linhas conciliadas, numa leitura só: os ligados de
+  // cada linha e como o Extrato os mostra (decisão 243). Antes eram duas
+  // leituras dos mesmos lançamentos, a segunda depois da primeira.
+  const ligadosP = comoNoExtrato(supabase, tenantId, { coluna: "extrato_linha_id", ids: conciliadas.map((l) => l.id) });
+  const semLinhaP = janela
       ? todasAsPaginas<LancamentoCru>(
           (de, ate) =>
             supabase
@@ -746,16 +947,22 @@ export async function carregarBancoDaConciliacao(
               .returns<LancamentoCru[]>(),
           "sem_linha",
         )
-      : Promise.resolve([] as LancamentoCru[]),
-    // Em lotes: a conta com muitas conciliadas estourava o `.in()`.
-    Promise.all(
-      emLotes(conciliadas.map((l) => l.id)).map((lote) =>
-        supabase.from("lancamentos_financeiros").select(SELECT_LANCAMENTO).eq("tenant_id", tenantId).in("extrato_linha_id", lote).returns<LancamentoCru[]>(),
-      ),
-    ).then((rs) => ({ data: rs.flatMap((r) => r.data ?? []), error: rs.find((r) => r.error)?.error ?? null })),
-    ultima?.fim
-      ? calcularSaldoAnterior(supabase, { tenantId, contaId, dataDe: somaDias(ultima.fim, 1) }).then((s) => s.saldoAnterior)
-      : Promise.resolve(null),
+      : Promise.resolve([] as LancamentoCru[]);
+  // As baixas sem linha como o Extrato as mostra: logo que elas chegam.
+  const extratoDosSemLinhaP = semLinhaP.then((crus) =>
+    comoNoExtrato(supabase, tenantId, { coluna: "id", ids: agruparComoNoBanco(crus).map((l) => l.id) }).then((r) => r.porLancamento),
+  );
+  // O mútuo só olha a data e o valor das pendentes: começa já.
+  const mutuoP = contextoDoMutuoNaConta(
+    supabase,
+    tenantId,
+    contaId,
+    pendentes.map((l) => ({ data: l.data, valor: Number(l.valor) })),
+  );
+  const [semLinhaCrus, ligadosRes, saldoNoFim, correcoesRes, caudaCrua, quemPorDocumento] = await Promise.all([
+    semLinhaP,
+    ligadosP,
+    saldoNoFimP,
     corrigidas.length
       ? supabase
           .from("baixa_correcoes")
@@ -764,28 +971,9 @@ export async function carregarBancoDaConciliacao(
           .in("extrato_linha_id", corrigidas)
           .is("desfeita_em", null)
       : Promise.resolve({ data: [], error: null }),
-    // A cauda do histórico (A6) e as previsões (decisão 232): desde o início da conta, das cargas ativas.
-    c?.saldo_inicial_data
-      ? todasAsPaginas<CaudaCrua>(
-          (de, ate) =>
-            supabase
-              .from("historico_movimentos")
-              .select("id, data, data_prevista, valor, job_nome, descricao, documento, observacao, parcela, fornecedor, regional_nome, regional_todas, empresa_id, grupo, extrato_linha_id, subtipo:plano_contas_subtipos(nome), carga:historico_cargas!inner(tipo, situacao, planilha_versao)")
-              .eq("tenant_id", tenantId)
-              .eq("conta_bancaria_id", contaId)
-              .in("carga.tipo", ["cauda", "previsao"])
-              .eq("carga.situacao", "ativa")
-              .gte("data", c.saldo_inicial_data)
-              .order("data", { ascending: true })
-              .order("id", { ascending: true })
-              .range(de, ate)
-              .returns<CaudaCrua[]>(),
-          "cauda",
-        )
-      : Promise.resolve([] as CaudaCrua[]),
+    caudaP,
     quemDosDocumentos(supabase, tenantId, docsDoTexto),
   ]);
-  if (ligadosRes.error) console.error("[conciliacao.banco.ligados]", ligadosRes.error.message);
   if (correcoesRes.error) console.error("[conciliacao.banco.correcoes]", correcoesRes.error.message);
   const correcaoDaLinha = new Map(
     ((correcoesRes.data ?? []) as Array<{ extrato_linha_id: string; de: { total: number }; para: { total: number }; motivo: string }>).map(
@@ -799,44 +987,13 @@ export async function carregarBancoDaConciliacao(
 
   // ---- As linhas ----
   const ligadosPorLinha = new Map<string, LinhaDoBanco["ligados"]>();
-  for (const l of ligadosRes.data ?? []) {
+  for (const l of ligadosRes.crus) {
     if (!l.extrato_linha_id) continue;
     const lista = ligadosPorLinha.get(l.extrato_linha_id) ?? [];
     lista.push({ id: l.id, descricao: l.descricao, valor: assinado(l), origem: l.origem });
     ligadosPorLinha.set(l.extrato_linha_id, lista);
   }
-  const caudaPorLinha = new Map<string, LinhaDoBanco["historicos"]>();
-  const historico: HistoricoDoMotor[] = [];
-  const previsoes: HistoricoDoMotor[] = [];
-  let previsoesDesde: string | null = null;
-  for (const h of caudaCrua) {
-    const item = {
-      id: h.id,
-      data: h.data,
-      valor: Number(h.valor),
-      job: h.job_nome,
-      descricao: h.descricao,
-      fornecedor: h.fornecedor,
-      // Decisão 243: a regional da planilha ("TD" quando é de todas).
-      regional: h.regional_todas ? "TD" : h.regional_nome,
-      grupo: h.grupo,
-      // Decisão 262: a coluna Subtipo da conciliação.
-      subtipo: (h as { subtipo?: { nome: string } | null }).subtipo?.nome ?? null,
-      // Decisão 254: a data que a planilha tem, quando a tela ajustou a da previsão.
-      dataDaPlanilha: h.data_prevista && h.data_prevista !== h.data ? h.data_prevista : null,
-      // Decisão 276: as NFs que a linha cita.
-      nfs: numerosDeNf([h.descricao, h.documento, h.observacao, h.parcela].filter(Boolean).join(" ")),
-    };
-    if (h.extrato_linha_id) {
-      caudaPorLinha.set(h.extrato_linha_id, [...(caudaPorLinha.get(h.extrato_linha_id) ?? []), item]);
-    } else if (h.carga?.tipo === "previsao") {
-      previsoes.push(item);
-      const dia = h.carga.planilha_versao;
-      if (dia && (!previsoesDesde || dia > previsoesDesde)) previsoesDesde = dia;
-    } else {
-      historico.push(item);
-    }
-  }
+  const { caudaPorLinha, historico, previsoes, previsoesDesde } = await caudaSeparadaP;
   const linhas: LinhaDoBanco[] = linhasCruas.map((l) => ({
     id: l.id,
     digital: l.digital,
@@ -863,34 +1020,17 @@ export async function carregarBancoDaConciliacao(
 
   // O mútuo e as baixas como o Extrato as mostra (decisão 243): juntos.
   const pendentesDaConta = linhas.filter((l) => !l.conciliada && !l.ignorada).map((l) => l.id);
-  const [mutuo, extratoPorLancamento, acertosRes, centrosRes, ppsPagas, nfsPagas, regionaisEscolhidasRes, rateiosTdRes] = await Promise.all([
-    contextoDoMutuoNaConta(
-      supabase,
-      tenantId,
-      contaId,
-      linhas.filter((l) => !l.conciliada && !l.ignorada),
-    ),
-    comoNoExtrato(supabase, tenantId, [...lancamentos.map((l) => l.id), ...linhas.flatMap((l) => l.ligados.map((x) => x.id))]),
-    supabase
-      .from("conciliacao_acertos")
-      .select("extrato_linha_id, itens, ajuste, especial")
-      .eq("tenant_id", tenantId)
-      .eq("conta_bancaria_id", contaId),
-    supabase
-      .from("conciliacao_centros")
-      .select("item, plano_conta_tipo_id, plano_conta_subtipo_id")
-      .eq("tenant_id", tenantId)
-      .eq("conta_bancaria_id", contaId),
-    ppsPagasDaPlanilha(supabase, tenantId, [...previsoes, ...historico]),
-    nfsPagasDaPlanilha(supabase, tenantId, [...previsoes, ...historico]),
-    // Decisão 280: a regional escolhida na linha e a tabela de rateio (TD) das empresas.
-    supabase
-      .from("conciliacao_regionais")
-      .select("item, regional_id, td")
-      .eq("tenant_id", tenantId)
-      .eq("conta_bancaria_id", contaId),
-    supabase.from("empresas_rateios_regionais").select("empresa_id, ano_vigencia, regional_id, percentual").eq("tenant_id", tenantId),
+  const [mutuo, extratoDosSemLinha, extratoDosLigados, acertosRes, centrosRes, [ppsPagas, nfsPagas], regionaisEscolhidasRes, rateiosTdRes] = await Promise.all([
+    mutuoP,
+    extratoDosSemLinhaP,
+    ligadosRes.porLancamento,
+    acertosP,
+    centrosP,
+    pagasDaPlanilhaP,
+    regionaisEscolhidasP,
+    rateiosTdP,
   ]);
+  const extratoPorLancamento = { ...extratoDosSemLinha, ...extratoDosLigados };
   // Só o acerto das linhas ainda em aberto (a conciliada não guarda acerto).
   const abertas = new Set(pendentesDaConta);
   const acertos: DadosDaAbaBanco["acertos"] = {};
