@@ -23,11 +23,13 @@ import {
 import {
   agruparPorRegional,
   agruparPorLider,
+  agruparPorMes,
   type LancamentoAgregado,
 } from "@/lib/ferias/dashboard-agregacoes";
 import { carregarRegionalDominantePorColaborador } from "@/lib/ferias/alocacao-dominante";
 import { SecaoPorRegional } from "./secao-por-regional";
 import { SecaoPorLider } from "./secao-por-lider";
+import { SecaoProgramacaoMes } from "./secao-programacao-mes";
 
 type Props = {
   tenantId: string;
@@ -226,7 +228,7 @@ export async function AbaPainel({ tenantId }: Props) {
     // com id+nome. Função fica null no AgregacaoLider.
     supabase
       .from("colaboradores")
-      .select("id, lider_id, lider:profiles!lider_id(id, nome)")
+      .select("id, nome, lider_id, lider:profiles!lider_id(id, nome)")
       .eq("tenant_id", tenantId)
       .eq("status", "ativo")
       .neq("tipo_contratacao", "socio"),
@@ -406,20 +408,25 @@ export async function AbaPainel({ tenantId }: Props) {
 
   type ColabComLider = {
     id: string;
+    nome: string;
     lider_id: string | null;
     lider: { id: string; nome: string } | null;
   };
+  const colabsComLider = (colabsComLiderRes.data ?? []) as unknown as ColabComLider[];
   const liderPorColaborador = new Map<
     string,
     { id: string; nome: string; funcao: string | null } | null
   >();
-  for (const c of (colabsComLiderRes.data ?? []) as unknown as ColabComLider[]) {
+  const nomesColaboradores = new Map<string, string>();
+  for (const c of colabsComLider) {
     liderPorColaborador.set(
       c.id,
       c.lider ? { id: c.lider.id, nome: c.lider.nome, funcao: null } : null,
     );
+    nomesColaboradores.set(c.id, c.nome);
   }
   const agregacoesLider = agruparPorLider(lancamentosAno, liderPorColaborador);
+  const agregacoesMes = agruparPorMes(lancamentosAno, anoVigente);
 
   const primeiroNome = session.profile.nome.split(" ")[0];
   const agora = new Date();
@@ -535,6 +542,11 @@ export async function AbaPainel({ tenantId }: Props) {
         </div>
       </section>
 
+      <SecaoProgramacaoMes
+        agregacoes={agregacoesMes}
+        ano={anoVigente}
+        nomesColaboradores={nomesColaboradores}
+      />
       <SecaoPorRegional agregacoes={agregacoesRegional} />
       <SecaoPorLider agregacoes={agregacoesLider} />
     </div>
