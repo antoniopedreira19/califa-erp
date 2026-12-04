@@ -11,6 +11,8 @@
  */
 
 import { renderToBuffer } from "@react-pdf/renderer";
+import { promises as fs } from "node:fs";
+import path from "node:path";
 import extenso from "extenso";
 import type { Contratacao, PjNatureza } from "@/lib/types";
 import { NATUREZA_PJ_TEXTO_CONTRATO } from "./naturezas-pj";
@@ -113,6 +115,9 @@ export async function gerarContratoPJ(
     throw new Error("Faltam razão social ou natureza PJ.");
   }
 
+  const logoPath = path.join(process.cwd(), "public", "logo-contrato.png");
+  const logoBuffer = await fs.readFile(logoPath);
+
   const banco = montarBanco(contratacao);
   const dados: DadosContratoPJ = {
     nome: contratacao.nome,
@@ -131,6 +136,8 @@ export async function gerarContratoPJ(
     conta: banco.conta,
   };
 
-  const buffer = await renderToBuffer(ContratoPJDocument({ dados }) as any);
+  const buffer = await renderToBuffer(
+    ContratoPJDocument({ dados, logoBuffer }) as any,
+  );
   return buffer as unknown as Buffer;
 }
