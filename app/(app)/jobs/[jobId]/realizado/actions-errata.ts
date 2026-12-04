@@ -1066,9 +1066,13 @@ async function gravarLinhasVermelhas(
       }
     }
   } else {
-    // Decisão 265: a nota do Novo faturamento fecha a porta como o envio.
+    // Decisão 265 + 279: o envio da produção virou NF segue trava dura
+    // (envio é definitivo, ADR 031). A nota do Novo faturamento (porta
+    // `"financeiro"`) deixa de travar: linha vermelha nasce com orçado zero,
+    // não muda `valor_job` nem `faturamento_previsto` — a conferência por
+    // valor da ADR 279 sempre passaria, então nem a aplicamos aqui.
     const porta = await jobJaEnviadoParaFaturamento(supabase, jobId, tenantId);
-    if (porta) return { ok: false, message: mensagemDaPorta(porta) };
+    if (porta === "envio") return { ok: false, message: mensagemDaPorta(porta) };
   }
 
   const { data, error } = await supabase.rpc("adicionar_linhas_vermelhas_do_job", {

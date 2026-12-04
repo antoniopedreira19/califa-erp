@@ -86,6 +86,16 @@ cobrado, ou peça o cancelamento da nota antes.
 - **Hint na UI de "edição permitida, valor-piso R$ X"** — poderia ser útil, mas é refinamento. Hoje o usuário tenta e o servidor recusa com a frase que explica o piso. Deixar pra ver se gera reclamação.
 - **Validação por mês no nacional misto** — se um dia houver nacional com múltiplas NFs em janelas distintas, a conta ainda é pela soma total. Sem demanda hoje.
 
+## Addendum (04/12/2026) — Linha vermelha com nota parcial
+
+Caso real no AMB-1073/26 "Brahma Lançamentos Latas Carnaval 2027": job com NF do Novo faturamento emitida, produtor tenta criar linha vermelha pra registrar custo que apareceu depois e o `"Salvar linha vermelha"` recusa com `MENSAGEM_JA_FATURADO_PELO_FINANCEIRO`. Mesmo padrão YouTube; mesma racional da decisão.
+
+A trava binária estava em `gravarLinhasVermelhas` (ramo nacional), não tocada no rollout original desta ADR.
+
+**Regra:** linha vermelha nasce com `total_orcado = 0` — nunca move `valor_job` nem `faturamento_previsto`. A conferência por valor da ADR sempre passaria, então o ramo `"financeiro"` é liberado direto, sem precisar rodá-la. O envio da produção virado NF (`porta === "envio"`) segue trava dura.
+
+**Mudança:** [actions-errata.ts:1068-1076](../../app/(app)/jobs/[jobId]/realizado/actions-errata.ts#L1068-L1076). Uma linha: `if (porta === "envio") ...` no lugar de `if (porta) ...`. Mesmo padrão já usado no `montarErrata`. Sem migration.
+
 ## Como voltar atrás
 
 Mudança 100% em TypeScript, sem migration. Reverter os 4 arquivos (e o helper em `envio-faturamento.ts`) restaura a trava binária original. O código novo é aditivo — não apaga mensagens antigas, só deixa de usá-las em alguns ramos.
