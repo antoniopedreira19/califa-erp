@@ -9655,3 +9655,7 @@ vazia. Sem data, o valor fica a recuperar (Contas a Receber e aba Títulos com
 
 O Fluxo de caixa contava em dobro a NF a receber que a planilha ainda previa numa linha sem job (233 previsões, R$ 22,6 mi até 06/2027) e 2 PPs aprovadas (R$ 11.200). A função `_historico_previsoes_com_titulo` (migration `20261204960001`) tira do ramo `previsao_planilha` da `vw_fluxo_caixa` a linha cuja primeira NF citada está emitida na mesma empresa, ou cuja primeira PP está aprovada ou paga, quando o valor cabe (até 101%). A view é trocada sobre a definição viva, como na 950007: quem a reescrever inteira mantém a condição. Ver a [276](../decisions/276-nf-presa-ao-job-da-planilha.md).
 
+
+## ⚠️ Nota de 2026-12-04 — Conciliação automática: leitura mais curta, mesmo resultado
+
+A aba Conciliação automática e os Títulos da conciliação leem o mesmo que antes, de outro jeito: só as PPs com parcela em aberto fora do cartão (eram lidas as 935 aprovadas e pagas para usar 204), leituras que não dependem umas das outras em paralelo, ligados e "como no Extrato" numa leitura só, páginas 3 de cada vez. Nada muda na tela: a saída foi comparada campo a campo, antiga × nova, nas 4 contas com extrato da produção e no Sandbox logado. Ganho modesto (~4,6–5,0 s → ~4,3 s nas duas leituras juntas); o que pesa agora é o volume (1.710 linhas do extrato e ~1.200 lançamentos por abertura), que fica para a fase 2. Detalhes e medições: `docs/PERFORMANCE.md`, case study 10.

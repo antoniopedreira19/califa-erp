@@ -316,6 +316,23 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 - CTE usado **uma vez** é desdobrado pelo Postgres (PG 12+). Se ele carrega uma função cara (regex, SECURITY DEFINER) ou uma janela (`row_number() over`), e cai do lado de dentro de um join, o custo se multiplica. `AS MATERIALIZED` fixa o cálculo uma vez. Sinal no plano: `Rows Removed by Join Filter` na casa das dezenas de milhares, ou `loops=` igual ao número de linhas do ramo num `Subquery Scan`/`WindowAgg`.
 - Para achar o ramo lento de uma view com `UNION ALL`, filtre por uma coluna constante do ramo (`origem_tipo = 'x'`) e meça um por um; o que sobra fixo em todos (~200 ms aqui) é o que não se poda (CTE comum, planejamento).
 
+### 10. Conciliação automática: leituras em fila e volume que só cresce (dez/2026)
+
+**Sintoma:** a aba Conciliação automática (`/financeiro/conciliacao?aba=banco`) e cada clique de conciliar ficavam lentos. Medido na produção em 04/12, na California Santander: **4,8 s** até a aba ficar pronta, sendo ~3,3 s de servidor, **3,9 MB** de dados para o navegador e ~1,5 s de navegador travado (frames de 1.021 e 467 ms). Cada ação de conciliar refaz a página uma vez (o RPC em si leva ~0,1 s). Não é render duplo: o `router.refresh()` depois de uma action com `revalidatePath` não renderizou duas vezes no log de um clique real.
+
+**Diagnóstico:** ≈170 pedidos ao banco por abertura, em ondas que esperavam a anterior inteira (`carregarBancoDaConciliacao`: 4 rodadas), páginas lidas uma depois da outra (`todasAsPaginas`, `todasAsLinhas`), a leitura dos ligados e a "como no Extrato" pegando os mesmos lançamentos duas vezes, em série, e os títulos lendo as **935 PPs** aprovadas e pagas, com todos os detalhes (1,3–1,4 s), para usar **204**. O RLS das tabelas lidas já estava no formato `(select ...)`.
+
+**Fix (fase 1, só a forma de ler):**
+- `titulos-dados.ts`: só a PP com parcela em aberto fora do cartão (`abertas:pedidos_compra_parcelas!inner(id)` com `pago_em` e `fatura_cartao_id` nulos); `parcelas` continua com todas, para o "N de M".
+- `banco-dados.ts`: cada leitura começa quando tem o que precisa (a cauda depois da conta, o saldo depois das importações, o mútuo depois das linhas, os acertos/centros/regionais logo de cara); ligados e "como no Extrato" numa leitura só, pela linha; páginas 3 de cada vez.
+- `lib/supabase/todas-as-linhas.ts`: `todasAsLinhasEmParalelo` (novo, aditivo), usado nos fornecedores (~3.300) e nas baixas a pagar.
+
+**Conferência:** a saída das duas funções, antiga e nova, comparada campo a campo nas 4 contas com extrato da produção (com e sem os dias em aberto) e nos títulos: **idêntica**; o mesmo logado como `admin@sandbox.local` (caminho com RLS). Tempo das duas leituras juntas, medido daqui contra o banco de produção, 5 rodadas: **~4,6–5,0 s → ~4,3 s**.
+
+**Aprendizado:**
+- Tirar a fila ajudou pouco porque o gargalo virou **trabalho no banco**: na máquina Small (2 núcleos), 20 pedidos pesados ao mesmo tempo levam 0,6–1,8 s cada. O que sobra é volume: 1.710 linhas do extrato (pendentes + resolvidas desde o último fechamento, para uma tela que mostra um dia), ~1.200 lançamentos com o embed do Extrato, histórico de 1,7 MB. Esse volume cresce a cada dia até o próximo fechamento — é a fase 2.
+- `Promise.resolve(builder)` quando a mesma consulta do supabase-js é esperada por mais de um caminho: o builder refaz o pedido a cada `then`.
+
 ---
 
 ## Anti-padrões proibidos

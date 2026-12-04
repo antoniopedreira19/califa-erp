@@ -78,7 +78,7 @@ import { carregarFaturasNaBaixa } from "@/lib/data/faturas-na-baixa";
 import type { FaturaDoCartaoNaBaixa } from "@/lib/financeiro/fatura-do-cartao";
 import { carregarExtrasDaPlanilha, type ExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
 import { idsDaPlanilha } from "./linhas-da-aba";
-import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
+import { todasAsLinhas, todasAsLinhasEmParalelo } from "@/lib/supabase/todas-as-linhas";
 import type { CustoFixoDoTitulo } from "@/lib/conciliacao/custo-fixo";
 
 export interface DadosDaAbaTitulos {
@@ -161,20 +161,31 @@ export async function carregarTitulosDaConciliacao(
     // dela pode ter voltado a aberto (baixa cancelada). Página a página
     // (15/11/2026): as pagas só crescem, e o corte de 1.000 do PostgREST
     // sumiria com títulos em aberto sem aviso.
+    //
+    // Só a PP com alguma parcela em aberto fora do cartão (04/12/2026, a
+    // lentidão da Conciliação automática): a aba fica só com o título
+    // "a_pagar" fora do cartão, e a parcela só é isso com `pago_em` nulo e
+    // sem `fatura_cartao_id` (`montarTitulosAPagar`). Antes eram lidas as
+    // 935 PPs aprovadas e pagas, com todos os detalhes, para usar 204. O
+    // `abertas` só filtra: `parcelas` continua trazendo TODAS as parcelas da
+    // PP, que o "parcela N de M" do título conta.
     todasAsLinhas((de, ate) =>
       supabase
         .from("pedidos_compra")
-        .select(SELECT_PP_DO_FINANCEIRO)
+        .select(`${SELECT_PP_DO_FINANCEIRO}, abertas:pedidos_compra_parcelas!inner(id)`)
         .eq("tenant_id", tenantId)
         .in("status", ["aprovada", "pago"])
         .not("enviada_financeiro_em", "is", null)
+        .is("abertas.pago_em", null)
+        .is("abertas.fatura_cartao_id", null)
         .order("created_at")
         .order("id")
         .range(de, ate),
     ),
     // Fornecedores ativos: o nome na lista a receber e o asterisco da 067.
-    // Decisão 255: sem o corte de 1.000 linhas do PostgREST.
-    todasAsLinhas((de, ate) =>
+    // Decisão 255: sem o corte de 1.000 linhas do PostgREST. Três páginas de
+    // cada vez (04/12/2026): são ~3.300, e eram 4 idas ao banco em fila.
+    todasAsLinhasEmParalelo((de, ate) =>
       supabase
         .from("fornecedores")
         .select(`id, nome, razao_social, cpf_cnpj, ${COLUNAS_DE_PAGAMENTO}`)
@@ -192,8 +203,8 @@ export async function carregarTitulosDaConciliacao(
       .neq("status", "baixada"),
     // Página a página (decisão 255, 15/11/2026): as baixas crescem com as
     // PPs, e a que ficasse depois da milésima deixaria o título pago em
-    // aberto aqui.
-    todasAsLinhas((de, ate) =>
+    // aberto aqui. Três páginas de cada vez (04/12/2026): já passam de mil.
+    todasAsLinhasEmParalelo((de, ate) =>
       supabase
         .from("lancamentos_financeiros")
         .select(SELECT_BAIXA_A_PAGAR)
