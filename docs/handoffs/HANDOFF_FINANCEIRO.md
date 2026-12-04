@@ -9650,3 +9650,8 @@ vazia. Sem data, o valor fica a recuperar (Contas a Receber e aba Títulos com
 `foraDoSaldo` em `lib/financeiro/planilha-de-titulos.ts`; `sem_previsao` em
 `contas-a-receber/dados-dos-titulos.ts`. Ver a
 [290](../decisions/290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md).
+
+## ⚠️ Nota de 2026-12-04 — previsão da planilha com NF ou PP já no sistema sai do fluxo (revê a 276)
+
+O Fluxo de caixa contava em dobro a NF a receber que a planilha ainda previa numa linha sem job (233 previsões, R$ 22,6 mi até 06/2027) e 2 PPs aprovadas (R$ 11.200). A função `_historico_previsoes_com_titulo` (migration `20261204960001`) tira do ramo `previsao_planilha` da `vw_fluxo_caixa` a linha cuja primeira NF citada está emitida na mesma empresa, ou cuja primeira PP está aprovada ou paga, quando o valor cabe (até 101%). A view é trocada sobre a definição viva, como na 950007: quem a reescrever inteira mantém a condição. Ver a [276](../decisions/276-nf-presa-ao-job-da-planilha.md).
+
