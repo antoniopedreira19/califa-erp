@@ -364,13 +364,17 @@ test("Modulo Cadastros: quem abre cada tela (Tiago, 10/11/2026)", () => {
   assert.equal(pode("produtor", "cadastros.fornecedores.editar"), false);
 });
 
-test("Exportar fornecedores em Excel: so Admin e Financeiro (12/11/2026)", () => {
+test("Exportar fornecedores em Excel: quem abre a tela exporta (04/12/2026)", () => {
+  // Revisao: o lock original (12/11/2026) era Admin+Financeiro porque a
+  // planilha leva conta e PIX. Mas GP e Produtor ja editam conta/PIX de
+  // qualquer fornecedor pelo lapis (`.inline`), entao o export so adiciona
+  // conveniencia — nao acesso novo. Alinhado com `.ver` e auditado.
   assert.deepEqual(
     new Set(getRolesFor("cadastros.fornecedores.exportar")),
-    new Set<AppRole>(["administrador", "financeiro"]),
+    new Set(getRolesFor("cadastros.fornecedores.ver")),
   );
-  assert.equal(pode("gerente_producao", "cadastros.fornecedores.exportar"), false);
-  assert.equal(pode("produtor", "cadastros.fornecedores.exportar"), false);
+  assert.equal(pode("gerente_producao", "cadastros.fornecedores.exportar"), true);
+  assert.equal(pode("produtor", "cadastros.fornecedores.exportar"), true);
   assert.equal(pode("freelancer", "cadastros.fornecedores.exportar"), false);
 });
 

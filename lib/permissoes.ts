@@ -109,11 +109,13 @@ export const permissoes = {
   "cadastros.fornecedores.ver":             ["administrador", "financeiro", "gerente_producao", "produtor"],
   /**
    * Exportar o cadastro inteiro em Excel, pelo botao da tela de
-   * Fornecedores (12/11/2026). A planilha leva conta e PIX de todos de uma
-   * vez: fica com quem edita o cadastro (Admin e Financeiro), nao com
-   * todos que abrem a tela.
+   * Fornecedores (12/11/2026, revisto 04/12/2026). A planilha leva conta e
+   * PIX; abriu para GP e Produtor porque quem tem `.inline` ja le e edita
+   * conta/PIX de qualquer fornecedor pelo lapis (contradicao com o lock
+   * original, que supunha que so Admin/Financeiro editavam). O export fica
+   * auditado em `fornecedores.exportados` com quantidade e filtro.
    */
-  "cadastros.fornecedores.exportar":        ["administrador", "financeiro"],
+  "cadastros.fornecedores.exportar":        ["administrador", "financeiro", "gerente_producao", "produtor"],
   /**
    * Cadastro rapido de fornecedor DENTRO do fluxo de PP (drawer inline).
    * Inclui freelancer desde 18/09/2026 (decisao do Tiago): ele edita o

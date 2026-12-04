@@ -36,10 +36,13 @@ function filtroDeBuscaDoPostgrest(q: string): string | null {
  * POST /api/fornecedores/export  { busca?: string, inativos?: boolean, filtrado?: boolean }
  *
  * O "Exportar Excel" da tela de Fornecedores (12/11/2026, revisto 30/11/2026
- * com a paginação server-side): a rota aplica os mesmos filtros da tela
- * (busca por nome/documento/e-mail e "mostrar inativos") e devolve o .xlsx
- * com todos os que batem — não só os da página corrente. Só Admin e
- * Financeiro (`cadastros.fornecedores.exportar`): o arquivo leva conta e PIX.
+ * com a paginação server-side e 04/12/2026 com a abertura para GP/Produtor):
+ * a rota aplica os mesmos filtros da tela (busca por nome/documento/e-mail e
+ * "mostrar inativos") e devolve o .xlsx com todos os que batem — não só os da
+ * página corrente. `cadastros.fornecedores.exportar` acompanha `.ver`
+ * (Admin, Financeiro, GP e Produtor): quem tem `.inline` já edita conta e
+ * PIX de qualquer fornecedor pelo lápis, então o export só adiciona
+ * conveniência. Cada download fica auditado em `fornecedores.exportados`.
  */
 export async function POST(request: Request) {
   let session;
