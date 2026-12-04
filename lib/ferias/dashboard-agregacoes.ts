@@ -34,7 +34,9 @@ export type AlocacaoRegionalItem = {
 };
 
 const STATUS_ELEGIVEIS = new Set<ColaboradorFeriasLancamento["status"]>([
+  "aguardando_gestor",
   "pendente_aprovacao",
+  "aguardando_financeiro",
   "aprovado",
   "nf_anexada",
   "enviado_financeiro",

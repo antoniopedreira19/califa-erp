@@ -20,6 +20,12 @@ import {
   type NovidadeNfAnexada,
   type NovidadeFeriasPagas,
 } from "./pill-novidades-ferias";
+import {
+  agruparPorRegional,
+  type LancamentoAgregado,
+} from "@/lib/ferias/dashboard-agregacoes";
+import { carregarRegionalDominantePorColaborador } from "@/lib/ferias/alocacao-dominante";
+import { SecaoPorRegional } from "./secao-por-regional";
 
 type Props = {
   tenantId: string;
@@ -88,6 +94,10 @@ export async function AbaPainel({ tenantId }: Props) {
   seteDiasAtras.setDate(hoje.getDate() - 7);
   const seteDiasAtrasISO = seteDiasAtras.toISOString().slice(0, 10);
 
+  const anoVigente = hoje.getFullYear();
+  const inicioAnoISO = `${anoVigente}-01-01`;
+  const fimAnoISO = `${anoVigente}-12-31`;
+
   const [
     totalAtivosRes,
     pendentesAprovacaoRes,
@@ -99,6 +109,8 @@ export async function AbaPainel({ tenantId }: Props) {
     novidadesNfsRes,
     novidadesPagasRes,
     dismissedRes,
+    lancsAnoRes,
+    regionalPorColaborador,
   ] = await Promise.all([
     supabase
       .from("colaboradores")
@@ -185,6 +197,27 @@ export async function AbaPainel({ tenantId }: Props) {
       .select("notification_id")
       .eq("tenant_id", tenantId)
       .like("notification_id", "ferias:%"),
+    // Panorâmica do ano vigente — alimenta as seções Por regional, Por líder
+    // e Programação por mês. Mesmo filtro de status das 3 seções (ver
+    // STATUS_ELEGIVEIS em lib/ferias/dashboard-agregacoes.ts).
+    supabase
+      .from("colaboradores_ferias_lancamentos")
+      .select("id, colaborador_id, tipo, data_inicio, data_fim, dias, status")
+      .eq("tenant_id", tenantId)
+      .gte("data_inicio", inicioAnoISO)
+      .lte("data_inicio", fimAnoISO)
+      .in("status", [
+        "aguardando_gestor",
+        "pendente_aprovacao",
+        "aguardando_financeiro",
+        "aprovado",
+        "nf_anexada",
+        "enviado_financeiro",
+        "concluido",
+      ]),
+    // Regional dominante por colaborador — consolida empresa × regional
+    // explícita e aplica regionalDominante (empate por nome ASC).
+    carregarRegionalDominantePorColaborador(supabase, tenantId),
   ]);
 
   // Dedup distintos por colaborador para pendente_aprovacao e nf_anexada.
@@ -334,6 +367,31 @@ export async function AbaPainel({ tenantId }: Props) {
     (dismissedRes.data ?? []) as Array<{ notification_id: string }>
   ).map((d) => d.notification_id);
 
+  // Agregações do panorama anual
+  const lancamentosAno: LancamentoAgregado[] = (lancsAnoRes.data ?? []).map(
+    (l: {
+      id: string;
+      colaborador_id: string;
+      tipo: LancamentoAgregado["tipo"];
+      data_inicio: string;
+      data_fim: string;
+      dias: number;
+      status: LancamentoAgregado["status"];
+    }) => ({
+      id: l.id,
+      colaborador_id: l.colaborador_id,
+      tipo: l.tipo,
+      data_inicio: l.data_inicio,
+      data_fim: l.data_fim,
+      dias: l.dias,
+      status: l.status,
+    }),
+  );
+  const agregacoesRegional = agruparPorRegional(
+    lancamentosAno,
+    regionalPorColaborador,
+  );
+
   const primeiroNome = session.profile.nome.split(" ")[0];
   const agora = new Date();
   const dataFormatada =
@@ -447,6 +505,8 @@ export async function AbaPainel({ tenantId }: Props) {
           />
         </div>
       </section>
+
+      <SecaoPorRegional agregacoes={agregacoesRegional} />
     </div>
   );
 }

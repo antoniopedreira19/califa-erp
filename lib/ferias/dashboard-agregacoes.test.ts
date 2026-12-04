@@ -42,10 +42,10 @@ test("regionalDominante — lista vazia → null", () => {
   assert.equal(regionalDominante([]), null);
 });
 
-test("filtrarLancamentosElegiveis — ignora rascunho e reprovado", () => {
+test("filtrarLancamentosElegiveis — ignora reprovado e cancelado", () => {
   const entrada: LancamentoAgregado[] = [
     l({ id: "a", status: "aprovado" }),
-    l({ id: "b", status: "rascunho" }),
+    l({ id: "b", status: "cancelado" }),
     l({ id: "c", status: "reprovado" }),
     l({ id: "d", status: "concluido" }),
   ];
