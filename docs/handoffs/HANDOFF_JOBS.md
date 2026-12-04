@@ -6979,3 +6979,25 @@ locação). Regra completa na decisão 284.
 - **A 174 foi revista:** depois da abertura o job continua sem "Editar",
   menos o nome.
 
+
+
+## ⚠️ Nota de 2026-12-04 (2) — anexo que não sobe: mensagem em português
+
+- **Antes:** quando o navegador não conseguia enviar o arquivo ao Storage, o
+  cartão do anexo mostrava a mensagem crua do navegador, em inglês
+  ("Failed to fetch"), sem dizer o que fazer.
+- **Agora:** mostra "não foi possível enviar: salve uma cópia do arquivo no
+  computador e anexe de novo". Outro erro do Storage mostra "falha no envio:
+  tente anexar de novo". O motivo técnico vai para o console.
+- **Por quê:** em 04/12 uma NF não subia de jeito nenhum. Os logs do
+  Supabase mostraram que o pedido nem chegou lá (nenhuma requisição, nem a
+  prévia do navegador) e que nome com acento sobe normalmente (o
+  `nomeSeguro` troca o acento por `_`). A falha é do lado de quem anexa:
+  arquivo que o navegador não consegue ler (pasta da nuvem só online, aberto
+  direto do WhatsApp ou do e-mail, alterado depois de escolhido) ou conexão
+  que caiu.
+- **Onde:** `mensagemDeFalhaNoEnvio` em `realizado/anexos-da-pp.tsx`. Vale
+  para a PP e para o lançamento avulso, que usam o mesmo `useAnexosEmEdicao`.
+- **Conferido no Sandbox (TES-1001/26):** com o envio ao Storage bloqueado
+  no navegador, o cartão mostrou a mensagem nova; sem o bloqueio, o envio
+  subiu normalmente.
