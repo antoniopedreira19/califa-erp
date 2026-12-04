@@ -333,6 +333,8 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 - Tirar a fila ajudou pouco porque o gargalo virou **trabalho no banco**: na máquina Small (2 núcleos), 20 pedidos pesados ao mesmo tempo levam 0,6–1,8 s cada. O que sobra é volume: 1.710 linhas do extrato (pendentes + resolvidas desde o último fechamento, para uma tela que mostra um dia), ~1.200 lançamentos com o embed do Extrato, histórico de 1,7 MB. Esse volume cresce a cada dia até o próximo fechamento — é a fase 2.
 - `Promise.resolve(builder)` quando a mesma consulta do supabase-js é esperada por mais de um caminho: o builder refaz o pedido a cada `then`.
 
+**Fase 2, primeira parte (04/12/2026): o Extrato não lê mais o banco inteiro.** Desde a decisão 234 o Extrato não mostra o extrato do banco, mas a página ainda rodava `carregarBancoDaConciliacao` inteiro (linhas, cauda, ~14 lotes de lançamentos, mútuos) só para o número do selo da aba Conciliação automática. Agora o Extrato chama `contarPendentesDoBanco`: duas contagens (`count: "exact", head: true`) com a mesma regra (pendente = nem conciliada nem ignorada, a partir do início da conta; "novo" sem importação). Conferido nas 19 contas ativas (produção e Sandbox): o mesmo número em todas; a parte do banco no Extrato caiu de 0,8–3,5 s para 0,1–0,5 s, medido daqui. Onde a CPU do banco vai numa abertura da Automática (`pg_stat_statements`): ~1,5 s no "como no Extrato" das linhas conciliadas (14 lotes × ~109 ms), ~0,5 s nas baixas a pagar dos Títulos (todas as baixas da história, ~174 ms por página); o resto é pequeno.
+
 ---
 
 ## Anti-padrões proibidos

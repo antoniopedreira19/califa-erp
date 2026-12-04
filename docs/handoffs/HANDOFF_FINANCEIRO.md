@@ -9659,3 +9659,7 @@ O Fluxo de caixa contava em dobro a NF a receber que a planilha ainda previa num
 ## ⚠️ Nota de 2026-12-04 — Conciliação automática: leitura mais curta, mesmo resultado
 
 A aba Conciliação automática e os Títulos da conciliação leem o mesmo que antes, de outro jeito: só as PPs com parcela em aberto fora do cartão (eram lidas as 935 aprovadas e pagas para usar 204), leituras que não dependem umas das outras em paralelo, ligados e "como no Extrato" numa leitura só, páginas 3 de cada vez. Nada muda na tela: a saída foi comparada campo a campo, antiga × nova, nas 4 contas com extrato da produção e no Sandbox logado. Ganho modesto (~4,6–5,0 s → ~4,3 s nas duas leituras juntas); o que pesa agora é o volume (1.710 linhas do extrato e ~1.200 lançamentos por abertura), que fica para a fase 2. Detalhes e medições: `docs/PERFORMANCE.md`, case study 10.
+
+## ⚠️ Nota de 2026-12-04 — o Extrato da conciliação não lê mais o banco inteiro
+
+O Extrato rodava o carregador inteiro da Conciliação automática só para o número do selo da aba. Agora usa `contarPendentesDoBanco` (`app/(app)/financeiro/conciliacao/banco-dados.ts`), com a mesma regra: linhas nem conciliadas nem ignoradas desde o início da conta, ou "novo" sem extrato importado. Conferido nas 19 contas ativas: o mesmo número. A aba Títulos continua lendo o banco inteiro, porque roda o motor para as sugestões. Ver `docs/PERFORMANCE.md`, case study 10.

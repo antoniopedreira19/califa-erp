@@ -549,6 +549,38 @@ function separarACauda(caudaCrua: CaudaCrua[]): {
 
 const assinado = (l: Pick<LancamentoCru, "natureza" | "valor">) => (l.natureza === "entrada" ? Number(l.valor) : -Number(l.valor));
 
+/**
+ * O número do selo da aba Conciliação automática, para quando ela não está
+ * aberta (04/12/2026, a lentidão da conciliação): no Extrato, o carregador
+ * inteiro do banco rodava só para este número. É a mesma conta que a página
+ * fazia sobre `carregarBancoDaConciliacao(...).linhas`: as linhas pendentes
+ * (nem conciliadas nem ignoradas) a partir do início da conta, e "novo"
+ * quando a conta ainda não tem extrato importado.
+ */
+export async function contarPendentesDoBanco(
+  supabase: Supabase,
+  args: { tenantId: string; contaId: string },
+): Promise<number | "novo"> {
+  const { tenantId, contaId } = args;
+  const [conta, importacoes] = await Promise.all([
+    supabase.from("contas_bancarias").select("saldo_inicial_data").eq("tenant_id", tenantId).eq("id", contaId).maybeSingle<{ saldo_inicial_data: string | null }>(),
+    supabase.from("extrato_importacoes").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("conta_bancaria_id", contaId),
+  ]);
+  if (!importacoes.count) return "novo";
+  let q = supabase
+    .from("vw_extrato_linhas")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .eq("conta_bancaria_id", contaId)
+    .eq("conciliada", false)
+    .is("ignorada_em", null);
+  // A pendente de antes do início da conta é histórico (decisão 211).
+  if (conta.data?.saldo_inicial_data) q = q.gte("data", conta.data.saldo_inicial_data);
+  const { count, error } = await q;
+  if (error) console.error("[conciliacao.banco.selo]", error.message);
+  return count ?? 0;
+}
+
 export async function carregarBancoDaConciliacao(
   supabase: Supabase,
   args: { tenantId: string; contaId: string; dataDe: string; dataAte: string; diasAbertos?: boolean },
