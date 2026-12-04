@@ -50,6 +50,7 @@ import {
   marcarRecusadaPeloRh,
 } from "../actions";
 import { createClient as createBrowserSupabase } from "@/lib/supabase/client";
+import { EditarDadosDrawer } from "./editar-dados-drawer";
 
 type ContratacaoRica = Contratacao & {
   empresa: Pick<Empresa, "id" | "nome_fantasia"> | null;
@@ -613,6 +614,7 @@ function AcoesContextuais({
               onSucesso={onSucessoAnexo}
             />
           )}
+          {ehPJ && <EditarDadosDrawer contratacao={c} />}
           <DesistirButton status={c.status} id={c.id} pending={pending} onAcao={onAcao} />
         </div>
       </div>
@@ -639,9 +641,16 @@ function AcoesContextuais({
               className="inline-flex items-center gap-2 rounded-lg border border-california-red/30 bg-white px-4 py-2 text-sm font-semibold text-california-red hover:bg-california-red/5 transition-colors"
             >
               <FileText className="h-4 w-4" />
-              Baixar contrato gerado
+              Baixar PDF
             </a>
           )}
+          <a
+            href={`/api/rh/contratacoes/${c.id}/docx`}
+            className="inline-flex items-center gap-2 rounded-lg border border-california-red/30 bg-white px-4 py-2 text-sm font-semibold text-california-red hover:bg-california-red/5 transition-colors"
+          >
+            <FileText className="h-4 w-4" />
+            Baixar DOCX
+          </a>
           <UploadContratoButton
               id={c.id}
               tenantId={c.tenant_id}
@@ -650,6 +659,7 @@ function AcoesContextuais({
               onProgresso={onProgressoAnexo}
               onSucesso={onSucessoAnexo}
             />
+          <EditarDadosDrawer contratacao={c} />
           <button
             type="button"
             onClick={() =>

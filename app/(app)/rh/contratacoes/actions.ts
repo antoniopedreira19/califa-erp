@@ -9,6 +9,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import {
   criarContratacaoSchema,
   motivoTextoSchema,
+  salvarDadosCandidatoSchema,
 } from "@/lib/validations/rh-contratacoes";
 import type { Contratacao } from "@/lib/types";
 import { alterarAlocacao } from "@/app/(app)/rh/colaboradores/[id]/actions-alocacao";
@@ -403,6 +404,146 @@ export async function regerarContrato(id: string): Promise<ActionResult> {
     metadata: {
       pj_natureza: c.pj_natureza,
       tamanho_bytes: pdfBuffer.length,
+    },
+  });
+
+  revalidatePath(`/rh/contratacoes/${id}`);
+  return { ok: true, id };
+}
+
+/**
+ * Edita os dados coletados (documentos, endereço, dados bancários) de
+ * uma contratação JÁ com dados preenchidos pelo candidato. Usado quando
+ * o RH precisa corrigir algo antes de gerar o contrato — ou depois de
+ * gerado, pra que o "Regerar contrato" produza o PDF corrigido.
+ *
+ * Só funciona enquanto o contrato assinado NÃO foi anexado: depois disso
+ * o PDF gerado perde o sentido e o RH edita direto o colaborador criado.
+ *
+ * Reaproveita `salvarDadosCandidatoSchema` (mesmo conjunto de campos que
+ * o candidato preenche no formulário público) — garantimos as mesmas
+ * validações pros dois caminhos de entrada.
+ */
+export async function editarDadosContratacao(
+  id: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  const session = await requireSession();
+  const gate = await checarPermissao(session, "rh.contratacoes.editar");
+  if (!gate.ok) return gate;
+
+  const supabase = createClient();
+  const { data: contratacao, error: fetchError } = await supabase
+    .from("contratacoes")
+    .select("*")
+    .eq("id", id)
+    .eq("tenant_id", session.activeTenant.id)
+    .maybeSingle();
+  if (fetchError || !contratacao) {
+    return { ok: false, message: "Contratação não encontrada." };
+  }
+  const c = contratacao as unknown as Contratacao;
+
+  // Só deixa editar enquanto faz sentido (antes do assinado).
+  const statusEditavel: Contratacao["status"][] = [
+    "aceite_recebido",
+    "dados_completos",
+    "contrato_gerado",
+  ];
+  if (!statusEditavel.includes(c.status)) {
+    return {
+      ok: false,
+      message:
+        "Dados só podem ser editados antes do contrato assinado ser anexado.",
+    };
+  }
+  if (c.contrato_assinado_path) {
+    return {
+      ok: false,
+      message:
+        "Contrato assinado já foi anexado — não dá mais pra editar os dados.",
+    };
+  }
+
+  // Validação espelhando o form público — `_tipo_contratacao` vem do DB
+  // pra não ser spoofado pelo cliente.
+  const parsed = salvarDadosCandidatoSchema.safeParse({
+    cpf: formData.get("cpf")?.toString() ?? "",
+    cnpj: formData.get("cnpj")?.toString() ?? "",
+    razao_social: formData.get("razao_social")?.toString() ?? "",
+    rg: formData.get("rg")?.toString() ?? "",
+    telefone: formData.get("telefone")?.toString() ?? "",
+    data_nascimento: formData.get("data_nascimento")?.toString() ?? "",
+    cep: formData.get("cep")?.toString() ?? "",
+    logradouro: formData.get("logradouro")?.toString() ?? "",
+    numero: formData.get("numero")?.toString() ?? "",
+    complemento: formData.get("complemento")?.toString() ?? "",
+    bairro: formData.get("bairro")?.toString() ?? "",
+    cidade: formData.get("cidade")?.toString() ?? "",
+    uf: formData.get("uf")?.toString() ?? "",
+    banco_codigo: formData.get("banco_codigo")?.toString() ?? "",
+    banco_nome: formData.get("banco_nome")?.toString() ?? "",
+    agencia: formData.get("agencia")?.toString() ?? "",
+    agencia_dv: formData.get("agencia_dv")?.toString() ?? "",
+    conta: formData.get("conta")?.toString() ?? "",
+    conta_dv: formData.get("conta_dv")?.toString() ?? "",
+    tipo_conta: formData.get("tipo_conta")?.toString() || undefined,
+    pix_tipo: formData.get("pix_tipo")?.toString() || undefined,
+    pix_chave: formData.get("pix_chave")?.toString() ?? "",
+    _tipo_contratacao: c.tipo_contratacao,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Verifique os campos destacados.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  const d = parsed.data;
+  const { error: updErr } = await supabase
+    .from("contratacoes")
+    .update({
+      cpf: d.cpf,
+      cnpj: d.cnpj,
+      razao_social: d.razao_social,
+      rg: d.rg,
+      telefone: d.telefone,
+      data_nascimento: d.data_nascimento,
+      cep: d.cep,
+      logradouro: d.logradouro,
+      numero: d.numero,
+      complemento: d.complemento,
+      bairro: d.bairro,
+      cidade: d.cidade,
+      uf: d.uf,
+      banco_codigo: d.banco_codigo,
+      banco_nome: d.banco_nome,
+      agencia: d.agencia,
+      agencia_dv: d.agencia_dv,
+      conta: d.conta,
+      conta_dv: d.conta_dv,
+      tipo_conta: d.tipo_conta,
+      pix_tipo: d.pix_tipo,
+      pix_chave: d.pix_chave,
+    })
+    .eq("id", id)
+    .eq("tenant_id", session.activeTenant.id);
+  if (updErr) {
+    console.error("[rh.contratacao.editar_dados]", updErr.message);
+    return { ok: false, message: mapDbError(updErr.message) };
+  }
+
+  await logAuditEvent({
+    acao: "contratacao.dados_editados_pelo_rh",
+    tenantId: session.activeTenant.id,
+    entidadeTipo: "contratacao",
+    entidadeId: id,
+    metadata: {
+      status_no_momento: c.status,
+      campos_alterados: Object.keys(d).filter(
+        (k) => k !== "_tipo_contratacao",
+      ),
     },
   });
 
