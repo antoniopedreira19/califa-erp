@@ -60,7 +60,7 @@ O inventário das 52 guias do 4º trimestre (de 01/10 a 31/12, com o valor por g
   - A COFINS de novembro foi aprovada com R$ 4.000,00 na Empresa Teste (pela receita, regional Teste) e R$ 1.148,24 na Agência California (sem receita no CNPJ, regional escolhida). O título nasceu com essas duas partes.
   - Testes do fiscal: 189 passando, incluindo o motor, a nota avulsa e as regras do rateio. `tsc`, lint e build limpos.
 
-## 4. Entrega 2b (implementada): a Guia da contabilidade
+## 4. Entrega 2b (implementada; substituída pela §12 em 05/12): a Guia da contabilidade
 
 - **"+ Guia da contabilidade"** fica na faixa de cada CNPJ. Todo CNPJ tem a faixa, mesmo sem guia no filtro, para lançar por ela.
 - **O diálogo** pede:
@@ -249,6 +249,48 @@ O Tiago (25/11): "precisamos registrar os custos tributários de outubro manualm
 - `lib/financeiro/planilha-de-titulos.ts` (+ teste): `rateioPelaReceita` na linha e `textoDaRegional(rateio, pelaReceita)`.
 - `components/financeiro/planilha-de-titulos/planilha.tsx` e `colunas.ts`: a REG e a exportação.
 - `app/(app)/financeiro/conciliacao/linhas-da-aba.ts` e `app/(app)/financeiro/fiscal/impostos/dados.ts`: a marca lida do banco.
+
+## 12. Uma porta só: o Lançamento avulso de Impostos a Pagar (05/12, implementado)
+
+**O problema:** a mesma coisa tinha duas portas no Fiscal. O "+ Guia da contabilidade", um link pequeno no bloco do CNPJ da Apuração, e o "Lançamento Avulso", o botão de Impostos a Pagar no padrão de Contas a Pagar e Contas a Receber. O formulário do avulso já dizia que servia para "uma guia que a contabilidade mandou e o sistema não calculou". A guia da contabilidade era um avulso com uma marca (`da_contabilidade`).
+
+**A decisão do Tiago (05/12):** ficar só com o Lançamento avulso, que é o padrão do sistema, e tirar o "+ Guia da contabilidade" da Apuração. Antes de tirar, o avulso ganhou o que só a guia tinha:
+
+- **O rateio do sistema** nos impostos sobre a receita (ISS, PIS, COFINS, IRPJ e CSLL): pela receita de cada regional no período, "TDs (REC)" (§10). Não há valor digitado: o quadro mostra a divisão, e o servidor a refaz ao gravar.
+- **O IOF do mútuo** na lista (DARF 1150), com o rateio para a empresa gerencial do CNPJ.
+- **A trava:** a guia que a Apuração já calcula (mesmo CNPJ, competência e código; no ISS, o município) não entra como avulso. O formulário avisa e não deixa criar; o servidor confere de novo.
+- **A cota** no IRPJ e na CSLL trimestrais (o nome do título leva a cota).
+
+As retenções (ISS retido, PIS/COFINS/CSLL retidos, IRRF, INSS retido) e o "Outro" continuam com o rateio manual. Elas seguem o documento de origem, que só quem lança conhece.
+
+**Na Apuração**, todo lançamento avulso aparece no bloco do CNPJ como "lançamento avulso · sem cálculo no sistema · Aprovada". Antes, só os marcados como da contabilidade apareciam.
+
+**No banco:** o gatilho `_imposto_rateio_pela_receita` passa a marcar também o avulso desses cinco impostos (migration `20261205120001`). As 16 guias da contabilidade já lançadas têm o rateio antigo, por empresa gerencial, e continuam sem a marca, como devem. A RPC `lancar_guia_da_contabilidade` fica no banco sem uso.
+
+**Conferido:**
+
+- **No Sandbox, pela tela:**
+  - O PIS de novembro/2026 da Empresa Teste é bloqueado: a Apuração já o calcula.
+  - O PIS de setembro/2026 mostra o quadro "TDs (REC)" com o aviso de que não há receita no período.
+  - No IOF, sem empresa gerencial no Sandbox, o formulário avisa e não cria.
+  - Na Apuração, os 3 avulsos aparecem no bloco do CNPJ, e o "+ Guia da contabilidade" não aparece mais.
+- **Na produção, só leitura** (`.claude/prototipos/fiscal/previa-avulso.mts`):
+  - O PIS de setembro e o IRPJ do 3º trimestre da California dividem pela receita das 7 regionais no histórico.
+  - O IOF vai para a empresa gerencial.
+  - O PIS e o PIS/COFINS/CSLL retidos de novembro são bloqueados, porque a Apuração já os calcula.
+- **Checagens:** 185 testes do fiscal passam; `tsc` e lint limpos.
+
+**Arquivos:**
+
+- `lib/fiscal/avulso-de-imposto.ts` (novo): `receitaDoPeriodo` (veio da Apuração), `previaDoAvulso` (trava e rateio) e `RATEIO_DO_SISTEMA`.
+- `app/(app)/financeiro/fiscal/impostos/actions.ts`: `criarImpostoAvulso` com a trava e o rateio do sistema; `previaDoImpostoAvulso`.
+- `app/(app)/financeiro/fiscal/impostos/dialogos.tsx`: o IOF, a cota, o quadro do rateio e o aviso da guia já calculada.
+- `app/(app)/financeiro/fiscal/apuracao/`:
+  - `actions.ts`: saíram `lancarGuiaDaContabilidade` e `previaDaReceitaDoPeriodo`.
+  - `aba-apuracao.tsx`: saiu o botão.
+  - `guia-da-contabilidade.tsx`: só a linha do avulso.
+  - `dados.ts`: lê todo avulso.
+- `supabase/migrations/20261205120001_avulso_de_imposto_pela_receita.sql`.
 
 ## Arquivos (entrega 1)
 

@@ -80,9 +80,10 @@ export interface ARecuperarDaTela extends ARecuperar {
 }
 
 /**
- * A guia da contabilidade (decisão 277): lançada aprovada, com o valor da
- * contabilidade, para o que a Apuração não calcula. Mora em Impostos a Pagar
- * (`impostos_a_pagar.da_contabilidade`) e aparece no bloco do CNPJ.
+ * O lançamento avulso de imposto (decisão 277 §12): a guia que a Apuração
+ * não calcula, lançada em Impostos a Pagar (`origem = 'avulso'`; as antigas
+ * "guias da contabilidade" também são avulsos, com `da_contabilidade`). Entra
+ * aprovada, com o valor da guia, e aparece no bloco do CNPJ.
  */
 export interface GuiaDaContabilidade {
   id: string;
@@ -307,11 +308,11 @@ export async function carregarApuracao(supabase: SupabaseClient, tenantId: strin
             "rateio:impostos_a_pagar_rateio(valor, empresa:empresas(nome_fantasia, razao_social), regional:regionais(nome))",
         )
         .eq("tenant_id", tenantId)
-        .eq("da_contabilidade", true)
+        .eq("origem", "avulso")
         .neq("status", "cancelado")
         .order("vencimento"),
     ]);
-    if (contabilRes.error) throw new Error(`[fiscal.apuracao.guias_da_contabilidade] ${contabilRes.error.message}`);
+    if (contabilRes.error) throw new Error(`[fiscal.apuracao.lancamentos_avulsos] ${contabilRes.error.message}`);
     if (empresasRes.error) throw new Error(`[fiscal.apuracao.empresas] ${empresasRes.error.message}`);
     if (aprovacoesRes.error) throw new Error(`[fiscal.apuracao.aprovacoes] ${aprovacoesRes.error.message}`);
 

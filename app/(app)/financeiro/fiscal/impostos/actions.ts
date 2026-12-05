@@ -24,6 +24,7 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
+import { RATEIO_DO_SISTEMA, previaDoAvulso, type PreviaDoAvulso } from "@/lib/fiscal/avulso-de-imposto";
 
 type Err = { ok: false; message: string };
 
@@ -294,7 +295,7 @@ export async function corrigirImposto(
 // Lançamento avulso
 // ---------------------------------------------------------------------------
 
-const TRIBUTOS = ["ISS", "PIS", "COFINS", "IRPJ", "CSLL", "ISS_RET", "CSRF", "IRRF", "INSS_RET", "OUTRO"] as const;
+const TRIBUTOS = ["ISS", "PIS", "COFINS", "IRPJ", "CSLL", "IOF", "ISS_RET", "CSRF", "IRRF", "INSS_RET", "OUTRO"] as const;
 
 const avulsoSchema = z.object({
   tributo: z.enum(TRIBUTOS, { errorMap: () => ({ message: "Escolha o imposto." }) }),
@@ -318,7 +319,8 @@ const avulsoSchema = z.object({
         valor: z.number().positive("Cada parte do rateio precisa de valor."),
       }),
     )
-    .min(1, "O rateio precisa somar 100% e ter as regionais escolhidas."),
+    // Nos impostos de rateio do sistema, o rateio vem do servidor (decisão 277 §12).
+    .default([]),
   guia_path: caminho.nullable(),
 });
 
@@ -337,7 +339,38 @@ export async function criarImpostoAvulso(
     return { ok: false, message: "Anexo inválido. Anexe o arquivo de novo." };
   }
   const valor = Math.round(d.valor * 100) / 100;
-  const soma = Math.round(d.rateio.reduce((s, r) => s + Math.round(r.valor * 100), 0)) / 100;
+
+  // Decisão 277 §12: a trava (a guia que a Apuração já calcula não entra
+  // como avulso) e o rateio do sistema nos impostos sobre a receita e no IOF.
+  let previa: PreviaDoAvulso;
+  try {
+    previa = await previaDoAvulso(gate.supabase, tenantId, {
+      tributo: d.tributo,
+      empresa_contabil_id: d.empresa_contabil_id,
+      estabelecimento_id: d.estabelecimento_id,
+      competencia: d.competencia,
+      codigo_receita: d.codigo_receita || null,
+      valor,
+    });
+  } catch (e) {
+    console.error("[impostos.criar_avulso.previa]", e instanceof Error ? e.message : String(e));
+    return { ok: false, message: "Não foi possível conferir a apuração do período. Tente novamente." };
+  }
+  if (previa.calculada) {
+    return {
+      ok: false,
+      message: `O sistema já calcula esta guia (${previa.calculada.titulo} de ${previa.calculada.rotulo_competencia}): aprove pela Apuração, com o valor da contabilidade.`,
+    };
+  }
+  let rateio = d.rateio;
+  if (RATEIO_DO_SISTEMA.has(d.tributo)) {
+    if (!previa.rateio) return { ok: false, message: "Não foi possível montar o rateio." };
+    if (!previa.rateio.ok) return { ok: false, message: previa.rateio.message };
+    rateio = previa.rateio.rateio.map((r) => ({ empresa_id: r.empresa_id, regional_id: r.regional_id as string, valor: r.valor }));
+  } else if (rateio.length === 0) {
+    return { ok: false, message: "O rateio precisa somar 100% e ter as regionais escolhidas." };
+  }
+  const soma = Math.round(rateio.reduce((s, r) => s + Math.round(r.valor * 100), 0)) / 100;
   if (Math.abs(soma - valor) >= 0.005) {
     return { ok: false, message: "O rateio não fecha com o valor do imposto." };
   }
@@ -354,7 +387,7 @@ export async function criarImpostoAvulso(
     p_descricao: d.descricao,
     p_vencimento: d.vencimento,
     p_valor: valor,
-    p_rateio: d.rateio.map((r) => ({
+    p_rateio: rateio.map((r) => ({
       empresa_id: r.empresa_id,
       regional_id: r.regional_id,
       valor: Math.round(r.valor * 100) / 100,
@@ -373,6 +406,36 @@ export async function criarImpostoAvulso(
 
   revalidarImpostos();
   return { ok: true, id: data };
+}
+
+const previaAvulsoSchema = z.object({
+  tributo: z.enum(TRIBUTOS),
+  empresa_contabil_id: z.string().uuid(),
+  estabelecimento_id: z.string().uuid().nullable(),
+  competencia: z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|T[1-4])$/),
+  codigo_receita: z.string().trim().max(20).nullable(),
+  valor: z.number().min(0).max(1e10),
+});
+
+/**
+ * A prévia do lançamento avulso (decisão 277 §12): se a Apuração já calcula
+ * a guia e, nos impostos sobre a receita e no IOF, o rateio do sistema com o
+ * valor de agora. O `criarImpostoAvulso` refaz tudo no servidor.
+ */
+export async function previaDoImpostoAvulso(input: z.input<typeof previaAvulsoSchema>): Promise<({ ok: true } & PreviaDoAvulso) | Err> {
+  const parsed = previaAvulsoSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Escolha o imposto, o CNPJ e a competência." };
+  const gate = await checarGateFinanceiro(null, "imposto_a_pagar.previa_avulso");
+  if (!gate.ok) return gate;
+  try {
+    const r = await previaDoAvulso(gate.supabase, gate.session.activeTenant.id, {
+      ...parsed.data,
+      codigo_receita: parsed.data.codigo_receita || null,
+    });
+    return { ok: true, ...r };
+  } catch (e) {
+    return { ok: false, message: `Não foi possível ler a apuração do período: ${e instanceof Error ? e.message : String(e)}` };
+  }
 }
 
 // ---------------------------------------------------------------------------
