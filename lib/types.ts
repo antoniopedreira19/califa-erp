@@ -1302,6 +1302,17 @@ export interface LinhaJobRentabilidade {
   /** Decisão 167: job de Mídia Off sem A · Repasse — o resultado aparece
    *  mesmo sem custo (o A · Direto fica fora do custo do relatório). */
   resultado_sem_custo: boolean;
+
+  /** Save que este job gerou e nenhum job consumiu ainda — a linha "Save a
+   *  consumir" do relatório (decisão 103, 24/09/2026). Não é receita de
+   *  job nenhum até ser consumido. */
+  save_a_consumir_previsto: number;
+  save_a_consumir_realizado: number;
+  /** O que a nota cobra, save incluído. É o que o Relatório de Faturamento
+   *  lê: `faturamento_previsto`/`_realizado` acima são os de rentabilidade,
+   *  sem o save (decisão 103). */
+  faturamento_previsto_bruto: number;
+  faturamento_realizado_bruto: number;
 }
 
 /**

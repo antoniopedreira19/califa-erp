@@ -9671,3 +9671,31 @@ Fornecedor, job, regional, tipo, trimestre e subtipo de cada lançamento da Conc
 ## ⚠️ Nota de 2026-12-04 — a Conciliação automática não trava mais o navegador por segundos
 
 Abrir a Automática da California Santander travava o navegador num quadro de 3,6 s. Quase tudo era `donosDaPlanilha` (`lib/conciliacao/planilha-de-titulo.ts`), que normalizava os textos de novo a cada par linha da planilha × título. Agora cada texto é normalizado uma vez, com as buscas na mesma ordem; `somaDias` do motor guarda o resultado. A tela, o motor e os donos saem idênticos (comparados nos dados reais). Ver `docs/PERFORMANCE.md`, case study 10.
+
+## ⚠️ Nota de 2026-12-05 — save a consumir no relatório, Relatório de Faturamento e fluxo de caixa (feito em 24/09, chegou ao main só agora)
+
+O commit de 24/09 ficou numa branch local e nunca foi para o main; a migration
+`20260924100007` já estava aplicada desde 24/09 (achado na varredura de
+pushes pendentes de 30/11). Até aqui o Relatório de Faturamento mostrava o
+valor sem o save.
+
+- **Relatório de rentabilidade** ([decisão 103](../decisions/103-rentabilidade-separa-o-save.md) §4):
+  linhas "Save a consumir · JOB-XXXX" por job de origem, dentro do
+  cliente/marca. Entram no Faturamento (o total volta a bater com o
+  faturado) e não no Result. Op nem no Rent %. `vw_job_rentabilidade`
+  ganhou `save_a_consumir_previsto`/`_realizado`
+  (`20260924100007`); `BasesAgregadas.saveAConsumir` e
+  `faturamentoComSave` em `lib/relatorios/rentabilidade.ts`. Teste no
+  `scripts/testar-rentabilidade.ts` (seção 11).
+- **Relatório de Faturamento:** a decisão 103 tinha mudado os números dele
+  sem querer — ele lê a mesma view. Voltou aos valores cheios pelas
+  colunas `faturamento_previsto_bruto`/`_realizado_bruto`. Quem ler
+  `vw_job_rentabilidade` para faturamento (e não para rentabilidade) deve
+  usar as `_bruto`.
+- **Fluxo de caixa:** no detalhe das linhas, o save de um mesmo título
+  consumido por dois jobs virava uma linha só, com o total e o nome do
+  primeiro job ("consumido por JOB-0040 · R$ 2.784", quando eram R$ 1.392
+  para o JOB-0040 e R$ 1.392 para o JOB-0034). A chave que junta o rateio
+  por regional numa linha por documento passou a levar a descrição
+  (`fluxo-caixa-view.tsx`). O rateio continua juntando: ele repete a
+  descrição do documento.
