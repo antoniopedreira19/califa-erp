@@ -7001,3 +7001,15 @@ locação). Regra completa na decisão 284.
 - **Conferido no Sandbox (TES-1001/26):** com o envio ao Storage bloqueado
   no navegador, o cartão mostrou a mensagem nova; sem o bloqueio, o envio
   subiu normalmente.
+
+## ⚠️ Nota de 2026-12-05 — sábado e domingo valem como data-limite de envio da PP (decisão 297)
+
+- A produção avisou que o prazo para o vencimento de 21/12 era 05/12 (como
+  no calendário do financeiro), mas o sistema fechou na sexta 04/12: pela
+  157, a data-limite no fim de semana voltava para a sexta. O Tiago mudou a
+  regra: sábado e domingo valem; só o feriado nacional volta um dia.
+- Efeito imediato: o 21/12 aceita envio até o fim de 05/12. Em 2027 mudam
+  sete datas-limite (tabela na 297). A quarta de exceções (172), a verba
+  (291) e a prorrogação do 20/11 (245) ficam como estavam.
+- Código: `dataLimiteDeEnvio` em `lib/calculos/janelas-pagamento.ts`, por
+  onde passam todas as travas da tela e do servidor. Sem migration.

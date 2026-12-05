@@ -2,8 +2,9 @@
 
 /**
  * Prazo de envio da PP (decisão 157, 07/10/2026): o financeiro recebe a PP
- * até 15 dias corridos antes da janela do vencimento — no dia útil
- * anterior, se cair em fim de semana ou feriado nacional. A conta mora em
+ * até 15 dias corridos antes da janela do vencimento — no dia anterior, se
+ * cair em feriado nacional; sábado e domingo valem como data-limite desde a
+ * decisão 297 (05/12/2026). A conta mora em
  * `lib/calculos/janelas-pagamento.ts`; aqui ficam as peças de tela que o
  * formulário e o painel de PPs dividem.
  *
@@ -43,8 +44,8 @@ let feriadosEmCache: Promise<string[]> | null = null;
 
 /**
  * Os feriados nacionais do cadastro do Fiscal. Começa vazia e chega logo
- * depois — até lá a conta usa só o fim de semana, que é o que vale para
- * qualquer data-limite até o fim de 2027. O servidor confere de novo.
+ * depois — até lá a conta ignora feriado, o que não muda nenhuma
+ * data-limite até o fim de 2027. O servidor confere de novo.
  */
 export function useFeriadosNacionais(): string[] {
   const [feriados, setFeriados] = React.useState<string[]>([]);

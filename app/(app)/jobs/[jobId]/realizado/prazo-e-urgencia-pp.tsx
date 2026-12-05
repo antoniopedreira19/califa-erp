@@ -30,7 +30,8 @@ import { PP_URGENTE_JUSTIFICATIVA_MIN } from "@/lib/types";
 /**
  * Predicado do `dateDisabled` do calendário: apaga o passado, todo dia
  * que não é janela e, desde a decisão 157, a janela cujo prazo de envio
- * ao financeiro já passou (15 dias antes, no dia útil anterior). Na PP
+ * ao financeiro já passou (15 dias antes; feriado nacional volta um dia,
+ * fim de semana vale desde a decisão 297). Na PP
  * urgente e na verba, acende também as quartas de exceções até a sexta
  * anterior (decisão 172). A data já gravada (`original`) continua
  * clicável — é a PP anterior à regra, que pode seguir com ela (pergunta 6a).

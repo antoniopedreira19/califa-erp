@@ -4,8 +4,9 @@
  * Rode com:  node --import tsx --test lib/calculos/janelas-pagamento.test.ts
  *
  * Os casos de agosto a dezembro de 2026 são as linhas do calendário que o
- * financeiro mandou ("Calendário de envio de PPs"); as que caem em fim de
- * semana voltam ao dia útil anterior, como o Tiago pediu.
+ * financeiro mandou ("Calendário de envio de PPs"). Desde a decisão 297
+ * (05/12/2026) a que cai em fim de semana fica no próprio sábado ou
+ * domingo, como no calendário; só o feriado nacional volta um dia.
  */
 
 import { test } from "node:test";
@@ -29,32 +30,38 @@ import {
   vencimentoAceitaEnvio,
 } from "./janelas-pagamento";
 
-test("as linhas do calendário do financeiro (dia útil)", () => {
+test("as linhas do calendário do financeiro", () => {
   const casos: Array<[string, string]> = [
-    ["2026-08-10", "2026-07-24"], // 08/08 é sábado: paga 10/08, limite pelo 08
+    ["2026-08-10", "2026-07-24"], // 08/08 é sábado: paga 10/08, limite pelo 08 (sexta)
     ["2026-08-20", "2026-08-05"],
     ["2026-09-08", "2026-08-24"],
-    ["2026-09-21", "2026-09-04"], // 20/09 domingo; 05/09 sábado → sexta 04/09
+    ["2026-09-21", "2026-09-05"], // 20/09 domingo; limite no sábado 05/09
     ["2026-10-08", "2026-09-23"],
     ["2026-10-20", "2026-10-05"],
-    ["2026-11-09", "2026-10-23"], // 08/11 domingo; 24/10 sábado → sexta 23/10
+    ["2026-11-09", "2026-10-24"], // 08/11 domingo; limite no sábado 24/10
     ["2026-11-20", "2026-11-06"], // pela regra, 05/11; prorrogado para 06/11 (decisão 245)
     ["2026-12-08", "2026-11-23"],
-    ["2026-12-21", "2026-12-04"], // 20/12 domingo; 05/12 sábado → sexta 04/12
+    ["2026-12-21", "2026-12-05"], // 20/12 domingo; limite no sábado 05/12
   ];
   for (const [vencimento, limite] of casos) {
     assert.equal(dataLimiteDeEnvio(vencimento), limite, vencimento);
   }
 });
 
-test("domingo volta para a sexta, não para o sábado", () => {
-  // 08/02/2027 − 15 = domingo, 24/01/2027.
-  assert.equal(dataLimiteDeEnvio("2027-02-08"), "2027-01-22");
+test("fim de semana vale como data-limite (decisão 297)", () => {
+  // 08/02/2027 − 15 = domingo, 24/01/2027: o limite é o próprio domingo.
+  assert.equal(dataLimiteDeEnvio("2027-02-08"), "2027-01-24");
+  // 20/12/2026 − 15 = sábado, 05/12: aceita no sábado, não no domingo.
+  assert.equal(vencimentoAceitaEnvio("2026-12-21", "2026-12-04"), true);
+  assert.equal(vencimentoAceitaEnvio("2026-12-21", "2026-12-05"), true);
+  assert.equal(vencimentoAceitaEnvio("2026-12-21", "2026-12-06"), false);
+  assert.equal(primeiraJanelaComEnvioAberto("2026-12-05"), "2026-12-21");
+  assert.equal(primeiraJanelaComEnvioAberto("2026-12-06"), "2027-01-08");
 });
 
-test("feriado nacional também volta ao dia útil anterior", () => {
-  // Limite de 20/10/2026 é segunda 05/10; se 05/10 fosse feriado, sexta 02/10.
-  assert.equal(dataLimiteDeEnvio("2026-10-20", ["2026-10-05"]), "2026-10-02");
+test("feriado nacional volta ao dia anterior, que pode ser fim de semana", () => {
+  // Limite de 20/10/2026 é segunda 05/10; se 05/10 fosse feriado, domingo 04/10.
+  assert.equal(dataLimiteDeEnvio("2026-10-20", ["2026-10-05"]), "2026-10-04");
   // Feriado em outro dia não mexe.
   assert.equal(dataLimiteDeEnvio("2026-10-20", ["2026-10-12"]), "2026-10-05");
 });
@@ -65,8 +72,8 @@ test("data fora das janelas não tem data-limite", () => {
 });
 
 test("o limite é inclusivo", () => {
-  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-23"), true);
-  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-24"), false);
+  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-24"), true);
+  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-25"), false);
 });
 
 test("em 07/10/2026 a primeira janela possível é a de 08/11 (paga 09/11)", () => {
@@ -80,8 +87,8 @@ test("em 07/10/2026 a primeira janela possível é a de 08/11 (paga 09/11)", () 
 });
 
 test("no dia seguinte ao limite de 08/11, a primeira é a de 20/11", () => {
-  assert.equal(primeiraJanelaComEnvioAberto("2026-10-24"), "2026-11-20");
-  assert.equal(primeiraJanelaComEnvioAberto("2026-10-23"), "2026-11-09");
+  assert.equal(primeiraJanelaComEnvioAberto("2026-10-25"), "2026-11-20");
+  assert.equal(primeiraJanelaComEnvioAberto("2026-10-24"), "2026-11-09");
 });
 
 test("prazo prorrogado à mão: 20/11/2026 aceita envio até 06/11 (decisão 245)", () => {
@@ -94,7 +101,7 @@ test("prazo prorrogado à mão: 20/11/2026 aceita envio até 06/11 (decisão 245
   // Na PP urgente ou de verba, a quarta 11/11 (limite 06/11) continua vindo antes.
   assert.equal(primeiraDataPossivelDoPrazo("2026-11-06", FERIADOS, true), "2026-11-11");
   // As outras janelas não mudam.
-  assert.equal(dataLimiteDeEnvio("2026-11-09"), "2026-10-23");
+  assert.equal(dataLimiteDeEnvio("2026-11-09"), "2026-10-24");
   assert.equal(dataLimiteDeEnvio("2026-12-08"), "2026-11-23");
 });
 
@@ -252,8 +259,8 @@ test("ppDispensaPrazoDeEnvio: só a verba (produção, alimentação, transporte
 test("verba: o envio vale até o próprio dia do vencimento, inclusive", () => {
   // Janela 09/11 (segunda que paga pelo 08/11). Comum fecha em 23/10; verba
   // aceita até o próprio 09/11.
-  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-24"), false);
-  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-24", [], true), true);
+  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-25"), false);
+  assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-10-25", [], true), true);
   assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-11-09", [], true), true);
   assert.equal(vencimentoAceitaEnvio("2026-11-09", "2026-11-10", [], true), false);
 });
