@@ -31,7 +31,7 @@ import {
   baixarTermoQuitacao,
 } from "@/lib/rescisao/termo-quitacao-actions";
 import {
-  anexarNfPorEscopo,
+  anexarNfPorEscopoForm,
   baixarNfColaborador,
   removerNfColaborador,
 } from "@/lib/nf/anexos-actions";
@@ -459,13 +459,13 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
               rescisao.colaborador.tipo_contratacao === "mei" ||
               rescisao.colaborador.tipo_contratacao === "clt_recibo")
           }
-          onUpload={async (file) =>
-            anexarNfPorEscopo({
-              escopoTipo: "rescisao",
-              escopoId: rescisao.id,
-              file,
-            })
-          }
+          onUpload={async (file) => {
+            const fd = new FormData();
+            fd.set("escopoTipo", "rescisao");
+            fd.set("escopoId", rescisao.id);
+            fd.set("file", file);
+            return anexarNfPorEscopoForm(fd);
+          }}
           onDownload={async () => {
             if (!rescisao.nf) return { ok: false, message: "Sem NF anexada." };
             const r = await baixarNfColaborador(rescisao.nf.id);
