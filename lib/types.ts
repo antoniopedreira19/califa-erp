@@ -7475,3 +7475,45 @@ export interface AvulsaGerada {
   operadora: string;
   valor: number;
 }
+
+// ---------------------------------------------------------------------------
+// Movimentação da conta (decisão 299). Leitura direta só para admin e
+// financeiro; a escrita é pelas funções do banco.
+// ---------------------------------------------------------------------------
+
+/** A conta em que o título em aberto sem conta escolhida cai, por tenant. */
+export interface MovimentacaoContasPadrao {
+  tenant_id: string;
+  conta_entrada_id: string;
+  conta_saida_id: string;
+  definido_em: string;
+}
+
+/** A origem do título na `vw_fluxo_caixa` (a chave da conta prevista). */
+export type OrigemDoPrevisto =
+  | "pp"
+  | "avulsa"
+  | "recorrente"
+  | "desembolso"
+  | "titulo"
+  | "fatura_cartao"
+  | "pp_devolucao_verba";
+
+/** A conta escolhida pelo Financeiro para um título em aberto. */
+export interface MovimentacaoContaPrevista {
+  origem_tipo: OrigemDoPrevisto;
+  origem_id: string;
+  tenant_id: string;
+  conta_bancaria_id: string;
+  escolhida_por: string;
+  escolhida_em: string;
+}
+
+/** O lançamento conciliado na mão, sem linha do extrato. */
+export interface ConciliacaoManual {
+  lancamento_id: string;
+  tenant_id: string;
+  conta_bancaria_id: string;
+  conciliado_por: string;
+  conciliado_em: string;
+}

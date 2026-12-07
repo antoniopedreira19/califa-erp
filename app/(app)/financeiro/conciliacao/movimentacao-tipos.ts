@@ -1,0 +1,67 @@
+/**
+ * Os tipos e as constantes da aba Movimentação (decisão 299), fora do
+ * arquivo do cliente: o servidor (`movimentacao-dados.ts`) também os usa.
+ */
+
+export type SituacaoDaLinha = "conciliado" | "a_conciliar" | "previsto" | "atrasado";
+export type FiltroDeSituacao = SituacaoDaLinha | "todas";
+export type FiltroDeTipo = "todos" | "entradas" | "saidas";
+
+export interface LinhaDaMovimentacao {
+  /** "lancamento:<id>", "historico:<id>" (a cauda da planilha) ou
+   *  "<origem da vw_fluxo_caixa>:<id>" no previsto ("pp:<id>", "titulo:<id>"…). */
+  chave: string;
+  data: string;
+  situacao: SituacaoDaLinha;
+  credito: number;
+  debito: number;
+  /** O saldo da conta depois desta linha, na ordem da data. */
+  saldo: number;
+  descricao: string;
+  contraparte: string | null;
+  job: string | null;
+  centro: string;
+  centroCompleto: string;
+  tri: string;
+  empresa: string | null;
+  reg: string | null;
+  /** Só no previsto: a conta é a padrão ou foi escolhida pelo Financeiro. */
+  contaDoPrevisto: "padrao" | "financeiro" | null;
+  /** Só no conciliado: ligado a uma linha do extrato do banco, ou marcado
+   *  na mão pelo Financeiro (duplo clique, sem extrato). */
+  conciliadoComo: "extrato" | "manual" | null;
+  /** Quem marcou na mão e quando (nome · dd/mm/aaaa hh:mm). */
+  conciliadoPor: string | null;
+  /** A baixa foi estornada (o Extrato risca a linha). */
+  estornada: boolean;
+}
+
+export interface ResumoDaMovimentacao {
+  /** O saldo realizado na véspera do período (só o que passou na conta). */
+  saldoAnterior: number;
+  /** O que ficou em aberto com data antes do período, entradas menos
+   *  saídas: o atrasado (venceu e não foi pago) e o previsto que ainda vai
+   *  acontecer antes do período (quando o período é futuro). Entra no saldo
+   *  anterior para o saldo previsto dizer quanto vai sobrar. */
+  atrasadosAntes: number;
+  previstosAntes: number;
+  entradasRealizadas: number;
+  saidasRealizadas: number;
+  entradasPrevistas: number;
+  saidasPrevistas: number;
+  contagem: Record<FiltroDeSituacao, number>;
+  /** Linhas com o filtro aplicado (todas as páginas). */
+  total: number;
+}
+
+export interface FiltrosDaMovimentacao {
+  situacao: FiltroDeSituacao;
+  tipo: FiltroDeTipo;
+  busca: string;
+  pagina: number;
+  /** Quantos lançamentos por página: 10, 25, 50 ou 100. */
+  porPagina: number;
+}
+
+export const OPCOES_POR_PAGINA = [10, 25, 50, 100] as const;
+export const POR_PAGINA = 50;

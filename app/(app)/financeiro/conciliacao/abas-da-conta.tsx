@@ -22,7 +22,7 @@ import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export type AbaDaConta = "extrato" | "titulos" | "banco";
+export type AbaDaConta = "extrato" | "movimentacao" | "titulos" | "banco";
 
 /** A barra das abas e, embaixo, o conteúdo da aba aberta (que a página
  *  monta no servidor). A página lê `?aba=` por conta própria: função de
@@ -72,6 +72,10 @@ export function AbasDaConta({
       >
         <TabButton active={pedida === "extrato"} onClick={() => irPara("extrato")}>
           Extrato
+        </TabButton>
+        {/* A movimentação da conta: realizado e previsto, como no planilhão. */}
+        <TabButton active={pedida === "movimentacao"} onClick={() => irPara("movimentacao")}>
+          Movimentação
         </TabButton>
         <TabButton
           active={pedida === "titulos"}
