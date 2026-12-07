@@ -4,6 +4,7 @@ import {
   OPCOES_POR_PAGINA,
   POR_PAGINA,
   type FiltroDeSituacao,
+  type EdicaoDaLinha,
   type FiltroDeTipo,
   type FiltrosDaMovimentacao,
   type LinhaDaMovimentacao,
@@ -46,6 +47,9 @@ type LinhaDoBanco = {
   natureza: "entrada" | "saida";
   valor: number | string;
   saldo: number | string;
+  saldo_realizado: number | string;
+  avulsa_id: string | null;
+  desembolso_id: string | null;
   descricao: string | null;
   contraparte: string | null;
   job: string | null;
@@ -148,6 +152,8 @@ function paraLinha(l: LinhaDoBanco): LinhaDaMovimentacao {
     credito: l.natureza === "entrada" ? valor : 0,
     debito: l.natureza === "saida" ? valor : 0,
     saldo: Number(l.saldo),
+    saldoRealizado: Number(l.saldo_realizado),
+    editar: edicaoDaLinha(l),
     descricao: l.descricao ?? "",
     contraparte: l.contraparte,
     job: l.job,
@@ -163,6 +169,33 @@ function paraLinha(l: LinhaDoBanco): LinhaDaMovimentacao {
     conciliadoPor: l.conciliado_por,
     estornada: l.estornada,
   };
+}
+
+/** Para onde o botão do fim da linha leva. A avulsa (também a de
+ *  recorrência) e o desembolso têm tela de edição; o resto abre o detalhe do
+ *  título, o mesmo ⓘ do Extrato (chaves de `carregarDetalhesDoTitulo`). */
+function edicaoDaLinha(l: LinhaDoBanco): EdicaoDaLinha | null {
+  if (l.avulsa_id) return { tipo: "link", href: `/financeiro/contas-a-pagar/avulsa/${l.avulsa_id}` };
+  if (l.desembolso_id) {
+    return { tipo: "link", href: `/financeiro/contas-a-pagar?tab=desembolsos&abrir=${l.desembolso_id}` };
+  }
+  const i = l.chave.indexOf(":");
+  const origem = l.chave.slice(0, i);
+  const id = l.chave.slice(i + 1);
+  const recebimento = l.natureza === "entrada";
+  switch (origem) {
+    case "lancamento":
+      return { tipo: "detalhe", chave: `lancamento|${id}`, recebimento };
+    case "pp":
+      return { tipo: "detalhe", chave: `pagar|pp|${id}`, recebimento };
+    case "titulo":
+      return { tipo: "detalhe", chave: `receber|nf|${id}`, recebimento };
+    case "fatura_cartao":
+    case "pp_devolucao_verba":
+      return { tipo: "detalhe", chave: `pagar|${origem}|${id}`, recebimento };
+    default:
+      return null;
+  }
 }
 
 function resumoVazio(): ResumoDaMovimentacao {

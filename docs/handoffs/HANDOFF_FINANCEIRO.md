@@ -9731,3 +9731,9 @@ A conta da Conciliação ganhou a aba **Movimentação**, entre Extrato e Títul
 **Mudanças em arquivos que já existiam:** `abas-da-conta.tsx` (a aba), `page.tsx` (a leitura da aba) e `lib/types.ts` (as três tabelas).
 
 **Pendente com o Tiago:** o extrato importado depois de uma conciliação na mão ainda não aponta para o lançamento em "Prontos para conciliar", e o "Saldo conciliado" da faixa de cima ainda não conta o conciliado na mão. Ver a [299](../decisions/299-movimentacao-da-conta.md).
+
+## ⚠️ Nota de 2026-12-07 — Movimentação: Valor, Saldo e Saldo previsto, e o lápis (decisão 299, item 9)
+
+A grade da Movimentação passou a seguir o Omie: **Valor** (uma coluna, a saída em vermelho com o sinal) no lugar de Crédito e Débito, **Saldo** só do realizado e **Saldo previsto** com o realizado e o previsto. No fim da linha, o **lápis** abre a tela da avulsa (`/financeiro/contas-a-pagar/avulsa/<id>`) ou o desembolso (`?tab=desembolsos&abrir=<id>`); onde não há tela de edição (PP, NF, fatura, devolução de verba, baixa sem documento), o **ⓘ** abre o detalhe do Extrato, em preto só nesta aba.
+
+**Arquivos:** `movimentacao.tsx`, `movimentacao-tipos.ts`, `movimentacao-dados.ts` e a migration `20261207400002_movimentacao_saldo_realizado.sql` (a leitura devolve `saldo_realizado`, `avulsa_id` e `desembolso_id`). Nenhuma outra tela mudou.

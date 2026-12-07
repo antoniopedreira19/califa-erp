@@ -21,6 +21,8 @@ A tela da Conciliação também é lenta: lê os títulos da empresa inteira e r
 7. **Conciliar na mão, sem extrato (duplo clique, como no Omie):** o duplo clique no lançamento "A conciliar" o marca conciliado, com quem e quando ("na mão"); de novo, desfaz. O ligado ao extrato só se desfaz na Conciliação automática; o previsto pede a baixa antes. Período fechado não muda. Fica em `conciliacoes_manuais`, auditado.
 8. **Filtros no banco:** situação (Todas, Conciliados, A conciliar, Previstos, Atrasados, com contagem), entrada/saída, busca (descrição, fornecedor/cliente, job, centro, empresa, valor) e página de 10, 25, 50 ou 100 (padrão 50). A tela recebe só a página aberta.
 
+9. **A grade, como no Omie (ajuste de 07/12/2026):** um **Valor** só no lugar de Crédito e Débito (a saída em vermelho, com o sinal), o **Saldo** (só o realizado: o previsto não o muda) e o **Saldo previsto** (realizado + previsto). O fim da linha ganha o botão do documento: **lápis** onde há tela de edição (a avulsa, também a de recorrência, e o desembolso), **ⓘ** (o detalhe do Extrato, em preto nesta aba) onde não há (PP, NF a receber, fatura de cartão, devolução de verba, baixa sem documento). A linha da planilha antiga não tem botão. Ligar a PP e o título a receber à tela deles pela URL mexe no Contas a Pagar e no Contas a Receber, de outras frentes: fica para combinar.
+
 ## Pendente com o Tiago (não implementado nesta entrega)
 
 - O extrato importado DEPOIS de uma conciliação na mão: a linha do banco deve entrar em "Prontos para conciliar" apontando para o lançamento (nada se liga sozinho, decisão 244); ao conciliar, o "na mão" vira "com o extrato".
@@ -33,4 +35,5 @@ No Sandbox, `movimentacao_da_conta` levou em média 0,44 s (máximo 0,73 s) por 
 ## Como fica no código
 
 - Migration `20261207400001_movimentacao_da_conta.sql`: as três tabelas, `movimentacao_da_conta` (leitura, paginada), `trocar_conta_prevista` e `conciliar_na_mao` (admin e financeiro, auditadas).
+- Migration `20261207400002_movimentacao_saldo_realizado.sql`: a leitura devolve também `saldo_realizado`, `avulsa_id` e `desembolso_id` por linha.
 - `app/(app)/financeiro/conciliacao/`: `movimentacao.tsx` (a aba), `movimentacao-dados.ts` (a leitura), `actions-movimentacao.ts`; `abas-da-conta.tsx` e `page.tsx` ganham a aba.

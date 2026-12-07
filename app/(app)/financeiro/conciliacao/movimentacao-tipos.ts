@@ -7,6 +7,10 @@ export type SituacaoDaLinha = "conciliado" | "a_conciliar" | "previsto" | "atras
 export type FiltroDeSituacao = SituacaoDaLinha | "todas";
 export type FiltroDeTipo = "todos" | "entradas" | "saidas";
 
+export type EdicaoDaLinha =
+  | { tipo: "link"; href: string }
+  | { tipo: "detalhe"; chave: string; recebimento: boolean };
+
 export interface LinhaDaMovimentacao {
   /** "lancamento:<id>", "historico:<id>" (a cauda da planilha) ou
    *  "<origem da vw_fluxo_caixa>:<id>" no previsto ("pp:<id>", "titulo:<id>"…). */
@@ -15,8 +19,15 @@ export interface LinhaDaMovimentacao {
   situacao: SituacaoDaLinha;
   credito: number;
   debito: number;
-  /** O saldo da conta depois desta linha, na ordem da data. */
+  /** O saldo previsto depois desta linha (realizado + previsto), na ordem
+   *  da data. */
   saldo: number;
+  /** O saldo só do realizado depois desta linha: o previsto não o muda. */
+  saldoRealizado: number;
+  /** O que o botão do fim da linha abre: a tela de edição do documento
+   *  (avulsa, desembolso), ou o detalhe do título onde não há tela própria
+   *  (PP, NF, fatura, baixa sem documento). Nulo na linha da planilha. */
+  editar: EdicaoDaLinha | null;
   descricao: string;
   contraparte: string | null;
   job: string | null;

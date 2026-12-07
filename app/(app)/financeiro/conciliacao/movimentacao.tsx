@@ -14,10 +14,12 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Pencil, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dica } from "@/components/ui/dica";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { BotaoDetalhes } from "@/components/financeiro/detalhes-do-titulo/botao-detalhes";
+import Link from "next/link";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import {
   Dialog,
@@ -41,13 +43,15 @@ import {
   type SituacaoDaLinha,
 } from "./movimentacao-tipos";
 
-/** A grade do Extrato (decisão 195) com a Situação antes da Ação. */
+/** A grade do Extrato (decisão 195), como no Omie: um Valor só (a saída
+ *  em vermelho, com o sinal), o Saldo (só o realizado) e o Saldo previsto
+ *  (realizado + previsto). */
 const GRADE: Array<[string, number | null]> = [
   ["data", 104],
   ["situacao", 120],
-  ["credito", 116],
-  ["debito", 116],
+  ["valor", 120],
   ["saldo", 128],
+  ["saldo_previsto", 128],
   ["descricao", null],
   ["contraparte", 200],
   ["job", 104],
@@ -55,7 +59,7 @@ const GRADE: Array<[string, number | null]> = [
   ["tri", 58],
   ["empresa", 130],
   ["reg", 64],
-  ["acao", 56],
+  ["acao", 84],
 ];
 
 const SITUACAO: Record<SituacaoDaLinha, { rotulo: string; filtro: string; selo: string; linha: string }> = {
@@ -292,13 +296,18 @@ export function AbaMovimentacao({
             <tr>
               <th className="px-3 py-3 text-left font-semibold">Data</th>
               <th className="px-3 py-3 text-left font-semibold">Situação</th>
-              <th className="px-3 py-3 text-right font-semibold">Crédito</th>
-              <th className="px-3 py-3 text-right font-semibold">Débito</th>
+              <th className="px-3 py-3 text-right font-semibold">Valor</th>
               <th
                 className="px-3 py-3 text-right font-semibold"
-                title="Saldo da conta depois da linha, com o previsto. Não muda com o filtro."
+                title="Só o que já passou na conta, depois da linha. Não muda com o filtro."
               >
                 Saldo
+              </th>
+              <th
+                className="px-3 py-3 text-right font-semibold"
+                title="Realizado + previsto, depois da linha. Não muda com o filtro."
+              >
+                Saldo previsto
               </th>
               <th className="px-3 py-3 text-left font-semibold">Descrição</th>
               <th className="px-3 py-3 text-left font-semibold">Fornecedor / Cliente</th>
@@ -363,13 +372,23 @@ export function AbaMovimentacao({
                       </Dica>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-emerald-700">
-                    {l.credito > 0 ? formatCurrency(l.credito) : ""}
+                  <td
+                    className={cn(
+                      "whitespace-nowrap px-3 py-2 text-right font-mono text-xs",
+                      l.credito > 0 ? "text-emerald-700" : "text-california-red",
+                    )}
+                  >
+                    {l.credito > 0 ? formatCurrency(l.credito) : formatCurrency(-l.debito)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-california-red">
-                    {l.debito > 0 ? formatCurrency(l.debito) : ""}
+                  <td className={cn("whitespace-nowrap px-3 py-2 text-right font-mono text-xs font-semibold", l.saldoRealizado < 0 && "text-california-red")}>
+                    {formatCurrency(l.saldoRealizado)}
                   </td>
-                  <td className={cn("whitespace-nowrap px-3 py-2 text-right font-mono text-xs font-semibold", l.saldo < 0 && "text-california-red")}>
+                  <td
+                    className={cn(
+                      "whitespace-nowrap px-3 py-2 text-right font-mono text-xs font-semibold",
+                      l.saldo < 0 ? "text-california-red" : "text-violet-700",
+                    )}
+                  >
                     {formatCurrency(l.saldo)}
                   </td>
                   <td className="px-3 py-2 text-xs">
@@ -389,22 +408,57 @@ export function AbaMovimentacao({
                     <TruncateTooltip text={l.empresa ?? "—"} />
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{l.reg ?? "—"}</td>
-                  <td className="px-2 py-1.5 text-center">
-                    {prevista && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            type="button"
-                            aria-label="Trocar a conta prevista"
-                            onClick={() => setTrocando(l)}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-california-red"
-                          >
-                            <ArrowLeftRight className="h-3.5 w-3.5" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>Trocar a conta prevista</TooltipContent>
-                      </Tooltip>
-                    )}
+                  <td className="px-2 py-1.5">
+                    {/* O duplo clique da linha não vale nos botões. */}
+                    <div className="flex items-center justify-end gap-1" onDoubleClick={(e) => e.stopPropagation()}>
+                      {prevista && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Trocar a conta prevista"
+                              onClick={() => setTrocando(l)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-california-red"
+                            >
+                              <ArrowLeftRight className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Trocar a conta prevista</TooltipContent>
+                        </Tooltip>
+                      )}
+                      {l.editar?.tipo === "link" && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Link
+                              href={l.editar.href}
+                              prefetch={false}
+                              aria-label="Editar o lançamento"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-california-red"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Link>
+                          </TooltipTrigger>
+                          <TooltipContent>Editar o lançamento</TooltipContent>
+                        </Tooltip>
+                      )}
+                      {l.editar?.tipo === "detalhe" && (
+                        // O ⓘ em preto só aqui: o componente (do Extrato) fica
+                        // vermelho nas outras telas.
+                        <span className="contents [&>button]:border-foreground/30 [&>button]:text-foreground [&>button:hover]:bg-muted [&>button[aria-expanded=true]]:border-foreground [&>button[aria-expanded=true]]:bg-foreground [&>button[aria-expanded=true]]:text-white">
+                        <BotaoDetalhes
+                          chave={l.editar.chave}
+                          titulo={l.descricao}
+                          rotulo="Ver detalhes do lançamento"
+                          recebimento={l.editar.recebimento}
+                          job={null}
+                          vencimentoDiferente={null}
+                          retencoes={[]}
+                          rateio={[]}
+                          acoes={[]}
+                        />
+                        </span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
