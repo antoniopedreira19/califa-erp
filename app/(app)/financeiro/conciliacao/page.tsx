@@ -33,6 +33,8 @@ import { carregarBancoDaConciliacao, contarPendentesDoBanco } from "./banco-dado
 import { carregarFechamentoDaConciliacao } from "./fechamento-dados";
 import { FaixaDoFechamento } from "./fechamento";
 import { carregarSaldosDoBanco } from "./saldos-dados";
+import { AbaMovimentacao } from "./movimentacao";
+import { carregarMovimentacao, lerFiltrosDaMovimentacao } from "./movimentacao-dados";
 import { FaixaDosSaldos } from "./saldos-da-conta";
 import { carregarHistoricoDoExtrato } from "./historico-dados";
 import { carregarCaudaDoExtrato, juntarNaOrdemDoDia } from "./cauda-no-extrato";
@@ -57,8 +59,15 @@ export default async function ConciliacaoPage({
     ate?: string;
     highlight?: string;
     periodo?: string;
-    /** A aba da conta: `titulos`, `banco`, ou nada para o Extrato. */
+    /** A aba da conta: `movimentacao`, `titulos`, `banco`, ou nada para o Extrato. */
     aba?: string;
+    /** Os filtros da Movimentação (decisão 299): situação, entrada/saída,
+     *  busca, página e quantos por página. */
+    mov_sit?: string;
+    mov_tipo?: string;
+    q?: string;
+    pag?: string;
+    por?: string;
   };
 }) {
   const session = await requireSession();
@@ -106,7 +115,14 @@ export default async function ConciliacaoPage({
   // A Conciliação automática lê os títulos (o motor os procura) e o
   // extrato importado.
   const aba: AbaDaConta =
-    searchParams.aba === "titulos" ? "titulos" : searchParams.aba === "banco" ? "banco" : "extrato";
+    searchParams.aba === "titulos"
+      ? "titulos"
+      : searchParams.aba === "banco"
+        ? "banco"
+        : searchParams.aba === "movimentacao"
+          ? "movimentacao"
+          : "extrato";
+  const filtrosDaMovimentacao = lerFiltrosDaMovimentacao(searchParams);
 
   // "Hoje" é o dia de Brasília (o servidor e o banco rodam em UTC).
   const hojeBr = hojeEmSaoPauloIso();
@@ -116,7 +132,7 @@ export default async function ConciliacaoPage({
   const dataDe = searchParams.de ?? `${hojeBr.slice(0, 8)}01`;
   const dataAte = searchParams.ate ?? fimDoMes(hojeBr);
 
-  const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio, saldosDoBanco] = await Promise.all([
+  const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio, saldosDoBanco, movimentacao] = await Promise.all([
     supabase
       .from("contas_bancarias")
       .select("*")
@@ -147,7 +163,7 @@ export default async function ConciliacaoPage({
     // Títulos (o sinal do título que já está no banco, decisão 202) o leem
     // inteiro; o Extrato não mostra o banco desde a decisão 234 e só precisa
     // do número do selo da aba (04/12/2026: era o carregador inteiro).
-    aba === "extrato"
+    aba === "extrato" || aba === "movimentacao"
       ? contarPendentesDoBanco(supabase, { tenantId: session.activeTenant.id, contaId })
       : carregarBancoDaConciliacao(supabase, {
           tenantId: session.activeTenant.id,
@@ -177,6 +193,16 @@ export default async function ConciliacaoPage({
       : Promise.resolve(null),
     // O saldo do banco e o conciliado (decisão 290): a faixa das três abas.
     carregarSaldosDoBanco(supabase, { tenantId: session.activeTenant.id, contaId }),
+    // A Movimentação (decisão 299): uma chamada, filtrada e paginada no banco.
+    aba === "movimentacao"
+      ? carregarMovimentacao(supabase, {
+          tenantId: session.activeTenant.id,
+          contaId,
+          dataDe,
+          dataAte,
+          filtros: filtrosDaMovimentacao,
+        })
+      : Promise.resolve(null),
   ]);
 
   // O período escolhido tem dias antes de a conta começar, e a conta começou
@@ -375,7 +401,22 @@ export default async function ConciliacaoPage({
                 : "novo"
           }
         >
-          {aba === "banco" && dadosTitulos && typeof dadosBanco === "object" ? (
+          {aba === "movimentacao" && movimentacao ? (
+            <AbaMovimentacao
+              key={contaId}
+              contaId={contaId}
+              contaNome={contaAberta?.nome ?? "Conta"}
+              linhas={movimentacao.linhas}
+              resumo={movimentacao.resumo}
+              filtros={filtrosDaMovimentacao}
+              dataAte={dataAte}
+              contas={listaContas
+                .filter((c) => c.ativo && (c.tipo as string) !== "cartao_credito")
+                .map((c) => ({ id: c.id, nome: c.nome }))}
+              padrao={movimentacao.padrao}
+              erro={movimentacao.erro}
+            />
+          ) : aba === "banco" && dadosTitulos && typeof dadosBanco === "object" ? (
             <AbaBanco
               banco={dadosBanco}
               dados={dadosTitulos}

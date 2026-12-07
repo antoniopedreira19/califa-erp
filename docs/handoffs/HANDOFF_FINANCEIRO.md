@@ -9718,3 +9718,16 @@ O arquivo traz as linhas da tela, na ordem da tela, com 62 colunas: identificaç
 - `lib/auth/audit.ts`: evento `contas_pagar.exportada_xlsx`.
 
 O "Exportar planilha" da barra de seleção (Antonio, 03/12) não mudou. Ver a [298](../decisions/298-exportar-xlsx-contas-a-pagar.md).
+
+## ⚠️ Nota de 2026-12-07 — Movimentação da conta na Conciliação (decisão 299)
+
+A conta da Conciliação ganhou a aba **Movimentação**, entre Extrato e Títulos: o realizado (lançamentos e a cauda da planilha) e o previsto (só os títulos em aberto da `vw_fluxo_caixa`), com o saldo linha a linha. Filtros de situação, entrada/saída, busca e 10, 25, 50 ou 100 por página, todos no banco: a tela recebe só a página aberta.
+
+- **Conta padrão do previsto:** entrada na BB California, saída na California Santander (`movimentacao_contas_padrao`). O Financeiro troca a conta de um título pelo botão ⇄ (`movimentacao_conta_prevista`); a baixa continua escolhendo a conta real.
+- **Atrasado** fica na data em que venceu; o que ficou em aberto antes do período entra no saldo anterior.
+- **Conciliar na mão:** duplo clique no lançamento "A conciliar" (`conciliacoes_manuais`, auditado); de novo, desfaz. Recusa o ligado ao extrato e o período fechado.
+
+**Arquivos novos:** `movimentacao.tsx`, `movimentacao-dados.ts`, `movimentacao-tipos.ts` e `actions-movimentacao.ts` em `app/(app)/financeiro/conciliacao/`; migration `20261207400001_movimentacao_da_conta.sql`.
+**Mudanças em arquivos que já existiam:** `abas-da-conta.tsx` (a aba), `page.tsx` (a leitura da aba) e `lib/types.ts` (as três tabelas).
+
+**Pendente com o Tiago:** o extrato importado depois de uma conciliação na mão ainda não aponta para o lançamento em "Prontos para conciliar", e o "Saldo conciliado" da faixa de cima ainda não conta o conciliado na mão. Ver a [299](../decisions/299-movimentacao-da-conta.md).
