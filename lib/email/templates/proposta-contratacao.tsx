@@ -54,11 +54,11 @@ export function PropostaContratacaoEmail({
       </Text>
 
       <Text style={paragrafo}>
-        Me coloco à disposição para esclarecer qualquer dúvida.
+        Qualquer dúvida o time de Talento & Cultura está ON :)
       </Text>
 
       <Text style={paragrafo}>
-        Desejamos boas-vindas ao time Califórnia!
+        Desejamos boas-vindas ao time California!
       </Text>
 
       <Text style={assinatura}>

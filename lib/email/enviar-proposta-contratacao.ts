@@ -89,9 +89,9 @@ export async function enviarPropostaContratacao(
     "",
     link,
     "",
-    "Me coloco à disposição para esclarecer qualquer dúvida.",
+    "Qualquer dúvida o time de Talento & Cultura está ON :)",
     "",
-    "Desejamos boas-vindas ao time Califórnia!",
+    "Desejamos boas-vindas ao time California!",
     "",
     "Abraços de urso! 🐻",
   ].join("\n");
