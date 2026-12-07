@@ -13,6 +13,7 @@ import {
 } from "@/lib/validations/rh-contratacoes";
 import type { Contratacao } from "@/lib/types";
 import { alterarAlocacao } from "@/app/(app)/rh/colaboradores/[id]/actions-alocacao";
+import { enviarPropostaContratacao } from "@/lib/email/enviar-proposta-contratacao";
 
 type ActionResult<T = { id: string }> =
   | ({ ok: true } & T)
@@ -135,9 +136,10 @@ export async function criarContratacao(
 }
 
 /**
- * Envia a proposta ao candidato. Na v1 isso significa apenas mudar o
- * status e gravar timestamp — o RH copia o link `/proposta/[token]` e
- * manda por fora. Envio automático via Resend/SMTP fica pra task 008.
+ * Envia a proposta ao candidato. Dispara o email via Resend ANTES de
+ * mudar o status — se o envio falhar, a contratação fica em rascunho e o
+ * RH vê o erro na UI. Tudo-ou-nada evita o estado "status diz enviada mas
+ * ninguém recebeu".
  */
 export async function enviarProposta(id: string): Promise<ActionResult> {
   const session = await requireSession();
@@ -145,24 +147,63 @@ export async function enviarProposta(id: string): Promise<ActionResult> {
   if (!gate.ok) return gate;
 
   const supabase = createClient();
-  const { data, error } = await supabase
+
+  // Lê os dados que o email precisa + confirma que está em rascunho.
+  // Evita a situação do update otimista: se já saiu de rascunho, aborta
+  // sem tentar o Resend (reduz custo, evita envio duplicado).
+  const { data: contratacao, error: readErr } = await supabase
+    .from("contratacoes")
+    .select("id, nome, email, cargo, token, status")
+    .eq("id", id)
+    .eq("tenant_id", session.activeTenant.id)
+    .single();
+
+  if (readErr || !contratacao) {
+    return {
+      ok: false,
+      message: "Contratação não encontrada.",
+    };
+  }
+
+  if (contratacao.status !== "rascunho") {
+    return {
+      ok: false,
+      message:
+        "Só dá pra enviar quando a contratação está em rascunho.",
+    };
+  }
+
+  const envio = await enviarPropostaContratacao({
+    destinatario: contratacao.email,
+    nome: contratacao.nome,
+    cargo: contratacao.cargo,
+    token: contratacao.token,
+  });
+
+  if (!envio.ok) {
+    return {
+      ok: false,
+      message: `Não foi possível enviar o email: ${envio.mensagem}`,
+    };
+  }
+
+  const { error } = await supabase
     .from("contratacoes")
     .update({
       status: "proposta_enviada",
       proposta_enviada_em: new Date().toISOString(),
+      email_proposta_message_id: envio.messageId,
     })
     .eq("id", id)
     .eq("tenant_id", session.activeTenant.id)
-    .eq("status", "rascunho")
-    .select("id, token")
-    .single();
+    .eq("status", "rascunho");
 
-  if (error || !data) {
-    console.error("[rh.contratacao.enviar]", error?.message);
+  if (error) {
+    console.error("[rh.contratacao.enviar]", error.message);
     return {
       ok: false,
       message:
-        "Não foi possível enviar. A contratação precisa estar em rascunho.",
+        "O email foi enviado, mas não conseguimos atualizar o status. Recarregue a página.",
     };
   }
 
@@ -171,6 +212,10 @@ export async function enviarProposta(id: string): Promise<ActionResult> {
     tenantId: session.activeTenant.id,
     entidadeTipo: "contratacao",
     entidadeId: id,
+    metadata: {
+      email_destinatario: contratacao.email,
+      resend_message_id: envio.messageId,
+    },
   });
 
   revalidatePath("/rh/contratacoes");
@@ -179,9 +224,14 @@ export async function enviarProposta(id: string): Promise<ActionResult> {
 }
 
 /**
- * Gera novo token e estende a expiração por mais 14 dias. Só faz sentido
- * enquanto a contratação está em `proposta_enviada` ou `aceite_recebido`
- * — depois disso o link não é mais o gargalo.
+ * Gera novo token, estende a expiração por mais 14 dias e reenvia o email
+ * com o link novo. Só faz sentido enquanto a contratação está em
+ * `proposta_enviada` ou `aceite_recebido` — depois disso o link não é mais
+ * o gargalo.
+ *
+ * Se o reenvio do email falhar, o token já foi trocado no banco (o antigo
+ * deixou de valer). O RH continua podendo copiar manualmente pelo botão
+ * "Copiar", então não revertemos — só avisamos que o email falhou.
  */
 export async function renovarLink(id: string): Promise<ActionResult> {
   const session = await requireSession();
@@ -189,19 +239,38 @@ export async function renovarLink(id: string): Promise<ActionResult> {
   if (!gate.ok) return gate;
 
   const supabase = createClient();
-  const { error } = await supabase
+  const novoToken = gerarToken();
+  const { data: atualizada, error } = await supabase
     .from("contratacoes")
     .update({
-      token: gerarToken(),
+      token: novoToken,
       token_expira_em: prazoLink(),
     })
     .eq("id", id)
     .eq("tenant_id", session.activeTenant.id)
-    .in("status", ["proposta_enviada", "aceite_recebido", "expirada"]);
+    .in("status", ["proposta_enviada", "aceite_recebido", "expirada"])
+    .select("id, nome, email, cargo, token")
+    .single();
 
-  if (error) {
-    console.error("[rh.contratacao.renovar_link]", error.message);
+  if (error || !atualizada) {
+    console.error("[rh.contratacao.renovar_link]", error?.message);
     return { ok: false, message: "Não foi possível renovar o link." };
+  }
+
+  const envio = await enviarPropostaContratacao({
+    destinatario: atualizada.email,
+    nome: atualizada.nome,
+    cargo: atualizada.cargo,
+    token: atualizada.token,
+    renovacao: true,
+  });
+
+  if (envio.ok) {
+    await supabase
+      .from("contratacoes")
+      .update({ email_proposta_message_id: envio.messageId })
+      .eq("id", id)
+      .eq("tenant_id", session.activeTenant.id);
   }
 
   await logAuditEvent({
@@ -209,9 +278,24 @@ export async function renovarLink(id: string): Promise<ActionResult> {
     tenantId: session.activeTenant.id,
     entidadeTipo: "contratacao",
     entidadeId: id,
+    metadata: {
+      email_reenviado: envio.ok,
+      resend_message_id: envio.ok ? envio.messageId : null,
+      email_erro: envio.ok ? null : envio.mensagem,
+    },
   });
 
   revalidatePath(`/rh/contratacoes/${id}`);
+
+  // Token já foi trocado. Se o email caiu, avisa o RH pra copiar manualmente —
+  // retorna ok=false pra forçar toast de erro, mesmo que o link esteja ok.
+  if (!envio.ok) {
+    return {
+      ok: false,
+      message: `Link renovado, mas o email não saiu: ${envio.mensagem}. Use o botão Copiar.`,
+    };
+  }
+
   return { ok: true, id };
 }
 

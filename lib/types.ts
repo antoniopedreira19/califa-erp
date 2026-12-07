@@ -5542,6 +5542,10 @@ export interface Contratacao {
   contrato_gerado_path: string | null;
   contrato_assinado_path: string | null;
 
+  // Rastreio Resend — id da última mensagem enviada ao candidato.
+  // Reenvio pelo "Renovar link" sobrescreve.
+  email_proposta_message_id: string | null;
+
   // Conversão
   virou_colaborador_id: string | null;
 }
