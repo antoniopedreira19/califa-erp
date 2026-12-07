@@ -77,6 +77,22 @@ const ORDENS: Record<"texto" | "data" | "valor", [string, string]> = {
   valor: ["Do menor para o maior", "Do maior para o menor"],
 };
 
+/** "contém “som”", "PPs, Avulsos", "exceto Pago", "de 1.000,00 até 5.000,00". */
+function descreverFiltro(f: FiltroDaColuna): string {
+  const nome = (v: string) => v.replace(/^\u0001/, "");
+  const lista = (vs: string[]) =>
+    vs.length <= 3 ? vs.map(nome).join(", ") : `${vs.slice(0, 3).map(nome).join(", ")} e mais ${vs.length - 3}`;
+  const num = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const partes: string[] = [];
+  if (f.busca.trim()) partes.push(`contém “${f.busca.trim()}”`);
+  if (f.marcados) partes.push(f.marcados.length ? lista(f.marcados) : "nenhum valor");
+  if (f.desmarcados && f.desmarcados.length) partes.push(`exceto ${lista(f.desmarcados)}`);
+  if (f.de !== null && f.ate !== null) partes.push(`de ${num(f.de)} até ${num(f.ate)}`);
+  else if (f.de !== null) partes.push(`a partir de ${num(f.de)}`);
+  else if (f.ate !== null) partes.push(`até ${num(f.ate)}`);
+  return partes.join(" · ");
+}
+
 export function FiltroDeColuna({
   rotulo,
   tipo,
@@ -661,6 +677,21 @@ export function useFiltrosDeColuna<L>(
     /** Algum título filtra ou ordena: é quando a barra aparece. */
     ativo: filtrando || ordenacao !== null,
     ordenacao,
+    /** Os filtros e a ordem dos títulos em texto (o resumo da exportação). */
+    emTexto: {
+      filtros: colunas
+        .filter((c) => filtroAtivo(filtros[c.chave]))
+        .map((c) => ({ rotulo: c.rotulo, valor: descreverFiltro(filtros[c.chave]!) })),
+      ordem: ordenacao
+        ? (() => {
+            const c = colunas.find((x) => x.chave === ordenacao.coluna);
+            if (!c) return null;
+            const [asc, desc] = ORDENS[c.tipo];
+            const t = (ordenacao.direcao === "asc" ? asc : desc).replace(/^Ordenar /, "");
+            return `${c.rotulo}, ${t.charAt(0).toLowerCase()}${t.slice(1)}`;
+          })()
+        : null,
+    },
     titulo,
     limpar,
     definir,

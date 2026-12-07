@@ -100,6 +100,9 @@ import {
   paraOLoteAPagar,
 } from "../conciliacao/alvos-da-baixa";
 import { ExportarRemessaCnabDialog } from "./remessa-cnab-dialog";
+import { ExportarXlsxDialog, type Abrangencia } from "./exportar-xlsx-dialog";
+import { detalhesParaExportar } from "./actions-exportar-xlsx";
+import type { FiltroDaExportacao } from "./_exportar-contas-a-pagar-xlsx";
 
 // ---------------------------------------------------------------------------
 // Tipo da linha
@@ -425,6 +428,22 @@ interface Props {
   /** Os títulos pagos no cartão: ficam na lista como "No cartão", com a
    *  fatura em que entraram (decisão 195), fora das somas do caixa. */
   pagosNoCartao: TituloRow[];
+  /** O seletor de empresas do cabeçalho em texto ("Todas as empresas",
+   *  "Hitlab, CCH"): entra no resumo do Exportar XLSX. */
+  empresasDoFiltro: string;
+}
+
+const ROTULO_DO_STATUS_FILTRO: Record<StatusFiltro, string> = {
+  a_pagar: "A pagar",
+  parcial: "Parciais",
+  aguardando_prestacao: "Aguardando prestação",
+  pago: "Pagos",
+  todos: "Todos",
+};
+
+function dataCurta(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
 }
 
 export function TitulosPagarList({
@@ -451,6 +470,7 @@ export function TitulosPagarList({
   nomesDasEmpresas,
   extras,
   pagosNoCartao,
+  empresasDoFiltro,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
@@ -839,6 +859,48 @@ export function TitulosPagarList({
       }
     : null;
 
+  // Exportar XLSX: os filtros de agora, em texto, para o modal e para a aba
+  // "Sobre a exportação" do arquivo. Os quatro do topo sempre; período,
+  // títulos das colunas e ordem só quando valem.
+  const filtrosDaExportacao: FiltroDaExportacao[] = [
+    { rotulo: "Empresa", valor: empresasDoFiltro },
+    { rotulo: "Aba", valor: "Títulos a Pagar" },
+    { rotulo: "Status", valor: ROTULO_DO_STATUS_FILTRO[statusFiltro] },
+    { rotulo: "Origem", valor: CHIP_ORIGEM.find((c) => c.key === filtroOrigem)?.label ?? "Todas as origens" },
+    { rotulo: "Busca", valor: busca.trim() ? `“${busca.trim()}”` : "Nenhuma" },
+    ...(mostraPeriodo && (dataDe || dataAte)
+      ? [{
+          rotulo: "Pago em",
+          valor: dataDe && dataAte ? `${dataCurta(dataDe)} a ${dataCurta(dataAte)}` : dataDe ? `a partir de ${dataCurta(dataDe)}` : `até ${dataCurta(dataAte)}`,
+        }]
+      : []),
+    ...colunas.emTexto.filtros.map((f) => ({ rotulo: `Coluna ${f.rotulo}`, valor: f.valor })),
+    { rotulo: "Ordem", valor: colunas.emTexto.ordem ?? "A da tela (urgentes primeiro, depois a data)" },
+  ];
+
+  async function exportarXlsx(abrangencia: Abrangencia) {
+    const linhas =
+      abrangencia === "marcados"
+        ? selecionadosRows.map((r) => linhaAPagar(r, contexto))
+        : filtrados;
+    const res = await detalhesParaExportar(linhas.map((l) => l.chave));
+    if (!res.ok) throw new Error(res.erro);
+    const mod = await import("./_exportar-contas-a-pagar-xlsx");
+    const { arquivo, nome } = await mod.montarPlanilhaDeContasAPagar({
+      linhas,
+      detalhes: res.detalhes,
+      retencaoDaAprovacao: extras.retencaoDaAprovacao,
+      filtros:
+        abrangencia === "marcados"
+          ? [{ rotulo: "Seleção", valor: `${linhas.length} ${linhas.length === 1 ? "título marcado" : "títulos marcados"} na lista` }]
+          : filtrosDaExportacao,
+      hoje,
+      quem: res.quem,
+    });
+    mod.baixarArquivo(arquivo, nome);
+    setToast(`Planilha exportada: ${nome}`);
+  }
+
   return (
     <div className="space-y-4">
       {/* Linha 1: Status (esquerda) + botões de ação (direita extrema). */}
@@ -878,8 +940,16 @@ export function TitulosPagarList({
           />
         </div>
 
+        <div className="flex items-center gap-2">
+          {/* Exportar XLSX: em todos os status, inclusive Pagos. */}
+          <ExportarXlsxDialog
+            totalFiltrados={filtrados.length}
+            totalMarcados={selecionadosRows.length}
+            filtros={filtrosDaExportacao}
+            onExportar={exportarXlsx}
+          />
         {statusFiltro !== "pago" && (
-          <div className="flex items-center gap-2">
+          <>
             {exportarRemessaBotao}
             <ContaAvulsaDrawer
               mode="criar"
@@ -908,8 +978,9 @@ export function TitulosPagarList({
                 </button>
               }
             />
-          </div>
+          </>
         )}
+        </div>
       </div>
 
       {/* Linha 2: busca (esquerda) + filtros de origem (após a busca). */}

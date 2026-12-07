@@ -1050,6 +1050,13 @@ export default async function PedidosCompraFinanceiroPage({
               canGerarRemessa={canGerarRemessa}
               cnabEmpresas={empresasPresentesNaRemessa}
               cnabRegionais={regionaisPresentesNaRemessa}
+              empresasDoFiltro={
+                // O seletor do cabeçalho em texto, para o resumo do
+                // Exportar XLSX (decisão 298).
+                empresasDeFora.length === 0 || activeEmpresasEfetivas.length === 0
+                  ? "Todas as empresas"
+                  : activeEmpresasEfetivas.map((e) => e.nome_fantasia ?? e.razao_social).join(", ")
+              }
             />
           }
           titulosAPagarCount={titulosAPagarCount}

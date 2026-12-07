@@ -9699,3 +9699,22 @@ valor sem o save.
   por regional numa linha por documento passou a levar a descrição
   (`fluxo-caixa-view.tsx`). O rateio continua juntando: ele repete a
   descrição do documento.
+
+## ⚠️ Nota de 2026-12-07 — Exportar XLSX na aba Títulos a Pagar (decisão 298)
+
+A aba Títulos a Pagar ganhou o botão **Exportar XLSX** na barra de cima. Ele aparece em todos os status, inclusive Pagos, e abre um modal que confirma a quantidade e os filtros. Com títulos marcados, o modal oferece "Só os marcados".
+
+O arquivo traz as linhas da tela, na ordem da tela, com 62 colunas: identificação, datas, valores e retenções, vínculos, fornecedor, pagamento e auditoria. A aba "Sobre a exportação" registra os filtros e os totais. O Saldo em aberto leva o estorno de verba negativo e bate com o "Em aberto".
+
+**Arquivos:**
+- `exportar-xlsx-dialog.tsx`: o botão e o modal.
+- `_exportar-contas-a-pagar-xlsx.ts`: as colunas e o arquivo.
+- `actions-exportar-xlsx.ts`: a Server Action, só leitura.
+
+**Mudanças em arquivos que já existiam:**
+- `titulos-pagar-list.tsx`: monta o resumo dos filtros e chama a exportação.
+- `page.tsx`: passa a empresa do cabeçalho em texto.
+- `components/ui/filtro-de-coluna.tsx`: o hook passa a devolver `emTexto`, com os filtros e a ordem dos títulos em texto.
+- `lib/auth/audit.ts`: evento `contas_pagar.exportada_xlsx`.
+
+O "Exportar planilha" da barra de seleção (Antonio, 03/12) não mudou. Ver a [298](../decisions/298-exportar-xlsx-contas-a-pagar.md).
