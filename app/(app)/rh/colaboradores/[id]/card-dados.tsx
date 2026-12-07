@@ -247,8 +247,7 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendenc
                 placeholder="Selecione a data"
               />
               <p className="text-xs text-muted-foreground mt-1">
-                A partir de {formatarData(dataAdmissao)} (admissão). Use
-                data futura pra registrar aviso prévio.
+                A partir de {formatarData(dataAdmissao)} (admissão).
               </p>
             </div>
 
