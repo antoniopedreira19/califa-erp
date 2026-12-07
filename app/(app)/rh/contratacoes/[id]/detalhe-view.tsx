@@ -493,8 +493,9 @@ function AcoesContextuais({
           Próximo passo: enviar proposta
         </h3>
         <p className="mt-1 text-sm text-california-red/80">
-          Ao enviar, um link único é gerado. Copie e mande ao candidato por
-          e-mail ou WhatsApp.
+          Ao enviar, geramos um link único e mandamos automaticamente para o
+          e-mail do candidato. Se quiser reforçar por WhatsApp, use o botão
+          Copiar depois.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button
