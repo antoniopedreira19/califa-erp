@@ -308,22 +308,100 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   const usados = new Set<string>();
   const lancUsados = new Set<string>();
   const res: ResultadoDoMotor<M>[] = movimentos.map((m) => ({ mov: m, estado: "sem_par", candidatos: [] }));
-  const venc = (t: TituloDoMotor) => somaDias(t.vencimento, deslocamento);
-  const forma = (m: MovimentoDoMotor) => formaDoHistorico(m.historico);
+
+  // Pré-computações (04/12/2026, a lentidão da Conciliação automática): o
+  // motor roda ~O(N×M) por passo, e cada par chamava `somaDias`, `cents`,
+  // `normalizar`, `cnpjDoHistorico` de novo. Aqui, uma vez por item.
+  type TituloPronto = {
+    t: TituloDoMotor;
+    vencISO: string;
+    vencLegalISO: string;
+    centsLiquido: number;
+    centsValor: number;
+    cnpjLimpo: string | null;
+    entra: boolean;
+  };
+  const titulosProntos: TituloPronto[] = titulos.map((t) => ({
+    t,
+    vencISO: somaDias(t.vencimento, deslocamento),
+    vencLegalISO: somaDias(t.vencOrig ?? t.vencimento, deslocamento),
+    centsLiquido: cents(t.liquido),
+    centsValor: cents(t.valor),
+    cnpjLimpo: t.cnpj ? t.cnpj.replace(/\D/g, "") : null,
+    entra: t.lado === "receber" || !!t.entra,
+  }));
+  const porT = new Map<TituloDoMotor, TituloPronto>(titulosProntos.map((tp) => [tp.t, tp]));
+
+  type MovPronto = {
+    centsValor: number;
+    sinal: number;
+    forma: FormaDoHistorico;
+    historicoNormalizado: string;
+    cnpjDoHistorico: string | null;
+  };
+  const movPronto = new Map<ResultadoDoMotor<M>, MovPronto>();
+  for (const r of res) {
+    movPronto.set(r, {
+      centsValor: cents(r.mov.valor),
+      sinal: Math.sign(r.mov.valor),
+      forma: formaDoHistorico(r.mov.historico),
+      historicoNormalizado: normalizar(r.mov.historico),
+      cnpjDoHistorico: cnpjDoHistorico(r.mov.historico),
+    });
+  }
+
+  type LancPronto = { l: LancamentoDoMotor; dataISO: string; centsValor: number; sinal: number };
+  const lancsProntos: LancPronto[] = lancamentos.map((l) => ({
+    l,
+    dataISO: somaDias(l.data, deslocamento),
+    centsValor: cents(l.valor),
+    sinal: Math.sign(l.valor),
+  }));
+  // Índice por (data, sinal, cents) para o passo 1 (ja_lancado).
+  const lancsPorChave = new Map<string, LancPronto[]>();
+  // Índice por (data, sinal) para o passo 1b (divergência): range match, sem
+  // dar pra usar `cents` na chave.
+  const lancsPorDataSinal = new Map<string, LancPronto[]>();
+  for (const lp of lancsProntos) {
+    const k1 = `${lp.dataISO}|${lp.sinal}|${lp.centsValor}`;
+    (lancsPorChave.get(k1) ?? lancsPorChave.set(k1, []).get(k1)!).push(lp);
+    const k2 = `${lp.dataISO}|${lp.sinal}`;
+    (lancsPorDataSinal.get(k2) ?? lancsPorDataSinal.set(k2, []).get(k2)!).push(lp);
+  }
+
+  // Índice de remessas já baixadas por (data, sinal, cents) para o passo 1c.
+  // Saída sempre: as remessas baixadas vêm negativas.
+  const remessasPorChave = new Map<string, Array<RemessaBaixadaDoMotor & { dataISO: string }>>();
+  for (const g of remessasBaixadas) {
+    const dataISO = somaDias(g.data, deslocamento);
+    const k = `${dataISO}|${Math.sign(g.valor)}|${cents(g.valor)}`;
+    const arr = remessasPorChave.get(k) ?? remessasPorChave.set(k, []).get(k)!;
+    arr.push(Object.assign(g, { dataISO }));
+  }
+
+  // Índice de movimentos negativos por (data, cents) para o passo 2.
+  const resNegPorChave = new Map<string, Array<ResultadoDoMotor<M>>>();
+  for (const r of res) {
+    if (r.mov.valor >= 0) continue;
+    const aux = movPronto.get(r)!;
+    const k = `${r.mov.data}|${aux.centsValor}`;
+    (resNegPorChave.get(k) ?? resNegPorChave.set(k, []).get(k)!).push(r);
+  }
+
+  // Regras com o padrão já normalizado: evita normalizar por movimento × regra.
+  const regrasProntas = regras.map((g) => ({ g, padraoNormalizado: normalizar(g.padrao) }));
 
   // 1. Já lançado: a baixa feita à mão que bate.
   res.forEach((r) => {
-    const l = lancamentos.find(
-      (l) =>
-        !lancUsados.has(l.id) &&
-        cents(l.valor) === cents(r.mov.valor) &&
-        Math.sign(l.valor) === Math.sign(r.mov.valor) &&
-        diasEntre(somaDias(l.data, deslocamento), r.mov.data) === 0,
-    );
-    if (l) {
-      lancUsados.add(l.id);
+    const aux = movPronto.get(r)!;
+    const k = `${r.mov.data}|${aux.sinal}|${aux.centsValor}`;
+    const cands = lancsPorChave.get(k);
+    if (!cands) return;
+    const lp = cands.find((x) => !lancUsados.has(x.l.id));
+    if (lp) {
+      lancUsados.add(lp.l.id);
       r.estado = "ja_lancado";
-      r.lancamento = l;
+      r.lancamento = lp.l;
       r.confianca = "alta";
       r.motivo = "Já está no extrato do sistema, lançado à mão. Conciliar só liga as duas linhas.";
     }
@@ -333,12 +411,11 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   //     mesmo dia somam a linha centavo a centavo, e nenhuma casou sozinha.
   res.forEach((r) => {
     if (r.estado !== "sem_par" || r.mov.valor >= 0) return;
-    const g = remessasBaixadas.find(
-      (g) =>
-        g.membros.every((id) => !lancUsados.has(id)) &&
-        cents(g.valor) === cents(r.mov.valor) &&
-        diasEntre(somaDias(g.data, deslocamento), r.mov.data) === 0,
-    );
+    const aux = movPronto.get(r)!;
+    const k = `${r.mov.data}|${aux.sinal}|${aux.centsValor}`;
+    const cands = remessasPorChave.get(k);
+    if (!cands) return;
+    const g = cands.find((x) => x.membros.every((id) => !lancUsados.has(id)));
     if (g) {
       g.membros.forEach((id) => lancUsados.add(id));
       r.estado = "ja_lancado";
@@ -354,15 +431,19 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   //     mais, dígito trocado). Até R$ 1 ou 1%, na mesma direção, até 3 dias.
   res.forEach((r) => {
     if (r.estado !== "sem_par") return;
-    const l = lancamentos.find(
-      (l) =>
-        !lancUsados.has(l.id) &&
-        Math.sign(l.valor) === Math.sign(r.mov.valor) &&
-        cents(l.valor) !== cents(r.mov.valor) &&
-        Math.abs(Math.abs(l.valor) - Math.abs(r.mov.valor)) <= Math.max(1, Math.abs(r.mov.valor) * 0.01) &&
-        diasEntre(somaDias(l.data, deslocamento), r.mov.data) === 0,
+    const aux = movPronto.get(r)!;
+    const cands = lancsPorDataSinal.get(`${r.mov.data}|${aux.sinal}`);
+    if (!cands) return;
+    const absMov = Math.abs(r.mov.valor);
+    const tolerancia = Math.max(1, absMov * 0.01);
+    const lp = cands.find(
+      (x) =>
+        !lancUsados.has(x.l.id) &&
+        x.centsValor !== aux.centsValor &&
+        Math.abs(Math.abs(x.l.valor) - absMov) <= tolerancia,
     );
-    if (l) {
+    if (lp) {
+      const l = lp.l;
       lancUsados.add(l.id);
       r.estado = "divergencia";
       r.lancamento = l;
@@ -374,13 +455,14 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
 
   // 2. Saiu e voltou: a devolução e a saída de mesmo valor no mesmo dia.
   res.forEach((r) => {
-    if (r.estado !== "sem_par" || forma(r.mov) !== "devolucao") return;
-    const outro = res.find(
-      (o) =>
-        o !== r && o.estado === "sem_par" && cents(o.mov.valor) === cents(r.mov.valor) && o.mov.valor < 0 && o.mov.data === r.mov.data,
-    );
+    if (r.estado !== "sem_par") return;
+    const aux = movPronto.get(r)!;
+    if (aux.forma !== "devolucao") return;
+    const cands = resNegPorChave.get(`${r.mov.data}|${aux.centsValor}`);
+    if (!cands) return;
+    const outro = cands.find((o) => o !== r && o.estado === "sem_par");
     if (outro) {
-      const t = titulos.find((t) => !usados.has(t.id) && t.lado === "pagar" && cents(t.liquido) === cents(r.mov.valor));
+      const t = titulosProntos.find((tp) => !usados.has(tp.t.id) && tp.t.lado === "pagar" && tp.centsLiquido === aux.centsValor)?.t;
       r.estado = outro.estado = "par";
       r.par = outro;
       outro.par = r;
@@ -397,12 +479,13 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   //     pagamento de título, mesmo quando algum título tem o mesmo valor.
   res.forEach((r) => {
     if (r.estado !== "sem_par") return;
-    const regra = regras.find((g) => normalizar(r.mov.historico).startsWith(normalizar(g.padrao)));
-    if (regra) {
+    const aux = movPronto.get(r)!;
+    const rp = regrasProntas.find((x) => aux.historicoNormalizado.startsWith(x.padraoNormalizado));
+    if (rp) {
       r.estado = "regra";
-      r.regra = regra;
+      r.regra = rp.g;
       r.confianca = "alta";
-      r.motivo = `Regra "${regra.padrao}…" → ${regra.centro}. Criada em ${regra.criadaEm}, usada ${regra.usos} ${regra.usos === 1 ? "vez" : "vezes"}.`;
+      r.motivo = `Regra "${rp.g.padrao}…" → ${rp.g.centro}. Criada em ${rp.g.criadaEm}, usada ${rp.g.usos} ${rp.g.usos === 1 ? "vez" : "vezes"}.`;
     }
   });
 
@@ -417,32 +500,36 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   const guardado = (t: TituloDoMotor) => !!t.loteId && lotesNaLinha.has(t.loteId);
 
   // 3. O título pelo valor exato.
-  const pontuar = (m: MovimentoDoMotor, t: TituloDoMotor) => {
+  const pontuar = (m: MovimentoDoMotor, tp: TituloPronto, aux: MovPronto) => {
     let s = 60;
-    const d = Math.abs(diasEntre(venc(t), m.data));
+    const d = Math.abs(diasEntre(tp.vencISO, m.data));
     s += d === 0 ? 20 : d <= 3 ? 15 : d <= 7 ? 5 : d > 20 ? -25 : 0;
-    const f = forma(m);
-    if (t.forma && (t.forma === f || (f === "boleto" && t.forma === "guia"))) s += 10;
-    const cnpj = cnpjDoHistorico(m.historico);
-    if (cnpj && t.cnpj && cnpj === t.cnpj.replace(/\D/g, "")) s += 30;
+    if (tp.t.forma && (tp.t.forma === aux.forma || (aux.forma === "boleto" && tp.t.forma === "guia"))) s += 10;
+    if (aux.cnpjDoHistorico && tp.cnpjLimpo && aux.cnpjDoHistorico === tp.cnpjLimpo) s += 30;
     return s;
   };
-  const compativel = (m: MovimentoDoMotor, t: TituloDoMotor) =>
-    m.valor < 0 ? t.lado !== "receber" && !t.entra : t.lado === "receber" || !!t.entra;
 
   const pendentes = res.filter((r) => r.estado === "sem_par");
   const pares: Array<{ r: ResultadoDoMotor<M>; t: TituloDoMotor; s: number }> = [];
+  // O loop interno mantém a ordem global dos títulos (o sort depois é
+  // estável): o resultado em empates é bit-idêntico ao do protótipo. Só o
+  // conteúdo da iteração é mais barato — `vencISO`, `centsLiquido`, `cnpjLimpo`
+  // e as auxiliares do movimento estão prontos.
   pendentes.forEach((r) => {
-    titulos.forEach((t) => {
-      if (guardado(t) || !compativel(r.mov, t)) return;
-      if (cents(t.liquido) === cents(r.mov.valor) && venc(t) === r.mov.data) {
-        pares.push({ r, t, s: pontuar(r.mov, t) });
+    const aux = movPronto.get(r)!;
+    titulosProntos.forEach((tp) => {
+      const t = tp.t;
+      if (guardado(t)) return;
+      // compativel(m, t)
+      if (r.mov.valor < 0 ? tp.entra : !tp.entra) return;
+      if (tp.centsLiquido === aux.centsValor && tp.vencISO === r.mov.data) {
+        pares.push({ r, t, s: pontuar(r.mov, tp, aux) });
         return;
       }
       // O custo fixo (decisão 272): a janela em volta do vencimento, a conta
       // que varia e o débito automático.
-      const fixo = t.custoFixo ? reconhecerCustoFixo(t.custoFixo, r.mov, venc(t), Math.abs(t.liquido)) : null;
-      if (fixo) pares.push({ r, t, s: pontuar(r.mov, t) + fixo.bonus });
+      const fixo = t.custoFixo ? reconhecerCustoFixo(t.custoFixo, r.mov, tp.vencISO, Math.abs(t.liquido)) : null;
+      if (fixo) pares.push({ r, t, s: pontuar(r.mov, tp, aux) + fixo.bonus });
     });
   });
   pares.sort((a, b) => b.s - a.s);
@@ -457,14 +544,16 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   res.forEach((r) => {
     if (r.estado !== "sugestao" || !r.titulo) return;
     const titulo = r.titulo;
+    const tp = porT.get(titulo)!;
+    const aux = movPronto.get(r)!;
     const pontos = r.pontos ?? 0;
     // Vários títulos do mesmo valor: a escolha é pela data, e pede conferência.
     const mesmos = r.candidatos.filter((c) => c.t.id !== titulo.id && c.s >= pontos - 5).length;
     r.empate = mesmos;
     // O custo fixo fora do dia exato: a frase diz por que ele foi sugerido.
     const fixo =
-      titulo.custoFixo && !(cents(titulo.liquido) === cents(r.mov.valor) && venc(titulo) === r.mov.data)
-        ? reconhecerCustoFixo(titulo.custoFixo, r.mov, venc(titulo), Math.abs(titulo.liquido))
+      titulo.custoFixo && !(tp.centsLiquido === aux.centsValor && tp.vencISO === r.mov.data)
+        ? reconhecerCustoFixo(titulo.custoFixo, r.mov, tp.vencISO, Math.abs(titulo.liquido))
         : null;
     if (fixo) {
       r.confianca = fixo.valorIgual && !mesmos ? "alta" : "media";
@@ -472,12 +561,11 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
       return;
     }
     r.confianca = pontos >= 90 && !mesmos ? "alta" : pontos >= 75 ? "media" : "baixa";
-    const cnpj = cnpjDoHistorico(r.mov.historico);
-    const d = Math.abs(diasEntre(venc(titulo), r.mov.data));
+    const d = Math.abs(diasEntre(tp.vencISO, r.mov.data));
     r.motivo = [
       "valor exato",
       titulo.retencao ? "pelo líquido, depois da retenção" : null,
-      cnpj && titulo.cnpj && cnpj === titulo.cnpj.replace(/\D/g, "") ? "CNPJ do histórico é o do cliente" : null,
+      aux.cnpjDoHistorico && tp.cnpjLimpo && aux.cnpjDoHistorico === tp.cnpjLimpo ? "CNPJ do histórico é o do cliente" : null,
       d === 0 ? "mesma data" : d === 1 ? "1 dia de diferença" : `${d} dias de diferença`,
       mesmos ? `há ${mesmos + 1} títulos de ${fmt(r.mov.valor)} — confira o fornecedor` : null,
     ]
@@ -491,7 +579,7 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   const iguais = new Map<string, ResultadoDoMotor<M>[]>();
   res.forEach((r) => {
     if (r.estado !== "sugestao" || !r.empate) return;
-    const k = `${r.mov.data}|${cents(r.mov.valor)}`;
+    const k = `${r.mov.data}|${movPronto.get(r)!.centsValor}`;
     iguais.set(k, [...(iguais.get(k) ?? []), r]);
   });
   iguais.forEach((linhas) => {
@@ -509,31 +597,52 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
     });
   });
 
+  // Índice de títulos por (vencISO, entra): os passos 3b, 4b e 5 só olham
+  // títulos vencendo exatamente no dia da linha do banco, e no lado certo do
+  // sinal. Pré-indexar derruba a varredura total.
+  const titulosPorVencEntra = new Map<string, TituloPronto[]>();
+  for (const tp of titulosProntos) {
+    const k = `${tp.vencISO}|${tp.entra ? 1 : 0}`;
+    (titulosPorVencEntra.get(k) ?? titulosPorVencEntra.set(k, []).get(k)!).push(tp);
+  }
+
   // 3b. Retenção na fonte: o banco tem menos que a nota, e a diferença bate
   //     com as retenções de sempre. Só para título sem retenção combinada na
   //     aprovação. Não concilia sozinho: a baixa abre com a retenção.
   res.forEach((r) => {
     if (r.estado !== "sem_par") return;
-    for (const t of titulos) {
-      if (usados.has(t.id) || guardado(t) || (t.retencao ?? 0) > 0 || !compativel(r.mov, t)) continue;
-      if (venc(t) !== r.mov.data) continue;
-      const combo = RETENCOES_COMUNS.find((c) => Math.abs(liquidoCom(t.valor, c.aliquotas) - Math.abs(r.mov.valor)) <= 0.01);
+    const aux = movPronto.get(r)!;
+    const entra = r.mov.valor >= 0;
+    const cands = titulosPorVencEntra.get(`${r.mov.data}|${entra ? 1 : 0}`);
+    if (!cands) return;
+    const abs = Math.abs(r.mov.valor);
+    for (const tp of cands) {
+      const t = tp.t;
+      if (usados.has(t.id) || guardado(t) || (t.retencao ?? 0) > 0) continue;
+      const combo = RETENCOES_COMUNS.find((c) => Math.abs(liquidoCom(t.valor, c.aliquotas) - abs) <= 0.01);
       if (!combo) continue;
       usados.add(t.id);
       r.estado = "diferenca";
       r.titulo = t;
       r.confianca = "media";
-      r.retencaoSugerida = valoresRetidos(t.valor, combo.aliquotas, Math.abs(r.mov.valor));
+      r.retencaoSugerida = valoresRetidos(t.valor, combo.aliquotas, abs);
       r.retencaoAliquotas = combo.aliquotas;
-      r.motivo = `O banco tem ${fmt(t.valor - Math.abs(r.mov.valor))} a menos que o título: bate com ${combo.nome} retidos na fonte.`;
+      r.motivo = `O banco tem ${fmt(t.valor - abs)} a menos que o título: bate com ${combo.nome} retidos na fonte.`;
       break;
     }
   });
 
   // 4. Lote: uma linha de saída do banco = a remessa (a folha).
+  const lotesPorCents = new Map<number, LoteDoMotor[]>();
+  for (const l of lotes) {
+    const c = cents(l.total);
+    (lotesPorCents.get(c) ?? lotesPorCents.set(c, []).get(c)!).push(l);
+  }
   res.forEach((r) => {
     if (r.estado !== "sem_par" || r.mov.valor >= 0) return;
-    const lote = lotes.find((l) => cents(l.total) === cents(r.mov.valor) && l.titulos.every((t) => !usados.has(t.id)));
+    const cands = lotesPorCents.get(movPronto.get(r)!.centsValor);
+    if (!cands) return;
+    const lote = cands.find((l) => l.titulos.every((t) => !usados.has(t.id)));
     if (lote) {
       r.estado = "soma";
       r.lote = lote;
@@ -548,15 +657,19 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   //     uma: média.
   res.forEach((r) => {
     if (r.estado !== "sem_par") return;
-    const cnpj = cnpjDoHistorico(r.mov.historico);
-    const alvo = cents(r.mov.valor);
+    const aux = movPronto.get(r)!;
+    const alvo = aux.centsValor;
+    const cnpj = aux.cnpjDoHistorico;
+    const entra = r.mov.valor >= 0;
+    const cands = titulosPorVencEntra.get(`${r.mov.data}|${entra ? 1 : 0}`);
+    if (!cands) return;
     const porContraparte = new Map<string, TituloDoMotor[]>();
-    titulos.forEach((t) => {
-      if (usados.has(t.id) || guardado(t) || !compativel(r.mov, t) || cents(t.liquido) >= alvo) return;
-      if (venc(t) !== r.mov.data) return;
-      if (cnpj && t.cnpj && t.cnpj.replace(/\D/g, "") !== cnpj) return;
+    for (const tp of cands) {
+      const t = tp.t;
+      if (usados.has(t.id) || guardado(t) || tp.centsLiquido >= alvo) continue;
+      if (cnpj && tp.cnpjLimpo && tp.cnpjLimpo !== cnpj) continue;
       porContraparte.set(t.contraparte, [...(porContraparte.get(t.contraparte) ?? []), t]);
-    });
+    }
     const achadas: TituloDoMotor[][] = [];
     porContraparte.forEach((ts) => {
       const busca = (ini: number, escolhidos: TituloDoMotor[], soma: number): void => {
@@ -565,7 +678,7 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
           return;
         }
         if (escolhidos.length === 6 || soma >= alvo) return;
-        for (let i = ini; i < ts.length; i++) busca(i + 1, [...escolhidos, ts[i]], soma + cents(ts[i].liquido));
+        for (let i = ini; i < ts.length; i++) busca(i + 1, [...escolhidos, ts[i]], soma + porT.get(ts[i])!.centsLiquido);
       };
       busca(0, [], 0);
     });
@@ -582,26 +695,30 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
   //    de imposto paga em atraso (até 25%, até 60 dias do vencimento da
   //    guia). Só quando o banco diz que foi boleto ou guia.
   res.forEach((r) => {
-    if (r.estado !== "sem_par" || r.mov.valor > 0 || forma(r.mov) !== "boleto") return;
-    const cabe = (t: TituloDoMotor) => {
-      if (venc(t) !== r.mov.data) return false;
+    const aux = movPronto.get(r)!;
+    if (r.estado !== "sem_par" || r.mov.valor > 0 || aux.forma !== "boleto") return;
+    // Saída: entra === false.
+    const cands = titulosPorVencEntra.get(`${r.mov.data}|0`);
+    if (!cands) return;
+    const cabe = (tp: TituloPronto) => {
+      const t = tp.t;
       if (t.lado !== "imposto" && (t.forma !== "boleto" || t.origem === "fatura")) return false;
-      const dif = cents(r.mov.valor) - cents(t.liquido);
+      const dif = aux.centsValor - tp.centsLiquido;
       if (dif <= 0) return false;
-      const vencLegal = somaDias(t.vencOrig ?? t.vencimento, deslocamento);
-      if (t.lado === "imposto" && r.mov.data > vencLegal) {
-        return dif <= cents(t.liquido) * 0.25 && diasEntre(vencLegal, r.mov.data) <= 60;
+      if (t.lado === "imposto" && r.mov.data > tp.vencLegalISO) {
+        return dif <= tp.centsLiquido * 0.25 && diasEntre(tp.vencLegalISO, r.mov.data) <= 60;
       }
-      return dif <= cents(t.liquido) * 0.03 && Math.abs(diasEntre(venc(t), r.mov.data)) <= 10;
+      return dif <= tp.centsLiquido * 0.03 && Math.abs(diasEntre(tp.vencISO, r.mov.data)) <= 10;
     };
-    const t = titulos.find((t) => !usados.has(t.id) && !guardado(t) && compativel(r.mov, t) && cabe(t));
-    if (t) {
+    const tp = cands.find((x) => !usados.has(x.t.id) && !guardado(x.t) && cabe(x));
+    if (tp) {
+      const t = tp.t;
       usados.add(t.id);
       r.estado = "diferenca";
       r.titulo = t;
       r.diferenca = r2(Math.abs(r.mov.valor) - t.liquido);
       r.confianca = "media";
-      const atraso = diasEntre(somaDias(t.vencOrig ?? t.vencimento, deslocamento), r.mov.data);
+      const atraso = diasEntre(tp.vencLegalISO, r.mov.data);
       r.motivo =
         t.lado === "imposto"
           ? `Guia paga ${atraso} ${atraso === 1 ? "dia" : "dias"} depois do vencimento: os ${fmt(r.diferenca)} a mais entram como multa e juros (11 · Despesa com Juros).`

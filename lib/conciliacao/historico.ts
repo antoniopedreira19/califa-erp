@@ -87,47 +87,75 @@ export function casarComHistorico<M extends Movimento>(
   historico: HistoricoDoMotor[],
   opcoes: { soNoDia?: boolean; janela?: number; semLimiteDeAtraso?: boolean } = {},
 ): Map<M, HistoricoDoMotor[]> {
-  const livres = new Set(historico);
+  // 04/12/2026 (lentidão da Conciliação automática): o laço antigo iterava
+  // O(movimentos × historico) chamando `ehRetencao` e `favorecidoDe` por par
+  // — e cada um faz `normalize("NFD") + regex + toUpperCase`. Aqui, uma vez
+  // por linha do histórico, e os índices por cents e por data derrubam o
+  // custo do par.
+  type Pronto = { h: HistoricoDoMotor; centsValor: number; eh: boolean; fav: string | null; livre: boolean };
+  const prontos: Pronto[] = historico.map((h) => ({
+    h,
+    centsValor: cents(h.valor),
+    eh: ehRetencao(h),
+    fav: favorecidoDe(h),
+    livre: true,
+  }));
+  const porValor = new Map<number, Pronto[]>();
+  const porData = new Map<string, Pronto[]>();
+  for (const p of prontos) {
+    if (!p.eh) {
+      (porValor.get(p.centsValor) ?? porValor.set(p.centsValor, []).get(p.centsValor)!).push(p);
+    }
+    (porData.get(p.h.data) ?? porData.set(p.h.data, []).get(p.h.data)!).push(p);
+  }
   const pares = new Map<M, HistoricoDoMotor[]>();
   const ordenados = [...movimentos].sort((a, b) => a.data.localeCompare(b.data));
   const janela = opcoes.soNoDia ? 0 : (opcoes.janela ?? 5);
 
   // 1. Uma linha da cauda de mesmo valor, a mais perto.
   for (const m of ordenados) {
-    let melhor: HistoricoDoMotor | null = null;
-    for (const h of livres) {
-      if (ehRetencao(h) || cents(h.valor) !== cents(m.valor)) continue;
-      // Positivo: a linha do histórico é depois da do banco (pagou antes).
-      const dd = diasEntre(m.data, h.data);
+    const cands = porValor.get(cents(m.valor));
+    if (!cands) continue;
+    let melhor: Pronto | null = null;
+    let melhorD = Infinity;
+    for (const p of cands) {
+      if (!p.livre) continue;
+      const dd = diasEntre(m.data, p.h.data);
       if (dd > janela || (dd < -janela && !opcoes.semLimiteDeAtraso)) continue;
       const d = Math.abs(dd);
-      if (!melhor || d < Math.abs(diasEntre(m.data, melhor.data))) melhor = h;
+      if (d < melhorD) {
+        melhor = p;
+        melhorD = d;
+      }
     }
     if (melhor) {
-      livres.delete(melhor);
-      pares.set(m, [melhor]);
+      melhor.livre = false;
+      pares.set(m, [melhor.h]);
     }
   }
   if (opcoes.soNoDia) return pares;
 
   // 2. Várias linhas da cauda do mesmo dia e do mesmo favorecido que somam a
   //    linha do banco.
+  const porH = new Map<HistoricoDoMotor, Pronto>(prontos.map((p) => [p.h, p]));
   for (const m of ordenados) {
     if (pares.has(m)) continue;
     for (const d of [0, 1, -1, 2, -2, 3, -3]) {
       const dia = somaDias(m.data, d);
+      const doDia = porData.get(dia);
+      if (!doDia) continue;
       const porFavorecido = new Map<string, HistoricoDoMotor[]>();
       const retencoes = new Map<string, HistoricoDoMotor[]>();
-      for (const h of livres) {
-        if (h.data !== dia) continue;
-        const f = favorecidoDe(h);
+      for (const p of doDia) {
+        if (!p.livre) continue;
+        const f = p.fav;
         if (!f) continue;
-        if (ehRetencao(h)) {
-          if (m.valor > 0 && h.valor < 0) retencoes.set(f, [...(retencoes.get(f) ?? []), h]);
+        if (p.eh) {
+          if (m.valor > 0 && p.h.valor < 0) retencoes.set(f, [...(retencoes.get(f) ?? []), p.h]);
           continue;
         }
-        if (Math.sign(h.valor) !== Math.sign(m.valor)) continue;
-        porFavorecido.set(f, [...(porFavorecido.get(f) ?? []), h]);
+        if (Math.sign(p.h.valor) !== Math.sign(m.valor)) continue;
+        porFavorecido.set(f, [...(porFavorecido.get(f) ?? []), p.h]);
       }
       let achou: HistoricoDoMotor[] | null = null;
       for (const [f, doFavorecido] of porFavorecido) {
@@ -137,7 +165,10 @@ export function casarComHistorico<M extends Movimento>(
         if (achou) break;
       }
       if (achou) {
-        for (const h of achou) livres.delete(h);
+        for (const h of achou) {
+          const p = porH.get(h);
+          if (p) p.livre = false;
+        }
         pares.set(m, achou);
         break;
       }

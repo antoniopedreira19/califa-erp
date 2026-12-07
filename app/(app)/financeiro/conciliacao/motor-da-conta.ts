@@ -367,15 +367,20 @@ export function conciliarConta(
   // não vira baixa de um título do 4T de mesmo valor. A baixa feita à mão
   // (passo 1) continua na frente.
   const cauda = dados.historico ?? [];
-  const temBaixa = (m: MovimentoDaLinha) =>
-    dados.lancamentos.some((l) => Math.round(l.valor * 100) === Math.round(m.valor * 100) && l.data === m.data);
+  // 04/12/2026: temBaixa e daRegra rodavam O(movimentos × lançamentos) e
+  // O(movimentos × regras × tamanho do padrão) por renderização da aba. O
+  // índice e os padrões pré-normalizados derrubam para O(1) por movimento.
+  const lancsChave = new Set<string>();
+  for (const l of dados.lancamentos) lancsChave.add(`${l.data}|${Math.round(l.valor * 100)}`);
+  const temBaixa = (m: MovimentoDaLinha) => lancsChave.has(`${m.data}|${Math.round(m.valor * 100)}`);
   // A linha que uma regra do extrato descreve (a tarifa, a aplicação e o
   // resgate automáticos) é do banco, não de um job: em 27/10/2026 uma
   // aplicação de R$ 11.000 casou com dois pagamentos de um job do mesmo dia
   // que somavam o mesmo valor.
+  const padroesNorm = dados.regras.map((g) => normalizar(g.padrao));
   const daRegra = (m: MovimentoDaLinha) => {
     const h = normalizar(m.historico);
-    return dados.regras.some((g) => h.startsWith(normalizar(g.padrao)));
+    return padroesNorm.some((p) => h.startsWith(p));
   };
   const doDia = casarComHistorico(pendentes.filter((m) => !temBaixa(m) && !daRegra(m)), cauda, { soNoDia: true });
   const usadasDaCauda = new Set([...doDia.values()].flat());
