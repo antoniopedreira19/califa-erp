@@ -4,12 +4,14 @@ import {
   Container,
   Head,
   Html,
+  Img,
   Preview,
   Section,
   Text,
   Hr,
   Font,
 } from "@react-email/components";
+import { APP_URL } from "../remetentes";
 
 type Props = {
   preview: string;
@@ -46,7 +48,12 @@ export function BaseLayout({ preview, children }: Props) {
       <Body style={body}>
         <Container style={container}>
           <Section style={header}>
-            <Text style={headerText}>Agência California</Text>
+            <Img
+              src={`${APP_URL}/brand/logo-full.png`}
+              alt="Agência California"
+              height={40}
+              style={headerLogo}
+            />
           </Section>
 
           <Section style={content}>{children}</Section>
@@ -83,16 +90,16 @@ const container: React.CSSProperties = {
 };
 
 const header: React.CSSProperties = {
-  backgroundColor: "#E74B56",
-  padding: "20px 32px",
+  backgroundColor: "#FFFFFF",
+  padding: "24px 32px 20px 32px",
+  textAlign: "center" as const,
+  borderBottom: "3px solid #E74B56",
 };
 
-const headerText: React.CSSProperties = {
-  color: "#FFFFFF",
-  fontSize: "18px",
-  fontWeight: 600,
-  margin: 0,
-  letterSpacing: "-0.01em",
+const headerLogo: React.CSSProperties = {
+  display: "inline-block",
+  height: "40px",
+  width: "auto",
 };
 
 const content: React.CSSProperties = {

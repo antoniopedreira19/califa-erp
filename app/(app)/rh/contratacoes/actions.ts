@@ -173,11 +173,17 @@ export async function enviarProposta(id: string): Promise<ActionResult> {
     };
   }
 
+  // Gera token novo + prazo de 14 dias no momento do envio. Isso cobre
+  // rascunhos velhos (token já expirou enquanto ficou parado) e invalida
+  // qualquer link que tenha vazado entre a criação e o envio.
+  const tokenNovo = gerarToken();
+  const expiraEmNovo = prazoLink();
+
   const envio = await enviarPropostaContratacao({
     destinatario: contratacao.email,
     nome: contratacao.nome,
     cargo: contratacao.cargo,
-    token: contratacao.token,
+    token: tokenNovo,
   });
 
   if (!envio.ok) {
@@ -192,6 +198,8 @@ export async function enviarProposta(id: string): Promise<ActionResult> {
     .update({
       status: "proposta_enviada",
       proposta_enviada_em: new Date().toISOString(),
+      token: tokenNovo,
+      token_expira_em: expiraEmNovo,
       email_proposta_message_id: envio.messageId,
     })
     .eq("id", id)
