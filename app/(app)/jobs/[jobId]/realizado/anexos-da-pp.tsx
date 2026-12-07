@@ -1275,6 +1275,22 @@ function nomeSeguro(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
 }
 
+/**
+ * A falha do envio ao bucket, em português e com o que fazer (04/12/2026).
+ * "Failed to fetch" (Chrome; "Load failed" no Safari, "NetworkError…" no
+ * Firefox) é o navegador dizendo que o arquivo nem chegou ao Supabase: ele
+ * não conseguiu ler o arquivo (pasta da nuvem só online, aberto direto do
+ * WhatsApp ou do e-mail, alterado depois de escolhido) ou a conexão caiu.
+ * Uma cópia salva no computador resolve o primeiro caso. O motivo técnico
+ * segue no console.
+ */
+function mensagemDeFalhaNoEnvio(tecnica: string): string {
+  if (/failed to fetch|load failed|networkerror|network request failed/i.test(tecnica)) {
+    return "não foi possível enviar: salve uma cópia do arquivo no computador e anexe de novo";
+  }
+  return "falha no envio: tente anexar de novo";
+}
+
 /** Um arquivo da lista, salvo ou recém-anexado. */
 export interface AnexoEmEdicao {
   id: string;
@@ -1587,9 +1603,16 @@ export function useAnexosEmEdicao(
           const { error } = await supabase.storage
             .from(bucket)
             .upload(n.path, n.file!, { contentType: n.file!.type, upsert: false });
+          if (error) console.error("Envio do anexo ao bucket falhou:", n.nome, error);
           setAnexos((prev) =>
             prev.map((p) =>
-              p.id === n.id ? { ...p, status: error ? "erro" : "ok", mensagem: error?.message } : p,
+              p.id === n.id
+                ? {
+                    ...p,
+                    status: error ? "erro" : "ok",
+                    mensagem: error ? mensagemDeFalhaNoEnvio(error.message) : undefined,
+                  }
+                : p,
             ),
           );
           if (!error) await ler(n);

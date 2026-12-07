@@ -9663,3 +9663,58 @@ A aba Conciliação automática e os Títulos da conciliação leem o mesmo que 
 ## ⚠️ Nota de 2026-12-04 — o Extrato da conciliação não lê mais o banco inteiro
 
 O Extrato rodava o carregador inteiro da Conciliação automática só para o número do selo da aba. Agora usa `contarPendentesDoBanco` (`app/(app)/financeiro/conciliacao/banco-dados.ts`), com a mesma regra: linhas nem conciliadas nem ignoradas desde o início da conta, ou "novo" sem extrato importado. Conferido nas 19 contas ativas: o mesmo número. A aba Títulos continua lendo o banco inteiro, porque roda o motor para as sugestões. Ver `docs/PERFORMANCE.md`, case study 10.
+
+## ⚠️ Nota de 2026-12-04 — a Conciliação automática lê o "como no Extrato" por uma função
+
+Fornecedor, job, regional, tipo, trimestre e subtipo de cada lançamento da Conciliação automática vêm agora da função `conciliacao_como_no_extrato` (migrations `20261204970001` e `20261204970002`), e não mais da leitura inteira do Extrato em lotes. Na tela, nada muda: os campos e a ordem dos lançamentos ligados foram comparados, antigo × novo, em todos os lançamentos e em todas as contas (produção e Sandbox). **A função repete a regra de `montarLinhasDeLancamentos` (`lib/data/lancamento-linha.ts`)**: quem mudar lá como se chega a um desses campos muda a função também. Ver `docs/PERFORMANCE.md`, case study 10.
+
+## ⚠️ Nota de 2026-12-04 — a Conciliação automática não trava mais o navegador por segundos
+
+Abrir a Automática da California Santander travava o navegador num quadro de 3,6 s. Quase tudo era `donosDaPlanilha` (`lib/conciliacao/planilha-de-titulo.ts`), que normalizava os textos de novo a cada par linha da planilha × título. Agora cada texto é normalizado uma vez, com as buscas na mesma ordem; `somaDias` do motor guarda o resultado. A tela, o motor e os donos saem idênticos (comparados nos dados reais). Ver `docs/PERFORMANCE.md`, case study 10.
+
+## ⚠️ Nota de 2026-12-05 — save a consumir no relatório, Relatório de Faturamento e fluxo de caixa (feito em 24/09, chegou ao main só agora)
+
+O commit de 24/09 ficou numa branch local e nunca foi para o main; a migration
+`20260924100007` já estava aplicada desde 24/09 (achado na varredura de
+pushes pendentes de 30/11). Até aqui o Relatório de Faturamento mostrava o
+valor sem o save.
+
+- **Relatório de rentabilidade** ([decisão 103](../decisions/103-rentabilidade-separa-o-save.md) §4):
+  linhas "Save a consumir · JOB-XXXX" por job de origem, dentro do
+  cliente/marca. Entram no Faturamento (o total volta a bater com o
+  faturado) e não no Result. Op nem no Rent %. `vw_job_rentabilidade`
+  ganhou `save_a_consumir_previsto`/`_realizado`
+  (`20260924100007`); `BasesAgregadas.saveAConsumir` e
+  `faturamentoComSave` em `lib/relatorios/rentabilidade.ts`. Teste no
+  `scripts/testar-rentabilidade.ts` (seção 11).
+- **Relatório de Faturamento:** a decisão 103 tinha mudado os números dele
+  sem querer — ele lê a mesma view. Voltou aos valores cheios pelas
+  colunas `faturamento_previsto_bruto`/`_realizado_bruto`. Quem ler
+  `vw_job_rentabilidade` para faturamento (e não para rentabilidade) deve
+  usar as `_bruto`.
+- **Fluxo de caixa:** no detalhe das linhas, o save de um mesmo título
+  consumido por dois jobs virava uma linha só, com o total e o nome do
+  primeiro job ("consumido por JOB-0040 · R$ 2.784", quando eram R$ 1.392
+  para o JOB-0040 e R$ 1.392 para o JOB-0034). A chave que junta o rateio
+  por regional numa linha por documento passou a levar a descrição
+  (`fluxo-caixa-view.tsx`). O rateio continua juntando: ele repete a
+  descrição do documento.
+
+## ⚠️ Nota de 2026-12-07 — Exportar XLSX na aba Títulos a Pagar (decisão 298)
+
+A aba Títulos a Pagar ganhou o botão **Exportar XLSX** na barra de cima. Ele aparece em todos os status, inclusive Pagos, e abre um modal que confirma a quantidade e os filtros. Com títulos marcados, o modal oferece "Só os marcados".
+
+O arquivo traz as linhas da tela, na ordem da tela, com 62 colunas: identificação, datas, valores e retenções, vínculos, fornecedor, pagamento e auditoria. A aba "Sobre a exportação" registra os filtros e os totais. O Saldo em aberto leva o estorno de verba negativo e bate com o "Em aberto".
+
+**Arquivos:**
+- `exportar-xlsx-dialog.tsx`: o botão e o modal.
+- `_exportar-contas-a-pagar-xlsx.ts`: as colunas e o arquivo.
+- `actions-exportar-xlsx.ts`: a Server Action, só leitura.
+
+**Mudanças em arquivos que já existiam:**
+- `titulos-pagar-list.tsx`: monta o resumo dos filtros e chama a exportação.
+- `page.tsx`: passa a empresa do cabeçalho em texto.
+- `components/ui/filtro-de-coluna.tsx`: o hook passa a devolver `emTexto`, com os filtros e a ordem dos títulos em texto.
+- `lib/auth/audit.ts`: evento `contas_pagar.exportada_xlsx`.
+
+O "Exportar planilha" da barra de seleção (Antonio, 03/12) não mudou. Ver a [298](../decisions/298-exportar-xlsx-contas-a-pagar.md).

@@ -8,7 +8,8 @@
  *   conciliação abre o mesmo, com a conta da conciliação já escolhida);
  * - **Baixa registrada** — conferir e, se preciso, cancelar com motivo;
  * - **Corrigir valor** — a guia da contabilidade veio diferente;
- * - **Lançamento avulso** — o imposto que não passou pela apuração.
+ * - **Lançamento avulso** — a guia que a Apuração não calcula (a porta única
+ *   desde a decisão 277 §12: a "Guia da contabilidade" da Apuração saiu).
  *
  * Tudo grava pelas Server Actions de `actions.ts`, que chamam as funções do
  * banco (a baixa vira um lançamento por parte do rateio, mais o de multa e
@@ -41,6 +42,7 @@ import type { RateioLinhaInput } from "@/lib/types";
 import { codigoDarf } from "@/lib/fiscal/codigos-darf";
 import { nomeDoMes } from "@/lib/fiscal/datas";
 import { RateioRegionalEditor } from "@/app/(app)/financeiro/contas-a-pagar/rateio-regional-editor";
+import { RateioDaGuia as QuadroDoRateio } from "@/app/(app)/financeiro/fiscal/apuracao/rateio-da-guia";
 import { CampoAnexo, LinkAnexo, useCampoDeAnexo } from "@/components/financeiro/anexo-de-imposto";
 import {
   cancelarBaixaImposto,
@@ -48,6 +50,7 @@ import {
   corrigirImposto,
   criarImpostoAvulso,
   darBaixaImposto,
+  previaDoImpostoAvulso,
 } from "./actions";
 import type {
   ContaDaBaixaDeImposto,
@@ -79,6 +82,7 @@ export const CENTRO: Record<string, string> = {
   CSRF: "02 · Custo Operacional (repasse da CSRF retida)",
   IRRF: "02 · Custo Operacional (repasse do IRRF retido)",
   INSS_RET: "02 · Custo Operacional (repasse do INSS retido)",
+  IOF: "03 · Custo Tributário · IOF",
   OUTRO: "03 · Custo Tributário · Outros",
 };
 
@@ -837,7 +841,7 @@ export function CancelarImpostoDialog({
 // Lançamento avulso
 // ---------------------------------------------------------------------------
 
-type TributoDoAvulso = "ISS" | "PIS" | "COFINS" | "IRPJ" | "CSLL" | "ISS_RET" | "CSRF" | "IRRF" | "INSS_RET" | "OUTRO";
+type TributoDoAvulso = "ISS" | "PIS" | "COFINS" | "IRPJ" | "CSLL" | "IOF" | "ISS_RET" | "CSRF" | "IRRF" | "INSS_RET" | "OUTRO";
 
 /** Os impostos do avulso, com o nome que o título leva (protótipo aprovado). */
 const IMPOSTOS_AVULSO: Array<[TributoDoAvulso, string]> = [
@@ -846,6 +850,7 @@ const IMPOSTOS_AVULSO: Array<[TributoDoAvulso, string]> = [
   ["COFINS", "COFINS"],
   ["IRPJ", "IRPJ"],
   ["CSLL", "CSLL"],
+  ["IOF", "IOF do mútuo"],
   ["ISS_RET", "ISS retido de fornecedores"],
   ["CSRF", "PIS/COFINS/CSLL retidos de fornecedores"],
   ["IRRF", "IRRF retido de fornecedores"],
@@ -854,6 +859,19 @@ const IMPOSTOS_AVULSO: Array<[TributoDoAvulso, string]> = [
 ];
 
 const ehMunicipal = (tributo: string) => tributo === "ISS" || tributo === "ISS_RET";
+
+/** Decisão 277 §12: o rateio que o sistema faz sozinho (TDs (REC) pela
+ *  receita do período; no IOF, a empresa gerencial do CNPJ). O servidor
+ *  confere de novo (`RATEIO_DO_SISTEMA`). */
+const RATEIO_DO_SISTEMA = new Set<string>(["ISS", "PIS", "COFINS", "IRPJ", "CSLL", "IOF"]);
+
+/** As cotas do IRPJ e da CSLL trimestrais (o nome do título leva a cota). */
+const COTAS = [
+  ["unica", "Cota única"],
+  ["1", "1ª de 3 cotas"],
+  ["2", "2ª de 3 cotas"],
+  ["3", "3ª de 3 cotas"],
+] as const;
 
 /** "2026-T4" → "4º trimestre/2026"; "2026-10" → "outubro/2026". */
 export function rotuloDaCompetencia(c: string): string {
@@ -902,14 +920,55 @@ export function AvulsoDialog({
   const [rateio, setRateio] = React.useState<RateioLinhaInput[]>([{ regional_id: "", percentual: 100 }]);
   const guia = useCampoDeAnexo(null);
   const [erro, setErro] = React.useState<string | null>(null);
+  const [cota, setCota] = React.useState<(typeof COTAS)[number][0]>("unica");
   const competencias = React.useMemo(() => competenciasDoAvulso(hoje), [hoje]);
 
   const estab = dados.estabelecimentos.find((e) => e.id === estabId) ?? null;
   /** O DARF que o imposto leva no regime da PJ (vazio = este). */
   const codigoSugerido =
-    imposto && imposto !== "OUTRO" && imposto !== "INSS_RET" && !ehMunicipal(imposto) && estab
-      ? codigoDarf(imposto, dados.regimePorPJ[estab.empresa_contabil_id] ?? "lucro_real")
-      : null;
+    imposto === "IOF"
+      ? "1150"
+      : imposto && imposto !== "OUTRO" && imposto !== "INSS_RET" && !ehMunicipal(imposto) && estab
+        ? codigoDarf(imposto, dados.regimePorPJ[estab.empresa_contabil_id] ?? "lucro_real")
+        : null;
+  const doSistema = !!imposto && RATEIO_DO_SISTEMA.has(imposto);
+  const comCota = (imposto === "IRPJ" || imposto === "CSLL") && competencia.includes("-T");
+
+  // Decisão 277 §12: a prévia do servidor — a guia que a Apuração já calcula
+  // (trava) e, nos impostos de rateio do sistema, o rateio com o valor de agora.
+  const codigoEfetivo = codigo.trim() || codigoSugerido || null;
+  const [previa, setPrevia] = React.useState<Awaited<ReturnType<typeof previaDoImpostoAvulso>> | null>(null);
+  const [lendoPrevia, setLendoPrevia] = React.useState(false);
+  React.useEffect(() => {
+    setPrevia(null);
+    if (!imposto || !estab || !competencia) return;
+    let vivo = true;
+    setLendoPrevia(true);
+    const t = setTimeout(() => {
+      previaDoImpostoAvulso({
+        tributo: imposto,
+        empresa_contabil_id: estab.empresa_contabil_id,
+        estabelecimento_id: ehMunicipal(imposto) ? estab.id : null,
+        competencia,
+        codigo_receita: codigoEfetivo,
+        valor: r2(valor),
+      })
+        .then((r) => {
+          if (vivo) setPrevia(r);
+        })
+        .catch(() => {
+          if (vivo) setPrevia({ ok: false, message: "Não foi possível ler a apuração do período." });
+        })
+        .finally(() => {
+          if (vivo) setLendoPrevia(false);
+        });
+    }, 400);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [imposto, estab, competencia, codigoEfetivo, valor]);
+  const calculada = previa?.ok ? previa.calculada : null;
 
   function fechar() {
     if (pending) return;
@@ -924,30 +983,37 @@ export function AvulsoDialog({
     if (!venc) return setErro("Informe o vencimento.");
     if (!(valor > 0)) return setErro("Informe o valor.");
     if (descricao.trim().length < 3) return setErro("Descreva o lançamento.");
-    const soma = rateio.reduce((s, r) => s + r.percentual, 0);
-    if (rateio.some((r) => !r.regional_id) || Math.abs(soma - 100) > 0.01) {
-      return setErro("O rateio precisa somar 100% e ter as regionais escolhidas.");
-    }
-    // O valor de cada parte; a última fecha a conta (o banco confere a soma).
+    if (calculada) return setErro("O sistema já calcula esta guia: aprove pela Apuração, com o valor da contabilidade.");
     const total = r2(valor);
-    let acumulado = 0;
     const partes: Array<{ empresa_id: string; regional_id: string; valor: number }> = [];
-    for (let i = 0; i < rateio.length; i++) {
-      const r = rateio[i];
-      const regional = dados.regionais.find((x) => x.id === r.regional_id);
-      if (!regional) return setErro("O rateio precisa somar 100% e ter as regionais escolhidas.");
-      const parte = i === rateio.length - 1 ? r2(total - acumulado) : r2((total * r.percentual) / 100);
-      if (!(parte > 0)) return setErro("O valor é pequeno demais para este rateio.");
-      acumulado = r2(acumulado + parte);
-      partes.push({ empresa_id: regional.empresa_id, regional_id: regional.id, valor: parte });
+    if (doSistema) {
+      // O rateio vem do servidor; a prévia só mostra.
+      if (previa?.ok && previa.rateio && !previa.rateio.ok) return setErro(previa.rateio.message);
+    } else {
+      const soma = rateio.reduce((s, r) => s + r.percentual, 0);
+      if (rateio.some((r) => !r.regional_id) || Math.abs(soma - 100) > 0.01) {
+        return setErro("O rateio precisa somar 100% e ter as regionais escolhidas.");
+      }
+      // O valor de cada parte; a última fecha a conta (o banco confere a soma).
+      let acumulado = 0;
+      for (let i = 0; i < rateio.length; i++) {
+        const r = rateio[i];
+        const regional = dados.regionais.find((x) => x.id === r.regional_id);
+        if (!regional) return setErro("O rateio precisa somar 100% e ter as regionais escolhidas.");
+        const parte = i === rateio.length - 1 ? r2(total - acumulado) : r2((total * r.percentual) / 100);
+        if (!(parte > 0)) return setErro("O valor é pequeno demais para este rateio.");
+        acumulado = r2(acumulado + parte);
+        partes.push({ empresa_id: regional.empresa_id, regional_id: regional.id, valor: parte });
+      }
     }
-    const titulo = IMPOSTOS_AVULSO.find(([k]) => k === imposto)?.[1] ?? "Outro";
+    const sufixoCota = comCota && cota !== "unica" ? ` · ${COTAS.find(([k]) => k === cota)![1]}` : "";
+    const titulo = `${IMPOSTOS_AVULSO.find(([k]) => k === imposto)?.[1] ?? "Outro"}${sufixoCota}`;
     setErro(null);
     startTransition(async () => {
       const res = await criarImpostoAvulso({
         tributo: imposto,
         titulo,
-        codigo_receita: codigo.trim() || codigoSugerido || null,
+        codigo_receita: codigoEfetivo,
         empresa_contabil_id: estab.empresa_contabil_id,
         estabelecimento_id: ehMunicipal(imposto) ? estab.id : null,
         competencia,
@@ -980,7 +1046,8 @@ export function AvulsoDialog({
             Novo imposto avulso
           </DialogTitle>
           <DialogDescription>
-            Para o que não passou pela apuração: uma guia que a contabilidade mandou e o sistema não calculou.
+            Para a guia que a Apuração não calcula: competência de antes de outubro/2026, filial sem nota no sistema, imposto fora da
+            apuração.
           </DialogDescription>
         </DialogHeader>
         {erro && <Erro>{erro}</Erro>}
@@ -1107,15 +1174,74 @@ export function AvulsoDialog({
                   setDescricao(e.target.value);
                   setErro(null);
                 }}
-                placeholder="Ex.: diferença de IRPJ apontada pela contabilidade"
+                placeholder="Ex.: PIS de setembro, pago em outubro: competência de antes da apuração do sistema"
                 maxLength={500}
               />
             </div>
           </div>
-          <RateioRegionalEditor linhas={rateio} onChange={setRateio} regionais={dados.regionais} />
-          <p className="-mt-1 text-[11px] text-muted-foreground">
-            O rateio pode juntar empresas gerenciais diferentes, como na baixa das guias da apuração.
-          </p>
+          {comCota && (
+            <div className="grid grid-cols-[220px_1fr] gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold">Cota</label>
+                <Select value={cota} onValueChange={(v) => setCota(v as (typeof COTAS)[number][0])}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {COTAS.map(([k, l]) => (
+                      <SelectItem key={k} value={k}>
+                        {l}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+          {calculada && (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-[12.5px] text-amber-900">
+              O sistema já calcula esta guia ({calculada.titulo} de {calculada.rotulo_competencia}): aprove pela Apuração, com o valor da
+              contabilidade.
+            </p>
+          )}
+          {doSistema ? (
+            !estab || !competencia ? (
+              <p className="text-[11.5px] text-muted-foreground">
+                O rateio é do sistema: escolha o CNPJ e a competência para ver a divisão
+                {imposto === "IOF" ? " (a empresa gerencial do CNPJ)." : " pela receita de cada regional no período."}
+              </p>
+            ) : !previa || lendoPrevia ? (
+              <p className="text-[11.5px] text-muted-foreground">Lendo a receita do período…</p>
+            ) : !previa.ok ? (
+              <p className="text-[11.5px] text-amber-800">{previa.message}</p>
+            ) : valor > 0 && previa.rateio ? (
+              <div className="space-y-1">
+                <QuadroDoRateio
+                  tributo={imposto}
+                  partes={previa.rateio.ok ? previa.rateio.rateio : []}
+                  vazio={previa.rateio.ok ? "" : previa.rateio.message}
+                />
+                {previa.rateio.ok && (
+                  <p className="text-[11px] text-muted-foreground">
+                    {imposto === "IOF"
+                      ? "O IOF do mútuo vai para a empresa gerencial do CNPJ, como no cálculo do sistema."
+                      : previa.fonte === "historico"
+                        ? "Dividido pela receita de cada regional no período, no histórico da planilha."
+                        : "Dividido pela receita de cada regional no período, nas notas do sistema."}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-[11.5px] text-muted-foreground">Informe o valor para ver o rateio do sistema.</p>
+            )
+          ) : (
+            <>
+              <RateioRegionalEditor linhas={rateio} onChange={setRateio} regionais={dados.regionais} />
+              <p className="-mt-1 text-[11px] text-muted-foreground">
+                O rateio pode juntar empresas gerenciais diferentes, como na baixa das guias da apuração.
+              </p>
+            </>
+          )}
           <CampoAnexo
             rotulo="Guia (DARF ou guia municipal)"
             path={guia.path}
@@ -1137,7 +1263,7 @@ export function AvulsoDialog({
           <button
             type="button"
             onClick={() => criar(false)}
-            disabled={pending}
+            disabled={pending || !!calculada}
             className="rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:border-california-red/50 hover:text-california-red disabled:opacity-50"
           >
             Criar
@@ -1145,7 +1271,7 @@ export function AvulsoDialog({
           <button
             type="button"
             onClick={() => criar(true)}
-            disabled={pending}
+            disabled={pending || !!calculada}
             className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-3 py-2 text-sm font-semibold text-white hover:bg-california-red-hover disabled:opacity-50"
           >
             {pending ? "Criando..." : "Criar e dar baixa"}

@@ -139,3 +139,11 @@ era.
 - **Onde:** `ppsProntas` em `JobNaEquipe` (`lib/data/equipe-do-projeto.ts`,
   uma leitura a mais no mesmo `Promise.all`) e `AvisoDePPsProntas` em
   `equipe-dialog.tsx`. Sem migration.
+
+## ⚠️ Nota de 2026-12-04 — o nome da produção passa a mudar (decisão 296)
+
+- A regra 1 ("depois da abertura, o job não muda") ganhou uma exceção: o
+  "Renomear job", no menu "⋯" ao lado da Equipe, muda o nome da produção
+  (`jobs.nome`) e o do orçamento de origem. O nome do financeiro não muda.
+- GP e administrador, só com o job aberto. O resto do job continua sem
+  "Editar". Ver a [296](296-renomear-job-aberto.md).

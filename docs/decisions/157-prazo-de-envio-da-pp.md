@@ -5,7 +5,11 @@
 [172](172-quarta-de-excecoes-na-pp-urgente.md) em 14/10/2026:** a quarta de
 exceções da PP urgente tem data-limite própria (a sexta anterior), §6 deixa de
 valer, e o "Atualizar vencimento" da PP urgente escolhe a data num calendário
-com as janelas e as quartas.
+com as janelas e as quartas. ⚠️ **Revista pela
+[297](297-fim-de-semana-vale-como-prazo-de-envio.md) em 05/12/2026:** o item 2
+deixa de puxar o fim de semana para a sexta; sábado e domingo valem como
+data-limite, e só o feriado nacional volta um dia. As linhas em negrito da
+tabela abaixo mudaram (lá está a tabela nova).
 **Quem decidiu:** Tiago, em 07/10/2026, a partir do "Calendário de envio de PPs" que o financeiro divulgou (janelas de agosto a dezembro de 2026, "prazo para envio: até 15 dias antes de cada janela de pagamento").
 **Completa:** a [077](077-o-prazo-da-pp-cai-em-janela-e-a-pp-pode-ser-urgente.md) (o prazo da PP só cai em janela de pagamento) e a [153](153-pp-a-emitir.md) (a PP gerada não se edita), que ganha uma exceção.
 **Migration:** nenhuma. A regra é de código; os feriados vêm do cadastro que o Fiscal já tem (`fiscal_feriados`).
@@ -72,6 +76,9 @@ com as janelas e as quartas.
 Em 07/10/2026 a primeira janela possível é a de 08/11 (paga 09/11). Até o
 fim de 2027 nenhuma data-limite cai em feriado nacional cadastrado; só o
 fim de semana muda alguma coisa.
+
+⚠️ **Desde a 297 (05/12/2026)** as linhas em negrito não voltam mais para a
+sexta: 08/11/2026 → sáb 24/10, 20/12/2026 → sáb 05/12, 08/02/2027 → dom 24/01.
 
 ## Onde está
 

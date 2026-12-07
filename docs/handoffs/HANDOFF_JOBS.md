@@ -6959,3 +6959,57 @@ locação). Regra completa na decisão 284.
 - **Antes:** a PP nova da linha B das plataformas vinha com o valor da nota da plataforma.
 - **Agora:** vem só com o veículo e o serviço; valor e "última PP" em branco (`sugestaoDaPPDoRepasse` devolve o valor nulo e `SugestaoDaPP` aceita nulo em `gerar-pp-drawer.tsx`). No B, o valor é negociado com o veículo e não se destrincha na nota; não há trava (Tiago, 30/11).
 - **Conferido no Sandbox (TET-1009/26):** PP-00961 gerada com R$ 4.500 contra a nota de 5.000; o resultado realizado foi a R$ 2.081,30. Na tradicional (TET-1010/26), errata e edição do financeiro gravaram o planejado igual ao orçado; no digital de outubro (TET-1011/26), o mês foi enviado só com a NF.
+
+
+## ⚠️ Nota de 2026-12-04 — "Renomear job" no menu "⋯" (decisão 296)
+
+- **O que muda:** no cabeçalho do job, o "⋯" ao lado da Equipe ganha
+  "Renomear job" (acima do "Solicitar cancelamento"). O pop-up tem só o
+  campo "Nome do job" (2 a 200 caracteres). Salvo, o nome novo aparece no
+  cabeçalho, na faixa do projeto, na ficha, em "Jobs do projeto" e nas
+  listas; o orçamento de origem ganha o mesmo nome. O nome do financeiro
+  fica como está.
+- **Quem e quando:** GP e administrador, job aberto (inclusive em
+  faturamento e com pedido de cancelamento). Encerrado, finalizado, antes da
+  abertura e job de pagamentos, não. Para quem só pode renomear, o "⋯"
+  aparece com esse item só.
+- **Onde:** `actions-renomear.ts`, `cancelamento/menu-do-job.tsx`, a página
+  do job e a função `renomear_job` (migration `20261204980001`). Auditoria
+  `job.renomeado` (de → para).
+- **A 174 foi revista:** depois da abertura o job continua sem "Editar",
+  menos o nome.
+
+
+
+## ⚠️ Nota de 2026-12-04 (2) — anexo que não sobe: mensagem em português
+
+- **Antes:** quando o navegador não conseguia enviar o arquivo ao Storage, o
+  cartão do anexo mostrava a mensagem crua do navegador, em inglês
+  ("Failed to fetch"), sem dizer o que fazer.
+- **Agora:** mostra "não foi possível enviar: salve uma cópia do arquivo no
+  computador e anexe de novo". Outro erro do Storage mostra "falha no envio:
+  tente anexar de novo". O motivo técnico vai para o console.
+- **Por quê:** em 04/12 uma NF não subia de jeito nenhum. Os logs do
+  Supabase mostraram que o pedido nem chegou lá (nenhuma requisição, nem a
+  prévia do navegador) e que nome com acento sobe normalmente (o
+  `nomeSeguro` troca o acento por `_`). A falha é do lado de quem anexa:
+  arquivo que o navegador não consegue ler (pasta da nuvem só online, aberto
+  direto do WhatsApp ou do e-mail, alterado depois de escolhido) ou conexão
+  que caiu.
+- **Onde:** `mensagemDeFalhaNoEnvio` em `realizado/anexos-da-pp.tsx`. Vale
+  para a PP e para o lançamento avulso, que usam o mesmo `useAnexosEmEdicao`.
+- **Conferido no Sandbox (TES-1001/26):** com o envio ao Storage bloqueado
+  no navegador, o cartão mostrou a mensagem nova; sem o bloqueio, o envio
+  subiu normalmente.
+
+## ⚠️ Nota de 2026-12-05 — sábado e domingo valem como data-limite de envio da PP (decisão 297)
+
+- A produção avisou que o prazo para o vencimento de 21/12 era 05/12 (como
+  no calendário do financeiro), mas o sistema fechou na sexta 04/12: pela
+  157, a data-limite no fim de semana voltava para a sexta. O Tiago mudou a
+  regra: sábado e domingo valem; só o feriado nacional volta um dia.
+- Efeito imediato: o 21/12 aceita envio até o fim de 05/12. Em 2027 mudam
+  sete datas-limite (tabela na 297). A quarta de exceções (172), a verba
+  (291) e a prorrogação do 20/11 (245) ficam como estavam.
+- Código: `dataLimiteDeEnvio` em `lib/calculos/janelas-pagamento.ts`, por
+  onde passam todas as travas da tela e do servidor. Sem migration.

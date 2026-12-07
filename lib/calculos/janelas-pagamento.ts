@@ -16,7 +16,8 @@
  *
  * A data-limite de ENVIO da PP (decisão 157, no fim deste arquivo) já
  * trata feriado: os nacionais do cadastro de feriados do Fiscal, que quem
- * chama passa. A janela em si continua como está.
+ * chama passa. Desde a decisão 297 (05/12/2026) o fim de semana não a
+ * puxa mais para a sexta. A janela em si continua como está.
  *
  * Desde a decisão 172 (14/10/2026) a PP urgente também pode cair numa
  * QUARTA DE EXCEÇÕES, escolhida até a sexta anterior; e a parcela seguinte
@@ -150,7 +151,8 @@ export const DIAS_DE_ANTECEDENCIA_DO_ENVIO = 15;
  */
 export const INICIO_DO_PRAZO_DE_ENVIO = "2026-10-08";
 
-/** Sábado, domingo ou feriado nacional do cadastro de feriados. */
+/** Nem sábado, nem domingo, nem feriado nacional do cadastro de feriados.
+ *  Desde a decisão 297 só a data-limite da quarta (172) usa esta conta. */
 function ehDiaUtil(ms: number, feriados: ReadonlySet<string>): boolean {
   const diaSemana = new Date(ms).getUTCDay();
   if (diaSemana === 0 || diaSemana === 6) return false;
@@ -167,10 +169,12 @@ function conjuntoDeFeriados(feriados: Iterable<string>): ReadonlySet<string> {
  *
  * A conta parte do dia 08 ou 20 do CALENDÁRIO, não do dia em que o
  * pagamento cai: a janela de 08/11/2026 paga na segunda 09/11, e o limite
- * é 08/11 − 15 = 24/10. Caindo em sábado, domingo ou feriado nacional,
- * volta dia a dia até o dia útil anterior — 24/10/2026 é sábado, então o
- * limite é sexta, 23/10. Null = a data não é janela (PP anterior à regra
- * das janelas): não há prazo de envio a calcular.
+ * é 08/11 − 15 = 24/10. Caindo em feriado nacional, volta dia a dia até o
+ * dia anterior que não é feriado. Sábado e domingo VALEM como data-limite
+ * (decisão 297, 05/12/2026, que revê o item 2 da 157): o limite de 20/12/2026
+ * é o sábado 05/12, como no calendário do financeiro, e não mais a sexta
+ * 04/12. Null = a data não é janela (PP anterior à regra das janelas): não
+ * há prazo de envio a calcular.
  */
 export function dataLimiteDeEnvio(
   vencimentoIso: string,
@@ -187,7 +191,7 @@ export function dataLimiteDeEnvio(
   const nominal = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), janela);
   const uteis = conjuntoDeFeriados(feriados);
   let limite = nominal - DIAS_DE_ANTECEDENCIA_DO_ENVIO * DIA_MS;
-  while (!ehDiaUtil(limite, uteis)) limite -= DIA_MS;
+  while (uteis.has(utcParaIso(limite))) limite -= DIA_MS;
   const calculado = utcParaIso(limite);
   const prorrogado = PRAZOS_DE_ENVIO_PRORROGADOS[vencimentoIso.slice(0, 10)];
   return prorrogado && prorrogado > calculado ? prorrogado : calculado;

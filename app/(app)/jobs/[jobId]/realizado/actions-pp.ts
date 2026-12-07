@@ -690,8 +690,9 @@ const INICIO_DA_QUARTA = "2026-10-14";
 
 /**
  * O vencimento ainda aceita envio hoje (decisão 157)? A PP chega ao
- * financeiro até 15 dias corridos antes da janela (no dia útil anterior,
- * caindo em fim de semana ou feriado nacional); na quarta de exceções, até
+ * financeiro até 15 dias corridos antes da janela (no dia anterior, se cair
+ * em feriado nacional; sábado e domingo valem, decisão 297); na quarta de
+ * exceções, até
  * a sexta anterior (decisão 172). Null = aceita.
  */
 function erroDoPrazoDeEnvio(

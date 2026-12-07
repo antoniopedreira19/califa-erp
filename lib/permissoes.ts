@@ -221,6 +221,10 @@ export const permissoes = {
    *  (decisão 176): qualquer GP e o administrador, sem errata e sem o
    *  financeiro. O banco confere de novo (`trocar_responsavel_do_job`). */
   "jobs.trocar_responsaveis":     ["administrador", "gerente_producao"],
+  /** Renomear o job aberto pelo "⋯" do cabeçalho (decisão 296): o nome da
+   *  produção e o do orçamento de origem, nunca o do financeiro. Os papéis
+   *  da troca de responsáveis. O banco confere de novo (`renomear_job`). */
+  "jobs.renomear":                ["administrador", "gerente_producao"],
   /** Pôr e tirar gente da Equipe do projeto pelo botão "Equipe" do job e
    *  da visão agregada (decisão 174): GPs e produtores. Os mesmos papéis do
    *  "Editar projeto" (`orcamentos.editar`). */

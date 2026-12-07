@@ -14,6 +14,9 @@ type TotalBases = {
   custo: number;
   bv: number;
   resultadoSemCusto: boolean;
+  /** Save a consumir somado (decisão 103) — entra no faturamento da
+   *  linha de total, não no Result. Op. */
+  saveAConsumir: number;
 };
 
 interface Props {

@@ -212,6 +212,8 @@ export type AuditAction =
   | "job.envio_de_pp_do_produtor_ligado"
   | "job.envio_de_pp_do_produtor_desligado"
   | "job.responsavel_trocado"
+  // Decisão 296: o nome da produção do job aberto (e o do orçamento).
+  | "job.renomeado"
   | "projeto.gp_incluido"
   // Decisão 282: a Equipe do job de pagamentos e a chave "Envia PP".
   | "job.equipe_de_pagamentos_alterada"
@@ -390,6 +392,8 @@ export type AuditAction =
   | "cartao_credito.inativado"
   | "cartao_credito.reativado"
   | "contas_pagar.baixa_lote_cartao"
+  // Decisão 298: o Exportar XLSX da aba Títulos a Pagar.
+  | "contas_pagar.exportada_xlsx"
   | "faturamento.emitido"
   | "faturamento.cancelado"
   // Decisão 276: o PDF anexado depois à NF que entrou pela planilha sem ele.

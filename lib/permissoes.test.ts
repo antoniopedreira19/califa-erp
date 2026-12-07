@@ -579,6 +579,12 @@ test("Quem cancela a PP em cada situação (revisão de 16/11/2026 das 136 e 174
   }
 });
 
+test("Renomear o job aberto (decisão 296)", () => {
+  // GP e administrador — os papéis da troca de responsáveis.
+  const renomeiam = new Set(ROLES_VALIDAS.filter((r) => pode(r, "jobs.renomear")));
+  assert.deepEqual(renomeiam, new Set<AppRole>(["administrador", "gerente_producao"]));
+});
+
 test("Trocar o GP e o Produtor Responsáveis do job aberto (decisão 176)", () => {
   // Qualquer GP e o administrador — não o produtor, nem com a chave da 174.
   const trocam = new Set(ROLES_VALIDAS.filter((r) => pode(r, "jobs.trocar_responsaveis")));

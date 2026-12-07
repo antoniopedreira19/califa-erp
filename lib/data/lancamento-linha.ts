@@ -178,6 +178,12 @@ function numeroDaNota(
  * formato do extrato, já com origens da nota, regional derivada e a marca
  * de estornada. Faz até duas leituras a mais (`vw_lancamento_origens` e
  * os jobs delas) — só quando há lançamento na lista.
+ *
+ * ⚠️ A Conciliação automática não passa por aqui desde 04/12/2026: o
+ * fornecedor, o job, a regional, o tipo, o trimestre e o subtipo que ela
+ * mostra vêm da função `conciliacao_como_no_extrato` (migration
+ * `20261204970001`), que repete estas regras em SQL. Mudou aqui como se
+ * chega a um desses campos, mude a função também.
  */
 export async function montarLinhasDeLancamentos(
   supabase: SupabaseClient,

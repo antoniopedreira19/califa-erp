@@ -134,13 +134,20 @@ export function eDePpPaga(linha: { valor: number; descricao: string | null }, pa
  *  parte (separada por "|"), o nome mais curto (8 letras ou mais) é o começo do
  *  outro; mais curto que isso, só igual. */
 export function nomesBatem(a: string | null | undefined, b: string | null | undefined): boolean {
-  const partes = (s: string | null | undefined) =>
-    (s ?? "")
-      .split("|")
-      .map(normalizar)
-      .filter((p) => p.length >= 4);
-  for (const x of partes(a))
-    for (const y of partes(b)) {
+  return partesBatem(partesDoNome(a), partesDoNome(b));
+}
+
+/** As partes do nome que `nomesBatem` compara: separadas por "|", sem
+ *  acento, caixa e pontuação, com 4 letras ou mais. */
+const partesDoNome = (s: string | null | undefined): string[] =>
+  (s ?? "")
+    .split("|")
+    .map(normalizar)
+    .filter((p) => p.length >= 4);
+
+function partesBatem(px: string[], py: string[]): boolean {
+  for (const x of px)
+    for (const y of py) {
       const [curto, longo] = x.length <= y.length ? [x, y] : [y, x];
       if (curto.length >= 8 ? longo.startsWith(curto) : curto === longo) return true;
     }
@@ -154,6 +161,34 @@ const dias = (a: string, b: string) => Math.abs((Date.parse(`${a}T00:00:00Z`) - 
 export function donosDaPlanilha(planilha: LinhaDaPlanilha[], titulos: TituloEmAberto[]): Map<string, string> {
   const dono = new Map<string, string>();
   const semCodigo: LinhaDaPlanilha[] = [];
+  // Cada texto normalizado uma vez só (04/12/2026, a lentidão da
+  // Conciliação automática): os passos 2 e 3 comparavam cada linha da
+  // planilha com cada título normalizando os dois textos de novo a cada par
+  // — 1.497 linhas × 815 títulos na California Santander, ~1 s travando o
+  // navegador a cada render. `normalizar` é pura: guardar o resultado não
+  // muda nada, e as buscas continuam na mesma ordem (o primeiro título que
+  // bate é o mesmo).
+  const normalizados = new Map<string, string>();
+  const norm = (s: string | null | undefined): string => {
+    const k = s ?? "";
+    let v = normalizados.get(k);
+    if (v === undefined) normalizados.set(k, (v = normalizar(k)));
+    return v;
+  };
+  const partes = new Map<string, string[]>();
+  const partesDe = (s: string | null | undefined): string[] => {
+    const k = s ?? "";
+    let v = partes.get(k);
+    if (v === undefined) partes.set(k, (v = partesDoNome(k)));
+    return v;
+  };
+  // A chave do passo 2 (titular + descrição normalizados) → o PRIMEIRO
+  // título com ela, na ordem da lista: o mesmo que o `find` devolvia.
+  const porChave = new Map<string, TituloEmAberto>();
+  for (const t of titulos) {
+    const k = `${norm(t.quem)}\u0000${norm(t.descricao)}`;
+    if (!porChave.has(k)) porChave.set(k, t);
+  }
   // 0. A NF do título a receber: o recebimento que a cita (até o valor do
   //    título) e as retenções na fonte dela.
   const porNf = new Map<string, TituloEmAberto>();
@@ -175,16 +210,16 @@ export function donosDaPlanilha(planilha: LinhaDaPlanilha[], titulos: TituloEmAb
       if (t) dono.set(x.id, t.id);
       continue;
     }
-    const chave = titulos.find(
-      (t) => !!normalizar(x.quem) && normalizar(t.quem) === normalizar(x.quem) && normalizar(t.descricao) === normalizar(x.descricao),
-    );
+    // Sem titular na planilha, nada casa por aqui.
+    const quem = norm(x.quem);
+    const chave = quem ? porChave.get(`${quem}\u0000${norm(x.descricao)}`) : undefined;
     if (chave) dono.set(x.id, chave.id);
     else semCodigo.push(x);
   }
   // 3. A PP aberta pelo valor e pelo titular: só o par único dos dois lados.
   const pps = titulos.filter((t) => t.origem === "pp");
   const casa = (x: LinhaDaPlanilha, t: TituloEmAberto) =>
-    centavos(t.valor) === centavos(x.valor) && dias(t.data, x.data) <= DIAS_DA_PP_SEM_CODIGO && nomesBatem(t.quem, x.quem);
+    centavos(t.valor) === centavos(x.valor) && dias(t.data, x.data) <= DIAS_DA_PP_SEM_CODIGO && partesBatem(partesDe(t.quem), partesDe(x.quem));
   for (const x of semCodigo) {
     const ts = pps.filter((t) => casa(x, t));
     if (ts.length !== 1) continue;

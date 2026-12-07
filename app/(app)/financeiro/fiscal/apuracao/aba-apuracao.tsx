@@ -43,7 +43,7 @@ import type { DadosDaApuracao, EstabelecimentoDaTela, GuiaDaContabilidade, GuiaD
 import { MemoriaDialog } from "./memoria-dialog";
 import { NomeDaGuia, Nota, ResumoItem, cnpjBr, moeda, nomeGuia, situacaoDa, somaGrupo, tituloPorExtenso } from "./ui";
 import { DialogoAApurar, ItemDoResumo, LinhaProjecao, projecoesDe, type Projecao } from "./a-apurar";
-import { DialogoGuiaDaContabilidade, LinhaDaContabilidade } from "./guia-da-contabilidade";
+import { LinhaDaContabilidade } from "./guia-da-contabilidade";
 import {
   BarraDosFiltrosDeColuna,
   FILTRO_VAZIO,
@@ -289,8 +289,6 @@ export function AbaApuracao({ dados }: { dados: DadosDaApuracao }) {
   // Decisão 277: os blocos recolhidos e o "Aprovar" de um CNPJ só (nulo = todos).
   const [recolhidos, setRecolhidos] = React.useState<Set<string>>(new Set());
   const [loteDoCnpj, setLoteDoCnpj] = React.useState<string | null>(null);
-  /** Decisão 277 (2b): o CNPJ da Guia da contabilidade em lançamento. */
-  const [guiaContabilDe, setGuiaContabilDe] = React.useState<PJDaTela | null>(null);
   const [aApurarAberto, setAApurarAberto] = React.useState<Projecao | null>(null);
   const todasProjecoes = React.useMemo(() => projecoesDe(dados, pjPorId), [dados, pjPorId]);
 
@@ -383,7 +381,7 @@ export function AbaApuracao({ dados }: { dados: DadosDaApuracao }) {
       dados.guiasDaContabilidade.some((c) => c.empresa_contabil_id === p.id),
   );
   // Os blocos: um por CNPJ, na ordem do cadastro. O bloco vazio no filtro fica
-  // (só a faixa): é dela que sai a Guia da contabilidade.
+  // (só a faixa).
   const pjDaLinha = (l: LinhaDaTabela) => (l.tipo === "guia" ? l.g.empresa_contabil_id : l.tipo === "a_apurar" ? l.p.pj : l.c.empresa_contabil_id);
   const blocos = pjs
     .filter((pj) => cnpjs.length === 0 || cnpjs.includes(pj.id))
@@ -615,17 +613,6 @@ export function AbaApuracao({ dados }: { dados: DadosDaApuracao }) {
                         <span className="text-[15px] font-bold">{b.pj.nome}</span>
                         <span className="font-mono text-xs text-muted-foreground">{cnpjBr(matriz?.cnpj)}</span>
                         <span className="text-xs text-muted-foreground">· {b.pj.rotulo_regime}</span>
-                        <button
-                          type="button"
-                          title="A guia que o sistema ainda não calcula entra aprovada, com o valor da contabilidade"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setGuiaContabilDe(b.pj);
-                          }}
-                          className="ml-2 inline-flex items-center gap-1 rounded-md border border-border bg-white px-2 py-1 text-[11px] font-semibold text-foreground transition-colors hover:border-california-red/50 hover:text-california-red"
-                        >
-                          + Guia da contabilidade
-                        </button>
                       </div>
                       {primeira && (
                         <span
@@ -645,7 +632,7 @@ export function AbaApuracao({ dados }: { dados: DadosDaApuracao }) {
                         pendentesDoBloco.length ? `${pendentesDoBloco.length} a aprovar` : null,
                         emCursoDoBloco.length ? `${emCursoDoBloco.length} em curso (${moeda(totalEmCursoBloco)})` : null,
                         projecoesDoBloco ? `${projecoesDoBloco} a apurar` : null,
-                        contabeisDoBloco.length ? `${contabeisDoBloco.length} da contabilidade` : null,
+                        contabeisDoBloco.length ? `${contabeisDoBloco.length} ${contabeisDoBloco.length === 1 ? "lançamento avulso" : "lançamentos avulsos"}` : null,
                         b.linhas.length === 0 ? "nenhuma guia neste filtro" : null,
                         recolhido && b.linhas.length ? `${b.linhas.length} ${b.linhas.length === 1 ? "linha recolhida" : "linhas recolhidas"}` : null,
                       ]
@@ -762,18 +749,6 @@ export function AbaApuracao({ dados }: { dados: DadosDaApuracao }) {
         </span>
       </p>
 
-      {guiaContabilDe && (
-        <DialogoGuiaDaContabilidade
-          pj={guiaContabilDe}
-          dados={dados}
-          onClose={() => setGuiaContabilDe(null)}
-          onLancada={(texto) => {
-            setGuiaContabilDe(null);
-            setToast({ texto, link: true });
-            startTransition(() => router.refresh());
-          }}
-        />
-      )}
 
       {guiaAberta && (
         <MemoriaDialog
