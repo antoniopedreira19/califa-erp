@@ -33,13 +33,13 @@
 
 ## Decisões que vão importar amanhã
 
-- **"Regra dos avós" aplicada no cálculo de rescisão** (`fn_calcular_meses_rescisao`): 12 avós por período completo + proporcional do atual se o colaborador trabalhou ≥ 15 dias no mês da demissão. É regra California, confirmada com Kika em 2026-09-30. Não é CLT pura.
+- **"Regra dos avos" aplicada no cálculo de rescisão** (`fn_calcular_meses_rescisao`): 12 avos por período completo + proporcional do atual se o colaborador trabalhou ≥ 15 dias no mês da demissão. É regra California, confirmada com Kika em 2026-09-30. Não é CLT pura.
 - **`data_limite_gozo = aquisitivo_fim + 11 meses`** (não `concessivo_fim`). Decisão contábil: o colaborador precisa ter **começado** as férias até essa data, não terminado. Usar `concessivo_fim` dava "em alerta" tarde demais. Confirmada em 2026-10-02 (migration `20261002000008`).
 - **Sócios fora do subsistema**: migration `20261002000012` fez `fn_gerar_ferias_periodos` retornar cedo se `tipo_contratacao = 'socio'` e deletou os 63 períodos existentes dos 3 sócios (nenhum tinha lançamento). Decisão: **sócio não é empregado nem prestador, não gera férias**. Se um dia um sócio virar colaborador CLT, abrir caso específico.
 - **Import histórico usou "ponto médio do concessivo" (Opção A)** como data fictícia dos lançamentos antigos (`concessivo_inicio + 183 dias`). Alternativas descartadas: data atual (viajaria no tempo), data do aquisitivo (fora da janela), 1º dia do concessivo (todos colidiam). Observação do lançamento marca: *"Importação histórica consolidada (xlsx) — data fictícia no meio do concessivo"*.
 - **Trigger de validação de saldo bloqueou dupla contagem** no import. 2 colaboradores (Italo Teles, Janaína Silva) tinham o mesmo período no xlsx com 2 lançamentos somando 45d (regra CLT: 30 + 15). O script consolidou pra 30d único + registra no resumo. Pode haver 15d "perdidos" nesses casos — se o RH detectar, lança manualmente.
 - **Quadro agora omite "Em curso"/incompleto por default no modal** (mostra como colapsável). Decisão de UX: o RH só olha o período acionável (apto/em_alerta/vencido). Passados regularizados ficam colapsados acima do hero; futuros em curso colapsados abaixo.
-- **Hero duplo quando há 2+ períodos acionáveis** (regra dos avós do colaborador): o modal mostra 1 card grande por período em vez de 1 hero gigante. Já visto em prod com Philipe Carneiro (4 períodos vencidos 2020-2023).
+- **Hero duplo quando há 2+ períodos acionáveis** (regra dos avos do colaborador): o modal mostra 1 card grande por período em vez de 1 hero gigante. Já visto em prod com Philipe Carneiro (4 períodos vencidos 2020-2023).
 - **`fn_calcular_meses_rescisao` foi preservada** na limpeza das notificações (2026-10-03). Ela é usada pelo /rh/rescisoes, não só pelas notificações. Não dropar sem avisar.
 
 ## O que fica pra próxima sessão

@@ -222,9 +222,9 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                 />
                 <LinhaVerba
                   rotulo="Férias"
-                  qtd={`${rescisao.avos_ferias ?? 0} avós`}
+                  qtd={`${rescisao.avos_ferias ?? 0} avos`}
                   valor={rescisao.valor_ferias ?? 0}
-                  dica="Regra dos avós: 12 por período + proporcional do atual (≥ 15 dias)."
+                  dica="Regra dos avos: 12 por período + proporcional do atual (≥ 15 dias)."
                 />
                 <LinhaVerba
                   rotulo="1/3 férias"

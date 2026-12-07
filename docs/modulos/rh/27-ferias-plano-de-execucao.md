@@ -82,7 +82,7 @@ Estimativa total: **8 sessões** de 4-6h cada. Dependências lineares — não d
 2. Migration `20261003XXXXXX_ferias_notificacoes.sql`:
    - Tabela `colaboradores_ferias_notificacoes` + policies + GRANTs + índices
    - Função helper `fn_criar_notificacao_ferias`
-   - Função `fn_calcular_meses_rescisao` (regra dos avós)
+   - Função `fn_calcular_meses_rescisao` (regra dos avos)
 3. Atualização de `lib/types.ts` com os tipos TS das novas tabelas.
 
 **Verificação pós (via MCP)**:

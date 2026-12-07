@@ -522,7 +522,7 @@ $$;
 
 ### 6.2 `fn_calcular_meses_rescisao(colaborador_id, data_demissao)`
 
-Calcula "avós" (meses de direito) na rescisão conforme §4.7 da spec. Regra: ≥15 dias no mês → conta 1 avô.
+Calcula "avos" (meses de direito) na rescisão conforme §4.7 da spec. Regra: ≥15 dias no mês → conta 1 avo.
 
 ```sql
 create or replace function public.fn_calcular_meses_rescisao(
@@ -542,7 +542,7 @@ declare
 begin
   select * into v_colab from public.colaboradores where id = p_colaborador_id;
 
-  -- 1) Períodos vencidos não gozados (cada um até 12 avós)
+  -- 1) Períodos vencidos não gozados (cada um até 12 avos)
   for v_periodo in
     select * from public.colaboradores_ferias_periodos
      where colaborador_id = p_colaborador_id
@@ -553,7 +553,7 @@ begin
      where periodo_id = v_periodo.id
        and status in ('aprovado', 'concluido');
     v_dias_pendentes := v_periodo.dias_direito - v_dias_usados;
-    -- Converte dias pendentes em avós (30 dias = 12 avós)
+    -- Converte dias pendentes em avos (30 dias = 12 avos)
     v_total_meses := v_total_meses + round(v_dias_pendentes::numeric / 30 * 12)::int;
   end loop;
 

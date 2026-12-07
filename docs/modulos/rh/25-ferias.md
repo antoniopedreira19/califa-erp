@@ -138,7 +138,7 @@ Controlar o ciclo completo de férias de todos os colaboradores ativos da Califo
 
 ### Da California (termos internos)
 - **Urso**: alias usado na planilha pra "líder direto" (coluna L da aba Planejador: "Ursos" = lista de líderes). No sistema é o mesmo campo `colaboradores.lider_id`.
-- **Avô** (ou "avo"): termo contábil — cada mês de direito de férias = 1 avô = 1/12 do período aquisitivo (= 2,5 dias). "21 avós" na rescisão significa 21 meses de direito acumulado. Ver §4.7 para a regra de contagem.
+- **Avo**: termo contábil — cada mês de direito de férias = 1 avo = 1/12 do período aquisitivo (= 2,5 dias). "21 avos" na rescisão significa 21 meses de direito acumulado. Ver §4.7 para a regra de contagem.
 - **Férias Gozadas**: dias efetivamente tirados de folga.
 - **Férias Pagas** (planilha): abono pecuniário — dias vendidos. **Atenção**: para PJ, a California permite "venda de dias avulsos" separada do bloco de férias (ver §4.4).
 - **Pago em rescisão**: saldo quitado na saída do colaborador.
@@ -200,21 +200,21 @@ Consequências para o sistema:
 
 Enquanto o aquisitivo não fecha, `dias_pendentes = 30` e `dias_direito_efetivo = 0` (ainda não habilitado).
 
-### 4.7 Contagem de meses ("avós") pra rescisão
+### 4.7 Contagem de meses ("avos") pra rescisão
 
 **Confirmado pelo RH em 2026-10-01:**
 
-Cada período aquisitivo tem **12 avós** (meses). Pra contar como 1 avô, o colaborador precisa ter trabalhado **≥ 15 dias dentro do mês**.
+Cada período aquisitivo tem **12 avos** (meses). Pra contar como 1 avo, o colaborador precisa ter trabalhado **≥ 15 dias dentro do mês**.
 
 Regra prática:
-- **≥ 15 dias trabalhados no mês** → conta 1 avô inteiro.
+- **≥ 15 dias trabalhados no mês** → conta 1 avo inteiro.
 - **< 15 dias trabalhados no mês** → não conta.
 
-Exemplo: colaborador com demissão em **13/10/2026** → outubro **não conta** (só 13 dias trabalhados). Último avô contado é setembro/2026.
+Exemplo: colaborador com demissão em **13/10/2026** → outubro **não conta** (só 13 dias trabalhados). Último avo contado é setembro/2026.
 
 Fórmula pra `meses_de_direito` na rescisão:
 ```
-meses_vencidos      = SUM(avós pendentes de cada período aquisitivo completo não gozado)
+meses_vencidos      = SUM(avos pendentes de cada período aquisitivo completo não gozado)
 meses_proporcionais = número de meses do aquisitivo em curso (regra dos 15 dias)
 total_avos          = meses_vencidos + meses_proporcionais
 valor_ferias_rescisao = (salário / 12) × total_avos
@@ -514,7 +514,7 @@ A rescisão aproveita `contas_avulsas` já existente — não cria tabela nova.
 
 - ~~**[P1]** Data-limite do primeiro concessivo pros recém-admitidos~~ → **Decidido (2026-10-01)**: aplica regra padrão CLT (admissão + 12m = fim do aquisitivo; + 12m = fim do concessivo). A data `2027-12-12` que aparecia na planilha é placeholder visual pra admitidos recentes, não é convenção real. Import ignora esse campo e recalcula.
 
-- ~~**[P2]** Cálculo de meses na rescisão~~ → **Resolvido pelo RH (2026-10-01)**: regra dos **avós** — 12 avós por período aquisitivo; conta 1 avô se trabalhou ≥ 15 dias no mês. Detalhado em §4.7.
+- ~~**[P2]** Cálculo de meses na rescisão~~ → **Resolvido pelo RH (2026-10-01)**: regra dos **avos** — 12 avos por período aquisitivo; conta 1 avo se trabalhou ≥ 15 dias no mês. Detalhado em §4.7.
 
 - ~~**[D2]** Antecedência mínima da solicitação~~ → **Decidido pelo RH (2026-10-01)**: **5 dias** entre a solicitação e a data de início das férias.
 
@@ -559,7 +559,7 @@ A rescisão aproveita `contas_avulsas` já existente — não cria tabela nova.
 | F9 | 2026-10-01 | TotalPass e planos de saúde ficam zerados no MVP; viram tema de Benefícios          | Separação limpa de escopo                     |
 | F10 | 2026-10-01 | Sem fluxo de primeiro acesso com termo — magic link direto                         | Simplicidade; sem exigência jurídica atual    |
 | F11 | 2026-10-01 | Regra padrão CLT para aquisitivo/concessivo (12m + 12m). Data 2027-12-12 na planilha é placeholder | Confirmado por análise + ausência de convenção interna |
-| F12 | 2026-10-01 | Rescisão usa "avós": 12 avós/período; conta avô se trabalhou ≥ 15 dias no mês     | Prática atual do RH (Mari/Maria)              |
+| F12 | 2026-10-01 | Rescisão usa "avos": 12 avos/período; conta avo se trabalhou ≥ 15 dias no mês     | Prática atual do RH (Mari/Maria)              |
 | F13 | 2026-10-01 | Antecedência mínima da solicitação: 5 dias                                         | Prática atual do RH                           |
 | F14 | 2026-10-01 | Alerta "concessivo em alerta": 60 dias antes do vencimento                         | Prática atual do RH                           |
 | F15 | 2026-10-01 | Aviso "PJ emitir NF": 5 dias antes do início do lançamento                         | Prática atual do RH                           |

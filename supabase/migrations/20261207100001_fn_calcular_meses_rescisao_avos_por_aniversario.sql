@@ -1,4 +1,4 @@
--- fn_calcular_meses_rescisao: contar avos de férias pela "regra dos avós"
+-- fn_calcular_meses_rescisao: contar avos de férias pela "regra dos avos"
 -- a partir do aniversário da admissão (aquisitivo_inicio), não do dia 1 do
 -- mês da demissão.
 --
