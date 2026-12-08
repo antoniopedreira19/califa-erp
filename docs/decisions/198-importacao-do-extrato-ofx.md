@@ -2,6 +2,8 @@
 
 **Data:** 2026-10-21
 **Status:** aceita e implementada em 21/10/2026 (task 029, fase 3, entrega 3A).
+Revista em 07/12/2026: a linha que o Santander reescreve entre o extrato do
+dia e o definitivo é reconhecida (regra 4).
 **Quem decidiu:** Tiago, no protótipo "Conciliação com o banco", versão
 **Alternativa** (`docs/handoffs/2026-10-21-conciliacao-com-o-banco/`, seção
 4.4 da especificação), e nos pontos M3.3, M3.6 e M3.8 de 21/10/2026 (opção A
@@ -42,6 +44,38 @@ bater linha a linha. Nada guardava o que o banco disse.
    normalizado (sem acento, maiúsculas, espaços juntados) | posição entre os
    iguais. Linhas idênticas no mesmo dia continuam separadas pela posição.
    `unique (tenant_id, conta_bancaria_id, digital)` garante no banco.
+
+   ⚠️ **A linha que o banco reescreve (2026-12-07).** O Santander muda o
+   histórico do pagamento entre o extrato do dia e o definitivo: no dia ele
+   sai provisório, com o lote no fim (`PAGFOR PIX … TIT D - 000001`,
+   `PAGAMENTO DE TITULO B - 000001`); no definitivo, com a agência e o
+   convênio (`… TIT AAAA.CCCCCCCCCC`), o mesmo dia, valor e documento. O
+   FITID muda também, a digital não reconhecia a linha e ela entrava de
+   novo (16/11 na California Santander: 3 linhas, −R$ 209.685,34 a mais no
+   saldo das linhas). Regra aprovada pelo Tiago em 07/12/2026:
+   - a linha do arquivo que não existe pela digital é reconhecida por uma
+     linha da conta que o arquivo não traz, do **mesmo dia e valor**, com o
+     **documento igual** (ou um dos dois vazio ou só zeros, como no extrato
+     "extrato-pj") e em que **uma é a provisória `- 000001` e a outra a
+     definitiva** com o mesmo começo de histórico;
+   - **uma para uma**: cada linha da conta reconhece uma do arquivo só. O
+     Santander tem PIX iguais de verdade no mesmo dia (1.076 linhas em 301
+     grupos, até 18 do mesmo valor), e o que sobra entra;
+   - a reconhecida **não entra**: a linha que já está no sistema fica como
+     está (pode estar conciliada). A importação avisa ("N já estavam no
+     sistema com outro histórico do banco") e lista dia, valor e os dois
+     históricos;
+   - **fora da regra**: o lote de vários pagamentos (`- 000002` em diante,
+     a soma de N PIX que no definitivo viram N linhas de outros valores) e
+     as reescritas do BB (texto livre). Na produção, em 05/12, eram 8 lotes
+     e 2 do BB, todos já ignorados à mão.
+
+   Na produção a regra casava 9 pares (26/10 ×2, 03/11 ×4, 16/11 ×3), todos
+   repetição confirmada (6 já ignorados à mão como "Repetida"); nenhuma
+   linha verdadeira. Código: `reescritasPeloBanco` e `diasParaReconhecer`
+   (`lib/conciliacao/ofx.ts`), lidos em `importarExtrato`; a linha
+   reconhecida sobe com a digital da linha que já existe, e a RPC
+   `importar_extrato` não mudou.
 5. **O arquivo é lido no navegador e só as linhas sobem.** O limite do corpo
    da Server Action (1 MB) aceita um mês inteiro de linhas, que o arquivo
    cru talvez não coubesse. O servidor confere tudo de novo, porque o que
@@ -106,6 +140,15 @@ bater linha a linha. Nada guardava o que o banco disse.
 - Testes: `lib/conciliacao/ofx.test.ts` (o exemplo do Santander, a segunda
   importação, linhas iguais, a conta da digital, o valor, o XML sem
   DTSERVER, o histórico normalizado, o banco e a conta do arquivo).
+- ⚠️ **A linha reescrita (2026-12-07).** Testes novos no mesmo arquivo: o
+  caso de 16/11 nos dois sentidos, a reimportação, PIX iguais no mesmo dia
+  (2 do dia × 5 do definitivo → 3 novas), o que não é reescrita (outro dia,
+  valor, documento ou começo), o documento zerado e a provisória que o
+  próprio arquivo traz. No Sandbox, na conta "Teste", com dois OFX
+  fictícios: o do dia com 3 provisórias e um crédito (4 novos); o
+  definitivo com as 3 definitivas, um segundo PIX de −R$ 50,00 e o crédito
+  (5 movimentos · 1 novo · 3 reconhecidas, saldo das linhas = saldo do
+  banco); o definitivo de novo (0 novos, as mesmas 3 reconhecidas).
 
 ## Pendências
 

@@ -9737,3 +9737,18 @@ A conta da Conciliação ganhou a aba **Movimentação**, entre Extrato e Títul
 A grade da Movimentação passou a seguir o Omie: **Valor** (uma coluna, a saída em vermelho com o sinal) no lugar de Crédito e Débito, **Saldo** só do realizado e **Saldo previsto** com o realizado e o previsto. No fim da linha, o **lápis** abre a tela da avulsa (`/financeiro/contas-a-pagar/avulsa/<id>`) ou o desembolso (`?tab=desembolsos&abrir=<id>`); onde não há tela de edição (PP, NF, fatura, devolução de verba, baixa sem documento), o **ⓘ** abre o detalhe do Extrato, em preto só nesta aba.
 
 **Arquivos:** `movimentacao.tsx`, `movimentacao-tipos.ts`, `movimentacao-dados.ts` e a migration `20261207400002_movimentacao_saldo_realizado.sql` (a leitura devolve `saldo_realizado`, `avulsa_id` e `desembolso_id`). Nenhuma outra tela mudou.
+
+## ⚠️ Nota de 2026-12-07 — a importação do extrato reconhece a linha que o Santander reescreve (revisão da decisão 198)
+
+O Santander muda o histórico do pagamento entre o extrato do dia
+(`… TIT D - 000001`) e o definitivo (`… TIT AAAA.CCCCCCCCCC`), e muda o
+FITID. A digital não reconhecia a linha, e ela entrava de novo: em 16/11, na
+California Santander, 3 linhas a mais (−R$ 209.685,34 no saldo das linhas).
+Agora `importarExtrato` reconhece o par provisória `- 000001` × definitiva do
+mesmo dia, valor e documento, uma para uma, entre as linhas da conta que o
+arquivo não traz; a reconhecida não entra, e a tela avisa com um chip
+âmbar que lista dia, valor e os dois históricos. Lote de vários pagamentos
+(`- 000002` em diante) e o BB ficam de fora. Sem migration: a RPC
+`importar_extrato` é a mesma. As 3 linhas já repetidas de 16/11 na produção
+não mudaram (ficam com a sessão de conciliação). Ver a
+[198](../decisions/198-importacao-do-extrato-ofx.md), regra 4.
