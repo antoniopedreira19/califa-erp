@@ -9,6 +9,7 @@ import {
   Palmtree,
   ShieldPlus,
   Gift,
+  BarChart3,
   type LucideIcon,
 } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
@@ -111,6 +112,12 @@ export default async function CentralRHPage() {
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <RhCard
+          href="/rh/dashboard"
+          icon={BarChart3}
+          title="Dashboard"
+          description="Visão panorâmica do time: headcount, movimento, custo da folha e diversidade."
+        />
         <RhCard
           href="/rh/contratacoes"
           icon={FileSignature}
