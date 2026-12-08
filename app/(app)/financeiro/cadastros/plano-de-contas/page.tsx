@@ -7,6 +7,8 @@ import type {
   PlanoContaSubtipo,
   PlanoContabilConta,
   PlanoDeparaAtual,
+  PlanoDeparaPlanilha,
+  UsoDoParDaPlanilha,
   PlanoNovoSubtipo,
   PlanoNovoTipo,
 } from "@/lib/types";
@@ -32,7 +34,7 @@ export default async function PlanoDeContasPage({ searchParams }: Props) {
   // Decisão 304: o plano atual na primeira aba; o novo, o de-para, o contábil e a ponte nas outras.
   const aba: AbaDoPlano = ABAS_DO_PLANO.find((a) => a === params.aba) ?? "atual";
 
-  const [tiposRes, subtiposRes, lancTipoRes, lancSubtipoRes, tiposNovosRes, subtiposNovosRes, deparaRes, contasRes] =
+  const [tiposRes, subtiposRes, lancTipoRes, lancSubtipoRes, tiposNovosRes, subtiposNovosRes, deparaRes, contasRes, planilhaRes, usoRes] =
     await Promise.all([
       supabase
         .from("plano_contas_tipos")
@@ -77,12 +79,21 @@ export default async function PlanoDeContasPage({ searchParams }: Props) {
         .eq("tenant_id", session.activeTenant.id)
         .order("ordem", { ascending: true })
         .returns<PlanoContabilConta[]>(),
+      supabase
+        .from("plano_depara_planilha")
+        .select("id, tenant_id, grupo, cod, subtipo_novo_id, linha_dre, como")
+        .eq("tenant_id", session.activeTenant.id)
+        .returns<PlanoDeparaPlanilha[]>(),
+      // Quantas linhas do histórico cada par tem: agregação no banco, não as linhas.
+      supabase.rpc("plano_depara_planilha_uso", { p_tenant_id: session.activeTenant.id }),
     ]);
   for (const [nome, r] of [
     ["plano_novo_tipos", tiposNovosRes],
     ["plano_novo_subtipos", subtiposNovosRes],
     ["plano_depara_atual", deparaRes],
     ["plano_contabil_contas", contasRes],
+    ["plano_depara_planilha", planilhaRes],
+    ["plano_depara_planilha_uso", usoRes],
   ] as const) {
     if (r.error) console.error(`[${nome}.page]`, r.error.message);
   }
@@ -135,6 +146,8 @@ export default async function PlanoDeContasPage({ searchParams }: Props) {
         subtiposNovos={subtiposNovosRes.data ?? []}
         depara={deparaRes.data ?? []}
         contas={contasRes.data ?? []}
+        deparaDaPlanilha={planilhaRes.data ?? []}
+        usoDaPlanilha={((usoRes.data ?? []) as UsoDoParDaPlanilha[]).map((u) => ({ ...u, linhas: Number(u.linhas), linhas_recentes: Number(u.linhas_recentes) }))}
         atual={
           <PlanoContasTree
             tipos={tipos}

@@ -9827,3 +9827,12 @@ O plano de contas atual continua sendo o que classifica os lançamentos. Entrara
 - **Nada muda em lançamento, relatório ou formulário.** As tabelas `plano_contas_*`, `lancamentos_financeiros` e `contas_avulsas` não foram tocadas.
 - A lista de abas mora em `lib/financeiro/plano-novo.ts`, e não no componente de tela: a página (servidor) lê a mesma lista, e uma constante exportada de arquivo `"use client"` quebra a página ao abrir, com `tsc` e lint limpos.
 - Próximas entregas e o que está em aberto: `docs/decisions/304-plano-de-contas-novo-ao-lado-do-atual.md`.
+
+## ⚠️ Nota de 2026-12-08 — De-para da planilha para o plano novo, entrega 2 (decisão 304)
+
+Entrou `plano_depara_planilha`: cada par Grupo + Cod do histórico da planilha aponta para um subtipo do plano novo e para a linha da DRE. Os 190 pares de 08/12 estão cobertos. A tela do plano de contas ganhou a aba "De-para planilha → novo", só de leitura.
+
+- **O Cod é normalizado** (`lower(btrim(coalesce(cod, '')))`). A soma da entrega 3 tem de normalizar igual, senão o par não casa.
+- **Par novo no histórico** (um Cod que a planilha passe a usar) não tem linha no de-para: a soma da entrega 3 precisa tratar o par sem de-para, e a aba mostra só os pares cadastrados.
+- **`sem_destino`** tem `subtipo_novo_id` nulo e a linha da DRE na própria linha do de-para. O custo tributário sem imposto identificado fica em Impostos sobre o faturamento, como na DRE de hoje.
+- Nenhum relatório mudou.

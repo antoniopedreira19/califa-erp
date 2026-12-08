@@ -30,7 +30,27 @@ O plano novo foi desenhado para a DRE gerencial pelas linhas decididas em 28/10 
 
 A DRE hoje lê só do histórico da planilha. Por isso a DRE no plano novo (entregas 3 e 4) sai do código da planilha, e não da escolha feita no formulário.
 
+## Entrega 2 (08/12/2026): o de-para dos códigos da planilha
+
+Cada par Grupo + Cod do histórico da planilha tem um destino no plano novo (`plano_depara_planilha`). O Cod entra normalizado como a soma vai ler: minúsculo, sem espaço nas pontas, vazio como "". Em 08/12 eram 190 pares e 70.839 linhas, todos cobertos:
+
+| Como chega | Pares | Linhas | O que é |
+| --- | --- | --- | --- |
+| Direto | 77 | 64.056 | O código tem subtipo próprio no plano novo |
+| Sem destino | 19 | 3.598 | Não há subtipo novo que sirva: fica só a linha da DRE. É o custo tributário sem imposto identificado (em Impostos sobre o faturamento, como hoje), o empréstimo sem natureza e o imobilizado sem subcódigo (abaixo da DRE) |
+| Cai em Outros | 36 | 2.615 | Sem subcódigo próprio: fica em Outros do grupo até ser reclassificado |
+| Outro tipo | 41 | 428 | Lançado num grupo que não é o do subcódigo (CF · Job, DA · Sis): segue o subcódigo e muda de linha na DRE nova |
+| A revisar | 17 | 142 | O destino é uma proposta incerta |
+
+Regras aplicadas, da proposta que o Tiago aprovou em 08/12: o código lançado no grupo errado segue o subcódigo no grupo certo; os códigos de despesa administrativa e comercial que repetem um custo fixo (assinaturas, sistemas, aluguel, limpeza, manutenção das sedes) vão para o subtipo de custo fixo; CF · Man e CF · Sed vão para Manutenção fixa das sedes; PL (bonificação) vai para 05.003; MK (Makkna) vai para marketing, a revisar.
+
+A tela ganhou a aba **De-para planilha → novo**, de leitura, com o número de linhas de cada par (função `plano_depara_planilha_uso`, que roda com a permissão de quem chama) e o filtro por caso.
+
+Nada muda em `historico_movimentos` nem nos relatórios: a soma pelo plano novo entra na entrega 3.
+
 ## Em aberto
+
+- Os 17 pares "a revisar" e os 19 "sem destino" do de-para da planilha, e a edição do destino pela tela (hoje a tabela só se altera por migration).
 
 - Oito pontes "a decidir": pagamento a maior, segurança e vigilância, aluguel de moradia, empréstimo de sócios, terreno, notas de sócio e as duas despesas de câmbio.
 - O custo tributário do histórico não diz qual é o imposto (1.704 linhas em 2025–26).
@@ -38,4 +58,4 @@ A DRE hoje lê só do histórico da planilha. Por isso a DRE no plano novo (entr
 
 ## Arquivos
 
-`app/(app)/financeiro/cadastros/plano-de-contas/`: `page.tsx` e `abas-do-plano.tsx` (novo). `lib/financeiro/plano-novo.ts` (novo). `lib/types.ts` (`PlanoNovoTipo`, `PlanoNovoSubtipo`, `PlanoDeparaAtual`, `PlanoContabilConta`, `LinhaDreDoPlanoNovo`). Migration `supabase/migrations/20261208600001_plano_novo_cadastros.sql` (tabelas `plano_novo_tipos`, `plano_novo_subtipos`, `plano_depara_atual`, `plano_contabil_contas`, com RLS, GRANT e a semente para os dois tenants).
+`app/(app)/financeiro/cadastros/plano-de-contas/`: `page.tsx` e `abas-do-plano.tsx` (novo). `lib/financeiro/plano-novo.ts` (novo). `lib/types.ts` (`PlanoNovoTipo`, `PlanoNovoSubtipo`, `PlanoDeparaAtual`, `PlanoContabilConta`, `LinhaDreDoPlanoNovo`). Migration `supabase/migrations/20261208600001_plano_novo_cadastros.sql` (tabelas `plano_novo_tipos`, `plano_novo_subtipos`, `plano_depara_atual`, `plano_contabil_contas`, com RLS, GRANT e a semente para os dois tenants). Entrega 2: migration `20261208700001_plano_depara_planilha.sql` (tabela `plano_depara_planilha` e função `plano_depara_planilha_uso`), tipos `PlanoDeparaPlanilha`, `UsoDoParDaPlanilha` e `ComoChegaDaPlanilha`.

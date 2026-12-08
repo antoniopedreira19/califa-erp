@@ -3934,6 +3934,30 @@ export interface PlanoDeparaAtual {
   ordem: number;
 }
 
+/** De onde vem o destino de um par Grupo + Cod da planilha no plano novo. */
+export type ComoChegaDaPlanilha = "direto" | "outro_tipo" | "outros" | "a_revisar" | "sem_destino";
+
+/** De um par Grupo + Cod da planilha do financeiro para o plano novo. */
+export interface PlanoDeparaPlanilha {
+  id: string;
+  tenant_id: string;
+  grupo: string;
+  /** Normalizado (minúsculo, sem espaço nas pontas); vazio é "". */
+  cod: string;
+  /** Nulo quando não há subtipo novo que sirva: fica só a linha da DRE. */
+  subtipo_novo_id: string | null;
+  linha_dre: LinhaDreDoPlanoNovo;
+  como: ComoChegaDaPlanilha;
+}
+
+/** Quantas linhas do histórico um par Grupo + Cod tem (função `plano_depara_planilha_uso`). */
+export interface UsoDoParDaPlanilha {
+  grupo: string;
+  cod: string;
+  linhas: number;
+  linhas_recentes: number;
+}
+
 export interface PlanoContabilConta {
   id: string;
   tenant_id: string;

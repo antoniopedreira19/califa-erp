@@ -4,8 +4,11 @@ import * as React from "react";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { ABAS_DO_PLANO, NOME_DA_LINHA_DRE, ponteADecidir, type AbaDoPlano } from "@/lib/financeiro/plano-novo";
+import { ABAS_DO_PLANO, COMO_CHEGA_DA_PLANILHA, NOME_DA_LINHA_DRE, ponteADecidir, type AbaDoPlano } from "@/lib/financeiro/plano-novo";
 import type {
+  ComoChegaDaPlanilha,
+  PlanoDeparaPlanilha,
+  UsoDoParDaPlanilha,
   PlanoContaSubtipo,
   PlanoContaTipo,
   PlanoContabilConta,
@@ -25,6 +28,7 @@ const ROTULO: Record<AbaDoPlano, string> = {
   atual: "Atual",
   novo: "Novo (em validação)",
   depara: "De-para atual → novo",
+  planilha: "De-para planilha → novo",
   contabil: "Contábil",
   ponte: "Ponte novo → contábil",
 };
@@ -38,6 +42,8 @@ export function AbasDoPlano({
   subtiposNovos,
   depara,
   contas,
+  deparaDaPlanilha,
+  usoDaPlanilha,
 }: {
   inicial: AbaDoPlano;
   /** A árvore do plano atual, como sempre foi. */
@@ -48,6 +54,8 @@ export function AbasDoPlano({
   subtiposNovos: PlanoNovoSubtipo[];
   depara: PlanoDeparaAtual[];
   contas: PlanoContabilConta[];
+  deparaDaPlanilha: PlanoDeparaPlanilha[];
+  usoDaPlanilha: UsoDoParDaPlanilha[];
 }) {
   const [aba, setAba] = React.useState<AbaDoPlano>(inicial);
   function trocar(a: AbaDoPlano) {
@@ -81,6 +89,7 @@ export function AbasDoPlano({
       <div className={aba === "atual" ? "" : "hidden"}>{atual}</div>
       {aba === "novo" && <PlanoNovo tipos={tiposNovos} subtipos={subtiposNovos} />}
       {aba === "depara" && <DePara tiposAtuais={tiposAtuais} subtiposAtuais={subtiposAtuais} tiposNovos={tiposNovos} subtiposNovos={subtiposNovos} depara={depara} />}
+      {aba === "planilha" && <DeParaDaPlanilha pares={deparaDaPlanilha} uso={usoDaPlanilha} tipos={tiposNovos} subtipos={subtiposNovos} />}
       {aba === "contabil" && <PlanoContabil contas={contas} />}
       {aba === "ponte" && <Ponte tipos={tiposNovos} subtipos={subtiposNovos} />}
     </div>
@@ -310,6 +319,158 @@ function DePara({
                 </React.Fragment>
               );
             })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+const ORDEM_DO_COMO: readonly ComoChegaDaPlanilha[] = ["direto", "outro_tipo", "outros", "a_revisar", "sem_destino"];
+
+/** De cada par Grupo + Cod da planilha do financeiro para o plano novo, com o peso de cada um no histórico. */
+function DeParaDaPlanilha({
+  pares,
+  uso,
+  tipos,
+  subtipos,
+}: {
+  pares: PlanoDeparaPlanilha[];
+  uso: UsoDoParDaPlanilha[];
+  tipos: PlanoNovoTipo[];
+  subtipos: PlanoNovoSubtipo[];
+}) {
+  const [filtro, setFiltro] = React.useState<ComoChegaDaPlanilha | "todos">("todos");
+  const linhas = React.useMemo(() => {
+    const usoPorPar = new Map(uso.map((u) => [`${u.grupo}|${u.cod}`, u]));
+    const subPorId = new Map(subtipos.map((s) => [s.id, s]));
+    const tipoPorId = new Map(tipos.map((t) => [t.id, t]));
+    return pares
+      .map((p) => {
+        const sub = p.subtipo_novo_id ? subPorId.get(p.subtipo_novo_id) : undefined;
+        const tipo = sub && tipoPorId.get(sub.tipo_id);
+        const u = usoPorPar.get(`${p.grupo}|${p.cod}`);
+        return {
+          par: p,
+          destino: sub && tipo ? { codigo: `${tipo.codigo}.${sub.codigo}`, nome: sub.nome, novo: sub.novo } : null,
+          linhas: u?.linhas ?? 0,
+          recentes: u?.linhas_recentes ?? 0,
+        };
+      })
+      .sort((a, b) => a.par.grupo.localeCompare(b.par.grupo) || b.linhas - a.linhas || a.par.cod.localeCompare(b.par.cod));
+  }, [pares, uso, tipos, subtipos]);
+  const total = linhas.reduce((s, l) => s + l.linhas, 0);
+  const resumo = ORDEM_DO_COMO.map((c) => {
+    const doCaso = linhas.filter((l) => l.par.como === c);
+    return { como: c, pares: doCaso.length, linhas: doCaso.reduce((s, l) => s + l.linhas, 0) };
+  });
+  const visiveis = linhas.filter((l) => filtro === "todos" || l.par.como === filtro);
+  const grupos = [...new Set(visiveis.map((l) => l.par.grupo))];
+  const n = (v: number) => v.toLocaleString("pt-BR");
+  if (!pares.length) return <Vazio>O de-para da planilha ainda não foi carregado.</Vazio>;
+  return (
+    <div className="space-y-4">
+      <p className="max-w-3xl text-sm text-muted-foreground">
+        A DRE lê o histórico da planilha do financeiro, e cada linha traz o Grupo e o Cod como foram digitados. Este de-para leva cada par ao
+        plano novo. São {n(linhas.length)} pares e {n(total)} linhas do histórico.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={filtro === "todos"}
+          onClick={() => setFiltro("todos")}
+          className={cn(
+            "rounded-full border px-3 py-1.5 text-sm transition-colors",
+            filtro === "todos" ? "border-california-red bg-california-red text-white" : "border-border text-foreground hover:border-california-red/40 hover:text-california-red",
+          )}
+        >
+          Todos · {n(linhas.length)}
+        </button>
+        {resumo.map((r) => (
+          <button
+            key={r.como}
+            type="button"
+            aria-pressed={filtro === r.como}
+            title={`${COMO_CHEGA_DA_PLANILHA[r.como].dica} ${n(r.linhas)} linhas do histórico.`}
+            onClick={() => setFiltro(r.como)}
+            className={cn(
+              "rounded-full border px-3 py-1.5 text-sm transition-colors",
+              filtro === r.como ? "border-california-red bg-california-red text-white" : "border-border text-foreground hover:border-california-red/40 hover:text-california-red",
+            )}
+          >
+            {COMO_CHEGA_DA_PLANILHA[r.como].nome} · {n(r.pares)}
+          </button>
+        ))}
+        {filtro !== "todos" && (
+          <span className="text-xs text-muted-foreground">
+            {COMO_CHEGA_DA_PLANILHA[filtro].dica} {n(resumo.find((r) => r.como === filtro)?.linhas ?? 0)} linhas do histórico
+            {total > 0 && ` (${(((resumo.find((r) => r.como === filtro)?.linhas ?? 0) / total) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`}.
+          </span>
+        )}
+      </div>
+      <div className="relative overflow-x-auto rounded-2xl border border-border bg-card shadow-soft">
+        <table className="w-full min-w-[1100px] table-fixed text-sm">
+          <colgroup>
+            <col style={{ width: 170 }} />
+            <col style={{ width: 110 }} />
+            <col style={{ width: 120 }} />
+            <col />
+            <col style={{ width: 270 }} />
+            <col style={{ width: 150 }} />
+          </colgroup>
+          <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+            <tr>
+              <th className="px-4 py-3 text-left font-semibold">Na planilha</th>
+              <th className="px-4 py-3 text-right font-semibold">Linhas</th>
+              <th className="px-4 py-3 text-right font-semibold" title="Linhas com competência no ano passado ou neste">
+                Recentes
+              </th>
+              <th className="px-4 py-3 text-left font-semibold">No plano novo</th>
+              <th className="px-4 py-3 text-left font-semibold">Linha da DRE gerencial</th>
+              <th className="px-4 py-3 text-left font-semibold">Como chega</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {grupos.map((g) => (
+              <React.Fragment key={g}>
+                <tr className="bg-muted/30 font-semibold">
+                  <td className="px-4 py-2 font-mono text-xs text-california-red" colSpan={6}>
+                    {g}
+                  </td>
+                </tr>
+                {visiveis
+                  .filter((l) => l.par.grupo === g)
+                  .map(({ par, destino, linhas: qtd, recentes }) => (
+                    <tr key={par.id}>
+                      <td className="px-4 py-2">
+                        <span className="font-mono text-xs text-muted-foreground">{par.grupo} ·</span>{" "}
+                        {par.cod ? <span className="font-mono text-xs">{par.cod}</span> : <span className="text-xs text-muted-foreground">vazio</span>}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono text-xs">{n(qtd)}</td>
+                      <td className="px-4 py-2 text-right font-mono text-xs text-muted-foreground">{recentes ? n(recentes) : "—"}</td>
+                      <td className="px-4 py-2">
+                        {destino ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="font-mono text-xs text-muted-foreground">{destino.codigo}</span>
+                            {destino.nome}
+                            {destino.novo && <Selo>Novo</Selo>}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-muted-foreground">{NOME_DA_LINHA_DRE[par.linha_dre]}</td>
+                      <td className="px-4 py-2 text-xs" title={COMO_CHEGA_DA_PLANILHA[par.como].dica}>
+                        {par.como === "direto" ? (
+                          <span className="text-muted-foreground">Direto</span>
+                        ) : (
+                          <Selo tom={par.como === "outro_tipo" ? "vermelho" : "ambar"}>{COMO_CHEGA_DA_PLANILHA[par.como].nome}</Selo>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+              </React.Fragment>
+            ))}
           </tbody>
         </table>
       </div>
