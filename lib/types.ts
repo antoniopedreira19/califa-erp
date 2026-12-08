@@ -7520,3 +7520,102 @@ export interface ConciliacaoManual {
   conciliado_por: string;
   conciliado_em: string;
 }
+
+// ============================================================================
+// SOLICITAÇÃO DE BENEFÍCIO (migration 20261208000001_solicitacao_beneficio)
+// ============================================================================
+
+export type SolicitacaoBeneficioStatus =
+  | "pendente"
+  | "aprovada"
+  | "recusada"
+  | "cancelada";
+
+/** Espelha a tabela `solicitacao_beneficio` — cabeçalho da solicitação. */
+export interface SolicitacaoBeneficio {
+  id: string;
+  tenant_id: string;
+  colaborador_id: string;
+  beneficio_id: string;
+  status: SolicitacaoBeneficioStatus;
+  motivo_recusa: string | null;
+  modo_custeio_aprovado: BeneficioModoCusteio | null;
+  data_inicio_aprovado: string | null;
+  observacao_colaborador: string | null;
+  observacao_rh: string | null;
+  created_by: string;
+  resolvido_por: string | null;
+  resolvido_em: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Linha de `solicitacao_beneficio_dependente` quando o dependente já existe
+ * no cadastro (`dependente_id` preenchido, campos de payload nulos).
+ */
+export interface SolicitacaoBeneficioDependenteExistente {
+  id: string;
+  solicitacao_id: string;
+  dependente_id: string;
+  nome: null;
+  cpf: null;
+  data_nascimento: null;
+  parentesco: null;
+  observacao: null;
+  created_at: string;
+}
+
+/**
+ * Linha de `solicitacao_beneficio_dependente` quando o dependente é novo
+ * (sem cadastro prévio — `dependente_id` nulo, payload preenchido).
+ * O dependente só é materializado em `dependentes` após aprovação do RH.
+ */
+export interface SolicitacaoBeneficioDependenteNovo {
+  id: string;
+  solicitacao_id: string;
+  dependente_id: null;
+  nome: string;
+  cpf: string;
+  data_nascimento: string;
+  parentesco: string;
+  observacao: string | null;
+  created_at: string;
+}
+
+/**
+ * União discriminada pela nulidade de `dependente_id`.
+ * - `dependente_id !== null` → existente (referência a `dependentes`)
+ * - `dependente_id === null` → novo (payload congelado na solicitação)
+ */
+export type SolicitacaoBeneficioDependente =
+  | SolicitacaoBeneficioDependenteExistente
+  | SolicitacaoBeneficioDependenteNovo;
+
+/** Linha de lista: usada em `listarSolicitacoesDoColaborador` e `listarSolicitacoesDoTenant`. */
+export interface SolicitacaoBeneficioLista {
+  id: string;
+  colaborador_id: string;
+  colaborador_nome: string;
+  beneficio_nome: string;
+  beneficio_tipo: BeneficioTipo;
+  status: SolicitacaoBeneficioStatus;
+  qtde_dependentes: number;
+  created_at: string;
+  resolvido_em: string | null;
+}
+
+/** Detalhe completo: cabeçalho + lista normalizada de dependentes para o modal do RH. */
+export interface SolicitacaoBeneficioCompleta extends SolicitacaoBeneficio {
+  colaborador_nome: string;
+  beneficio_nome: string;
+  beneficio_tipo: BeneficioTipo;
+  resolvido_por_nome: string | null;
+  dependentes: Array<{
+    nome: string;
+    cpf: string;
+    data_nascimento: string;
+    parentesco: string;
+    origem: "existente" | "novo";
+  }>;
+}

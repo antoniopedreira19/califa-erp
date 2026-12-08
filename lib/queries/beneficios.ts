@@ -747,6 +747,68 @@ export async function temAvulsaPaga(args: {
   return (data?.length ?? 0) > 0;
 }
 
+/**
+ * Lista os benefícios do catálogo do tenant que o colaborador ainda não tem
+ * como titular com vínculo ativo (data_fim IS NULL). Usada no passo 1 do
+ * wizard de solicitação de benefício no perfil do colaborador.
+ *
+ * SQL equivalente:
+ *   SELECT id, nome, operadora, tipo FROM beneficios
+ *   WHERE tenant_id = $tenantId AND ativo = true
+ *     AND id NOT IN (
+ *       SELECT beneficio_id FROM colaborador_beneficio
+ *       WHERE colaborador_id = $colaboradorId AND data_fim IS NULL
+ *     )
+ *   ORDER BY tipo, operadora, nome
+ *
+ * Implementado em dois passos para contornar a limitação do PostgREST
+ * com subconsultas NOT IN: (1) busca os beneficio_ids já vinculados, (2)
+ * filtra o catálogo com .not('id', 'in', ...).
+ */
+export async function listarBeneficiosDisponiveisParaSolicitacao(args: {
+  tenantId: string;
+  colaboradorId: string;
+}): Promise<Array<{ id: string; nome: string; operadora: string; tipo: BeneficioTipo }>> {
+  const supabase = createClient();
+
+  // Passo 1: ids dos planos em que o colaborador já é titular ativo
+  const { data: vinculosAtivos, error: errVinculos } = await supabase
+    .from("colaborador_beneficio")
+    .select("beneficio_id")
+    .eq("colaborador_id", args.colaboradorId)
+    .is("data_fim", null);
+
+  if (errVinculos) {
+    throw new Error(`Erro ao checar vínculos ativos: ${errVinculos.message}`);
+  }
+
+  const idsJaVinculados = (
+    (vinculosAtivos ?? []) as Array<{ beneficio_id: string }>
+  ).map((v) => v.beneficio_id);
+
+  // Passo 2: catálogo ativo, excluindo os já vinculados
+  let query = supabase
+    .from("beneficios")
+    .select("id, nome, operadora, tipo")
+    .eq("tenant_id", args.tenantId)
+    .eq("ativo", true)
+    .order("tipo")
+    .order("operadora")
+    .order("nome");
+
+  if (idsJaVinculados.length > 0) {
+    query = query.not("id", "in", `(${idsJaVinculados.join(",")})`);
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    throw new Error(`Erro ao listar benefícios disponíveis: ${error.message}`);
+  }
+
+  return (data ?? []) as Array<{ id: string; nome: string; operadora: string; tipo: BeneficioTipo }>;
+}
+
 /** Retorna o fechamento VIGENTE (reaberto_em is null) de uma competência, se houver. */
 export async function obterFechamentoVigenteDaCompetencia(args: {
   tenantId: string;
