@@ -127,15 +127,11 @@ export function aplicarAjusteBeneficios(
   const copia = linhasMensais.map((l) => ({ ...l }));
   for (const a of ajustes) {
     const alvo = copia.find((l) => l.mes === a.mes && l.tipo === "salario");
+    // Review fix #6: só ajusta meses com folha de salário já enviada. Sem linha,
+    // o ajuste é ignorado — evita inflar KPIs de meses futuros com ajuste sem
+    // folha correspondente.
     if (alvo) {
       alvo.bruto += Number(a.valor_dre_pessoal_ajuste);
-    } else {
-      copia.push({
-        mes: a.mes,
-        tipo: "salario",
-        bruto: Number(a.valor_dre_pessoal_ajuste),
-        liquido: 0,
-      });
     }
   }
   return copia;

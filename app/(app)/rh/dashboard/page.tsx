@@ -98,6 +98,14 @@ export default async function PeopleDashboardPage({
         }
       />
 
+      {empresaFiltrada && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+          Filtro de empresa ativo. O ajuste de benefícios (ADR 174) é tenant-wide
+          e não é aplicado nesta visão — a folha bruta/líquida fica ligeiramente
+          subestimada em relação à visão &quot;Todas&quot;.
+        </p>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <KpiCard
           icon={Users}

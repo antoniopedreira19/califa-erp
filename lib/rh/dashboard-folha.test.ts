@@ -133,6 +133,20 @@ test("aplicarAjusteBeneficios: soma o ajuste no bruto do salário, não no líqu
   assert.equal(sal.liquido, 900);
 });
 
+test("review fix #6: ajuste em mês sem salário NÃO cria linha sintética (evita KPI inflado em meses futuros)", () => {
+  const linhas: FolhaLinhaMensal[] = [
+    { mes: 5, tipo: "salario", bruto: 1000, liquido: 900 },
+  ];
+  // mês 7 ainda não tem folha enviada; ajuste de benefícios já existe.
+  const r = aplicarAjusteBeneficios(linhas, [
+    { ano: 2026, mes: 5, valor_dre_pessoal_ajuste: 200 },
+    { ano: 2026, mes: 7, valor_dre_pessoal_ajuste: 500 },
+  ]);
+  const linhaMes7 = r.find((l) => l.mes === 7);
+  assert.equal(linhaMes7, undefined, "não deve criar linha sintética em mês sem salário");
+  assert.equal(r.filter((l) => l.mes === 5)[0].bruto, 1200);
+});
+
 test("review focus #2: dezembro com salario + 13º consolida bruto nos KPIs", () => {
   const linhas: FolhaLinhaMensal[] = [
     { mes: 12, tipo: "salario", bruto: 10000, liquido: 9000 },

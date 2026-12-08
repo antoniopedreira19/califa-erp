@@ -80,7 +80,6 @@ export async function carregarDashboard(
 
   const [
     colaboradoresRes,
-    rescisoesRes,
     folhasRes,
     ajusteBeneficiosRes,
     empresasRes,
@@ -95,12 +94,6 @@ export async function carregarDashboard(
       )
       .eq("tenant_id", tenantId),
     supabase
-      .from("rescisoes")
-      .select("colaborador_id, data_rescisao")
-      .eq("tenant_id", tenantId)
-      .gte("data_rescisao", `${ano}-01-01`)
-      .lt("data_rescisao", `${ano + 1}-01-01`),
-    supabase
       .from("folhas_pagamento")
       .select(
         "colaborador_id, competencia_ano, competencia_mes, tipo, salario_base, desconto_beneficios",
@@ -109,9 +102,13 @@ export async function carregarDashboard(
       .eq("competencia_ano", ano)
       .in("status", ["enviada", "aprovada", "paga"])
       .in("tipo", TIPOS_FOLHA_ACEITOS),
+    // Review fix #1: vw_dre_despesa_pessoal_ajustada_mensal tem tenant_id —
+    // sem o filtro aqui, o ajuste de benefícios de todos os tenants vazava
+    // pro bruto da California (ou vice-versa).
     supabase
       .from("vw_dre_despesa_pessoal_ajustada_mensal")
       .select("ano, mes, valor_dre_pessoal_ajuste")
+      .eq("tenant_id", tenantId)
       .eq("ano", ano),
     supabase
       .from("empresas")
@@ -128,7 +125,6 @@ export async function carregarDashboard(
   ]);
 
   if (colaboradoresRes.error) throw colaboradoresRes.error;
-  if (rescisoesRes.error) throw rescisoesRes.error;
   if (folhasRes.error) throw folhasRes.error;
   if (empresasRes.error) throw empresasRes.error;
   if (regionaisRes.error) throw regionaisRes.error;
@@ -174,15 +170,25 @@ export async function carregarDashboard(
     labelsRegionais.set(r.id, (r.nome as string).trim() || "—");
   }
 
-  // Rescisões com empresa_id dominante do colaborador
-  const rescisoesRaw = (rescisoesRes.data ?? []) as Array<{
-    colaborador_id: string;
-    data_rescisao: string;
-  }>;
-  const rescisoes = rescisoesRaw.map((r) => ({
-    ...r,
-    empresa_id: empresaPorColab.get(r.colaborador_id)?.id ?? null,
-  }));
+  // Review fix #2+#3: a fonte oficial de "quem saiu" é
+  // `colaboradores.data_encerramento` (gravada no cadastro no momento que a
+  // rescisão nasce, mesmo em rascunho). Usar `rescisoes` direto misturava
+  // rascunhos e canceladas. Além disso, esta fonte alinha movimento com a
+  // reconstrução de headcount histórico (ambos olham data_encerramento).
+  const inicioAno = `${ano}-01-01`;
+  const fimAno = `${ano}-12-31`;
+  const rescisoes = colaboradores
+    .filter(
+      (c) =>
+        c.data_encerramento !== null &&
+        c.data_encerramento >= inicioAno &&
+        c.data_encerramento <= fimAno,
+    )
+    .map((c) => ({
+      colaborador_id: c.id,
+      data_rescisao: c.data_encerramento as string,
+      empresa_id: c.empresa_id,
+    }));
 
   // Folha: linhas com empresa_id dominante do colaborador
   const folhasRaw = (folhasRes.data ?? []) as Array<{
