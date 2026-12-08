@@ -946,8 +946,9 @@ export type CategoriaModeloPlanilha =
   | "midia_off";
 
 /** Decisão 287: no serviço Mídia, a planilha escolhida no orçamento — a de
- *  mídia (modelo `midia_off`) ou a tradicional (modelo `nacional`). Nula
- *  nos orçamentos de antes e nos de outros serviços: vale a da categoria.
+ *  mídia (modelo `midia_off`) ou a tradicional, que desde a decisão 300 é a
+ *  planilha mensal do Fee e do Always On (modelo `mensal`). Nula nos
+ *  orçamentos de antes e nos de outros serviços: vale a da categoria.
  *  `orcamentos.planilha_midia`. */
 export type PlanilhaDaMidia = "midia" | "tradicional";
 
@@ -959,7 +960,9 @@ export function modeloEfetivoDaPlanilha(
   modeloDaCategoria: CategoriaModeloPlanilha | null | undefined,
 ): CategoriaModeloPlanilha {
   if (planilhaMidia === "midia") return "midia_off";
-  if (planilhaMidia === "tradicional") return "nacional";
+  // Decisão 300: a tradicional da Mídia tem meses, Total e faturamento por
+  // mês, como o Fee e o Always On.
+  if (planilhaMidia === "tradicional") return "mensal";
   return modeloDaCategoria ?? "nacional";
 }
 

@@ -1130,7 +1130,7 @@ export async function listarSavesNaFila(tenantId: string): Promise<SaveNaFila[]>
           // entre `jobs` e `versoes_orcamento`, e o modelo de planilha vem
           // da categoria do ORÇAMENTO, nunca da do job (decisão 072).
           "versao:versoes_orcamento!jobs_versao_orcamento_aprovada_id_fkey(percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra), " +
-          "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+          "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
           // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
           SELECT_PARAMETROS_DO_JOB,
       )
@@ -1282,9 +1282,8 @@ export async function listarSavesNaFila(tenantId: string): Promise<SaveNaFila[]>
                 ? (tipos.get(p.job_item_orcado_id) ?? null)
                 : null,
               comParametrosDoJob(j.versao ?? null, j.parametros),
-              (j.orcamento?.categoria?.modelo_planilha as
-                | CategoriaModeloPlanilha
-                | undefined) ?? null,
+              // Decisão 300: o modelo efetivo (a tradicional da Mídia é mensal).
+              j.orcamento ? modeloDoOrcamentoEmbutido(j.orcamento) : null,
             )
           : null,
       saldoDoCliente: j.cliente_id

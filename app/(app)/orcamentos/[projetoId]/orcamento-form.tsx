@@ -330,11 +330,16 @@ export function OrcamentoForm({
     servicos.find((s) => s.id === orcamento!.servico_id)?.investimento_interno ===
       true;
   // Decisão 287: o serviço Mídia (o da categoria exclusiva na planilha de
-  // mídia) pede a escolha da planilha, e o modelo sai dela.
+  // mídia) pede a escolha da planilha, e o modelo sai dela. Na edição, a
+  // planilha que não muda fica com o modelo de hoje: o orçamento de Mídia
+  // de antes da escolha, aprovado, segue nacional (decisão 300).
   const ehServicoDeMidia = opcoesDeCategoria.some((c) => c.modelo_planilha === "midia_off");
+  const trocaAPlanilha = ehServicoDeMidia && planilha !== null && planilha !== planilhaDeHoje;
   const modeloEscolhido: CategoriaModeloPlanilha =
     ehServicoDeMidia && planilha
-      ? modeloEfetivoDaPlanilha(planilha, null)
+      ? isEdit && !trocaAPlanilha && modeloPlanilhaAtual
+        ? modeloPlanilhaAtual
+        : modeloEfetivoDaPlanilha(planilha, null)
       : (categoriaEscolhida?.modelo_planilha ??
         (parOriginal ? (modeloPlanilhaAtual ?? "nacional") : "nacional"));
   const ehMensal = modeloEscolhido === "mensal";
@@ -511,7 +516,9 @@ export function OrcamentoForm({
     // confirmação antes de gravar (decisão do Tiago, 14/09/2026). Passar
     // para o Interno converte as linhas (decisão 105) — também pede, e as
     // duas perguntas viram uma só quando acontecem juntas.
-    if (isEdit && categoriaEscolhida) {
+    // A troca da planilha da Mídia (decisão 300: a tradicional é mensal)
+    // tem a pergunta dela, logo abaixo: apaga os itens e refaz os meses.
+    if (isEdit && categoriaEscolhida && !trocaAPlanilha) {
       const eraMensal = modeloPlanilhaAtual === "mensal";
       const planilha: TrocaDePlanilha =
         eraMensal === ehMensal

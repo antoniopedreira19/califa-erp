@@ -8,7 +8,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { arquivoEhDaConta, bancoDoArquivoConfere, contaTemNumero, digitais, lerOfx, normalizar, rotuloDoBanco, valorOfx } from "./ofx";
+import {
+  arquivoEhDaConta,
+  bancoDoArquivoConfere,
+  contaTemNumero,
+  diasParaReconhecer,
+  digitais,
+  formaNoBanco,
+  lerOfx,
+  normalizar,
+  reescritasPeloBanco,
+  rotuloDoBanco,
+  valorOfx,
+  type LinhaJaImportada,
+} from "./ofx";
 
 const PROTOTIPO = "../../docs/handoffs/2026-10-21-conciliacao-com-o-banco/prototipo/src/data.js";
 
@@ -118,4 +131,140 @@ test("a conta do arquivo: agência + conta com o dígito, ou o final da conta", 
   assert.equal(arquivoEhDaConta("0001130000013", { agencia: "0001", numero_conta: null, numero_conta_dv: null }), false);
   assert.equal(contaTemNumero({ numero_conta: "123", numero_conta_dv: null }), false);
   assert.equal(contaTemNumero({ numero_conta: "123", numero_conta_dv: "4" }), true);
+});
+
+// ---------------------------------------------------------------------------
+// A linha que o Santander reescreve entre o extrato do dia e o definitivo
+// (05/12/2026). O caso de 16/11, com agência e convênio fictícios.
+// ---------------------------------------------------------------------------
+
+const CONTA = "conta-1";
+const SUF = "0001.0000000001";
+
+type Mov = { data: string; valor: number; historico: string; documento: string };
+
+/** As linhas do sistema como a importação as gravou: digital do arquivo de onde vieram. */
+function gravadas(movs: Mov[], prefixo: string): LinhaJaImportada[] {
+  const d = digitais(movs, CONTA);
+  return movs.map((m, i) => ({ id: `${prefixo}-${i}`, digital: d[i], data: m.data, valor: m.valor, historico: m.historico, documento: m.documento }));
+}
+
+/** O que entraria de novo: as linhas do arquivo cuja digital (depois do reconhecimento) não está no sistema. */
+function novas(arquivo: Mov[], sistema: LinhaJaImportada[]): { novas: number[]; reconhecidas: Map<number, LinhaJaImportada> } {
+  const marcas = digitais(arquivo, CONTA);
+  const reconhecidas = reescritasPeloBanco(arquivo, marcas, sistema);
+  const existe = new Set(sistema.map((l) => l.digital));
+  const finais = marcas.map((m, i) => reconhecidas.get(i)?.digital ?? m);
+  return { novas: finais.flatMap((d, i) => (existe.has(d) ? [] : [i])), reconhecidas };
+}
+
+const DIA_16: Mov[] = [
+  { data: "2026-11-16", valor: -200000, historico: "PAGFOR PIX MESMA INST-DIFERENT TIT D - 000001", documento: "031116" },
+  { data: "2026-11-16", valor: -5000, historico: "PAGFOR PIX OUTRA INST- DIFEREN TIT D - 000001", documento: "031116" },
+  { data: "2026-11-16", valor: -4685.34, historico: "PAGAMENTO DE TITULO B - 000001", documento: "311116" },
+];
+const DEFINITIVO_16: Mov[] = [
+  { data: "2026-11-16", valor: -200000, historico: `PAGFOR PIX MESMA INST-DIFERENT TIT ${SUF}`, documento: "031116" },
+  { data: "2026-11-16", valor: -5000, historico: `PAGFOR PIX OUTRA INST- DIFEREN TIT ${SUF}`, documento: "031116" },
+  { data: "2026-11-16", valor: -4685.34, historico: `PAGAMENTO DE TITULO ${SUF}`, documento: "311116" },
+];
+
+test("a provisória e a definitiva: o começo do histórico é o mesmo", () => {
+  assert.deepEqual(formaNoBanco("PAGFOR PIX MESMA INST-DIFERENT TIT D - 000001"), { base: "PAGFOR PIX MESMA INST-DIFERENT TIT", forma: "provisoria" });
+  assert.deepEqual(formaNoBanco(`Pagfor Pix Mesma Inst-Diferent Tit ${SUF}`), { base: "PAGFOR PIX MESMA INST-DIFERENT TIT", forma: "definitiva" });
+  assert.deepEqual(formaNoBanco("PAGAMENTO DE TITULO B - 000001"), { base: "PAGAMENTO DE TITULO", forma: "provisoria" });
+  // O lote de vários pagamentos é a soma deles: não é a provisória de uma linha.
+  assert.equal(formaNoBanco("PAGFOR PIX OUTRA INST- DIFEREN TIT D - 000038"), null);
+  assert.equal(formaNoBanco("PIX ENVIADO FORNECEDOR 001 EXEMPLO"), null);
+  assert.equal(formaNoBanco("TAR PACOTE"), null);
+});
+
+test("16/11: o extrato definitivo não traz de novo as 3 linhas do extrato do dia", () => {
+  const sistema = gravadas(DIA_16, "dia");
+  const r = novas(DEFINITIVO_16, sistema);
+  assert.deepEqual(r.novas, []);
+  assert.deepEqual([...r.reconhecidas.entries()].map(([i, l]) => [i, l.id]).sort(), [[0, "dia-0"], [1, "dia-1"], [2, "dia-2"]]);
+});
+
+test("o caminho de volta: o extrato do dia importado depois do definitivo", () => {
+  const r = novas(DIA_16, gravadas(DEFINITIVO_16, "def"));
+  assert.deepEqual(r.novas, []);
+  assert.equal(r.reconhecidas.size, 3);
+});
+
+test("importar o definitivo de novo não reconhece nada a mais", () => {
+  // O sistema já tem as duas formas (como a produção de hoje): a definitiva
+  // existe pela digital, e a provisória sobra sem par.
+  const sistema = [...gravadas(DIA_16, "dia"), ...gravadas(DEFINITIVO_16, "def")];
+  const r = novas(DEFINITIVO_16, sistema);
+  assert.deepEqual(r.novas, []);
+  assert.equal(r.reconhecidas.size, 0);
+});
+
+test("o extrato do dia de novo: a provisória é reconhecida pela digital, como sempre", () => {
+  const r = novas(DIA_16, gravadas(DIA_16, "dia"));
+  assert.deepEqual(r.novas, []);
+  assert.equal(r.reconhecidas.size, 0);
+});
+
+test("PIX iguais no mesmo dia: cada linha do sistema reconhece uma só", () => {
+  const pix = (forma: "dia" | "def"): Mov => ({
+    data: "2026-11-16",
+    valor: -350,
+    historico: forma === "dia" ? "PAGFOR PIX OUTRA INST- DIFEREN TIT D - 000001" : `PAGFOR PIX OUTRA INST- DIFEREN TIT ${SUF}`,
+    documento: "031116",
+  });
+  // O extrato do dia saiu às 18h50 com 2; o definitivo tem os 5 do dia.
+  const sistema = gravadas([pix("dia"), pix("dia")], "dia");
+  const r = novas([pix("def"), pix("def"), pix("def"), pix("def"), pix("def")], sistema);
+  assert.equal(r.reconhecidas.size, 2);
+  assert.equal(r.novas.length, 3);
+  // A mesma conta, de novo: o que entrou é reconhecido pela digital, e as 2 do dia continuam valendo por 2.
+  const depois = [...sistema, ...gravadas([pix("def"), pix("def"), pix("def"), pix("def"), pix("def")], "def").filter((_, i) => r.novas.includes(i))];
+  assert.deepEqual(novas([pix("def"), pix("def"), pix("def"), pix("def"), pix("def")], depois).novas, []);
+});
+
+test("o que não é reescrita entra como sempre", () => {
+  const sistema = gravadas(DIA_16, "dia");
+  const outros: Mov[] = [
+    // Outro dia.
+    { ...DEFINITIVO_16[0], data: "2026-11-17" },
+    // Outro valor.
+    { ...DEFINITIVO_16[1], valor: -5000.01 },
+    // Outro documento.
+    { ...DEFINITIVO_16[2], documento: "311117" },
+    // Outro começo: o PIX da MESMA instituição não é a provisória do da OUTRA.
+    { ...DEFINITIVO_16[1], historico: `PAGFOR PIX MESMA INST-DIFERENT TIT ${SUF}` },
+  ];
+  const r = novas(outros, sistema);
+  assert.equal(r.reconhecidas.size, 0);
+  assert.equal(r.novas.length, 4);
+});
+
+test("o documento zerado do extrato-pj não impede o reconhecimento", () => {
+  const sistema = gravadas([{ ...DIA_16[0], documento: "031116" }], "dia");
+  const r = novas([{ ...DEFINITIVO_16[0], documento: "00000000" }], sistema);
+  assert.equal(r.reconhecidas.size, 1);
+  assert.deepEqual(r.novas, []);
+});
+
+test("a linha do sistema que o próprio arquivo traz não reconhece outra", () => {
+  // O arquivo traz a provisória (já gravada) e uma definitiva do mesmo valor:
+  // são dois pagamentos, e a definitiva entra.
+  const sistema = gravadas([DIA_16[1]], "dia");
+  const r = novas([DIA_16[1], DEFINITIVO_16[1]], sistema);
+  assert.equal(r.reconhecidas.size, 0);
+  assert.deepEqual(r.novas, [1]);
+});
+
+test("os dias a ler: provisória no arquivo, ou provisória no sistema num dia com definitiva no arquivo", () => {
+  const arquivo = [
+    { data: "2026-11-16", historico: `PAGFOR PIX MESMA INST-DIFERENT TIT ${SUF}` },
+    { data: "2026-11-17", historico: "PAGFOR PIX MESMA INST-DIFERENT TIT D - 000001" },
+    { data: "2026-11-18", historico: "TAR PACOTE" },
+  ];
+  assert.deepEqual(diasParaReconhecer(arquivo, []), ["2026-11-17"]);
+  assert.deepEqual(diasParaReconhecer(arquivo, [{ data: "2026-11-16", historico: "PAGAMENTO DE TITULO B - 000001" }]), ["2026-11-16", "2026-11-17"]);
+  // A provisória do sistema num dia sem definitiva no arquivo não pede leitura.
+  assert.deepEqual(diasParaReconhecer(arquivo, [{ data: "2026-11-18", historico: "PAGAMENTO DE TITULO B - 000001" }]), ["2026-11-17"]);
 });

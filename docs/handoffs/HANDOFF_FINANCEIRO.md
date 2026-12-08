@@ -9737,3 +9737,52 @@ A conta da Conciliação ganhou a aba **Movimentação**, entre Extrato e Títul
 A grade da Movimentação passou a seguir o Omie: **Valor** (uma coluna, a saída em vermelho com o sinal) no lugar de Crédito e Débito, **Saldo** só do realizado e **Saldo previsto** com o realizado e o previsto. No fim da linha, o **lápis** abre a tela da avulsa (`/financeiro/contas-a-pagar/avulsa/<id>`) ou o desembolso (`?tab=desembolsos&abrir=<id>`); onde não há tela de edição (PP, NF, fatura, devolução de verba, baixa sem documento), o **ⓘ** abre o detalhe do Extrato, em preto só nesta aba.
 
 **Arquivos:** `movimentacao.tsx`, `movimentacao-tipos.ts`, `movimentacao-dados.ts` e a migration `20261207400002_movimentacao_saldo_realizado.sql` (a leitura devolve `saldo_realizado`, `avulsa_id` e `desembolso_id`). Nenhuma outra tela mudou.
+
+## ⚠️ Nota de 2026-12-07 — a importação do extrato reconhece a linha que o Santander reescreve (revisão da decisão 198)
+
+O Santander muda o histórico do pagamento entre o extrato do dia
+(`… TIT D - 000001`) e o definitivo (`… TIT AAAA.CCCCCCCCCC`), e muda o
+FITID. A digital não reconhecia a linha, e ela entrava de novo: em 16/11, na
+California Santander, 3 linhas a mais (−R$ 209.685,34 no saldo das linhas).
+Agora `importarExtrato` reconhece o par provisória `- 000001` × definitiva do
+mesmo dia, valor e documento, uma para uma, entre as linhas da conta que o
+arquivo não traz; a reconhecida não entra, e a tela avisa com um chip
+âmbar que lista dia, valor e os dois históricos. Lote de vários pagamentos
+(`- 000002` em diante) e o BB ficam de fora. Sem migration: a RPC
+`importar_extrato` é a mesma. As 3 linhas já repetidas de 16/11 na produção
+não mudaram (ficam com a sessão de conciliação). Ver a
+[198](../decisions/198-importacao-do-extrato-ofx.md), regra 4.
+
+## ⚠️ Nota de 2026-12-08 — a Conciliação automática mostra só a pendência real (decisão 301)
+
+A Automática da California Santander mostrava pendência em quase todos os
+dias de agosto a dezembro, com as três contas batendo com o banco. Três
+causas, e só a última era pendência de verdade:
+
+- **Antes do início da conta:** a leitura das baixas sem linha começava no
+  extrato mais antigo (02/08), não em `saldo_inicial_data` (03/11). Agosto a
+  outubro somem da barra de dias e dos meses (Santander 105 baixas, BB 17,
+  GoCrazy 8); o fechamento do banco já não as contava.
+- **Dias depois do extrato completo:** não contam mais como dias a conciliar
+  nem como faltas do mês; o mês só com eles diz "aguardando o extrato".
+- **"Trocar pela baixa"** no ⋯ da baixa sem linha: passa para a baixa a linha
+  do banco ligada só à planilha do mesmo pagamento (PP citada ou nome do
+  favorecido; nunca só valor e data; nunca o PIX que voltou) e prende a
+  previsão à baixa (`trocarPlanilhaPelaBaixa`).
+
+**Arquivos:** `banco-dados.ts`, `dia-a-dia.tsx`, `dia-a-dia-tabela.tsx`,
+`actions-conciliacao.ts`, `planilha-da-baixa.ts` (novo) e
+`lib/conciliacao/dia-a-dia.ts`, com testes. Sem migration.
+
+**Pendente com o Tiago e o financeiro:** baixas da folha de 30/11 a 03/12 na
+Santander com valor diferente do PIX (13º), com PIX que voltou ou sem
+pagamento no banco; PP-00721/00724 (0,12 de diferença em 11/11) e PP-00891.
+
+**Feito na produção no mesmo dia (OK do Tiago):** 6 trocas pelo "Trocar pela
+baixa" na Santander (3 PJs de 03/12 e as verbas PP-01641/01639/01645, que
+passaram de 04/12 para 24/11, a data do banco). E a migration
+`20261208301001_apaga_linhas_duplicadas_16_11_santander.sql` apagou as 3
+linhas duplicadas de 16/11 (−R$ 209.685,34), que estavam ignoradas mas, pela
+regra 4 da 205, contavam no saldo do banco: os dias de 03/11 a 13/11 diziam
+"saldo não bate". Auditoria `extrato.linhas_duplicadas_apagadas`.
+

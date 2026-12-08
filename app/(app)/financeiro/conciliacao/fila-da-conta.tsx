@@ -43,7 +43,7 @@ import {
   type ResultadoDaLinha,
   type SecoesDoBanco,
 } from "./motor-da-conta";
-import type { ResultadoDaImportacao } from "./actions-conciliacao";
+import type { LinhaReconhecida, ResultadoDaImportacao } from "./actions-conciliacao";
 import { acharAgrupamentos, type AgrupamentoAchado } from "./agrupar-lancamentos";
 import { comCentro, CONTORNO, Pilula, VERDE, type AcoesDoBanco, type ContextoDasCelulas, type Cor } from "./banco-tabela";
 
@@ -95,6 +95,9 @@ export interface PropsDaFila {
     falhaDoMotor: boolean;
     recusado: { arquivo: string; r: Exclude<ResultadoDaImportacao, { ok: true }> } | null;
     descartarRecusado: () => void;
+    /** As linhas que o arquivo trouxe e o sistema já tinha com o outro histórico do banco. */
+    reconhecidas: { arquivo: string; linhas: LinhaReconhecida[] } | null;
+    descartarReconhecidas: () => void;
   };
 }
 
@@ -743,10 +746,46 @@ export function LinhaDeAvisos(p: PropsDaFila) {
   const dia = u && u.fim && u.geradoDia === u.fim ? { dia: u.fim, hora: u.geradoHora } : null;
   const repetidos = u ? u.movimentos - u.novos : 0;
   const nadaNovo = u && repetidos > 0 && u.novos === 0;
-  const temAlgum = dia || nadaNovo || !banco.conta.temNumero || avisos.erroImportacao || avisos.falhaDoMotor || avisos.recusado;
+  const temAlgum =
+    dia || nadaNovo || !banco.conta.temNumero || avisos.erroImportacao || avisos.falhaDoMotor || avisos.recusado || avisos.reconhecidas;
   if (!temAlgum) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {avisos.reconhecidas && (
+        <ChipDeAviso
+          tom="ambar"
+          dica={
+            <div className="space-y-2">
+              <p>
+                O banco muda o histórico do pagamento entre o extrato do dia (&ldquo;D - 000001&rdquo;) e o definitivo (agência e
+                convênio no fim). Estas linhas de {avisos.reconhecidas.arquivo} são do mesmo dia, valor e documento de uma linha
+                que o sistema já tinha, e não entraram de novo:
+              </p>
+              <ul className="space-y-1.5">
+                {avisos.reconhecidas.linhas.map((l, i) => (
+                  <li key={i}>
+                    <span className="font-semibold tabular-nums">
+                      {dataBR(l.data)} · {formatBRL(l.valor)}
+                    </span>
+                    <br />
+                    No sistema: {l.historicoNoSistema}
+                    <br />
+                    No arquivo: {l.historicoNoArquivo}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          }
+        >
+          <AlertTriangle className="h-3.5 w-3.5" />
+          {avisos.reconhecidas.linhas.length === 1
+            ? "1 linha já estava no sistema com outro histórico do banco"
+            : `${avisos.reconhecidas.linhas.length} linhas já estavam no sistema com outro histórico do banco`}
+          <button type="button" onClick={avisos.descartarReconhecidas} className="font-semibold opacity-70 hover:opacity-100" aria-label="Fechar o aviso">
+            ×
+          </button>
+        </ChipDeAviso>
+      )}
       {avisos.recusado && (
         <ChipDeAviso
           tom="ambar"

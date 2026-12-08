@@ -60,7 +60,7 @@
  */
 
 import * as React from "react";
-import { AlertCircle, ArrowDown, Check, CheckCheck, ChevronDown, ChevronRight, CircleSlash, Copy, FilePlus2, HandCoins, Link2, ListChecks, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Save, Search, Undo2, Wand2, X } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowLeftRight, Check, CheckCheck, ChevronDown, ChevronRight, CircleSlash, Copy, FilePlus2, HandCoins, Link2, ListChecks, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Save, Search, Undo2, Wand2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -74,6 +74,8 @@ import { InfoDica, linhasComMutuo, resumoDoSistema, type AcaoDescrita, type Item
 import { celulasDoItem } from "./fila-linhas";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
 import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
+import { trocarPlanilhaPelaBaixa } from "./actions-conciliacao";
+import { linhasDaPlanilhaDaBaixa } from "./planilha-da-baixa";
 import type { ValorARecuperar } from "./a-recuperar-dados";
 import { DialogoEncerrar, DialogoPagoAMais, DialogoPagoEmDobro, DialogoReclassificar } from "./pago-a-mais-dialogos";
 import { EditarDataPagamentoDialog } from "../contas-a-pagar/editar-data-pagamento-dialog";
@@ -3827,11 +3829,28 @@ function LinhaSoNoSistema({
     const t = semAcentoNaBusca(`${x.r.mov.historico} ${textosDoValor(x.r.mov.valor)} ${ddmm(x.r.mov.data)}`);
     return ws.every((w) => t.includes(w));
   });
+  // 08/12/2026: a linha do banco deste pagamento foi para a planilha (só a
+  // previsão), e a baixa ficou sem linha. A troca passa a linha para a baixa.
+  const naPlanilha = c.k === "baixa" ? linhasDaPlanilhaDaBaixa({ data: c.data, valor: c.valor, descricao: c.descricao ?? "", quem: c.quem }, p.banco.linhas).slice(0, 3) : [];
+  const trocas: AcaoDescrita[] =
+    c.k === "baixa"
+      ? naPlanilha.map((x) => ({
+          rotulo: `Trocar pela baixa: linha de ${ddmm(x.data)}`,
+          dica: `A linha do banco de ${ddmm(x.data)} (${comSinal(x.valor)}) está ligada só à planilha (${x.historicos.map((h) => h.descricao ?? h.job ?? "planilha").join("; ")}). Ela passa para esta baixa, que fica com a data do banco, e a previsão da planilha fica presa à baixa.`,
+          icone: ArrowLeftRight,
+          onClick: () => p.rodar(() => trocarPlanilhaPelaBaixa(x.id, c.l.ids)),
+        }))
+      : [];
   const menu: AcaoDescrita[] = ar
     ? [{ rotulo: "Encerrar o valor a recuperar", dica: "O valor não vai voltar: fecha o saldo, sem despesa nova (o custo já está na DRE).", icone: CircleSlash, onClick: () => onEncerrar(ar), perigo: true }]
     : c.k === "baixa" && c.l.cancelamento
-      ? [{ rotulo: "Cancelar baixa", dica: "O banco não mostra este pagamento: cancela a baixa e o título volta a ficar em aberto.", icone: Undo2, onClick: () => p.acoes.cancelarBaixa(c.l), perigo: true }]
-      : [];
+      ? [...trocas, { rotulo: "Cancelar baixa", dica: "O banco não mostra este pagamento: cancela a baixa e o título volta a ficar em aberto.", icone: Undo2, onClick: () => p.acoes.cancelarBaixa(c.l), perigo: true }]
+      : trocas;
+  const avisoDaPlanilha = naPlanilha.length ? (
+    <span className="block text-[10px] font-normal not-italic text-amber-700">
+      {naPlanilha.length === 1 ? `Pago na linha de ${ddmm(naPlanilha[0].data)}, ligada só à planilha` : `${naPlanilha.length} linhas desse valor ligadas só à planilha`}: ⋯ › Trocar pela baixa
+    </span>
+  ) : null;
   return (
     <tbody data-comp="">
       <tr className={cn("border-b border-border hover:bg-muted/30", c.k === "baixa" && "bg-red-50/30")}>
@@ -3839,7 +3858,10 @@ function LinhaSoNoSistema({
           {/* Sem a coluna Status, o lado do banco (vazio) diz o que o lançamento é. */}
           {semStatus() ? (
             c.k === "baixa" ? (
-              "Baixado, sem linha no banco"
+              <>
+                Baixado, sem linha no banco
+                {avisoDaPlanilha}
+              </>
             ) : ar ? (
               <span
                 className="font-semibold not-italic text-violet-700"
@@ -3854,7 +3876,10 @@ function LinhaSoNoSistema({
               "Previsão da planilha"
             )
           ) : (
-            "sem linha no banco"
+            <>
+              sem linha no banco
+              {avisoDaPlanilha}
+            </>
           )}
         </td>
         <td className={cn("corte whitespace-nowrap font-mono text-xs", CEL)}>

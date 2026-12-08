@@ -24,12 +24,23 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { arquivoEhDaConta, bancoDoArquivoConfere, contaTemNumero, digitais, rotuloDoBanco } from "@/lib/conciliacao/ofx";
+import {
+  arquivoEhDaConta,
+  bancoDoArquivoConfere,
+  contaTemNumero,
+  diasParaReconhecer,
+  digitais,
+  formaNoBanco,
+  reescritasPeloBanco,
+  rotuloDoBanco,
+  type LinhaJaImportada,
+} from "@/lib/conciliacao/ofx";
+import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import { faltamAsAplicacoes } from "@/lib/conciliacao/aplicacao-automatica";
 import { formaDaBaixaPeloHistorico } from "@/lib/conciliacao/motor";
 import type { EntradaDaBaixaEmLote } from "@/lib/financeiro/baixa-em-lote";
 import { darBaixaEmLote } from "../actions-baixa-em-lote";
-import { cancelarBaixa, type TipoDeBaixa } from "../actions-baixa-registrada";
+import { cancelarBaixa, ligarBaixaAoHistorico, type TipoDeBaixa } from "../actions-baixa-registrada";
 import { cancelarBaixaImposto } from "../fiscal/impostos/actions";
 import { cancelarRecebimentoAntesNf } from "../contas-a-receber/actions-recebimento-antes-nf";
 
@@ -61,8 +72,19 @@ const ArquivoSchema = z.object({
 
 export type ArquivoParaImportar = z.infer<typeof ArquivoSchema>;
 
+/** A linha do arquivo que o sistema já tinha com o outro histórico do banco
+ *  (a provisória do extrato do dia × a definitiva): não entrou de novo. */
+export interface LinhaReconhecida {
+  data: string;
+  valor: number;
+  /** Como a linha está no sistema. */
+  historicoNoSistema: string;
+  /** Como o arquivo a trouxe. */
+  historicoNoArquivo: string;
+}
+
 export type ResultadoDaImportacao =
-  | { ok: true; movimentos: number; novos: number }
+  | { ok: true; movimentos: number; novos: number; reconhecidas: LinhaReconhecida[] }
   /** O arquivo é de outra conta cadastrada: a conciliação dela. */
   | { ok: false; motivo: "outra_conta"; conta: { id: string; nome: string }; message: string }
   /** De conta nenhuma (ou de conta sem agência e número no cadastro). */
@@ -170,6 +192,19 @@ export async function importarExtrato(contaId: string, arquivo: ArquivoParaImpor
 
   // A impressão digital é calculada aqui, com a conta do servidor.
   const marcas = digitais(a.movimentos, conta.id);
+
+  // A linha que o Santander reescreveu entre o extrato do dia e o definitivo
+  // (05/12/2026): leva a digital da linha que o sistema já tem, e a gravação
+  // (sem repetir pela digital) não a traz de novo.
+  const lidas = await linhasParaReconhecer(supabase, tenantId, conta.id, a.movimentos);
+  if (!lidas.ok) return { ok: false, motivo: "erro", message: "Não foi possível conferir as linhas já importadas. Tente de novo." };
+  const reescritas = reescritasPeloBanco(a.movimentos, marcas, lidas.linhas);
+  const reconhecidas: LinhaReconhecida[] = [];
+  for (const [i, l] of [...reescritas.entries()].sort(([x], [y]) => x - y)) {
+    marcas[i] = l.digital;
+    const m = a.movimentos[i];
+    reconhecidas.push({ data: m.data, valor: m.valor, historicoNoSistema: l.historico, historicoNoArquivo: m.historico });
+  }
   const { data, error: rpcErr } = await supabase.rpc("importar_extrato", {
     p_conta_bancaria_id: conta.id,
     p_arquivo: {
@@ -199,7 +234,66 @@ export async function importarExtrato(contaId: string, arquivo: ArquivoParaImpor
   }
   const r = data as { movimentos: number; novos: number };
   revalidatePath("/financeiro/conciliacao");
-  return { ok: true, movimentos: r.movimentos, novos: r.novos };
+  return { ok: true, movimentos: r.movimentos, novos: r.novos, reconhecidas };
+}
+
+/**
+ * As linhas da conta que `reescritasPeloBanco` precisa ver: todas as dos
+ * dias em que pode haver reescrita, e só elas. A provisória "- 000001" é
+ * rara (17 em toda a produção em 05/12): a primeira leitura, estreita, acha
+ * os dias em que o sistema tem uma; a segunda lê esses dias inteiros, mais
+ * os dias em que o arquivo traz provisória. Arquivo sem pagamento desse tipo
+ * (o do BB) não lê nada.
+ */
+async function linhasParaReconhecer(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  contaId: string,
+  movimentos: ArquivoParaImportar["movimentos"],
+): Promise<{ ok: true; linhas: LinhaJaImportada[] } | { ok: false }> {
+  const comDefinitiva = movimentos.filter((m) => formaNoBanco(m.historico)?.forma === "definitiva").map((m) => m.data).sort();
+  const comProvisoria = movimentos.some((m) => formaNoBanco(m.historico)?.forma === "provisoria");
+  if (!comDefinitiva.length && !comProvisoria) return { ok: true, linhas: [] };
+
+  let provisorias: Array<{ data: string; historico: string }> = [];
+  if (comDefinitiva.length) {
+    const { data, error } = await todasAsLinhas<{ data: string; historico: string }>((de, ate) =>
+      supabase
+        .from("extrato_linhas")
+        .select("data, historico")
+        .eq("tenant_id", tenantId)
+        .eq("conta_bancaria_id", contaId)
+        .gte("data", comDefinitiva[0])
+        .lte("data", comDefinitiva[comDefinitiva.length - 1])
+        .ilike("historico", "%- 000001")
+        .order("id")
+        .range(de, ate),
+    );
+    if (error) {
+      console.error("[conciliacao.importar.provisorias]", error.message);
+      return { ok: false };
+    }
+    provisorias = data;
+  }
+
+  const dias = diasParaReconhecer(movimentos, provisorias);
+  if (!dias.length) return { ok: true, linhas: [] };
+  const { data, error } = await todasAsLinhas<{ id: string; digital: string; data: string; valor: number | string; historico: string; documento: string | null }>(
+    (de, ate) =>
+      supabase
+        .from("extrato_linhas")
+        .select("id, digital, data, valor, historico, documento")
+        .eq("tenant_id", tenantId)
+        .eq("conta_bancaria_id", contaId)
+        .in("data", dias)
+        .order("id")
+        .range(de, ate),
+  );
+  if (error) {
+    console.error("[conciliacao.importar.dias]", error.message);
+    return { ok: false };
+  }
+  return { ok: true, linhas: data.map((l) => ({ ...l, valor: Number(l.valor) })) };
 }
 
 // ---------------------------------------------------------------------------
@@ -278,6 +372,63 @@ export async function conciliarPeloHistorico(
     { p_linha_id: linhaId, p_movimento_ids: movimentoIds, p_sozinha: sozinha },
     "Não foi possível conciliar esta linha pelo histórico. Tente de novo.",
   );
+}
+
+/**
+ * A linha do banco ligada só à planilha quando o sistema já tem a baixa do
+ * mesmo pagamento (08/12/2026): a baixa ficava "sem linha no banco" e
+ * travava o mês, com o mesmo dinheiro registrado duas vezes (verbas de 24/11
+ * da Santander, ligadas à previsão da Fin e baixadas depois com 04/12). A
+ * tela só oferece a linha do mesmo pagamento (`planilha-da-baixa.ts`: a PP
+ * citada ou o nome do favorecido). Troca a ligação:
+ * desfaz a da planilha, liga a baixa à linha (com a data do banco, como o
+ * "Associar") e prende a previsão à baixa (`ligar_baixa_ao_historico`, decisão
+ * 270), para ela não voltar como previsão em aberto. Se a baixa não entrar,
+ * a linha volta à planilha.
+ */
+export async function trocarPlanilhaPelaBaixa(linhaId: string, lancamentoIds: string[]): Promise<Resultado> {
+  if (!UUID.safeParse(linhaId).success || !z.array(UUID).min(1).max(50).safeParse(lancamentoIds).success) {
+    return { ok: false, message: "Entrada inválida." };
+  }
+  const g = await gate();
+  if (!g.ok) return g;
+  const tenantId = g.session.activeTenant.id;
+  const [linhaRes, planilhaRes, ligadosRes] = await Promise.all([
+    g.supabase
+      .from("extrato_linhas")
+      .select("id, conciliada_como, grupo")
+      .eq("tenant_id", tenantId)
+      .eq("id", linhaId)
+      .maybeSingle<{ id: string; conciliada_como: string | null; grupo: string | null }>(),
+    g.supabase.from("historico_movimentos").select("id").eq("tenant_id", tenantId).eq("extrato_linha_id", linhaId).returns<Array<{ id: string }>>(),
+    g.supabase.from("lancamentos_financeiros").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("extrato_linha_id", linhaId),
+  ]);
+  if (linhaRes.error || !linhaRes.data) return { ok: false, message: "Linha do extrato não encontrada." };
+  const movimentoIds = (planilhaRes.data ?? []).map((m) => m.id);
+  // Só a linha ligada SÓ à planilha e sozinha: o "Desfazer" da linha com baixa
+  // cancelaria a baixa, e o da linha em grupo desfaria as outras do grupo.
+  if (linhaRes.data.conciliada_como !== "historico" || linhaRes.data.grupo || !movimentoIds.length || (ligadosRes.count ?? 0) > 0) {
+    return { ok: false, message: "Esta linha do banco não está ligada só à planilha: recarregue a página." };
+  }
+
+  const desfeito = await desfazerConciliacao(linhaId);
+  if (!desfeito.ok) return desfeito;
+  const ligada = await conciliarLinha(linhaId, lancamentoIds);
+  if (!ligada.ok) {
+    const volta = await conciliarPeloHistorico(linhaId, movimentoIds);
+    return {
+      ok: false,
+      message: volta.ok
+        ? `${ligada.message} A linha continua ligada à planilha.`
+        : `${ligada.message} A linha ficou pendente: ligue-a de novo pela planilha.`,
+    };
+  }
+  const presa = await ligarBaixaAoHistorico({ lancamento_ids: lancamentoIds, movimento_ids: movimentoIds });
+  revalidar();
+  if (!presa.ok) {
+    return { ok: true, mensagem: `A baixa entrou na linha do banco, mas a previsão da planilha não ficou presa a ela: ${presa.message}` };
+  }
+  return { ok: true, mensagem: "A linha do banco passou para a baixa, e a previsão da planilha ficou presa a ela." };
 }
 
 /**

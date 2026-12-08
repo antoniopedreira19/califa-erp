@@ -160,6 +160,124 @@ export function digitais(movimentos: Array<Pick<MovimentoDoOfx, "data" | "valor"
   });
 }
 
+/**
+ * O pagamento que o Santander reescreve entre o extrato do dia e o
+ * definitivo (05/12/2026). No dia, a linha sai provisória, com o lote no fim
+ * ("PAGFOR PIX MESMA INST-DIFERENT TIT D - 000001", "PAGAMENTO DE TITULO
+ * B - 000001"); no extrato definitivo, a mesma linha traz a agência e o
+ * convênio ("… TIT 0001.0000000000"), com o mesmo dia, valor e documento.
+ * O FITID muda também (leva a hora da geração), e a digital, que tem o
+ * histórico, não reconhecia a linha: ela entrava de novo.
+ *
+ * Só o lote de UM pagamento ("- 000001") vale: "- 000038" é a soma de 38
+ * PIX, que no definitivo viram 38 linhas de outros valores.
+ */
+const PROVISORIA = /^(.+) [A-Z] - 000001$/;
+const DEFINITIVA = /^(.+) \d{4}\.\d{10}$/;
+
+export function formaNoBanco(historico: string | null | undefined): { base: string; forma: "provisoria" | "definitiva" } | null {
+  const h = normalizar(historico);
+  const p = h.match(PROVISORIA);
+  if (p) return { base: p[1], forma: "provisoria" };
+  const d = h.match(DEFINITIVA);
+  if (d) return { base: d[1], forma: "definitiva" };
+  return null;
+}
+
+/** O documento que diz algo: vazio e só zeros (o extrato "extrato-pj" do
+ *  Santander manda "00000000") não contam. */
+function documentoQueDiz(d: string | null | undefined): string | null {
+  const s = (d ?? "").trim();
+  return s && !/^0+$/.test(s) ? s : null;
+}
+
+/** Uma linha que já está no sistema, na conta do arquivo. */
+export interface LinhaJaImportada {
+  id: string;
+  digital: string;
+  data: string;
+  valor: number;
+  historico: string;
+  documento: string | null;
+}
+
+/**
+ * As linhas do arquivo que o sistema já tem com o outro histórico do banco
+ * (a provisória de uma, a definitiva da outra): índice no arquivo → a linha
+ * do sistema. Regra aprovada pelo Tiago em 07/12/2026:
+ *
+ * - mesma conta, dia e valor; o documento igual, ou um dos dois vazio ou
+ *   zerado; uma das duas é a provisória "- 000001" e a outra a definitiva,
+ *   com o mesmo começo;
+ * - a linha do sistema que o próprio arquivo traz (mesma digital) não
+ *   conta: ela é outra linha, e não a reescrita desta;
+ * - uma para uma: cada linha do sistema reconhece uma do arquivo só. No
+ *   mesmo dia há PIX iguais de verdade (até 18 do mesmo valor no Santander),
+ *   e o que sobra entra como linha nova.
+ *
+ * `jaImportadas` tem de trazer TODAS as linhas da conta em cada dia que ela
+ * cobre: é por elas que se sabe se a linha do arquivo já existe. Num dia que
+ * ela não cobre, nada é reconhecido.
+ */
+export function reescritasPeloBanco(
+  movimentos: Array<Pick<MovimentoDoOfx, "data" | "valor" | "historico" | "documento">>,
+  marcas: string[],
+  jaImportadas: LinhaJaImportada[],
+): Map<number, LinhaJaImportada> {
+  const doArquivo = new Set(marcas);
+  const existentes = new Set(jaImportadas.map((l) => l.digital));
+  const chave = (data: string, valor: number, base: string, forma: string) => `${data}|${Math.round(valor * 100)}|${base}|${forma}`;
+
+  const livres = new Map<string, LinhaJaImportada[]>();
+  for (const l of [...jaImportadas].sort((a, b) => (a.digital < b.digital ? -1 : a.digital > b.digital ? 1 : 0))) {
+    if (doArquivo.has(l.digital)) continue;
+    const f = formaNoBanco(l.historico);
+    if (!f) continue;
+    const k = chave(l.data, l.valor, f.base, f.forma);
+    livres.set(k, [...(livres.get(k) ?? []), l]);
+  }
+
+  const reconhecidas = new Map<number, LinhaJaImportada>();
+  movimentos.forEach((m, i) => {
+    if (existentes.has(marcas[i])) return;
+    const f = formaNoBanco(m.historico);
+    if (!f) return;
+    const lista = livres.get(chave(m.data, m.valor, f.base, f.forma === "provisoria" ? "definitiva" : "provisoria"));
+    if (!lista) return;
+    const doc = documentoQueDiz(m.documento);
+    const k = lista.findIndex((l) => {
+      const outro = documentoQueDiz(l.documento);
+      return !doc || !outro || doc === outro;
+    });
+    if (k < 0) return;
+    reconhecidas.set(i, lista.splice(k, 1)[0]);
+  });
+  return reconhecidas;
+}
+
+/**
+ * Os dias em que é preciso ler as linhas do sistema para `reescritasPeloBanco`:
+ * os dias em que o arquivo tem provisória, mais os dias em que o sistema tem
+ * provisória e o arquivo traz definitiva (`provisoriasNoSistema`, a leitura
+ * estreita pelo fim do histórico). Fora deles, não há o que reconhecer.
+ */
+export function diasParaReconhecer(
+  movimentos: Array<Pick<MovimentoDoOfx, "data" | "historico">>,
+  provisoriasNoSistema: Array<{ data: string; historico: string }>,
+): string[] {
+  const comDefinitiva = new Set<string>();
+  const dias = new Set<string>();
+  for (const m of movimentos) {
+    const f = formaNoBanco(m.historico);
+    if (f?.forma === "provisoria") dias.add(m.data);
+    if (f?.forma === "definitiva") comDefinitiva.add(m.data);
+  }
+  for (const l of provisoriasNoSistema) {
+    if (formaNoBanco(l.historico)?.forma === "provisoria" && comDefinitiva.has(l.data)) dias.add(l.data);
+  }
+  return [...dias].sort();
+}
+
 /** O arquivo vem em UTF-8 só quando diz; o padrão dos bancos é o 1252. */
 export function decodificarOfx(bytes: ArrayBuffer): string {
   const cabeca = new TextDecoder("latin1").decode(bytes.slice(0, 400));

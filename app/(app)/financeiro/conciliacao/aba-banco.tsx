@@ -87,6 +87,7 @@ import {
   lancarPelaRegra,
   ligarItensALinha,
   registrarSaiuEVoltou,
+  type LinhaReconhecida,
   type ResultadoDaImportacao,
 } from "./actions-conciliacao";
 import type { AcoesDoBanco, ContextoDasCelulas } from "./banco-tabela";
@@ -165,6 +166,8 @@ export function AbaBanco({
   const [importando, setImportando] = React.useState(false);
   const [recusado, setRecusado] = React.useState<{ arquivo: string; r: Exclude<ResultadoDaImportacao, { ok: true }> } | null>(null);
   const [erroImportacao, setErroImportacao] = React.useState<string | null>(null);
+  /** As linhas que o arquivo trouxe e o sistema já tinha com o outro histórico do banco. */
+  const [reconhecidas, setReconhecidas] = React.useState<{ arquivo: string; linhas: LinhaReconhecida[] } | null>(null);
   const [aviso, setAviso] = React.useState<Aviso | null>(null);
   // Os diálogos.
   const [baixando, setBaixando] = React.useState<Baixando | null>(null);
@@ -627,6 +630,7 @@ export function AbaBanco({
   async function importar(arquivo: File) {
     setErroImportacao(null);
     setRecusado(null);
+    setReconhecidas(null);
     if (arquivo.size > MAX_BYTES) {
       setErroImportacao("O arquivo tem mais de 5 MB: exporte um período menor do internet banking.");
       return;
@@ -656,13 +660,16 @@ export function AbaBanco({
         movimentos: ofx.movimentos,
       });
       if (r.ok) {
+        const n = r.reconhecidas.length;
+        const comOutroHistorico = n ? ` ${n === 1 ? "1 já estava" : `${n} já estavam`} no sistema com outro histórico do banco.` : "";
         setAviso({
           tom: "ok",
           texto:
             r.novos === 0
-              ? `${arquivo.name}: nenhum movimento novo (os ${r.movimentos} já tinham sido importados).`
-              : `${arquivo.name}: ${r.movimentos} ${r.movimentos === 1 ? "movimento" : "movimentos"} · ${r.novos} ${r.novos === 1 ? "novo" : "novos"}.`,
+              ? `${arquivo.name}: nenhum movimento novo (os ${r.movimentos} já tinham sido importados).${comOutroHistorico}`
+              : `${arquivo.name}: ${r.movimentos} ${r.movimentos === 1 ? "movimento" : "movimentos"} · ${r.novos} ${r.novos === 1 ? "novo" : "novos"}.${comOutroHistorico}`,
         });
+        if (n) setReconhecidas({ arquivo: arquivo.name, linhas: r.reconhecidas });
         router.refresh();
       } else if (r.motivo === "erro") {
         setErroImportacao(r.message);
@@ -775,7 +782,14 @@ export function AbaBanco({
         avisar={(texto) => setAviso({ tom: "erro", texto })}
         avisarOk={(texto) => setAviso({ tom: "ok", texto })}
         pending={pending}
-        avisos={{ erroImportacao, falhaDoMotor, recusado, descartarRecusado: () => setRecusado(null) }}
+        avisos={{
+          erroImportacao,
+          falhaDoMotor,
+          recusado,
+          descartarRecusado: () => setRecusado(null),
+          reconhecidas,
+          descartarReconhecidas: () => setReconhecidas(null),
+        }}
         noAcerto={noAcerto}
         onNoAcertoFeito={() => setNoAcerto(null)}
         onEditarAvulso={editarAvulsoDaLinha}

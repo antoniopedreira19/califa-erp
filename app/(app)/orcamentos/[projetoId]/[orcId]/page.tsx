@@ -1895,6 +1895,7 @@ function VersaoSelecionada({
           saldosDeSave={saldosDeSave}
           planilha={planilha}
           interno={interno}
+          midiaTradicional={orcamentoRaw.planilha_midia === "tradicional"}
           importacao={{
             disabled: temJobAtivo || !podeCriarVersao,
             disabledReason: temJobAtivo

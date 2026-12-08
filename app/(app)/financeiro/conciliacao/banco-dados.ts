@@ -171,6 +171,9 @@ export interface DadosDaAbaBanco {
     temNumero: boolean;
     /** A empresa gerencial do CNPJ da conta (decisão 230, D10). */
     empresaId: string | null;
+    /** O início da conta (`saldo_inicial_data`): antes dele é histórico, e a
+     *  Conciliação automática não olha (decisão 211; revisão de 08/12/2026). */
+    inicio: string | null;
   };
   ultima: ImportacaoDoBanco | null;
   /** Os períodos de todas as importações: os dias que o extrato cobre. */
@@ -789,6 +792,7 @@ export async function carregarBancoDaConciliacao(
     numero: c?.numero_conta ? `${c.numero_conta}${c.numero_conta_dv ? `-${c.numero_conta_dv}` : ""}` : null,
     temNumero: c ? contaTemNumero(c) : false,
     empresaId: c?.empresa?.empresa_gerencial_id ?? null,
+    inicio: c?.saldo_inicial_data ?? null,
   };
 
   const importacoes: ImportacaoDoBanco[] = (
@@ -911,7 +915,16 @@ export async function carregarBancoDaConciliacao(
     ...pendentes.map((l) => l.data),
     ...periodos.flatMap((p) => [p.inicio, p.fim]).filter((d): d is string => !!d),
   ].sort();
-  const janela = dias.length ? { de: somaDias(dias[0], -3), ate: somaDias(dias[dias.length - 1], 3) } : null;
+  // A janela começa no início da conta (08/12/2026): a baixa de antes dele é
+  // histórico, conferida no Extrato antes do início, como a linha do banco
+  // pendente de antes dele (decisão 211). Começando no extrato mais antigo
+  // (02/08 na Santander), as baixas de agosto a outubro apareciam em "Só no
+  // sistema · travam o mês", e o fechamento do banco já não as contava.
+  const deJanela = dias.length ? somaDias(dias[0], -3) : null;
+  const janela =
+    deJanela
+      ? { de: conta.inicio && conta.inicio > deJanela ? conta.inicio : deJanela, ate: somaDias(dias[dias.length - 1], 3) }
+      : null;
 
   const corrigidas = conciliadas.filter((l) => l.conciliada_como === "correcao").map((l) => l.id);
   const docsDoTexto = [...new Set(linhasCruas.flatMap((l) => documentosDoTexto(l.historico ?? "")))];

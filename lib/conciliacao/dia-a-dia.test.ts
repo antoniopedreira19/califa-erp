@@ -114,6 +114,15 @@ test("os meses: o que falta em cada um, em ordem, e o saldo por último", () => 
   ]);
 });
 
+test("o dia em andamento não conta como falta do mês (08/12/2026)", () => {
+  // 04/12 tem baixa sem linha, mas o extrato só vai até 03/12: o banco ainda não mostrou.
+  const dias = diasDaConta([linha("2026-12-01", false), linha("2026-12-04", true)], null, "2026-12-03");
+  assert.deepEqual(dias.map((d) => d.estado), ["pronto", "andamento"]);
+  assert.deepEqual(mesesDaConta(dias, [], "2026-12-03")[0].faltas, [
+    "O extrato importado vai até 03/12: o mês fecha quando o extrato chegar a 31/12.",
+  ]);
+});
+
 test("sem extrato completo, nenhum dia fecha", () => {
   const dias = diasDaConta([linha("2026-11-04", false)], null, null);
   assert.equal(dias[0].estado, "andamento");

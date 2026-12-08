@@ -33,6 +33,7 @@ import type {
   LinhaDaVersaoNoHistorico,
   LinhaDoJobNoHistorico,
 } from "@/lib/calculos/historico-da-planilha";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 
 export type ResultadoDoHistorico = { ok: true; dados: DadosDoHistorico } | { ok: false; message: string };
 
@@ -212,10 +213,12 @@ export async function carregarHistoricoDaPlanilha(jobId: unknown): Promise<Resul
       .maybeSingle(),
     supabase
       .from("versoes_orcamento")
-      .select("orcamento:orcamentos!orcamento_id(categoria:categorias_dominio!categoria_id(modelo_planilha))")
+      .select("orcamento:orcamentos!orcamento_id(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha))")
       .eq("id", job.versao_orcamento_aprovada_id)
       .eq("tenant_id", tenantId)
-      .maybeSingle<{ orcamento: { categoria: { modelo_planilha: CategoriaModeloPlanilha } | null } | null }>(),
+      .maybeSingle<{
+        orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: CategoriaModeloPlanilha } | null } | null;
+      }>(),
   ]);
   const erros = [linhasRes, gruposRes, versaoRes, erratasRes, alteracoesRes, savesRes, desfeitosRes, revisoesRes, parametrosRes, modeloRes]
     .map((r) => r.error?.message)
@@ -333,7 +336,8 @@ export async function carregarHistoricoDaPlanilha(jobId: unknown): Promise<Resul
       erratas,
       alteracoes,
       parametros: parametrosAtuaisDe(parametrosRes.data as Record<string, unknown>),
-      modeloPlanilha: modeloRes.data?.orcamento?.categoria?.modelo_planilha ?? "nacional",
+      // Decisão 300: o modelo efetivo (a tradicional da Mídia é mensal).
+      modeloPlanilha: modeloDoOrcamentoEmbutido(modeloRes.data?.orcamento),
       saves: savesRes.data ?? [],
       savesDesfeitos: desfeitos.map((s) => ({
         id: s.id,

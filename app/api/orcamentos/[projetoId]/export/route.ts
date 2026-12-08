@@ -272,8 +272,11 @@ export async function GET(
   }
 
   // Depois da trava da mistura, todos os orçamentos são do mesmo modelo.
-  const modeloDoArquivo: CategoriaModeloPlanilha =
-    orcamentos[0]?.categoria?.modelo_planilha ?? "nacional";
+  // Decisão 300: o modelo efetivo — a planilha escolhida na Mídia conta.
+  const modeloDoArquivo: CategoriaModeloPlanilha = modeloEfetivoDaPlanilha(
+    orcamentos[0]?.planilha_midia,
+    orcamentos[0]?.categoria?.modelo_planilha,
+  );
 
   // Internacionais só saem juntos com a mesma moeda e a mesma taxa de
   // compra (decisão 072, 14/09/2026): a planilha tem UMA coluna de moeda e
