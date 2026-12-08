@@ -184,6 +184,7 @@ export function SolicitarBeneficioModal({
 
   // Carregar rascunho ao trocar benefício
   React.useEffect(() => {
+    rascunho.cancelarDebounce(); // cancela timer pendente que capturaria state do plano anterior
     if (!beneficioId) {
       setDpsState({});
       return;

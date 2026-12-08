@@ -304,8 +304,8 @@ export function ModalDetalheSolicitacaoBeneficio({
                 </BlocoInfo>
               )}
 
-              {/* Declarações de saúde (apenas quando o plano exige DPS) */}
-              {detalhe.dps !== null && (
+              {/* Declarações de saúde (apenas quando o plano exige DPS e há rows) */}
+              {detalhe.dps !== null && detalhe.dps.length > 0 && (
                 <BlocoInfo titulo="Declarações de saúde">
                   <TabelaDps dps={detalhe.dps} />
                   <div className="mt-3 flex justify-end">
