@@ -2,21 +2,37 @@ import { redirect } from "next/navigation";
 import { ListTree } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import type { PlanoContaTipo, PlanoContaSubtipo } from "@/lib/types";
+import type {
+  PlanoContaTipo,
+  PlanoContaSubtipo,
+  PlanoContabilConta,
+  PlanoDeparaAtual,
+  PlanoNovoSubtipo,
+  PlanoNovoTipo,
+} from "@/lib/types";
 import { PlanoContasTree } from "./plano-contas-tree";
+import { ABAS_DO_PLANO, type AbaDoPlano } from "@/lib/financeiro/plano-novo";
+import { AbasDoPlano } from "./abas-do-plano";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 
 export const dynamic = "force-dynamic";
 
-export default async function PlanoDeContasPage() {
+interface Props {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function PlanoDeContasPage({ searchParams }: Props) {
   const session = await requireSession();
   if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
     redirect("/home?reason=sem_permissao_financeira");
   }
   const supabase = createClient();
+  const params = await searchParams;
+  // Decisão 304: o plano atual na primeira aba; o novo, o de-para, o contábil e a ponte nas outras.
+  const aba: AbaDoPlano = ABAS_DO_PLANO.find((a) => a === params.aba) ?? "atual";
 
-  const [tiposRes, subtiposRes, lancTipoRes, lancSubtipoRes] =
+  const [tiposRes, subtiposRes, lancTipoRes, lancSubtipoRes, tiposNovosRes, subtiposNovosRes, deparaRes, contasRes] =
     await Promise.all([
       supabase
         .from("plano_contas_tipos")
@@ -40,7 +56,36 @@ export default async function PlanoDeContasPage() {
         .from("lancamentos_financeiros")
         .select("plano_conta_subtipo_id")
         .eq("tenant_id", session.activeTenant.id),
+      supabase
+        .from("plano_novo_tipos")
+        .select("id, tenant_id, codigo, nome, ativo")
+        .eq("tenant_id", session.activeTenant.id)
+        .returns<PlanoNovoTipo[]>(),
+      supabase
+        .from("plano_novo_subtipos")
+        .select("id, tenant_id, tipo_id, codigo, nome, linha_dre, ponte_contabil, origem_planilha, novo, ativo")
+        .eq("tenant_id", session.activeTenant.id)
+        .returns<PlanoNovoSubtipo[]>(),
+      supabase
+        .from("plano_depara_atual")
+        .select("id, tenant_id, subtipo_atual_id, subtipo_novo_id, ordem")
+        .eq("tenant_id", session.activeTenant.id)
+        .returns<PlanoDeparaAtual[]>(),
+      supabase
+        .from("plano_contabil_contas")
+        .select("id, tenant_id, codigo, nome, sintetica, ordem, ativo")
+        .eq("tenant_id", session.activeTenant.id)
+        .order("ordem", { ascending: true })
+        .returns<PlanoContabilConta[]>(),
     ]);
+  for (const [nome, r] of [
+    ["plano_novo_tipos", tiposNovosRes],
+    ["plano_novo_subtipos", subtiposNovosRes],
+    ["plano_depara_atual", deparaRes],
+    ["plano_contabil_contas", contasRes],
+  ] as const) {
+    if (r.error) console.error(`[${nome}.page]`, r.error.message);
+  }
 
   if (tiposRes.error)
     console.error("[plano_contas_tipos.page]", tiposRes.error.message);
@@ -77,17 +122,28 @@ export default async function PlanoDeContasPage() {
         <PageHeader
           eyebrow="FINANCEIRO"
           title="Plano de contas"
-          description="Estrutura hierárquica de tipos e subtipos usada para classificar cada lançamento. Base do DRE."
+          description="O plano atual classifica cada lançamento e é a base da DRE. O plano novo e o contábil convivem com ele, ligados pelo de-para e pela ponte."
           icon={ListTree}
         />
       </div>
 
-      <PlanoContasTree
-        tipos={tipos}
-        subtipos={subtipos}
-        tiposComLancamento={tiposComLancamento}
-        subtiposComLancamento={subtiposComLancamento}
-        canEdit={canEdit}
+      <AbasDoPlano
+        inicial={aba}
+        tiposAtuais={tipos}
+        subtiposAtuais={subtipos}
+        tiposNovos={tiposNovosRes.data ?? []}
+        subtiposNovos={subtiposNovosRes.data ?? []}
+        depara={deparaRes.data ?? []}
+        contas={contasRes.data ?? []}
+        atual={
+          <PlanoContasTree
+            tipos={tipos}
+            subtipos={subtipos}
+            tiposComLancamento={tiposComLancamento}
+            subtiposComLancamento={subtiposComLancamento}
+            canEdit={canEdit}
+          />
+        }
       />
     </div>
   );

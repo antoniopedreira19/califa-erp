@@ -9819,3 +9819,11 @@ da função.
 **Aguardam o Tiago (6 regras):** centavos, retenção sem NF na PP, deixar a
 diferença para depois, pago a mais com vários títulos, recorrência corrigida
 para frente, usar só uma parte da planilha.
+
+## ⚠️ Nota de 2026-12-08 — Plano de contas novo ao lado do atual, entrega 1 (decisão 304)
+
+O plano de contas atual continua sendo o que classifica os lançamentos. Entraram quatro cadastros de consulta, em tabelas novas: o plano novo (`plano_novo_tipos`, `plano_novo_subtipos`), o de-para do atual para o novo (`plano_depara_atual`) e o plano contábil (`plano_contabil_contas`). A tela Financeiro › Cadastros › Plano de contas ganhou abas: Atual, Novo (em validação), De-para, Contábil e Ponte.
+
+- **Nada muda em lançamento, relatório ou formulário.** As tabelas `plano_contas_*`, `lancamentos_financeiros` e `contas_avulsas` não foram tocadas.
+- A lista de abas mora em `lib/financeiro/plano-novo.ts`, e não no componente de tela: a página (servidor) lê a mesma lista, e uma constante exportada de arquivo `"use client"` quebra a página ao abrir, com `tsc` e lint limpos.
+- Próximas entregas e o que está em aberto: `docs/decisions/304-plano-de-contas-novo-ao-lado-do-atual.md`.

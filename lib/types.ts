@@ -3888,6 +3888,63 @@ export interface PlanoContaSubtipo {
   updated_at: string;
 }
 
+// ---------- Decisão 304: o plano de contas novo, ao lado do atual ----------
+export type LinhaDreDoPlanoNovo =
+  | "faturamento"
+  | "impostos_faturamento"
+  | "custo_operacional"
+  | "sga_pessoal"
+  | "sga_gerais"
+  | "sga_comercial"
+  | "resultado_financeiro"
+  | "ir_csll"
+  | "abaixo_da_dre";
+
+export interface PlanoNovoTipo {
+  id: string;
+  tenant_id: string;
+  codigo: string;
+  nome: string;
+  ativo: boolean;
+}
+
+export interface PlanoNovoSubtipo {
+  id: string;
+  tenant_id: string;
+  tipo_id: string;
+  codigo: string;
+  nome: string;
+  /** A linha da DRE gerencial em que o subtipo soma. */
+  linha_dre: LinhaDreDoPlanoNovo;
+  /** A conta contábil padrão (a ponte); texto, porque várias ainda são regra ou "a decidir". */
+  ponte_contabil: string | null;
+  /** O código da planilha do financeiro de onde o subtipo vem. */
+  origem_planilha: string | null;
+  /** Não existe no plano atual. */
+  novo: boolean;
+  ativo: boolean;
+}
+
+/** De um subtipo do plano atual para um subtipo do plano novo; com mais de um alvo, a escolha é do financeiro. */
+export interface PlanoDeparaAtual {
+  id: string;
+  tenant_id: string;
+  subtipo_atual_id: string;
+  subtipo_novo_id: string;
+  ordem: number;
+}
+
+export interface PlanoContabilConta {
+  id: string;
+  tenant_id: string;
+  codigo: string;
+  nome: string;
+  /** Sintética agrupa; analítica recebe lançamento. */
+  sintetica: boolean;
+  ordem: number;
+  ativo: boolean;
+}
+
 // ---------- Decisão 290: o pagamento a maior pela conciliação ----------
 export interface PagamentoAMaior {
   id: string;
