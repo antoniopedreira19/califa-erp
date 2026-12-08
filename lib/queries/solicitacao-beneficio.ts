@@ -5,6 +5,9 @@ import type {
   SolicitacaoBeneficioCompleta,
   BeneficioTipo,
   BeneficioModoCusteio,
+  DpsPessoa,
+  DpsRespostas,
+  DpsDetalhes,
 } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
@@ -196,6 +199,9 @@ export async function carregarSolicitacaoCompleta(
 ): Promise<SolicitacaoBeneficioCompleta | null> {
   const supabase = createClient();
 
+  // Rodamos header e dependentes em paralelo (não precisamos do header pra buscar deps).
+  // A query de DPS é condicional a `beneficio.exige_dps`, por isso vem em seguida
+  // após termos o header — cadeia sequencial inevitável aqui.
   const [{ data: sol, error: errSol }, { data: deps, error: errDeps }] =
     await Promise.all([
       supabase
@@ -206,7 +212,7 @@ export async function carregarSolicitacaoCompleta(
            observacao_colaborador, observacao_rh,
            created_by, resolvido_por, resolvido_em, created_at, updated_at,
            colaborador:colaboradores ( nome ),
-           beneficio:beneficios ( nome, tipo ),
+           beneficio:beneficios ( nome, tipo, exige_dps ),
            resolvido_por_perfil:profiles!resolvido_por ( nome )`,
         )
         .eq("id", id)
@@ -246,7 +252,7 @@ export async function carregarSolicitacaoCompleta(
     created_at: string;
     updated_at: string;
     colaborador: { nome: string } | null;
-    beneficio: { nome: string; tipo: BeneficioTipo } | null;
+    beneficio: { nome: string; tipo: BeneficioTipo; exige_dps: boolean } | null;
     resolvido_por_perfil: { nome: string } | null;
   };
 
@@ -293,6 +299,70 @@ export async function carregarSolicitacaoCompleta(
     };
   });
 
+  // ---- DPS: só busca quando o benefício exige ----
+  const exigeDps = s.beneficio?.exige_dps ?? false;
+
+  let dps: DpsPessoa[] | null = null;
+
+  if (exigeDps) {
+    type DpsRaw = {
+      pessoa_tipo: "titular" | "dependente";
+      sbd_id: string | null;
+      altura_cm: number;
+      peso_kg: number;
+      imc: number;
+      respondeu_tudo_nao: boolean;
+      respostas: DpsRespostas;
+      detalhes: DpsDetalhes;
+      veracidade_aceita: boolean;
+      declarada_em: string;
+      created_at: string;
+    };
+
+    const { data: dpsData, error: errDps } = await supabase
+      .from("solicitacao_beneficio_dps_pessoa")
+      .select(
+        "pessoa_tipo, sbd_id, altura_cm, peso_kg, imc, respondeu_tudo_nao, respostas, detalhes, veracidade_aceita, declarada_em, created_at",
+      )
+      .eq("solicitacao_id", id);
+
+    if (errDps) {
+      throw new Error(`Erro ao carregar DPS da solicitação: ${errDps.message}`);
+    }
+
+    // Mapa de sbd_id → nome do dependente, construído a partir do que já veio em `depsRaw`
+    const nomeDepPorSbdId = new Map<string, string>();
+    for (const d of depsRaw) {
+      const nome =
+        d.dependente_id !== null && d.dependente !== null
+          ? d.dependente.nome   // dependente existente
+          : (d.nome ?? "");     // dependente novo
+      nomeDepPorSbdId.set(d.id, nome);
+    }
+
+    const titularNome = s.colaborador?.nome ?? "—";
+
+    dps = ((dpsData ?? []) as unknown as DpsRaw[]).map((row) => {
+      const pessoaNome =
+        row.pessoa_tipo === "titular"
+          ? titularNome
+          : (row.sbd_id ? (nomeDepPorSbdId.get(row.sbd_id) ?? "—") : "—");
+
+      return {
+        pessoa_tipo: row.pessoa_tipo,
+        pessoa_nome: pessoaNome,
+        altura_cm: row.altura_cm,
+        peso_kg: row.peso_kg,
+        imc: row.imc,
+        respondeu_tudo_nao: row.respondeu_tudo_nao,
+        respostas: row.respostas ?? {},
+        detalhes: row.detalhes ?? {},
+        veracidade_aceita: row.veracidade_aceita,
+        declarada_em: row.declarada_em,
+      } satisfies DpsPessoa;
+    });
+  }
+
   return {
     id: s.id,
     tenant_id: s.tenant_id,
@@ -314,5 +384,6 @@ export async function carregarSolicitacaoCompleta(
     beneficio_tipo: (s.beneficio?.tipo ?? "saude") as BeneficioTipo,
     resolvido_por_nome: s.resolvido_por_perfil?.nome ?? null,
     dependentes: dependentesNormalizados,
+    dps,
   };
 }

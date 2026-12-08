@@ -768,7 +768,7 @@ export async function temAvulsaPaga(args: {
 export async function listarBeneficiosDisponiveisParaSolicitacao(args: {
   tenantId: string;
   colaboradorId: string;
-}): Promise<Array<{ id: string; nome: string; operadora: string; tipo: BeneficioTipo }>> {
+}): Promise<Array<{ id: string; nome: string; operadora: string; tipo: BeneficioTipo; exige_dps: boolean }>> {
   const supabase = createClient();
 
   // Passo 1: ids dos planos em que o colaborador já é titular ativo
@@ -789,7 +789,7 @@ export async function listarBeneficiosDisponiveisParaSolicitacao(args: {
   // Passo 2: catálogo ativo, excluindo os já vinculados
   let query = supabase
     .from("beneficios")
-    .select("id, nome, operadora, tipo")
+    .select("id, nome, operadora, tipo, exige_dps")
     .eq("tenant_id", args.tenantId)
     .eq("ativo", true)
     .order("tipo")
@@ -806,7 +806,7 @@ export async function listarBeneficiosDisponiveisParaSolicitacao(args: {
     throw new Error(`Erro ao listar benefícios disponíveis: ${error.message}`);
   }
 
-  return (data ?? []) as Array<{ id: string; nome: string; operadora: string; tipo: BeneficioTipo }>;
+  return (data ?? []) as Array<{ id: string; nome: string; operadora: string; tipo: BeneficioTipo; exige_dps: boolean }>;
 }
 
 /** Retorna o fechamento VIGENTE (reaberto_em is null) de uma competência, se houver. */

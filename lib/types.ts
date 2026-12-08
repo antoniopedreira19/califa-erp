@@ -7619,6 +7619,12 @@ export interface SolicitacaoBeneficioCompleta extends SolicitacaoBeneficio {
     parentesco: string;
     origem: "existente" | "novo";
   }>;
+  /**
+   * Declarações de saúde das pessoas que entram no plano.
+   * null quando o benefício não exige DPS (ex: Bradesco Dental).
+   * Array quando exige (1 titular + N dependentes); pode estar vazio em casos degenerados.
+   */
+  dps: DpsPessoa[] | null;
 }
 
 // ============================================================================
