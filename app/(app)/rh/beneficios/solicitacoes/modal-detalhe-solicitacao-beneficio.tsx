@@ -32,6 +32,7 @@ import {
   aprovarSolicitacaoBeneficio,
   recusarSolicitacaoBeneficio,
 } from "./actions";
+import { TabelaDps } from "./_dps/tabela-dps";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -298,6 +299,13 @@ export function ModalDetalheSolicitacaoBeneficio({
                       </tbody>
                     </table>
                   </div>
+                </BlocoInfo>
+              )}
+
+              {/* Declarações de saúde (apenas quando o plano exige DPS) */}
+              {detalhe.dps !== null && (
+                <BlocoInfo titulo="Declarações de saúde">
+                  <TabelaDps dps={detalhe.dps} />
                 </BlocoInfo>
               )}
 
