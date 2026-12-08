@@ -31,7 +31,6 @@ declare
   v_sol           public.solicitacao_beneficio%rowtype;
   v_benef_tenant  uuid;
   v_vinculo_id    uuid;
-  v_dep_id        uuid;
   v_novo_dep_id   uuid;
   rec             record;
 begin

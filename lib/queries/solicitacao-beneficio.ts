@@ -56,7 +56,10 @@ export async function listarSolicitacoesDoColaborador(
   if (opts?.apenasRecentes) {
     const limite = new Date();
     limite.setDate(limite.getDate() - 30);
-    query = query.gte("created_at", limite.toISOString());
+    const limiteIso = limite.toISOString();
+    // Cobre dois casos: solicitação criada nos últimos 30 dias OU
+    // resolvida nos últimos 30 dias (evita perder solicitação antiga resolvida recentemente).
+    query = query.or(`created_at.gte.${limiteIso},resolvido_em.gte.${limiteIso}`);
   }
 
   const { data: solicitacoes, error } = await query;
