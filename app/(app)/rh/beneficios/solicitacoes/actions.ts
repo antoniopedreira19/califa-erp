@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { createClient } from "@/lib/supabase/server";
 import { isValidCpf } from "@/lib/utils";
-import type { BeneficioModoCusteio } from "@/lib/types";
+import type { BeneficioModoCusteio, DpsPessoaPayload } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
 // Tipos públicos
@@ -25,6 +25,8 @@ export type SolicitarBeneficioPayload = {
         observacao?: string;
       }
   >;
+  /** DPS de cada pessoa (titular + dependentes). Obrigatório quando o benefício exige DPS. */
+  dps?: DpsPessoaPayload[];
 };
 
 type ActionResult = { ok: true; id: string } | { ok: false; message: string };
@@ -65,11 +67,29 @@ const dependenteNovoSchema = z
   })
   .strict();
 
+// Schemas de DPS (declaração pessoal de saúde) — SulAmérica (2026-12-08)
+const dpsRespostasSchema = z.record(z.enum(["S", "N"]));
+const dpsDetalhesSchema = z.record(z.string().min(1).max(500));
+
+const dpsPessoaSchema = z
+  .object({
+    pessoa_tipo: z.enum(["titular", "dependente"]),
+    sbd_index: z.number().int().nullable(),
+    altura_cm: z.number().int().min(30).max(250),
+    peso_kg: z.number().min(1).max(400),
+    respondeu_tudo_nao: z.boolean(),
+    respostas: dpsRespostasSchema,
+    detalhes: dpsDetalhesSchema,
+    veracidade_aceita: z.literal(true),
+  })
+  .strict();
+
 const solicitarBeneficioSchema = z.object({
   beneficio_id: z.string().uuid("ID do benefício inválido."),
   observacao: z.string().optional(),
   // Array vazio = "Só eu (titular)". Itens podem ser ref existente ou novo.
   dependentes: z.array(z.union([dependenteExistenteSchema, dependenteNovoSchema])),
+  dps: z.array(dpsPessoaSchema).optional(),
 });
 
 const recusarSchema = z.object({
@@ -116,6 +136,77 @@ export async function solicitarBeneficio(
   }
 
   const dados = parsed.data;
+
+  // Consulta se o benefício exige DPS — ANTES de qualquer INSERT
+  const { data: beneficioRow, error: errBeneficio } = await supabase
+    .from("beneficios")
+    .select("exige_dps")
+    .eq("id", dados.beneficio_id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+
+  if (errBeneficio) {
+    return { ok: false, message: "Falha ao verificar o benefício: " + errBeneficio.message };
+  }
+
+  const exigeDps = (beneficioRow as { exige_dps: boolean } | null)?.exige_dps ?? false;
+
+  // Validações de DPS quando o benefício exige
+  if (exigeDps) {
+    const dpsList = dados.dps;
+
+    // 1. Array deve existir e ter cardinalidade = 1 (titular) + N (dependentes)
+    if (!dpsList || dpsList.length !== 1 + dados.dependentes.length) {
+      return {
+        ok: false,
+        message: "DPS incompleta. Preencha dados de saúde de todas as pessoas antes de enviar.",
+      };
+    }
+
+    // 2. Deve haver exatamente 1 titular
+    const titulares = dpsList.filter((p) => p.pessoa_tipo === "titular");
+    if (titulares.length !== 1) {
+      return { ok: false, message: "DPS incompleta ou inconsistente." };
+    }
+
+    // 3. Cada dependente deve ter sbd_index válido (0..N-1) e sem duplicatas
+    const depsDps = dpsList.filter((p) => p.pessoa_tipo === "dependente");
+    const indicesUsados = new Set<number>();
+    for (const dep of depsDps) {
+      if (
+        dep.sbd_index === null ||
+        dep.sbd_index < 0 ||
+        dep.sbd_index >= dados.dependentes.length ||
+        indicesUsados.has(dep.sbd_index)
+      ) {
+        return { ok: false, message: "DPS incompleta ou inconsistente." };
+      }
+      indicesUsados.add(dep.sbd_index);
+    }
+
+    // 4. Cada resposta 'S' deve ter detalhe não-vazio correspondente
+    for (const p of dpsList) {
+      for (const [qKey, resposta] of Object.entries(p.respostas)) {
+        if (resposta === "S" && !p.detalhes[qKey as keyof typeof p.detalhes]) {
+          return {
+            ok: false,
+            message: "Preencha o detalhe das perguntas respondidas SIM.",
+          };
+        }
+      }
+    }
+
+    // 5. Coerência de respondeu_tudo_nao com as respostas reais
+    for (const p of dpsList) {
+      const algumSim = Object.values(p.respostas).some((r) => r === "S");
+      if (p.respondeu_tudo_nao && algumSim) {
+        return { ok: false, message: "DPS incompleta ou inconsistente." };
+      }
+      if (!p.respondeu_tudo_nao && !algumSim) {
+        return { ok: false, message: "DPS incompleta ou inconsistente." };
+      }
+    }
+  }
 
   // Checa CPF duplicado para cada dependente novo
   for (const dep of dados.dependentes) {
@@ -168,7 +259,8 @@ export async function solicitarBeneficio(
 
   const solicitacaoId = solicitacao.id as string;
 
-  // Insere os dependentes
+  // Insere os dependentes — captura os ids gerados na ordem de inserção
+  // para mapear sbd_index → sbd_id quando houver DPS.
   const linhasDeps = dados.dependentes.map((dep) => {
     if ("dependente_id" in dep) {
       return {
@@ -192,9 +284,10 @@ export async function solicitarBeneficio(
     };
   });
 
-  const { error: errDeps } = await supabase
+  const { data: sbdInserted, error: errDeps } = await supabase
     .from("solicitacao_beneficio_dependente")
-    .insert(linhasDeps);
+    .insert(linhasDeps)
+    .select("id");
 
   if (errDeps) {
     console.error("[beneficio.solicitar.deps]", errDeps.message);
@@ -203,6 +296,39 @@ export async function solicitarBeneficio(
       message: "Falha ao registrar dependentes: " + errDeps.message,
     };
   }
+
+  // IDs dos dependentes na mesma ordem do array de inserção (Supabase preserva a ordem).
+  const sbdIds: string[] = ((sbdInserted ?? []) as Array<{ id: string }>).map((r) => r.id);
+
+  // Insere linhas de DPS quando o benefício exige e o payload trouxe dados.
+  // Nota: se este INSERT falhar, a solicitação e os dependentes já existem — orphan intencional,
+  // consistente com o padrão parkado na feature de dependentes (solicitação fica pendente sem DPS;
+  // o RH pode ver e pedir correção).
+  if (exigeDps && dados.dps) {
+    const dpsRows = dados.dps.map((p) => ({
+      solicitacao_id: solicitacaoId,
+      pessoa_tipo: p.pessoa_tipo,
+      sbd_id: p.sbd_index === null ? null : sbdIds[p.sbd_index],
+      altura_cm: p.altura_cm,
+      peso_kg: p.peso_kg,
+      respondeu_tudo_nao: p.respondeu_tudo_nao,
+      respostas: p.respostas,
+      detalhes: p.detalhes,
+      veracidade_aceita: true as const,
+      declarada_em: new Date().toISOString(),
+    }));
+
+    const { error: errDps } = await supabase
+      .from("solicitacao_beneficio_dps_pessoa")
+      .insert(dpsRows);
+
+    if (errDps) {
+      console.error("[beneficio.solicitar.dps]", errDps.message);
+      return { ok: false, message: `Erro ao salvar DPS: ${errDps.message}` };
+    }
+  }
+
+  const dpsFoiEnviada = exigeDps && Boolean(dados.dps && dados.dps.length > 0);
 
   await logAuditEvent({
     acao: "beneficio_solicitacao.criada",
@@ -213,6 +339,8 @@ export async function solicitarBeneficio(
       solicitacao_id: solicitacaoId,
       beneficio_id: dados.beneficio_id,
       qtde_dependentes: dados.dependentes.length,
+      exige_dps: exigeDps,
+      dps_completa: dpsFoiEnviada,
     },
   });
 
@@ -338,6 +466,28 @@ export async function recusarSolicitacaoBeneficio(
 }
 
 // ---------------------------------------------------------------------------
+// logDpsRead — audit de leitura do detalhe de saúde de uma solicitação
+// ---------------------------------------------------------------------------
+
+/**
+ * Registra que o detalhe de DPS de uma solicitação foi acessado.
+ * Nunca falha a leitura — erros são apenas logados.
+ */
+export async function logDpsRead(solicitacaoId: string): Promise<void> {
+  try {
+    await logAuditEvent({
+      acao: "beneficio_solicitacao_dps.lida",
+      metadata: {
+        solicitacao_id: solicitacaoId,
+        acessou_detalhe: true,
+      },
+    });
+  } catch (err) {
+    console.error("logDpsRead falhou", err);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // carregarDetalhe (wrapper server action — evita vazar tenantId em prop client)
 // ---------------------------------------------------------------------------
 
@@ -348,7 +498,13 @@ export async function carregarDetalhe(id: string) {
   const session = await requireSession();
   const bloqueio = assertRh(session.activeRole);
   if (bloqueio) return null;
-  return carregarSolicitacaoCompleta(id, session.activeTenant.id);
+  const resultado = await carregarSolicitacaoCompleta(id, session.activeTenant.id);
+  // Registra leitura do detalhe de DPS quando o benefício exige e há dados.
+  // Falha silenciosa: audit não deve quebrar a leitura.
+  if (resultado?.dps !== null && resultado?.dps !== undefined) {
+    await logDpsRead(id);
+  }
+  return resultado;
 }
 
 // ---------------------------------------------------------------------------

@@ -555,6 +555,9 @@ export type AuditAction =
   | "beneficio_solicitacao.aprovada"
   | "beneficio_solicitacao.recusada"
   | "beneficio_solicitacao.cancelada"
+  // DPS SulAmérica (2026-12-08): leitura do detalhe de saúde da solicitação.
+  // Metadata guarda apenas o id e flag `acessou_detalhe: true` — sem respostas.
+  | "beneficio_solicitacao_dps.lida"
   // Leitura de NF por IA (spec 2026-10-08-ler-nf-por-ia). Loga TODA
   // chamada, hit ou miss do cache. Metadata guarda modelo, tokens,
   // custo estimado em USD e flag de confiança baixa.
