@@ -85,11 +85,15 @@ export function CardBeneficios({
   solicitacoes,
   beneficiosDisponiveis,
   dependentesExistentes,
+  colaboradorNome,
+  colaboradorId,
 }: {
   resumo: BeneficiosResumo | null;
   solicitacoes: SolicitacaoBeneficioLista[];
   beneficiosDisponiveis: BeneficioDisponivel[];
   dependentesExistentes: DependenteExistente[];
+  colaboradorNome: string;
+  colaboradorId: string;
 }) {
   const [openSolicitar, setOpenSolicitar] = React.useState(false);
 
@@ -196,6 +200,8 @@ export function CardBeneficios({
           onClose={() => setOpenSolicitar(false)}
           beneficiosDisponiveis={beneficiosDisponiveis}
           dependentesExistentes={dependentesExistentes}
+          colaboradorNome={colaboradorNome}
+          colaboradorId={colaboradorId}
         />
       )}
     </>

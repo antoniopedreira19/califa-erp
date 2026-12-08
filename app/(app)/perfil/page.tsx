@@ -312,6 +312,8 @@ export default async function PerfilPage() {
               ativo: d.ativo,
               data_fim: d.data_fim,
             }))}
+            colaboradorNome={colab.nome}
+            colaboradorId={colab.id}
           />
           {colab.tipo_contratacao !== "socio" && (
             <CardDocumentos

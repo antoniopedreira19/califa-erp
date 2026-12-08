@@ -21,8 +21,11 @@ import {
 } from "@/components/ui/select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { solicitarBeneficio } from "@/app/(app)/rh/beneficios/solicitacoes/actions";
-import type { BeneficioTipo } from "@/lib/types";
+import type { BeneficioTipo, DpsPessoaPayload } from "@/lib/types";
 import { formatCpf, onlyDigits, isValidCpf } from "@/lib/utils";
+import { useRascunhoDps } from "./_dps/use-rascunho-dps";
+import { PainelDps, type PessoaDps } from "./_dps/painel-dps";
+import { validarDpsPessoa } from "./_dps/accordion-pessoa-dps";
 
 // ---------------------------------------------------------------------------
 // Tipos
@@ -33,6 +36,7 @@ export type BeneficioDisponivel = {
   nome: string;
   operadora: string;
   tipo: BeneficioTipo;
+  exige_dps?: boolean;
 };
 
 export type DependenteExistente = {
@@ -57,6 +61,8 @@ type Props = {
   onClose: () => void;
   beneficiosDisponiveis: BeneficioDisponivel[];
   dependentesExistentes: DependenteExistente[];
+  colaboradorNome: string;
+  colaboradorId: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -112,16 +118,34 @@ function gerarKey(): string {
 // Componente principal
 // ---------------------------------------------------------------------------
 
+function defaultDpsPessoa(
+  tipo: "titular" | "dependente",
+  sbdIndex: number | null,
+): DpsPessoaPayload {
+  return {
+    pessoa_tipo: tipo,
+    sbd_index: sbdIndex,
+    altura_cm: 0,
+    peso_kg: 0,
+    respondeu_tudo_nao: true,
+    respostas: {},
+    detalhes: {},
+    veracidade_aceita: false,
+  };
+}
+
 export function SolicitarBeneficioModal({
   open,
   onClose,
   beneficiosDisponiveis,
   dependentesExistentes,
+  colaboradorNome,
+  colaboradorId,
 }: Props) {
   const router = useRouter();
 
   // --- Estado do wizard ---
-  const [step, setStep] = React.useState<1 | 2>(1);
+  const [step, setStep] = React.useState<1 | 2 | 3>(1);
   const [beneficioId, setBeneficioId] = React.useState<string | null>(null);
   const [observacao, setObservacao] = React.useState("");
   const [incluirDependentes, setIncluirDependentes] = React.useState(false);
@@ -130,6 +154,18 @@ export function SolicitarBeneficioModal({
   const [dependentesNovos, setDependentesNovos] = React.useState<DependenteNovoForm[]>([]);
   const [enviando, setEnviando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
+
+  // --- Estado DPS ---
+  const [dpsState, setDpsState] = React.useState<Record<string, DpsPessoaPayload>>({});
+  const rascunho = useRascunhoDps({ beneficioId, colaboradorId });
+
+  // Flag: plano escolhido exige DPS?
+  const beneficioExigeDps = React.useMemo(
+    () => beneficiosDisponiveis.find((b) => b.id === beneficioId)?.exige_dps ?? false,
+    [beneficioId, beneficiosDisponiveis],
+  );
+
+  const totalPassos = beneficioExigeDps ? 3 : 2;
 
   // Reset ao fechar/abrir
   React.useEffect(() => {
@@ -142,8 +178,32 @@ export function SolicitarBeneficioModal({
       setDependentesNovos([]);
       setEnviando(false);
       setErro(null);
+      setDpsState({});
     }
   }, [open]);
+
+  // Carregar rascunho ao trocar benefício
+  React.useEffect(() => {
+    if (!beneficioId) {
+      setDpsState({});
+      return;
+    }
+    const salvo = rascunho.carregar();
+    if (salvo) {
+      setDpsState(salvo);
+    } else {
+      setDpsState({});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beneficioId]);
+
+  // Salvar rascunho com debounce ao mudar dpsState
+  React.useEffect(() => {
+    if (Object.keys(dpsState).length > 0) {
+      rascunho.salvar(dpsState);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dpsState]);
 
   // --- Agrupamento por tipo ---
   const grupos = React.useMemo(() => {
@@ -219,6 +279,76 @@ export function SolicitarBeneficioModal({
     );
   }
 
+  // --- Pessoas para o passo 3 de DPS ---
+  const pessoasDps: PessoaDps[] = React.useMemo(() => {
+    if (!beneficioExigeDps) return [];
+
+    const lista: PessoaDps[] = [
+      { chave: "titular", tipo: "titular", nome: colaboradorNome, sbd_index: null },
+    ];
+
+    if (incluirDependentes) {
+      let idx = 0;
+      // Deps existentes primeiro (mesma ordem usada no payload da action)
+      for (const id of Array.from(dependentesExistentesSelecionados)) {
+        const dep = dependentesExistentes.find((d) => d.id === id);
+        if (dep) {
+          lista.push({
+            chave: `dep-existente-${id}`,
+            tipo: "dependente",
+            nome: dep.nome,
+            sbd_index: idx,
+          });
+          idx++;
+        }
+      }
+      // Deps novos depois
+      dependentesNovos.forEach((dep, i) => {
+        lista.push({
+          chave: `dep-novo-${i}`,
+          tipo: "dependente",
+          nome: dep.nome.trim() || `Dependente ${i + 1}`,
+          sbd_index: idx,
+        });
+        idx++;
+      });
+    }
+
+    return lista;
+  }, [
+    beneficioExigeDps,
+    colaboradorNome,
+    incluirDependentes,
+    dependentesExistentesSelecionados,
+    dependentesExistentes,
+    dependentesNovos,
+  ]);
+
+  // Garantir que pessoasDps tem entradas em dpsState quando o passo 3 estiver ativo
+  React.useEffect(() => {
+    if (!beneficioExigeDps || pessoasDps.length === 0) return;
+    setDpsState((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const p of pessoasDps) {
+        if (!next[p.chave]) {
+          next[p.chave] = defaultDpsPessoa(p.tipo, p.sbd_index);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [pessoasDps, beneficioExigeDps]);
+
+  // Botão "Enviar" do passo 3 só habilita quando todas as pessoas estão completas
+  const todasDpsCompletas = React.useMemo(() => {
+    if (!beneficioExigeDps) return true;
+    return pessoasDps.every((p) => {
+      const v = dpsState[p.chave];
+      return v ? validarDpsPessoa(v) : false;
+    });
+  }, [pessoasDps, dpsState, beneficioExigeDps]);
+
   // --- Submit ---
   async function handleEnviar() {
     if (!beneficioId) return;
@@ -238,26 +368,41 @@ export function SolicitarBeneficioModal({
 
     setEnviando(true);
     try {
+      const dependentesPayload = incluirDependentes
+        ? [
+            ...Array.from(dependentesExistentesSelecionados).map((id) => ({
+              dependente_id: id,
+            })),
+            ...dependentesNovos.map((d) => ({
+              nome: d.nome.trim(),
+              cpf: onlyDigits(d.cpf),
+              data_nascimento: d.data_nascimento,
+              parentesco: d.parentesco,
+            })),
+          ]
+        : [];
+
+      // Montar payload DPS ordenado (titular primeiro, deps na ordem de sbd_index)
+      let dpsPayload: DpsPessoaPayload[] | undefined;
+      if (beneficioExigeDps) {
+        const ordenadas = [...pessoasDps].sort((a, b) => {
+          if (a.tipo === "titular") return -1;
+          if (b.tipo === "titular") return 1;
+          return (a.sbd_index ?? 0) - (b.sbd_index ?? 0);
+        });
+        dpsPayload = ordenadas.map((p) => dpsState[p.chave]);
+      }
+
       const payload = {
         beneficio_id: beneficioId,
         observacao: observacao.trim() || undefined,
-        dependentes: incluirDependentes
-          ? [
-              ...Array.from(dependentesExistentesSelecionados).map((id) => ({
-                dependente_id: id,
-              })),
-              ...dependentesNovos.map((d) => ({
-                nome: d.nome.trim(),
-                cpf: onlyDigits(d.cpf),
-                data_nascimento: d.data_nascimento,
-                parentesco: d.parentesco,
-              })),
-            ]
-          : [],
+        dependentes: dependentesPayload,
+        ...(dpsPayload ? { dps: dpsPayload } : {}),
       };
 
       const res = await solicitarBeneficio(payload);
       if (res.ok) {
+        rascunho.limpar();
         onClose();
         router.refresh();
       } else {
@@ -276,7 +421,9 @@ export function SolicitarBeneficioModal({
           <DialogHeader className="px-6 pt-6 pb-4 border-b border-border shrink-0">
             <DialogTitle>Solicitar benefício</DialogTitle>
             <DialogDescription>
-              Escolha o plano e, se quiser, inclua dependentes.
+              {totalPassos === 3
+                ? "Escolha o plano, inclua dependentes e preencha a Declaração de Saúde."
+                : "Escolha o plano e, se quiser, inclua dependentes."}
             </DialogDescription>
             {/* Indicador de passos */}
             <nav aria-label="Passos da solicitação" className="mt-3 flex items-center gap-2">
@@ -284,15 +431,26 @@ export function SolicitarBeneficioModal({
                 label="Plano"
                 numero={1}
                 atual={step === 1}
-                concluido={step === 2}
+                concluido={step > 1}
               />
               <div className="h-px flex-1 bg-border" />
               <StepChip
                 label="Dependentes"
                 numero={2}
                 atual={step === 2}
-                concluido={false}
+                concluido={step > 2}
               />
+              {totalPassos === 3 && (
+                <>
+                  <div className="h-px flex-1 bg-border" />
+                  <StepChip
+                    label="Saúde"
+                    numero={3}
+                    atual={step === 3}
+                    concluido={false}
+                  />
+                </>
+              )}
             </nav>
           </DialogHeader>
 
@@ -306,7 +464,7 @@ export function SolicitarBeneficioModal({
                 observacao={observacao}
                 onObservacaoChange={setObservacao}
               />
-            ) : (
+            ) : step === 2 ? (
               <Passo2
                 dependentesExistentes={dependentesExistentes}
                 incluirDependentes={incluirDependentes}
@@ -317,6 +475,12 @@ export function SolicitarBeneficioModal({
                 onAdicionarNovo={adicionarNovo}
                 onRemoverNovo={removerNovo}
                 onAtualizarNovo={atualizarNovo}
+              />
+            ) : (
+              <Passo3
+                pessoasDps={pessoasDps}
+                dpsState={dpsState}
+                onDpsChange={setDpsState}
               />
             )}
 
@@ -347,7 +511,7 @@ export function SolicitarBeneficioModal({
                   Próximo
                 </button>
               </>
-            ) : (
+            ) : step === 2 ? (
               <>
                 <button
                   type="button"
@@ -356,9 +520,38 @@ export function SolicitarBeneficioModal({
                 >
                   Voltar
                 </button>
+                {beneficioExigeDps ? (
+                  <button
+                    type="button"
+                    disabled={!podeEnviar}
+                    onClick={() => { setErro(null); setStep(3); }}
+                    className="rounded-md bg-california-red px-4 py-2 text-sm font-medium text-white hover:bg-california-red/90 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Próximo
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!podeEnviar}
+                    onClick={handleEnviar}
+                    className="rounded-md bg-california-red px-4 py-2 text-sm font-medium text-white hover:bg-california-red/90 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {enviando ? "Enviando…" : "Enviar solicitação"}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
                 <button
                   type="button"
-                  disabled={!podeEnviar}
+                  onClick={() => { setErro(null); setStep(2); }}
+                  className="rounded-md border border-border px-4 py-2 text-sm hover:bg-muted"
+                >
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  disabled={enviando || !todasDpsCompletas}
                   onClick={handleEnviar}
                   className="rounded-md bg-california-red px-4 py-2 text-sm font-medium text-white hover:bg-california-red/90 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -411,6 +604,36 @@ function StepChip({
         {numero}
       </span>
       {label}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Passo 3 — Declaração de Saúde (DPS)
+// ---------------------------------------------------------------------------
+
+function Passo3({
+  pessoasDps,
+  dpsState,
+  onDpsChange,
+}: {
+  pessoasDps: PessoaDps[];
+  dpsState: Record<string, DpsPessoaPayload>;
+  onDpsChange: (next: Record<string, DpsPessoaPayload>) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
+        <p className="text-xs text-amber-800">
+          Este plano exige uma Declaração Pessoal de Saúde para cada pessoa que
+          vai entrar no plano. Preencha os dados abaixo antes de enviar.
+        </p>
+      </div>
+      <PainelDps
+        pessoas={pessoasDps}
+        valores={dpsState}
+        onChange={onDpsChange}
+      />
     </div>
   );
 }
