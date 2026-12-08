@@ -78,6 +78,7 @@ import {
   type LinhaDoEspelho,
 } from "@/lib/data/espelhos-do-job";
 import { notasEmitidasDosJobs } from "@/lib/data/faturamento-por-job";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 import {
   distribuirDelta as distribuir,
   emReais as dinheiro,
@@ -440,7 +441,8 @@ async function montarAlteracao(
     const pedido = parametrosDoPedido(
       parametrosAtuaisDe(parametrosRes.data as Record<string, unknown>),
       entrada.parametros,
-      (orcamento?.categoria?.modelo_planilha ?? "nacional") as CategoriaModeloPlanilha,
+      // Decisão 300: o modelo efetivo (a tradicional da Mídia é mensal).
+      modeloDoOrcamentoEmbutido(orcamento),
     );
     if (!pedido.ok) return pedido;
     parametros = pedido.parametros;

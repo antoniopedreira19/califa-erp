@@ -586,7 +586,7 @@ async function criarOrcamentoComV1(
       message:
         modelo === "midia_off"
           ? "O orçamento na planilha de mídia nasce na tela “Novo orçamento”, com a planilha por meio e mês."
-          : "O orçamento de Fee e de Always On nasce na tela “Novo orçamento”, com os meses do período.",
+          : "O orçamento mensal (Fee, Always On ou Mídia na planilha tradicional) nasce na tela “Novo orçamento”, com os meses do período.",
     };
   }
   // Fee e Always On: o período é obrigatório e cabe num trimestre — é dele
@@ -1100,8 +1100,11 @@ export async function atualizarOrcamento(
   }
 
   // Entrar ou sair do modelo mensal muda a estrutura de todas as versões.
-  // A tela pede a confirmação; sem ela, nada é gravado.
-  const trocaDeModelo = (modeloAtual === "mensal") !== (modeloNovo === "mensal");
+  // A tela pede a confirmação; sem ela, nada é gravado. A troca da planilha
+  // da Mídia (de mídia ↔ tradicional, que desde a decisão 300 é mensal) não
+  // passa por aqui: ela apaga os itens e refaz os meses na própria RPC.
+  const trocaDeModelo =
+    !trocaDaPlanilha && (modeloAtual === "mensal") !== (modeloNovo === "mensal");
   if (trocaDeModelo && formData.get("confirmar_troca_modelo") !== "1") {
     return {
       ok: false,
@@ -1113,7 +1116,7 @@ export async function atualizarOrcamento(
   // identidade do orçamento, então só passa com os meses sem itens — e
   // aí os meses são refeitos pelo período novo (decisão 078).
   const trocaDeTrimestre =
-    !trocaDeModelo && modeloNovo === "mensal"
+    !trocaDeModelo && !trocaDaPlanilha && modeloNovo === "mensal"
       ? await trimestreMudou(supabase, session.activeTenant.id, orcId, inicio!, atual)
       : null;
   if (trocaDeTrimestre && trocaDeTrimestre.itens > 0) {
@@ -1195,7 +1198,9 @@ export async function atualizarOrcamento(
     const { error: trocaErr } = await supabase.rpc("trocar_planilha_da_midia", {
       p_orcamento_id: orcId,
       p_planilha: planilhaPedida,
-      p_meses: planilhaPedida === "midia" ? mesesDoPeriodo({ inicio: inicio!, fim: fim! }) : [],
+      // As duas planilhas têm meses (decisão 300): a de mídia, os da
+      // campanha; a tradicional, os do trimestre.
+      p_meses: mesesDoPeriodo({ inicio: inicio!, fim: fim! }),
     });
     if (trocaErr) {
       console.error("[orcamentos.atualizar.troca_planilha]", trocaErr.message);

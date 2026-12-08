@@ -83,6 +83,9 @@ interface Props {
    *  a planilha mensal com tipo F · Interno travado, planejado igual ao
    *  orçado e sem save. Obrigatória. */
   interno: boolean;
+  /** Mídia na planilha tradicional (decisões 287 e 300): tipos A, AR, B e
+   *  D, e o planejado igual ao orçado em cada mês. Obrigatória. */
+  midiaTradicional: boolean;
   /** "Importar planilha" da versão (decisão 078, 15/09/2026): troca o
    *  conteúdo de todos os meses de uma vez, por isso mora na régua e não
    *  no mês. `null` esconde. */
@@ -109,6 +112,7 @@ export function PlanilhaMensal({
   saldosDeSave,
   planilha,
   interno,
+  midiaTradicional,
   importacao,
 }: Props) {
   const base = `/orcamentos/${projetoId}/${orcamentoId}?v=${versao.id}`;
@@ -242,7 +246,7 @@ export function PlanilhaMensal({
         internacional={planilha.internacional}
         moedaEstrangeira={planilha.moedaEstrangeira}
         interno={interno}
-        midiaTradicional={false}
+        midiaTradicional={midiaTradicional}
         linhasEmExcecao={[]}
         mes={{ id: d.mes.id, nome: nomeDoMes(d.mes.mes) }}
         semTotais={opcoes.semTotais}
@@ -413,8 +417,9 @@ export function PlanilhaMensal({
       <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
         <Info className="mt-0.5 h-3.5 w-3.5 flex-none" />
         <p>
-          A exportação e a importação de planilha de orçamentos de Fee e
-          Always On ainda não estão disponíveis.
+          A exportação e a importação de planilha de orçamentos mensais
+          (Fee, Always On e Mídia na planilha tradicional) ainda não estão
+          disponíveis.
         </p>
       </div>
     </ComRecolherNoCabecalho>

@@ -6,6 +6,7 @@ import type {
 } from "@/lib/types";
 import { faturamentoDaLinhaEmSave, savesDaConferencia } from "./dados";
 import { SELECT_PARAMETROS_DO_JOB, comParametrosDoJob } from "@/lib/data/parametros-do-job";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 
 /**
  * Os saves que vieram com o job, como o formulário da abertura os mostra
@@ -94,7 +95,7 @@ export async function carregarSavesDaAbertura(
       .select(
         "id, cliente_id, cliente:clientes!jobs_cliente_id_fkey(nome_fantasia), " +
           "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra, save_por_padrao, save_consumo_job_id, save_consumo_avulso_id), " +
-          "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
+          "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
           // Os parâmetros do job, quando o financeiro os alterou (decisão 224).
           SELECT_PARAMETROS_DO_JOB,
       )
@@ -124,7 +125,8 @@ export async function carregarSavesDaAbertura(
 
   const job = jobRes.data as any;
   const versao = comParametrosDoJob(job?.versao ?? null, job?.parametros);
-  const modelo = (job?.orcamento?.categoria?.modelo_planilha ?? null) as CategoriaModeloPlanilha | null;
+  // Decisão 300: o modelo efetivo (a tradicional da Mídia é mensal).
+  const modelo: CategoriaModeloPlanilha | null = job?.orcamento ? modeloDoOrcamentoEmbutido(job.orcamento) : null;
   const clienteId = (job?.cliente_id as string | null) ?? null;
   const clienteNome = (job?.cliente?.nome_fantasia as string | null) ?? "o cliente";
 

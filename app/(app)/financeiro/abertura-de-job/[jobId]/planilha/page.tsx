@@ -17,6 +17,7 @@ import { mesesDaVersaoQuery } from "@/lib/data/meses-versao";
 import { rotuloMesCurto } from "@/lib/calculos/meses-trimestre";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { SELECT_PARAMETROS_DO_JOB, comParametrosDoJob } from "@/lib/data/parametros-do-job";
+import { modeloDoOrcamentoEmbutido } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,7 @@ export default async function PlanilhaDaAberturaPage({
       "versao:versoes_orcamento!versao_orcamento_aprovada_id(id, numero_versao, moeda, percentual_honorarios, percentual_imposto, percentual_int_taxes, int_transaction_costs, moeda_estrangeira, cambio_compra), " +
         // O serviço do orçamento diz se o job é Interno, que não tem
         // coluna Save nem alça (decisão 105).
-        "orcamento:orcamentos(categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno)), " +
+        "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha), servico:categorias_dominio!servico_id(investimento_interno)), " +
         // O nome do cliente é do pop-up de save: os textos dele falam do
         // crédito "de {cliente}", e sem o nome diziam "do cliente"
         // (decisão 099, revisão de 22/09/2026).
@@ -89,8 +90,9 @@ export default async function PlanilhaDaAberturaPage({
   // Qual fechamento este job usa. Sai da categoria do ORÇAMENTO, nunca da
   // do job (decisão 072) — e é a MESMA função que a tela da versão e a
   // abertura usam, para as três não se lerem diferente.
+  // Decisão 300: o modelo efetivo — a planilha escolhida na Mídia conta.
   const planilha = configDaPlanilha(
-    (raw as any).orcamento?.categoria?.modelo_planilha,
+    modeloDoOrcamentoEmbutido((raw as any).orcamento),
     versao ?? {},
   );
   const versaoAprovadaId = (raw as any).versao_orcamento_aprovada_id as string;

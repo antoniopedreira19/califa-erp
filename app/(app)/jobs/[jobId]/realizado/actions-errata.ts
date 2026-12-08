@@ -979,7 +979,7 @@ async function gravarLinhasVermelhas(
   const { data: job } = await supabase
     .from("jobs")
     .select(
-      "id, status, versao_orcamento_aprovada_id, versao:versoes_orcamento!versao_orcamento_aprovada_id(orcamento:orcamentos!orcamento_id(categoria:categorias_dominio!categoria_id(modelo_planilha)))",
+      "id, status, versao_orcamento_aprovada_id, versao:versoes_orcamento!versao_orcamento_aprovada_id(orcamento:orcamentos!orcamento_id(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)))",
     )
     .eq("id", jobId)
     .eq("tenant_id", tenantId)
@@ -1030,8 +1030,12 @@ async function gravarLinhasVermelhas(
     grupos.push({ chave: g.chave, nome: g.nome, ancora: doMes.grupo_versao_id });
   }
 
-  const modelo = (job as { versao?: { orcamento?: { categoria?: { modelo_planilha?: string } } } })
-    .versao?.orcamento?.categoria?.modelo_planilha;
+  // Decisão 300: o modelo efetivo — a Mídia na tradicional também é mensal.
+  const modelo = modeloDoOrcamentoEmbutido(
+    (job as {
+      versao?: { orcamento?: { planilha_midia?: string | null; categoria?: { modelo_planilha?: string } | null } | null };
+    }).versao?.orcamento,
+  );
   // Decisão 259: o pagamento atrasado não passa pela trava do faturamento
   // enviado — o job fechado já foi faturado, e a linha vermelha nova é
   // justamente o custo que apareceu depois. Só o AR fica de fora (banco).
