@@ -9778,3 +9778,11 @@ causas, e só a última era pendência de verdade:
 Santander com valor diferente do PIX (13º), com PIX que voltou ou sem
 pagamento no banco; PP-00721/00724 (0,12 de diferença em 11/11) e PP-00891.
 
+**Feito na produção no mesmo dia (OK do Tiago):** 6 trocas pelo "Trocar pela
+baixa" na Santander (3 PJs de 03/12 e as verbas PP-01641/01639/01645, que
+passaram de 04/12 para 24/11, a data do banco). E a migration
+`20261208301001_apaga_linhas_duplicadas_16_11_santander.sql` apagou as 3
+linhas duplicadas de 16/11 (−R$ 209.685,34), que estavam ignoradas mas, pela
+regra 4 da 205, contavam no saldo do banco: os dias de 03/11 a 13/11 diziam
+"saldo não bate". Auditoria `extrato.linhas_duplicadas_apagadas`.
+
