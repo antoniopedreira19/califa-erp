@@ -81,8 +81,16 @@ test("os serviços somam o faturamento das linhas de cima, com o texto de cada e
 test("o SG&A: a administrativa da California toda rateada; a da CCH, própria", () => {
   const r = montarFechamento(2026, 3, SOMAS, [], RATEIO);
   const i = (rotulo: string) => r.colunas.findIndex((c) => c.rotulo === rotulo);
-  assert.equal(r.sga.DAP[i("SP")], 0);
-  assert.equal(r.sga.DAG[i("SP")], -16);
-  assert.equal(r.sga.DAP[i("Doca")], -10);
-  assert.equal(r.sga.DPR[i("Hitlab")], -30);
+  const v = (chave: string) => r.linhas.find((l) => l.chave === chave)!.valores;
+  assert.equal(v("DAP")[i("SP")], 0);
+  assert.equal(v("DAG")[i("SP")], -16);
+  assert.equal(v("DAP")[i("Doca")], -10);
+  assert.equal(v("DPR")[i("Hitlab")], -30);
+  // Os gastos fixos da regional somam o custo fixo, o pessoal e o marketing, a administrativa e a comercial próprios,
+  // como a planilha (linhas 79 e 157); a consolidada por regional e o SG&A leem as mesmas linhas.
+  const soma = (chaves: string[], col: string) => Math.round(chaves.reduce((s, c) => s + v(c)[i(col)] * 100, 0)) / 100;
+  for (const col of ["SP", "Doca", "Hitlab"]) {
+    assert.equal(v("GFR")[i(col)], soma(["CFR", "DPR", "DMP", "DAP", "DCP"], col), col);
+    assert.equal(v("GFG")[i(col)], soma(["CFG", "DPG", "DMG", "DAG", "DCG", "DT"], col), col);
+  }
 });

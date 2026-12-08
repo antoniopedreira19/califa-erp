@@ -78,7 +78,8 @@ test("as linhas que somam tudo fecham com a DRE do histórico", () => {
   assert.equal(linha(r, "CO").total, -daDre("CO"));
   // Sem alíquota, o imposto teórico é zero e o benefício devolve o imposto pago com sinal trocado.
   assert.equal(linha(r, "IMP").total + linha(r, "BEN").total, -daDre("CT"));
-  assert.equal(linha(r, "DA").total, -daDre("DA"));
+  // A administrativa se divide entre a própria (gastos fixos da regional) e a rateada (gerais); as duas somam a da DRE.
+  assert.equal((Math.round(linha(r, "DAP").total * 100) + Math.round(linha(r, "DAG").total * 100)) / 100, -daDre("DA"));
   assert.equal(linha(r, "RF").total, daDre("RF"));
   // O lucro após investimento é o lucro líquido da DRE (sem perda nos dados).
   assert.equal(linha(r, "LLI").total, daDre("LL"));
@@ -352,24 +353,26 @@ test("na California, marketing, administrativa, comercial, receita financeira e 
   ];
   const r = montarRegional("Agência California", 2025, null, somas, [], RATEIO_2025);
   // 200 de administrativa, todos pelo percentual (NE 25, NO 20, SP 30, RJ 25), e nada sem regional.
-  assert.deepEqual(linha(r, "DA").regionais, [-50, -40, -60, -50]);
-  assert.equal(linha(r, "DA").semRegional, 0);
-  assert.deepEqual(linha(r, "DC").regionais, [-10, -8, -12, -10]);
+  assert.deepEqual(linha(r, "DAG").regionais, [-50, -40, -60, -50]);
+  assert.equal(linha(r, "DAG").semRegional, 0);
+  assert.deepEqual(linha(r, "DCG").regionais, [-10, -8, -12, -10]);
   assert.deepEqual(linha(r, "RF").regionais, [15, 12, 18, 15]);
   assert.deepEqual(linha(r, "OUT").regionais, [-50, -40, -60, -50]);
   // O custo fixo continua na regional do lançamento.
   assert.equal(daRegional(r, "CFR", "NE"), -30);
   // A parte própria fica vazia; tudo é rateado.
-  assert.equal(r.partes.DA.proprio.total, 0);
-  assert.deepEqual(r.partes.DA.rateio.regionais, [-50, -40, -60, -50]);
+  assert.equal(linha(r, "DAP").total, 0);
+  assert.equal(linha(r, "DAP").semRegional, 0);
   // A CCH continua com a parte própria na regional.
   const cch = montarRegional("CCH", 2026, null, [g("DA", 1, "Doca", 0, 30, { sigla: "CMH" }), td("DA", 1, 0, 10, { sigla: "CMH" })], [], [
     { ano: 2026, trimestre: null, empresa: "CCH", grupo: null, regional: "Agency", percentual: 50, origem: "exemplo" },
     { ano: 2026, trimestre: null, empresa: "CCH", grupo: null, regional: "Doca", percentual: 50, origem: "exemplo" },
   ]);
-  assert.deepEqual(linha(cch, "DA").regionais, [-5, -35]);
-  assert.deepEqual(cch.partes.DA.proprio.regionais, [0, -30]);
-  assert.deepEqual(cch.partes.DA.rateio.regionais, [-5, -5]);
+  assert.deepEqual(linha(cch, "DAP").regionais, [0, -30]);
+  assert.deepEqual(linha(cch, "DAG").regionais, [-5, -5]);
+  // Como a planilha: a administrativa própria entra nos gastos fixos da regional, a rateada nos gerais.
+  assert.deepEqual(linha(cch, "GFR").regionais, [0, -30]);
+  assert.deepEqual(linha(cch, "GFG").regionais, [-5, -5]);
 });
 
 test("os serviços: faturamento, imposto teórico e custo pela divisão do job, sem os projetos", () => {

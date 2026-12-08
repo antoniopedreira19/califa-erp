@@ -96,6 +96,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-057 | Regional e Fechamento 3T · Trimestre do Tipo diferente do trimestre do job | Omissão da planilha com prova | R$ 1.872,85 no custo de SP e R$ 945,15 no do RJ (a receita da Agency foi corrigida em 30/11) | Caso de SP decidido e aplicado no sistema: vale o trimestre do job (4T); os outros seguem o Tipo |
 | DIV-058 | Regional e Fechamento 3T · Regional da CCH marcada só na coluna Reg | Omissão da planilha com prova | R$ 23.630,07 de custo fixo TD, R$ 1.056,90 de despesa administrativa e R$ 205,38 de imobilizado | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
 | DIV-069 | DRE 2T, 3T e 4T · Bloco de tributos de 30/10 da GoCrazy em dobro | Omissão da planilha com prova | 3T: R$ 227.461,78 no lucro líquido da California, R$ 58.354,44 no da CCH e R$ 46.256,32 no da Hitlab | Vale o sistema, sem a cópia; aguarda a correção na planilha, por quem a mantém |
+| DIV-081 | Fechamento 2025 · Gastos fixos da Hitlab no 2T, 3T e 4T | Omissão da planilha com prova | R$ 181.302,45 a menos de gastos fixos no ano (lucro da Hitlab maior na consolidada) | Vale o sistema (a DRE HIT); aguarda a correção na planilha, por quem a mantém |
 
 ---
 
@@ -345,6 +346,25 @@ As abas Gerencial são as da planilha de 01/11. As linhas de faturamento, impost
 - **Por quê:** a planilha usa a coluna Doc. da BB Go Crazy como regional da CMH. Essas linhas ficaram no histórico como documento, sem regional.
 
 ---
+
+### DIV-081 · Gastos fixos da Hitlab no 2T, 3T e 4T de 2025
+
+- **O que é:** na consolidada do Fechamento de 2025, as cinco linhas dos gastos fixos da Hitlab (custo fixo, pessoal, marketing, administrativa e comercial) puxam todas o custo fixo da aba DRE HIT. O pessoal, o marketing, a administrativa e a comercial reais ficam de fora, e o custo fixo entra cinco vezes.
+- **Onde a planilha conta e onde não conta:** a aba DRE HIT conta certo (linhas 42 a 46, uma por grupo). Na consolidada, aba "DRE Califa + CCH + Hit + Vet", bloco de 2025, a coluna do 1T (L) também está certa: L80 `=-'DRE HIT'!J42`, L81 `J43`, L93 `J44`, L94 `J45`, L95 `J46`. Nas colunas do 2T (X), do 3T (AJ) e do 4T (AV), as cinco células apontam para a linha 42: X80, X81, X93, X94 e X95 são todas `=-'DRE HIT'!T42` (AJ: `AD42`; AV: `AN42`). Nos blocos de 2024 e de 2026, as mesmas colunas apontam cada uma para a sua linha. As linhas de detalhe do pessoal (82 a 92) dessas colunas dão `#REF!`, mas não entram na soma da linha 79.
+- **Valor (Fechamento de 05/12):**
+
+| Trimestre | Consolidada, linha 79 | DRE HIT, linhas 42 a 46 | Diferença |
+|---|---:|---:|---:|
+| 2T 2025 (coluna X) | 127.077,20 | 149.696,94 | 22.619,74 |
+| 3T 2025 (coluna AJ) | 135.043,45 | 205.983,22 | 70.939,77 |
+| 4T 2025 (coluna AV) | 183.098,20 | 270.841,14 | 87.742,94 |
+| Ano | 445.218,85 | 626.521,30 | 181.302,45 |
+
+- **Qual vale:** a DRE HIT, que é o que o sistema mostra na consolidada por regional e no SG&A por regional (2T: custo fixo R$ 25.415,44, pessoal R$ 66.122,74, marketing R$ 850,00, administrativa R$ 24.590,28, comercial R$ 32.718,48).
+- **Como zerar (para quem mantém a planilha):** na consolidada, bloco de 2025, trocar a linha 42 pela do grupo em X81, X93, X94 e X95 (`T43`, `T44`, `T45`, `T46`), em AJ81, AJ93, AJ94 e AJ95 (`AD43` a `AD46`) e em AV81, AV93, AV94 e AV95 (`AN43` a `AN46`), como na coluna L.
+- **Para a gestão:** na consolidada de 2025, a planilha repete o custo fixo da Hitlab no lugar do pessoal e das despesas, do 2T ao 4T. Os gastos fixos da Hitlab ficam R$ 181.302,45 abaixo do real no ano, e o lucro dela na consolidada, acima nesse mesmo valor. A DRE da Hitlab, na própria planilha, está certa, e o sistema segue ela.
+- **Fora desta DIV:** no 2T de 2025, o custo operacional da Hitlab também difere (R$ 117.718,80, o PayPal da DIV-027).
+- **Como apareceu (08/12/2026):** ao deixar a consolidada por regional com o mesmo agrupamento do SG&A e da planilha (o marketing, a administrativa e a comercial com regional dentro dos gastos fixos da regional; ver a decisão 211, "Os relatórios do Fechamento em Relatórios"), a linha da Hitlab passou a ser comparável com a linha 79 da planilha.
 
 ## Rentabilidade e faturamento dos jobs
 

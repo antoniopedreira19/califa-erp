@@ -337,9 +337,11 @@ não existem: a tela não deixa carregar enquanto elas não forem criadas (A2).
 - **As linhas são as da DRE regional da planilha** (as abas "DRE Califa
   Regional" e "DRE CMH Regional" do Fechamento, que somam as Res. Jobs e as
   Gerencial): faturamento, imposto sem o benefício e custo operacional
-  (resultado operacional); gastos fixos da regional (custo fixo e pessoal);
-  gastos fixos gerais (o custo fixo e o pessoal do TD rateados, e o marketing,
-  a administrativa, a comercial e a trabalhista); juros e empréstimos; a perda
+  (resultado operacional); gastos fixos da regional (custo fixo, pessoal,
+  marketing, administrativa e comercial com regional); gastos fixos gerais (o
+  custo fixo, o pessoal, o marketing, a administrativa e a comercial do TD
+  rateados, e a trabalhista; até 08/12/2026 o marketing, a administrativa e a
+  comercial ficavam inteiros nos gerais, abaixo); juros e empréstimos; a perda
   da FitDance (lucro líquido); o benefício tributário do ISS e do PERSE e a
   receita financeira (resultado após o benefício); imobilizado, participação
   nos lucros e o bloco dos projetos proprietários (lucro após investimento).
@@ -687,6 +689,20 @@ Com previsões":
 - **SG&A:** próprio é o lançamento com a regional; rateado, o TD. Com a regra
   acima, a California não tem marketing, administrativa nem comercial
   próprios.
+- **Um agrupamento só (Tiago, 08/12/2026):** a consolidada por regional (e o
+  Resultado por regional) mostrava "Gastos fixos da regional" só com o custo
+  fixo e o pessoal, e o SG&A, com o marketing, a administrativa e a comercial
+  próprios também: a mesma linha com dois valores (Agency em 2025:
+  R$ 2.938.801,18 × R$ 3.014.839,31). A planilha agrupa como o SG&A: na
+  consolidada do Fechamento, `L79 = SUM(L80:L81)+L93+L94+L95` (o mesmo nas
+  linhas 157 a 162 de 2026), e na DRE CMH Regional, a linha 155 soma a
+  "DESPESA ADM REGIONAL". Agora o marketing, a administrativa e a comercial
+  com regional entram nos gastos fixos da regional, e o TD deles nos gerais,
+  com "(rateio)" no rótulo; o SG&A lê as mesmas linhas
+  (`MODELOS_DO_REGIONAL` em `lib/historico-financeiro/regional.ts`). O lucro
+  não muda. Conferido em 08/12 com o Fechamento de 05/12 (2025, 1T e 2T): os
+  gastos fixos da regional batem em NE, SP, Doca e Hitlab do 1T; na Agency,
+  R$ 0,05 de frações. A Hitlab do 2T ao 4T de 2025 difere pela DIV-081.
 - **Projetos:** o imposto é o teórico, e o benefício, a parte do benefício do
   trimestre que cabe ao faturamento do projeto (a mesma do bloco de projetos
   do Resultado por regional).
