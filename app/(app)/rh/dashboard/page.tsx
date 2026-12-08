@@ -17,8 +17,14 @@ import {
   formatarBRLCompleto,
   formatarDelta,
 } from "@/lib/rh/dashboard-formatos";
+import dynamicImport from "next/dynamic";
 import { carregarDashboard } from "./queries";
 import { DashboardFiltros } from "./filtros";
+
+const GraficoMovimento = dynamicImport(
+  () => import("./grafico-movimento").then((m) => m.GraficoMovimento),
+  { ssr: false, loading: () => <div className="h-80 w-full animate-pulse rounded-xl bg-muted/50" /> },
+);
 
 export const dynamic = "force-dynamic";
 
@@ -140,8 +146,26 @@ export default async function PeopleDashboardPage({
         />
       </div>
 
-      {/* As seções Movimento, Composição, Custo e Diversidade entram nas Tasks 6-9. */}
+      <Secao titulo={`MOVIMENTO ${ano}`}>
+        <GraficoMovimento data={dados.movimento} />
+      </Secao>
+
+      {/* Seções Composição, Custo e Diversidade entram nas Tasks 7-9. */}
     </div>
+  );
+}
+
+function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center gap-3">
+        <span className="h-5 w-1 rounded-full bg-california-red" aria-hidden />
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-foreground">
+          {titulo}
+        </h2>
+      </div>
+      <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">{children}</div>
+    </section>
   );
 }
 
