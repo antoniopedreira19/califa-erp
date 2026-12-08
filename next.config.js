@@ -36,6 +36,32 @@ const nextConfig = {
       "/api/rescisao/**": ["./templates/distrato-modelo.docx"],
     },
   },
+  // Headers de segurança aplicados a TODAS as rotas (07/12/2026):
+  //   X-Frame-Options: DENY         — bloqueia o califa-erp dentro de iframe
+  //                                   (previne clickjacking com login ativo).
+  //   X-Content-Type-Options: nosniff — navegador não chuta tipo do arquivo;
+  //                                     bloqueia execução acidental de conteúdo.
+  //   Referrer-Policy               — em link externo, manda só o domínio, não
+  //                                   a URL interna (UUIDs de job/orçamento
+  //                                   não vazam pro Referer de parceiros).
+  //   Strict-Transport-Security     — depois da 1ª visita, o navegador trava
+  //                                   HTTPS para sempre; defesa em Wi-Fi público.
+  // CSP (Content-Security-Policy) NÃO entra aqui — precisa teste em preview
+  // antes de ir pra produção porque o Next injeta scripts inline com nonce e
+  // configuração mal feita quebra a aplicação inteira.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+        ],
+      },
+    ];
+  },
 };
 
 module.exports = nextConfig;
