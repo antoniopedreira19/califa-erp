@@ -205,6 +205,16 @@ export function SolicitarBeneficioModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dpsState]);
 
+  // Cancelar debounce pendente ao desmontar o modal.
+  // Captura cancelarDebounce na montagem (mount-only) para não disparar
+  // cleanup em cada render (cancelarDebounce referencia timerRef via closure,
+  // então a referência capturada na montagem é suficiente).
+  React.useEffect(() => {
+    const cancel = rascunho.cancelarDebounce;
+    return () => { cancel(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // --- Agrupamento por tipo ---
   const grupos = React.useMemo(() => {
     const mapa = new Map<BeneficioTipo, BeneficioDisponivel[]>();
@@ -280,6 +290,8 @@ export function SolicitarBeneficioModal({
   }
 
   // --- Pessoas para o passo 3 de DPS ---
+  // Pessoas pro painel DPS. Ordem CRÍTICA: titular primeiro, depois deps existentes na ordem do Set,
+  // depois deps novos na ordem do array. Mesmo pattern que `dependentesPayload` (abaixo) usa pra INSERT.
   const pessoasDps: PessoaDps[] = React.useMemo(() => {
     if (!beneficioExigeDps) return [];
 
@@ -368,6 +380,10 @@ export function SolicitarBeneficioModal({
 
     setEnviando(true);
     try {
+      // IMPORTANTE: `Array.from(dependentesExistentesSelecionados)` deve produzir a MESMA ordem usada
+      // em `pessoasDps` (acima), pois a action backend usa essa ordem para mapear sbd_index → sbdIds[i].
+      // O Set do React preserva insertion order, então ambas as iterações batem desde que o Set não seja
+      // reconstruído em outra ordem (ex: hidratação de rascunho precisa preservar).
       const dependentesPayload = incluirDependentes
         ? [
             ...Array.from(dependentesExistentesSelecionados).map((id) => ({

@@ -20,6 +20,7 @@ export function useRascunhoDps({
 }): {
   carregar: () => RascunhoDps | null;
   salvar: (state: RascunhoDps) => void;
+  cancelarDebounce: () => void;
   limpar: () => void;
 } {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -58,6 +59,14 @@ export function useRascunhoDps({
     }, 2000);
   }
 
+  function cancelarDebounce(): void {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    // NÃO remove a chave do localStorage — o user pode ter fechado o modal por acidente.
+  }
+
   function limpar(): void {
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
@@ -72,5 +81,5 @@ export function useRascunhoDps({
     }
   }
 
-  return { carregar, salvar, limpar };
+  return { carregar, salvar, cancelarDebounce, limpar };
 }
