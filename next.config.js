@@ -30,6 +30,11 @@ const nextConfig = {
         // no bundle da function serverless por default.
         "./public/logo-contrato.png",
       ],
+      // pdfkit Helvetica usado pela server action baixarPdfDps (DPS SulAmérica).
+      "/rh/beneficios/**": [
+        "./node_modules/pdfkit/js/data/**/*",
+        "./node_modules/pdfkit/js/standard-fonts/**/*",
+      ],
       // Modelo .docx do distrato — lido em runtime pela rota
       // /api/rescisao/[id]/distrato. Sem isso, deploy da Vercel sobe
       // sem o arquivo (não é dependência JS, tracer ignora).

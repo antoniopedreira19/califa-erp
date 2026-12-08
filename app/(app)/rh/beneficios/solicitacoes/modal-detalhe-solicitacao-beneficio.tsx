@@ -32,6 +32,7 @@ import {
   aprovarSolicitacaoBeneficio,
   recusarSolicitacaoBeneficio,
 } from "./actions";
+import { baixarPdfDps } from "./_dps/baixar-pdf-dps-action";
 import { TabelaDps } from "./_dps/tabela-dps";
 
 // ---------------------------------------------------------------------------
@@ -120,6 +121,7 @@ export function ModalDetalheSolicitacaoBeneficio({
   const [dataInicio, setDataInicio] = React.useState(primeiroDiaProximoMes());
   const [observacaoRh, setObservacaoRh] = React.useState("");
   const [enviando, setEnviando] = React.useState(false);
+  const [baixandoPdf, setBaixandoPdf] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
 
   // Carrega detalhe ao montar
@@ -306,6 +308,45 @@ export function ModalDetalheSolicitacaoBeneficio({
               {detalhe.dps !== null && (
                 <BlocoInfo titulo="Declarações de saúde">
                   <TabelaDps dps={detalhe.dps} />
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={baixandoPdf}
+                      onClick={async () => {
+                        setBaixandoPdf(true);
+                        setErro(null);
+                        const res = await baixarPdfDps(row.id);
+                        setBaixandoPdf(false);
+                        if (!res.ok) {
+                          setErro(res.message);
+                          return;
+                        }
+                        const binary = atob(res.bytes);
+                        const bytes = new Uint8Array(binary.length);
+                        for (let i = 0; i < binary.length; i++) {
+                          bytes[i] = binary.charCodeAt(i);
+                        }
+                        const blob = new Blob([bytes], {
+                          type: "application/pdf",
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = res.filename;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      {baixandoPdf && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                      )}
+                      Baixar DPS em PDF
+                    </Button>
+                  </div>
                 </BlocoInfo>
               )}
 
