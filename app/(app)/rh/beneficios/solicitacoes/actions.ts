@@ -473,10 +473,16 @@ export async function recusarSolicitacaoBeneficio(
  * Registra que o detalhe de DPS de uma solicitação foi acessado.
  * Nunca falha a leitura — erros são apenas logados.
  */
-export async function logDpsRead(solicitacaoId: string): Promise<void> {
+export async function logDpsRead(
+  solicitacaoId: string,
+  tenantId: string,
+): Promise<void> {
   try {
     await logAuditEvent({
       acao: "beneficio_solicitacao_dps.lida",
+      tenantId,
+      entidadeTipo: "solicitacao_beneficio",
+      entidadeId: solicitacaoId,
       metadata: {
         solicitacao_id: solicitacaoId,
         acessou_detalhe: true,
@@ -502,7 +508,7 @@ export async function carregarDetalhe(id: string) {
   // Registra leitura do detalhe de DPS quando o benefício exige e há dados.
   // Falha silenciosa: audit não deve quebrar a leitura.
   if (resultado?.dps !== null && resultado?.dps !== undefined) {
-    await logDpsRead(id);
+    await logDpsRead(id, session.activeTenant.id);
   }
   return resultado;
 }
