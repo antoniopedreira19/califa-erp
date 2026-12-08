@@ -9,7 +9,11 @@ import type {
   AppRole,
 } from "@/lib/types";
 import { carregarAcessoColaborador } from "@/lib/auth/acesso-colaborador";
-import { resumoBeneficiosDoColaborador } from "@/lib/queries/beneficios";
+import {
+  resumoBeneficiosDoColaborador,
+  listarBeneficiosDisponiveisParaSolicitacao,
+  listarDependentesDoColaborador,
+} from "@/lib/queries/beneficios";
 import { listarSolicitacoesDoColaborador } from "@/lib/queries/solicitacao-beneficio";
 import { HeroPerfil } from "./hero-perfil";
 import { CardDadosPessoais } from "./card-dados-pessoais";
@@ -134,6 +138,8 @@ export default async function PerfilPage() {
     membershipRes,
     resumoBeneficios,
     solicitacoesBeneficios,
+    beneficiosDisponiveis,
+    dependentesDoColaborador,
     { data: linhasNfData },
     { data: documentosData },
     aguardandoCountRes,
@@ -172,6 +178,20 @@ export default async function PerfilPage() {
       colab.id,
       { apenasRecentes: true },
     ),
+    // Planos ainda não contratados pelo colaborador (passo 1 do wizard).
+    ehSocio
+      ? Promise.resolve([] as Array<{ id: string; nome: string; operadora: string; tipo: import("@/lib/types").BeneficioTipo }>)
+      : listarBeneficiosDisponiveisParaSolicitacao({
+          tenantId: session.activeTenant.id,
+          colaboradorId: colab.id,
+        }),
+    // Dependentes cadastrados do colaborador (passo 2 do wizard).
+    ehSocio
+      ? Promise.resolve([] as import("@/lib/queries/beneficios").DependenteComPlanos[])
+      : listarDependentesDoColaborador({
+          tenantId: session.activeTenant.id,
+          colaboradorId: colab.id,
+        }),
     // Quadro de NFs: todas as linhas da view filtradas por colaborador.
     supabase
       .from("vw_nf_pendentes_colaborador")
@@ -283,6 +303,15 @@ export default async function PerfilPage() {
           <CardBeneficios
             resumo={resumoBeneficios}
             solicitacoes={solicitacoesBeneficios}
+            beneficiosDisponiveis={beneficiosDisponiveis}
+            dependentesExistentes={dependentesDoColaborador.map((d) => ({
+              id: d.id,
+              nome: d.nome,
+              parentesco: d.parentesco,
+              data_nascimento: d.data_nascimento,
+              ativo: d.ativo,
+              data_fim: d.data_fim,
+            }))}
           />
           {colab.tipo_contratacao !== "socio" && (
             <CardDocumentos

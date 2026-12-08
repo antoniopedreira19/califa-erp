@@ -68,9 +68,8 @@ const dependenteNovoSchema = z
 const solicitarBeneficioSchema = z.object({
   beneficio_id: z.string().uuid("ID do benefício inválido."),
   observacao: z.string().optional(),
-  dependentes: z
-    .array(z.union([dependenteExistenteSchema, dependenteNovoSchema]))
-    .min(1, "Pelo menos um dependente é obrigatório."),
+  // Array vazio = "Só eu (titular)". Itens podem ser ref existente ou novo.
+  dependentes: z.array(z.union([dependenteExistenteSchema, dependenteNovoSchema])),
 });
 
 const recusarSchema = z.object({

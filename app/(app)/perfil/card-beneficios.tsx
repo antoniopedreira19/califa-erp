@@ -19,6 +19,11 @@ import type {
 } from "@/lib/types";
 import { coresBeneficio, compararPlanosParaChip } from "@/lib/beneficios/cores";
 import { cancelarSolicitacaoBeneficio } from "@/app/(app)/rh/beneficios/solicitacoes/actions";
+import {
+  SolicitarBeneficioModal,
+  type BeneficioDisponivel,
+  type DependenteExistente,
+} from "./solicitar-beneficio-modal";
 
 // ---------------------------------------------------------------------------
 // Helpers de formatação
@@ -78,11 +83,14 @@ export interface BeneficiosResumo {
 export function CardBeneficios({
   resumo,
   solicitacoes,
+  beneficiosDisponiveis,
+  dependentesExistentes,
 }: {
   resumo: BeneficiosResumo | null;
   solicitacoes: SolicitacaoBeneficioLista[];
+  beneficiosDisponiveis: BeneficioDisponivel[];
+  dependentesExistentes: DependenteExistente[];
 }) {
-  // Modal wired in Task 6
   const [openSolicitar, setOpenSolicitar] = React.useState(false);
 
   const temVinculos = resumo !== null && resumo.vinculos.length > 0;
@@ -110,76 +118,87 @@ export function CardBeneficios({
   );
 
   return (
-    <CardBase titulo="Benefícios" icon={HeartPulse} acao={botaoSolicitar}>
-      <div className="space-y-4">
-        {/* Corpo principal: vinculos ou empty state */}
-        {temVinculos ? (
-          <div className="space-y-3">
-            {/* Lista de planos (ordem canônica: dental primeiro) */}
-            <ul className="space-y-2">
-              {[...resumo.vinculos]
-                .sort((a, b) =>
-                  compararPlanosParaChip(
-                    { tipo: a.beneficio_tipo, nome: a.beneficio_nome },
-                    { tipo: b.beneficio_tipo, nome: b.beneficio_nome },
-                  ),
-                )
-                .map((v, i) => (
-                  <LinhaVinculo key={i} vinculo={v} />
-                ))}
-            </ul>
+    <>
+      <CardBase titulo="Benefícios" icon={HeartPulse} acao={botaoSolicitar}>
+        <div className="space-y-4">
+          {/* Corpo principal: vinculos ou empty state */}
+          {temVinculos ? (
+            <div className="space-y-3">
+              {/* Lista de planos (ordem canônica: dental primeiro) */}
+              <ul className="space-y-2">
+                {[...resumo.vinculos]
+                  .sort((a, b) =>
+                    compararPlanosParaChip(
+                      { tipo: a.beneficio_tipo, nome: a.beneficio_nome },
+                      { tipo: b.beneficio_tipo, nome: b.beneficio_nome },
+                    ),
+                  )
+                  .map((v, i) => (
+                    <LinhaVinculo key={i} vinculo={v} />
+                  ))}
+              </ul>
 
-            {/* Dependentes */}
-            {resumo.qtde_dependentes_total > 0 && (
-              <div className="flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-                <Users className="h-3.5 w-3.5" />
-                <span>
-                  {resumo.qtde_dependentes_total === 1
-                    ? "1 dependente incluído"
-                    : `${resumo.qtde_dependentes_total} dependentes incluídos`}
-                </span>
-              </div>
-            )}
+              {/* Dependentes */}
+              {resumo.qtde_dependentes_total > 0 && (
+                <div className="flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+                  <Users className="h-3.5 w-3.5" />
+                  <span>
+                    {resumo.qtde_dependentes_total === 1
+                      ? "1 dependente incluído"
+                      : `${resumo.qtde_dependentes_total} dependentes incluídos`}
+                  </span>
+                </div>
+              )}
 
-            {/* Breakdown da competência atual */}
-            <div className="space-y-1.5 rounded-md bg-muted/40 p-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Neste mês ({`${MESES_CURTOS[resumo.competencia_mes - 1]}/${resumo.competencia_ano}`})
-              </p>
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">California cobre</span>
-                <span className="tabular-nums font-semibold text-emerald-700">
-                  {formatarBrl(Number(resumo.valor_empresa_mes))}
-                </span>
-              </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-muted-foreground">Desconto na sua folha</span>
-                <span className="tabular-nums font-semibold text-amber-700">
-                  {formatarBrl(Number(resumo.valor_desconto_folha_mes))}
-                </span>
+              {/* Breakdown da competência atual */}
+              <div className="space-y-1.5 rounded-md bg-muted/40 p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Neste mês ({`${MESES_CURTOS[resumo.competencia_mes - 1]}/${resumo.competencia_ano}`})
+                </p>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">California cobre</span>
+                  <span className="tabular-nums font-semibold text-emerald-700">
+                    {formatarBrl(Number(resumo.valor_empresa_mes))}
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">Desconto na sua folha</span>
+                  <span className="tabular-nums font-semibold text-amber-700">
+                    {formatarBrl(Number(resumo.valor_desconto_folha_mes))}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Você ainda não tem benefícios ativos.
-          </p>
-        )}
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Você ainda não tem benefícios ativos.
+            </p>
+          )}
 
-        {/* Seção: Solicitações em análise */}
-        {pendentes.length > 0 && (
-          <SectionSolicitacoes
-            titulo="Solicitações em análise"
-            itens={pendentes}
-          />
-        )}
+          {/* Seção: Solicitações em análise */}
+          {pendentes.length > 0 && (
+            <SectionSolicitacoes
+              titulo="Solicitações em análise"
+              itens={pendentes}
+            />
+          )}
 
-        {/* Seção: Resolvidas recentemente */}
-        {resolvidas.length > 0 && (
-          <SectionResolvidas itens={resolvidas} />
-        )}
-      </div>
-    </CardBase>
+          {/* Seção: Resolvidas recentemente */}
+          {resolvidas.length > 0 && (
+            <SectionResolvidas itens={resolvidas} />
+          )}
+        </div>
+      </CardBase>
+
+      {openSolicitar && (
+        <SolicitarBeneficioModal
+          open
+          onClose={() => setOpenSolicitar(false)}
+          beneficiosDisponiveis={beneficiosDisponiveis}
+          dependentesExistentes={dependentesExistentes}
+        />
+      )}
+    </>
   );
 }
 
