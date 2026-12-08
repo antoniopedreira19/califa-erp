@@ -45,6 +45,8 @@ import {
 } from "./motor-da-conta";
 import type { LinhaReconhecida, ResultadoDaImportacao } from "./actions-conciliacao";
 import { acharAgrupamentos, type AgrupamentoAchado } from "./agrupar-lancamentos";
+import type { PPSemTitulo } from "./pp-sem-titulo-dados";
+import type { AlvoSemTitulo } from "./pp-sem-titulo";
 import { comCentro, CONTORNO, Pilula, VERDE, type AcoesDoBanco, type ContextoDasCelulas, type Cor } from "./banco-tabela";
 
 export const moeda = formatBRL;
@@ -58,6 +60,9 @@ const final4 = (s: string | null | undefined) => (s ? `••••${s.replace(/
 export type ResultadoDaAcao = { ok: true; mensagem?: string } | { ok: false; message: string };
 
 export interface PropsDaFila {
+  /** As PPs que ainda não são título (08/12/2026): na lista do "Adicionar
+   *  lançamento", com cadeado; o clique abre o aviso do que falta. */
+  semTitulo?: { pps: PPSemTitulo[]; abrir: (alvo: AlvoSemTitulo) => void };
   /** Decisão 286: o avulso lançado pela linha do banco entra nela, já
    *  escolhido (o candidato `t:<chave do título>`), quando chega do servidor. */
   noAcerto?: { linhaId: string; candidatoId: string } | null;

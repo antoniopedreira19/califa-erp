@@ -94,6 +94,7 @@ import type { AcoesDoBanco, ContextoDasCelulas } from "./banco-tabela";
 import { CancelarBaixaDialog, CorrigirBaixaDialog, ProcurarTituloDialog, RegraDialog } from "./banco-dialogos";
 import { AgruparLancamentosDialog, type SelecaoDoAgrupamento } from "./agrupar-lancamentos";
 import { ConciliacaoDiaADia } from "./dia-a-dia";
+import { AvisoPPSemTitulo, type AlvoSemTitulo } from "./pp-sem-titulo";
 import { mensagemDoPeriodoFechado, noPeriodoFechado, type FechamentoDaConta } from "@/lib/conciliacao/fechamento";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -186,6 +187,9 @@ export function AbaBanco({
   // Decisão 286: o avulso criado pela linha entra nela, já escolhido.
   const [paraALinha, setParaALinha] = React.useState<{ r: ResultadoDaLinha; lado: "pagar" | "receber"; id: string } | null>(null);
   const [noAcerto, setNoAcerto] = React.useState<{ linhaId: string; candidatoId: string } | null>(null);
+  // A PP que ainda não é título, clicada no "Adicionar lançamento" (08/12/2026).
+  const [semTitulo, setSemTitulo] = React.useState<AlvoSemTitulo | null>(null);
+  const ppsSemTitulo = React.useMemo(() => ({ pps: dados.ppsSemTitulo, abrir: setSemTitulo }), [dados.ppsSemTitulo]);
   // Decisão 286: o avulso da linha em edição (a retenção ainda muda antes de conciliar).
   const [editandoAvulso, setEditandoAvulso] = React.useState<{ conta: any; rateio: any[]; r: ResultadoDaLinha } | null>(null);
 
@@ -793,6 +797,17 @@ export function AbaBanco({
         noAcerto={noAcerto}
         onNoAcertoFeito={() => setNoAcerto(null)}
         onEditarAvulso={editarAvulsoDaLinha}
+        semTitulo={ppsSemTitulo}
+      />
+
+      <AvisoPPSemTitulo
+        alvo={semTitulo}
+        onFechar={() => setSemTitulo(null)}
+        tenantId={dados.tenantId}
+        tipos={dados.tipos}
+        subtipos={dados.subtipos}
+        cartoes={dados.cartoes}
+        onAprovada={(texto) => setAviso({ tom: "ok", texto })}
       />
 
       <Dialogos

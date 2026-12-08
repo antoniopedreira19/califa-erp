@@ -9786,3 +9786,36 @@ linhas duplicadas de 16/11 (−R$ 209.685,34), que estavam ignoradas mas, pela
 regra 4 da 205, contavam no saldo do banco: os dias de 03/11 a 13/11 diziam
 "saldo não bate". Auditoria `extrato.linhas_duplicadas_apagadas`.
 
+
+## ⚠️ Nota de 2026-12-08 — Conciliação flexível, primeira entrega (decisão 302)
+
+Do protótipo "Conciliação flexível" (v16), aprovado pelo Tiago, a parte que
+não depende das regras em aberto:
+
+- **D ou C ao lado do Valor do sistema**, na cor do valor; débito ou crédito
+  negativo (devolução do fornecedor, estorno ao cliente) em âmbar.
+- **Data do sistema com 144 px**: "13/11 → 11/11" não invade mais o Valor
+  (Descrição do banco 220 → 198; a tabela continua com 1.588 px).
+- **"Já na linha 11/11 · − R$ 9.750,00"**, em vermelho, no lançamento já
+  escolhido em outra linha; clicar continua pedindo a confirmação.
+- **"Juntos fecham a conta"** no "Adicionar lançamento": combinações do mesmo
+  fornecedor que fecham a linha, com "ver os N" e "Usar os N".
+- **PPs sem título** (não enviada, em avaliação, rejeitada) na lista, com
+  cadeado: não entram na linha. Na em avaliação, "Abrir a PP para aprovar"
+  abre a tela da PP do Contas a Pagar com a data de pagamento já na do banco.
+
+**Arquivos:** `dia-a-dia-tabela.tsx`, `valor-dc.tsx`, `juntos-fecham.ts`,
+`pp-sem-titulo-dados.ts`, `pp-sem-titulo.tsx`, `actions-pp-sem-titulo.ts`,
+`titulos-dados.ts`, `aba-banco.tsx`, `fila-da-conta.tsx`; no Contas a Pagar,
+`pp-tela.tsx` e `aprovar-pp-dialog.tsx`. Sem migration.
+
+**Conferido no Sandbox:** a lista com 6 PPs sem título, o aviso, a aprovação
+da PP-00957 pela conciliação (data 02/12 já preenchida; depois revertida para
+"em avaliação" pelo "Reverter aprovação"), o "Já na linha" e o
+"30/11 → 02/12" dentro da coluna. O Sandbox não tem combinação que feche
+uma linha: o "Juntos fecham a conta" foi conferido no protótipo e por teste
+da função.
+
+**Aguardam o Tiago (6 regras):** centavos, retenção sem NF na PP, deixar a
+diferença para depois, pago a mais com vários títulos, recorrência corrigida
+para frente, usar só uma parte da planilha.

@@ -80,6 +80,7 @@ import { carregarExtrasDaPlanilha, type ExtrasDaPlanilha } from "@/lib/data/plan
 import { idsDaPlanilha } from "./linhas-da-aba";
 import { todasAsLinhas, todasAsLinhasEmParalelo } from "@/lib/supabase/todas-as-linhas";
 import type { CustoFixoDoTitulo } from "@/lib/conciliacao/custo-fixo";
+import { SELECT_PP_SEM_TITULO, STATUS_SEM_TITULO, montarPPsSemTitulo, type PPSemTitulo } from "./pp-sem-titulo-dados";
 
 export interface DadosDaAbaTitulos {
   /** O dia de hoje em Brasília: o vencido, o saldo previsto, os quadros. */
@@ -118,6 +119,9 @@ export interface DadosDaAbaTitulos {
   /** Título de recorrência em aberto → o que o motor precisa da recorrência
    *  (código, conta que varia, débito automático; decisão 272). */
   custosFixos: Record<string, CustoFixoDoTitulo>;
+  /** As PPs que ainda não são título (gerada, em avaliação, rejeitada): aparecem
+   *  no "Adicionar lançamento", mas não entram na linha (08/12/2026). */
+  ppsSemTitulo: PPSemTitulo[];
 }
 
 export async function carregarTitulosDaConciliacao(
@@ -155,6 +159,7 @@ export async function carregarTitulosDaConciliacao(
     transferenciasRes,
     faturasNaBaixa,
     custosFixosRes,
+    ppsSemTituloRes,
   ] = await Promise.all([
     // ---- A pagar ----
     // Só aprovada e paga viram título; a paga entra porque uma parcela
@@ -344,6 +349,19 @@ export async function carregarTitulosDaConciliacao(
       .eq("tenant_id", tenantId)
       .eq("status", "aprovada")
       .not("recorrente_id", "is", null),
+    // As PPs que ainda não são título (08/12/2026): só o que a lista do
+    // "Adicionar lançamento" mostra delas, página a página (eram 743 na
+    // produção em 08/12).
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("pedidos_compra")
+        .select(SELECT_PP_SEM_TITULO)
+        .eq("tenant_id", tenantId)
+        .in("status", STATUS_SEM_TITULO)
+        .order("created_at")
+        .order("id")
+        .range(de, ate),
+    ),
   ]);
 
   // ⚠️ O erro é LIDO: uma consulta quebrada faria a aba dizer "nenhum
@@ -371,6 +389,7 @@ export async function carregarTitulosDaConciliacao(
     ["cartoes", cartoesRes],
     ["empresas", empresasRes],
     ["transferencias", transferenciasRes],
+    ["pps_sem_titulo", ppsSemTituloRes],
   ] as const) {
     if (res.error) console.error(`[conciliacao.titulos.${nome}]`, res.error.message);
   }
@@ -491,5 +510,6 @@ export async function carregarTitulosDaConciliacao(
     ),
     documentoDaParte,
     custosFixos,
+    ppsSemTitulo: montarPPsSemTitulo(ppsSemTituloRes.data ?? []),
   };
 }
