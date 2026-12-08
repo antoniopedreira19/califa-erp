@@ -4,18 +4,21 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import type { DiversidadeBloco } from "@/lib/rh/dashboard-agregacoes";
 import { BarraHorizontal } from "./barra-horizontal";
 
-// Paleta pra fatias normais, com cinza-neutro sempre pra "Não informado".
+// Paleta California: tons quentes e âmbares pra combinar com o vermelho da
+// marca. "Não informado" fica em cinza neutro em TODOS os blocos.
 const PALETA_DIVERSIDADE = [
-  "#E74B56",
-  "#2f6fdb",
-  "#059669",
-  "#d97706",
-  "#7c3aed",
-  "#0ea5e9",
+  "#E74B56", // california-red
+  "#f59e0b", // âmbar
+  "#f87171", // rosa quente
+  "#fb923c", // laranja
+  "#a855f7", // roxo
+  "#06b6d4", // ciano
+  "#ec4899", // rosa
+  "#eab308", // dourado
 ];
-const COR_NAO_INFORMADO = "#9ca3af";
-const COR_SIM = "#059669";
-const COR_NAO = "#282828";
+const COR_NAO_INFORMADO = "#d1d5db";
+const COR_SIM = "#E74B56";
+const COR_NAO = "#f59e0b";
 
 type Props = { blocos: DiversidadeBloco[]; totalAtivos: number };
 
@@ -117,8 +120,14 @@ function DonutDiversidade({
                 ))}
               </Pie>
               <Tooltip
-                contentStyle={{ borderRadius: 8, border: "1px solid #e5e5e5", fontSize: 12 }}
-                formatter={(v: number) => [`${v} pessoa${v === 1 ? "" : "s"}`, ""]}
+                wrapperStyle={{ zIndex: 50, outline: "none" }}
+                contentStyle={{
+                  borderRadius: 8,
+                  border: "1px solid #e5e5e5",
+                  fontSize: 12,
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                }}
+                formatter={(v: number, name: string) => [`${v} pessoa${v === 1 ? "" : "s"}`, name]}
               />
             </PieChart>
           </ResponsiveContainer>

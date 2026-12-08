@@ -42,10 +42,12 @@ export function GraficoMovimento({ data }: Props) {
           />
           <Tooltip
             cursor={{ fill: "rgba(231,75,86,0.05)" }}
+            wrapperStyle={{ zIndex: 50, outline: "none" }}
             contentStyle={{
               borderRadius: 8,
               border: "1px solid #e5e5e5",
               fontSize: 12,
+              boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
             }}
             labelStyle={{ color: "#282828", fontWeight: 600 }}
           />
@@ -53,8 +55,8 @@ export function GraficoMovimento({ data }: Props) {
             iconType="circle"
             wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
           />
-          <Bar dataKey="Contratações" fill="#059669" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="Rescisões" fill="#282828" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="Contratações" fill="#E74B56" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="Rescisões" fill="#f59e0b" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

@@ -304,15 +304,13 @@ export function calcularTurnoverAnualizado(input: {
 export function montarFatiasDeGenero(
   contagens: Record<string, number>,
 ): Array<{ chave: string; label: string; total: number }> {
-  const mulher = (contagens.mulher_cis ?? 0) + (contagens.mulher_trans ?? 0);
-  const homem = (contagens.homem_cis ?? 0) + (contagens.homem_trans ?? 0);
-  const nb = contagens.nao_binario ?? 0;
-  const outro = contagens.outro ?? 0;
   return [
-    { chave: "mulher", label: "Mulher (cis + trans)", total: mulher },
-    { chave: "homem", label: "Homem (cis + trans)", total: homem },
-    { chave: "nao_binario", label: "Não-binário", total: nb },
-    { chave: "outro", label: "Outro", total: outro },
+    { chave: "mulher_cis", label: "Mulher cis", total: contagens.mulher_cis ?? 0 },
+    { chave: "mulher_trans", label: "Mulher trans", total: contagens.mulher_trans ?? 0 },
+    { chave: "homem_cis", label: "Homem cis", total: contagens.homem_cis ?? 0 },
+    { chave: "homem_trans", label: "Homem trans", total: contagens.homem_trans ?? 0 },
+    { chave: "nao_binario", label: "Não-binário", total: contagens.nao_binario ?? 0 },
+    { chave: "outro", label: "Outro", total: contagens.outro ?? 0 },
   ]
     .filter((f) => f.total > 0)
     .sort((a, b) => b.total - a.total);

@@ -248,7 +248,7 @@ test("review focus #5: agregarDiversidade NÃO aceita empresaFiltrada (assinatur
   assert.equal(pcd.fatias.find((f) => f.chave === "sim")!.total, 1);
 });
 
-test("fatias de gênero: agrupa cis+trans no label visual mas preserva contagens detalhadas", () => {
+test("fatias de gênero: mostra cis e trans separados com labels distintos", () => {
   const fatias = montarFatiasDeGenero({
     mulher_cis: 10,
     mulher_trans: 2,
@@ -257,11 +257,18 @@ test("fatias de gênero: agrupa cis+trans no label visual mas preserva contagens
     nao_binario: 3,
     outro: 1,
   });
-  const mulher = fatias.find((f) => f.chave === "mulher")!;
-  const homem = fatias.find((f) => f.chave === "homem")!;
-  const nb = fatias.find((f) => f.chave === "nao_binario")!;
-  assert.equal(mulher.label, "Mulher (cis + trans)");
-  assert.equal(mulher.total, 12);
-  assert.equal(homem.total, 9);
-  assert.equal(nb.total, 3);
+  assert.equal(fatias.find((f) => f.chave === "mulher_cis")!.label, "Mulher cis");
+  assert.equal(fatias.find((f) => f.chave === "mulher_cis")!.total, 10);
+  assert.equal(fatias.find((f) => f.chave === "mulher_trans")!.label, "Mulher trans");
+  assert.equal(fatias.find((f) => f.chave === "mulher_trans")!.total, 2);
+  assert.equal(fatias.find((f) => f.chave === "homem_cis")!.total, 8);
+  assert.equal(fatias.find((f) => f.chave === "homem_trans")!.total, 1);
+  assert.equal(fatias.find((f) => f.chave === "nao_binario")!.total, 3);
+  assert.equal(fatias.find((f) => f.chave === "outro")!.total, 1);
+});
+
+test("fatias de gênero: fatias com total 0 são removidas", () => {
+  const fatias = montarFatiasDeGenero({ mulher_cis: 5, homem_cis: 3 });
+  assert.equal(fatias.length, 2);
+  assert.ok(!fatias.find((f) => f.chave === "mulher_trans"));
 });

@@ -26,8 +26,8 @@ export type DashboardKPIs = {
   contratacoesMes: { atual: number; ytd: number };
   rescisoesMes: { atual: number; ytd: number };
   turnoverAnualizado: number;
-  folhaBrutaMes: { atual: number; delta: number };
-  folhaLiquidaMes: { atual: number; delta: number };
+  folhaBrutaMes: { atual: number; delta: number; mesReferencia: number | null };
+  folhaLiquidaMes: { atual: number; delta: number; mesReferencia: number | null };
 };
 
 export type DashboardDados = {
@@ -48,14 +48,10 @@ export type DashboardDados = {
   totalAtivosGlobal: number;
 };
 
-const TIPOS_FOLHA_ACEITOS = [
-  "salario",
-  "ferias",
-  "decimo_terceiro_1a_parcela",
-  "decimo_terceiro_2a_parcela",
-  "decimo_terceiro_adiantamento",
-  "rescisao",
-];
+// Decisão 2026-12-08 (após primeira iteração): folha do dashboard = só
+// salário mensal. Férias, 13º e rescisão têm sazonalidade que dificulta
+// leitura executiva mês a mês. KPIs e gráfico de custo olham só salário.
+const TIPOS_FOLHA_ACEITOS = ["salario"];
 
 function hojeIsoSaoPaulo(): string {
   const agora = new Date();
@@ -225,16 +221,21 @@ export async function carregarDashboard(
     ? folhaAgregada
     : aplicarAjusteBeneficios(folhaAgregada, ajustesTyped);
 
-  // KPIs
-  const todosTipos: Set<TipoFolha> = new Set([
-    "salario",
-    "ferias",
-    "decimo_terceiro",
-    "rescisao",
-  ]);
-  const folhaMesAtual = totalDoMes(folha, mesCorrente, todosTipos);
+  // KPIs — folha aponta pro último mês com salário efetivo no ano filtrado.
+  // Evita mostrar R$ 0 em dezembro quando a folha de dezembro ainda não foi
+  // enviada (fecha depois do dia 25).
+  const tiposKpi: Set<TipoFolha> = new Set(["salario"]);
+  const mesesComSalario = folha
+    .filter((l) => tiposKpi.has(l.tipo) && l.bruto > 0)
+    .map((l) => l.mes);
+  const mesRefFolha =
+    mesesComSalario.length > 0 ? Math.max(...mesesComSalario) : null;
+  const folhaMesAtual =
+    mesRefFolha !== null ? totalDoMes(folha, mesRefFolha, tiposKpi) : { bruto: 0, liquido: 0 };
   const folhaMesAnterior =
-    mesCorrente === 1 ? { bruto: 0, liquido: 0 } : totalDoMes(folha, mesCorrente - 1, todosTipos);
+    mesRefFolha !== null && mesRefFolha > 1
+      ? totalDoMes(folha, mesRefFolha - 1, tiposKpi)
+      : { bruto: 0, liquido: 0 };
 
   const movimento = agregarMovimentoMensal({
     ano,
@@ -292,10 +293,12 @@ export async function carregarDashboard(
     folhaBrutaMes: {
       atual: folhaMesAtual.bruto,
       delta: folhaMesAtual.bruto - folhaMesAnterior.bruto,
+      mesReferencia: mesRefFolha,
     },
     folhaLiquidaMes: {
       atual: folhaMesAtual.liquido,
       delta: folhaMesAtual.liquido - folhaMesAnterior.liquido,
+      mesReferencia: mesRefFolha,
     },
   };
 

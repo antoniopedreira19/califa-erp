@@ -3,19 +3,19 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import type { ComposicaoItem } from "@/lib/rh/dashboard-agregacoes";
 
-// Paleta de 8 cores + cinza pra "Outros". California-red, grafite, azul do
-// ORÇADO, verde do PLANEJADO (de blocos.ts), âmbar, roxo, sky, rosa.
+// Paleta California: tons quentes e âmbares que combinam com o vermelho da
+// marca, sem preto puro nem verde saturado. "Outros" fica em cinza-neutro.
 const PALETA = [
-  "#E74B56",
-  "#282828",
-  "#2f6fdb",
-  "#059669",
-  "#d97706",
-  "#7c3aed",
-  "#0ea5e9",
-  "#ec4899",
+  "#E74B56", // california-red
+  "#f59e0b", // âmbar
+  "#f87171", // rosa quente
+  "#fb923c", // laranja
+  "#a855f7", // roxo
+  "#06b6d4", // ciano
+  "#ec4899", // rosa
+  "#eab308", // dourado
 ];
-const COR_OUTROS = "#9ca3af";
+const COR_OUTROS = "#d1d5db";
 
 export function DonutComposicao({
   titulo,
@@ -53,8 +53,14 @@ export function DonutComposicao({
                 ))}
               </Pie>
               <Tooltip
-                contentStyle={{ borderRadius: 8, border: "1px solid #e5e5e5", fontSize: 12 }}
-                formatter={(v: number) => [`${v} pessoa${v === 1 ? "" : "s"}`, ""]}
+                wrapperStyle={{ zIndex: 50, outline: "none" }}
+                contentStyle={{
+                  borderRadius: 8,
+                  border: "1px solid #e5e5e5",
+                  fontSize: 12,
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                }}
+                formatter={(v: number, name: string) => [`${v} pessoa${v === 1 ? "" : "s"}`, name]}
               />
             </PieChart>
           </ResponsiveContainer>

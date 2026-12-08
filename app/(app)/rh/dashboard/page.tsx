@@ -106,64 +106,58 @@ export default async function PeopleDashboardPage({
         </p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           icon={Users}
           title="Headcount ativo"
-          description="Colaboradores ativos no fim do mês corrente."
           valor={String(dados.kpis.headcountAtivo.atual)}
           rodape={
             ano === dados.anoCorrente
-              ? `${deltaHeadcount.sinal === "=" ? "sem mudança" : deltaHeadcount.texto} vs. mês passado`
-              : "foto do fim do mês corrente"
+              ? `${deltaHeadcount.sinal === "=" ? "0" : deltaHeadcount.texto} vs. mês passado`
+              : "fim do mês atual"
           }
           sinal={deltaHeadcount.sinal}
         />
         <KpiCard
           icon={UserPlus}
           title="Contratações no mês"
-          description={`Novas admissões em ${nomeDoMes(dados.mesCorrente)}.`}
           valor={String(dados.kpis.contratacoesMes.atual)}
           rodape={`YTD: ${dados.kpis.contratacoesMes.ytd}`}
-          sinal="+"
+          sinal="="
         />
         <KpiCard
           icon={UserMinus}
           title="Rescisões no mês"
-          description={`Desligamentos em ${nomeDoMes(dados.mesCorrente)}.`}
           valor={String(dados.kpis.rescisoesMes.atual)}
           rodape={`YTD: ${dados.kpis.rescisoesMes.ytd}`}
-          sinal="−"
+          sinal="="
         />
         <KpiCard
           icon={TrendingDown}
           title="Turnover anualizado"
-          description="Rescisões YTD / headcount médio × 12 / meses decorridos."
           valor={formatarPct(dados.kpis.turnoverAnualizado)}
           rodape="em 12 meses"
           sinal="="
         />
         <KpiCard
           icon={Wallet}
-          title="Folha bruta do mês"
-          description={`Soma de salário, férias, 13º e rescisão em ${nomeDoMes(dados.mesCorrente)}.`}
+          title="Folha bruta"
           valor={formatarBRLAbreviado(dados.kpis.folhaBrutaMes.atual)}
           rodape={
-            ano === dados.anoCorrente
-              ? `${deltaBruto >= 0 ? "+" : "−"}${formatarBRLAbreviado(Math.abs(deltaBruto)).replace("R$ ", "")} vs. mês passado`
-              : formatarBRLCompleto(dados.kpis.folhaBrutaMes.atual)
+            dados.kpis.folhaBrutaMes.mesReferencia
+              ? `${nomeDoMes(dados.kpis.folhaBrutaMes.mesReferencia)} · ${deltaBruto >= 0 ? "+" : "−"}${formatarBRLAbreviado(Math.abs(deltaBruto)).replace("R$ ", "")}`
+              : "sem folha no ano"
           }
           sinal={deltaBruto === 0 ? "=" : deltaBruto > 0 ? "+" : "−"}
         />
         <KpiCard
           icon={Receipt}
-          title="Folha líquida do mês"
-          description="Bruto menos descontos de benefícios."
+          title="Folha líquida"
           valor={formatarBRLAbreviado(dados.kpis.folhaLiquidaMes.atual)}
           rodape={
-            ano === dados.anoCorrente
-              ? `${deltaLiquido >= 0 ? "+" : "−"}${formatarBRLAbreviado(Math.abs(deltaLiquido)).replace("R$ ", "")} vs. mês passado`
-              : formatarBRLCompleto(dados.kpis.folhaLiquidaMes.atual)
+            dados.kpis.folhaLiquidaMes.mesReferencia
+              ? `${nomeDoMes(dados.kpis.folhaLiquidaMes.mesReferencia)} · ${deltaLiquido >= 0 ? "+" : "−"}${formatarBRLAbreviado(Math.abs(deltaLiquido)).replace("R$ ", "")}`
+              : "sem folha no ano"
           }
           sinal={deltaLiquido === 0 ? "=" : deltaLiquido > 0 ? "+" : "−"}
         />
@@ -225,14 +219,12 @@ function Secao({ titulo, children }: { titulo: string; children: React.ReactNode
 function KpiCard({
   icon: Icon,
   title,
-  description,
   valor,
   rodape,
   sinal,
 }: {
   icon: LucideIcon;
   title: string;
-  description: string;
   valor: string;
   rodape: string;
   sinal: "+" | "−" | "=";
@@ -244,18 +236,17 @@ function KpiCard({
         ? "text-california-red"
         : "text-muted-foreground";
   return (
-    <div className="group relative flex flex-col rounded-2xl border border-border bg-card p-6 shadow-soft">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-california-red/10 text-california-red">
-        <Icon className="h-5 w-5" />
+    <div className="flex flex-col rounded-xl border border-border bg-card p-4 shadow-soft">
+      <div className="flex items-center gap-2">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-california-red/10 text-california-red">
+          <Icon className="h-3.5 w-3.5" />
+        </div>
+        <h3 className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {title}
+        </h3>
       </div>
-      <h3 className="mt-4 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-        {title}
-      </h3>
-      <p className="mt-3 text-3xl font-bold text-foreground">{valor}</p>
-      <p className="mt-2 text-xs text-muted-foreground">{description}</p>
-      <div className="mt-4 border-t border-border pt-3">
-        <p className={`text-xs font-medium ${corRodape}`}>{rodape}</p>
-      </div>
+      <p className="mt-2 text-2xl font-bold tracking-tight text-foreground">{valor}</p>
+      <p className={`mt-1 text-[11px] font-medium ${corRodape}`}>{rodape}</p>
     </div>
   );
 }
