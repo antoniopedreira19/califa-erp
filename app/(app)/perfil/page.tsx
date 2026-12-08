@@ -10,6 +10,7 @@ import type {
 } from "@/lib/types";
 import { carregarAcessoColaborador } from "@/lib/auth/acesso-colaborador";
 import { resumoBeneficiosDoColaborador } from "@/lib/queries/beneficios";
+import { listarSolicitacoesDoColaborador } from "@/lib/queries/solicitacao-beneficio";
 import { HeroPerfil } from "./hero-perfil";
 import { CardDadosPessoais } from "./card-dados-pessoais";
 import { CardDadosBancarios } from "./card-dados-bancarios";
@@ -132,6 +133,7 @@ export default async function PerfilPage() {
     { data: lancamentosData },
     membershipRes,
     resumoBeneficios,
+    solicitacoesBeneficios,
     { data: linhasNfData },
     { data: documentosData },
     aguardandoCountRes,
@@ -164,6 +166,12 @@ export default async function PerfilPage() {
           ano: anoAtual,
           mes: mesAtual,
         }),
+    // Solicitações de benefício recentes (últimos 30 dias) para o CardBeneficios.
+    listarSolicitacoesDoColaborador(
+      session.activeTenant.id,
+      colab.id,
+      { apenasRecentes: true },
+    ),
     // Quadro de NFs: todas as linhas da view filtradas por colaborador.
     supabase
       .from("vw_nf_pendentes_colaborador")
@@ -272,7 +280,10 @@ export default async function PerfilPage() {
               aguardandoVoce={nAguardando}
             />
           )}
-          <CardBeneficios resumo={resumoBeneficios} />
+          <CardBeneficios
+            resumo={resumoBeneficios}
+            solicitacoes={solicitacoesBeneficios}
+          />
           {colab.tipo_contratacao !== "socio" && (
             <CardDocumentos
               colaboradorId={colab.id}

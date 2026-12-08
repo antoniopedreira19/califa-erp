@@ -7600,6 +7600,7 @@ export interface SolicitacaoBeneficioLista {
   beneficio_nome: string;
   beneficio_tipo: BeneficioTipo;
   status: SolicitacaoBeneficioStatus;
+  motivo_recusa: string | null;
   qtde_dependentes: number;
   created_at: string;
   resolvido_em: string | null;
