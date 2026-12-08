@@ -338,6 +338,20 @@ export async function recusarSolicitacaoBeneficio(
 }
 
 // ---------------------------------------------------------------------------
+// carregarDetalhe (wrapper server action — evita vazar tenantId em prop client)
+// ---------------------------------------------------------------------------
+
+export async function carregarDetalhe(id: string) {
+  const { carregarSolicitacaoCompleta } = await import(
+    "@/lib/queries/solicitacao-beneficio"
+  );
+  const session = await requireSession();
+  const bloqueio = assertRh(session.activeRole);
+  if (bloqueio) return null;
+  return carregarSolicitacaoCompleta(id, session.activeTenant.id);
+}
+
+// ---------------------------------------------------------------------------
 // cancelarSolicitacaoBeneficio
 // ---------------------------------------------------------------------------
 

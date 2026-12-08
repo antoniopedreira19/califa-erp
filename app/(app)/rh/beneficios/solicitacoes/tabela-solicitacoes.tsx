@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { ClipboardList } from "lucide-react";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import type { SolicitacaoBeneficioLista, SolicitacaoBeneficioStatus } from "@/lib/types";
+import { ModalDetalheSolicitacaoBeneficio } from "./modal-detalhe-solicitacao-beneficio";
 
 // ---------------------------------------------------------------------------
 // Tipos
@@ -29,15 +31,16 @@ const FILTROS: Array<{ key: FiltroStatus; label: string; cor: string }> = [
 
 type Props = {
   solicitacoes: SolicitacaoBeneficioLista[];
+  tenantId: string;
 };
 
 // ---------------------------------------------------------------------------
 // Componente principal
 // ---------------------------------------------------------------------------
 
-export function TabelaSolicitacoes({ solicitacoes }: Props) {
+export function TabelaSolicitacoes({ solicitacoes, tenantId: _tenantId }: Props) {
+  const router = useRouter();
   const [filtro, setFiltro] = React.useState<FiltroStatus>("todas");
-  // selecionada fica pronto pra Task 8 plugar o modal de detalhe
   const [selecionada, setSelecionada] =
     React.useState<SolicitacaoBeneficioLista | null>(null);
 
@@ -75,9 +78,6 @@ export function TabelaSolicitacoes({ solicitacoes }: Props) {
       </div>
     );
   }
-
-  // Nunca usado, mas declara pra suprimir warning de "variável não usada" — T8 vai ler
-  void selecionada;
 
   return (
     <div className="space-y-4">
@@ -147,15 +147,24 @@ export function TabelaSolicitacoes({ solicitacoes }: Props) {
                 <LinhaSolicitacao
                   key={row.id}
                   row={row}
-                  onAbrir={() => {
-                    setSelecionada(row);
-                    console.log("solicitação:", row.id);
-                  }}
+                  onAbrir={() => setSelecionada(row)}
                 />
               ))}
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* Modal de detalhe */}
+      {selecionada && (
+        <ModalDetalheSolicitacaoBeneficio
+          row={selecionada}
+          onFechar={() => setSelecionada(null)}
+          onSucesso={() => {
+            setSelecionada(null);
+            router.refresh();
+          }}
+        />
       )}
     </div>
   );
