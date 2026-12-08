@@ -317,28 +317,33 @@ export function ModalDetalheSolicitacaoBeneficio({
                       onClick={async () => {
                         setBaixandoPdf(true);
                         setErro(null);
-                        const res = await baixarPdfDps(row.id);
-                        setBaixandoPdf(false);
-                        if (!res.ok) {
-                          setErro(res.message);
-                          return;
+                        try {
+                          const res = await baixarPdfDps(row.id);
+                          if (!res.ok) {
+                            setErro(res.message);
+                            return;
+                          }
+                          const binary = atob(res.bytes);
+                          const bytes = new Uint8Array(binary.length);
+                          for (let i = 0; i < binary.length; i++) {
+                            bytes[i] = binary.charCodeAt(i);
+                          }
+                          const blob = new Blob([bytes], {
+                            type: "application/pdf",
+                          });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = res.filename;
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                          URL.revokeObjectURL(url);
+                        } catch {
+                          setErro("Erro inesperado ao gerar PDF. Tente novamente.");
+                        } finally {
+                          setBaixandoPdf(false);
                         }
-                        const binary = atob(res.bytes);
-                        const bytes = new Uint8Array(binary.length);
-                        for (let i = 0; i < binary.length; i++) {
-                          bytes[i] = binary.charCodeAt(i);
-                        }
-                        const blob = new Blob([bytes], {
-                          type: "application/pdf",
-                        });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = res.filename;
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        URL.revokeObjectURL(url);
                       }}
                     >
                       {baixandoPdf && (
