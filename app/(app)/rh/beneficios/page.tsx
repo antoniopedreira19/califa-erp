@@ -12,6 +12,7 @@ import {
   listarFechamentos,
   listarAnosComFechamento,
 } from "@/lib/queries/beneficios";
+import { contarPendentes } from "@/lib/queries/solicitacao-beneficio";
 import type { BeneficioModoCusteio } from "@/lib/types";
 import { KpisBeneficios } from "./_components/kpis-beneficios";
 import { FiltrosQuadro } from "./_components/filtros-quadro";
@@ -22,17 +23,12 @@ import { BotaoAdicionarBeneficiario } from "./_components/botao-adicionar-benefi
 
 export const dynamic = "force-dynamic";
 
-type Tab = "quadro" | "catalogo" | "fechamentos";
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: "quadro", label: "Quadro" },
-  { key: "catalogo", label: "Catálogo" },
-  { key: "fechamentos", label: "Fechamentos" },
-];
+type Tab = "quadro" | "catalogo" | "fechamentos" | "solicitacoes";
 
 function normalizarTab(valor: string | undefined): Tab {
   if (valor === "catalogo") return "catalogo";
   if (valor === "fechamentos") return "fechamentos";
+  if (valor === "solicitacoes") return "solicitacoes";
   return "quadro";
 }
 
@@ -78,6 +74,10 @@ export default async function BeneficiosPage({
   const beneficioId = searchParams.beneficioId?.trim() || undefined;
   const modoCusteio = normalizarModo(searchParams.modoCusteio);
 
+  // A tab "Solicitações" é visível apenas para admin/rh (não para financeiro)
+  const podeVerSolicitacoes =
+    session.activeRole === "administrador" || session.activeRole === "rh";
+
   // Catálogo é usado em ambas as tabs (quadro: select de filtro + drawer; catalogo: lista)
   const catalogo = await listarBeneficiosDoCatalogo({
     tenantId: session.activeTenant.id,
@@ -86,7 +86,7 @@ export default async function BeneficiosPage({
   const anoFechamento = Number(searchParams.anoFechamento) || hoje.getFullYear();
 
   // Carrega dados específicos de cada tab em paralelo
-  const [kpis, linhas, catalogoCompleto, fechamentos, anosFechamento] =
+  const [kpis, linhas, catalogoCompleto, fechamentos, anosFechamento, pendentes] =
     await Promise.all([
       tab === "quadro"
         ? kpisTenantBeneficios({
@@ -122,6 +122,9 @@ export default async function BeneficiosPage({
       tab === "fechamentos"
         ? listarAnosComFechamento({ tenantId: session.activeTenant.id })
         : Promise.resolve([] as number[]),
+      podeVerSolicitacoes
+        ? contarPendentes(session.activeTenant.id)
+        : Promise.resolve(0),
     ]);
 
   const linhasComBeneficios = linhas.filter((l) => l.planos_ativos.length > 0);
@@ -155,25 +158,50 @@ export default async function BeneficiosPage({
       {/* Tabs */}
       <div className="border-b border-border">
         <nav className="flex gap-6">
-          {TABS.map((t) => {
+          {(
+            [
+              { key: "quadro" as Tab, label: "Quadro", href: undefined },
+              { key: "catalogo" as Tab, label: "Catálogo", href: undefined },
+              { key: "fechamentos" as Tab, label: "Fechamentos", href: undefined },
+              ...(podeVerSolicitacoes
+                ? [{ key: "solicitacoes" as Tab, label: "Solicitações", badge: pendentes, href: "/rh/beneficios/solicitacoes" }]
+                : []),
+            ] as Array<{ key: Tab; label: string; badge?: number; href?: string }>
+          ).map((t) => {
             const ativo = t.key === tab;
-            const params = new URLSearchParams();
-            params.set("tab", t.key);
-            // Preserva competência entre tabs
-            params.set("ano", String(ano));
-            params.set("mes", String(mes));
+            let href = t.href;
+            if (!href) {
+              const params = new URLSearchParams();
+              params.set("tab", t.key);
+              // Preserva competência entre tabs
+              params.set("ano", String(ano));
+              params.set("mes", String(mes));
+              href = `/rh/beneficios?${params.toString()}`;
+            }
+            const temBadge = typeof t.badge === "number" && t.badge > 0;
             return (
               <Link
                 key={t.key}
-                href={`/rh/beneficios?${params.toString()}`}
+                href={href}
                 prefetch={false}
-                className={`px-1 pb-3 text-sm font-medium transition-colors border-b-2 -mb-px ${
+                className={`px-1 pb-3 text-sm font-medium transition-colors border-b-2 -mb-px inline-flex items-center gap-1.5 ${
                   ativo
                     ? "border-california-red text-california-red"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {t.label}
+                <span>{t.label}</span>
+                {temBadge && (
+                  <span
+                    className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${
+                      ativo
+                        ? "bg-california-red text-white"
+                        : "bg-california-red/10 text-california-red"
+                    }`}
+                  >
+                    {t.badge}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -205,6 +233,7 @@ export default async function BeneficiosPage({
           anosDisponiveis={anosFechamento}
         />
       )}
+
     </div>
   );
 }
