@@ -26,6 +26,11 @@ const GraficoMovimento = dynamicImport(
   { ssr: false, loading: () => <div className="h-80 w-full animate-pulse rounded-xl bg-muted/50" /> },
 );
 
+const DonutComposicao = dynamicImport(
+  () => import("./donut-composicao").then((m) => m.DonutComposicao),
+  { ssr: false, loading: () => <div className="h-60 w-full animate-pulse rounded-2xl bg-muted/50" /> },
+);
+
 export const dynamic = "force-dynamic";
 
 export default async function PeopleDashboardPage({
@@ -150,7 +155,33 @@ export default async function PeopleDashboardPage({
         <GraficoMovimento data={dados.movimento} />
       </Secao>
 
-      {/* Seções Composição, Custo e Diversidade entram nas Tasks 7-9. */}
+      <div className="space-y-4">
+        <div className="flex items-center gap-3">
+          <span className="h-5 w-1 rounded-full bg-california-red" aria-hidden />
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.1em] text-foreground">
+            COMPOSIÇÃO ATUAL
+          </h2>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <DonutComposicao
+            titulo="Por empresa"
+            dados={dados.composicao.porEmpresa}
+            totalGeral={dados.composicao.porEmpresa.reduce((s, i) => s + i.total, 0)}
+          />
+          <DonutComposicao
+            titulo="Por regional"
+            dados={dados.composicao.porRegional}
+            totalGeral={dados.composicao.porRegional.reduce((s, i) => s + i.total, 0)}
+          />
+          <DonutComposicao
+            titulo="Por área"
+            dados={dados.composicao.porArea}
+            totalGeral={dados.composicao.porArea.reduce((s, i) => s + i.total, 0)}
+          />
+        </div>
+      </div>
+
+      {/* Seções Custo e Diversidade entram nas Tasks 8-9. */}
     </div>
   );
 }
