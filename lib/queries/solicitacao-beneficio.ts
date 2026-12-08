@@ -309,13 +309,15 @@ export async function carregarSolicitacaoCompleta(
       pessoa_tipo: "titular" | "dependente";
       sbd_id: string | null;
       altura_cm: number;
-      peso_kg: number;
-      imc: number;
+      // Supabase JS devolve numeric(5,2) como string em runtime — widened para coerce no mapping.
+      peso_kg: number | string;
+      imc: number | string;
       respondeu_tudo_nao: boolean;
       respostas: DpsRespostas;
       detalhes: DpsDetalhes;
       veracidade_aceita: boolean;
-      declarada_em: string;
+      // timestamptz sem NOT NULL: pode ser null em linhas com escrita direta no banco.
+      declarada_em: string | null;
       created_at: string;
     };
 
@@ -352,8 +354,9 @@ export async function carregarSolicitacaoCompleta(
         pessoa_tipo: row.pessoa_tipo,
         pessoa_nome: pessoaNome,
         altura_cm: row.altura_cm,
-        peso_kg: row.peso_kg,
-        imc: row.imc,
+        // Supabase JS devolve numeric(5,2) como string — coerce para number aqui.
+        peso_kg: typeof row.peso_kg === "string" ? parseFloat(row.peso_kg) : row.peso_kg,
+        imc: typeof row.imc === "string" ? parseFloat(row.imc) : row.imc,
         respondeu_tudo_nao: row.respondeu_tudo_nao,
         respostas: row.respostas ?? {},
         detalhes: row.detalhes ?? {},

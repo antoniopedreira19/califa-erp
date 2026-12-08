@@ -7665,14 +7665,19 @@ export type DpsPessoa = {
   pessoa_tipo: "titular" | "dependente";
   pessoa_nome: string;
   altura_cm: number;
+  /** Supabase JS devolve numeric(5,2) como string; o mapping em solicitacao-beneficio.ts já faz o coerce. */
   peso_kg: number;
   imc: number;
   respondeu_tudo_nao: boolean;
   respostas: DpsRespostas;
   detalhes: DpsDetalhes;
   veracidade_aceita: boolean;
-  /** ISO 8601 — data/hora em que a declaração foi assinada. */
-  declarada_em: string;
+  /**
+   * ISO 8601 — data/hora em que a declaração foi assinada.
+   * null quando a coluna (timestamptz sem NOT NULL) não foi preenchida.
+   * Consumidores devem tratar null com fallback na UI.
+   */
+  declarada_em: string | null;
 };
 
 /**
