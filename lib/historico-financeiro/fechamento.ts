@@ -44,7 +44,7 @@ const ORDEM = ["NE", "NO", "SP", "SS", "RJ", "BH", "Agency", "Doca", "Urbia"];
 
 /** As linhas da consolidada por regional, na ordem do Resultado por regional (a Perda é da California; a Doca e a Makkna, da CCH). */
 const CHAVES = [
-  "REC", "IMP", "CO", "RO", "GFR", "CFR", "DPR", "GFG", "CFG", "DPG", "DM", "DA", "DC", "DT", "OUT", "PERDA", "LL",
+  "REC", "IMP", "CO", "RO", "GFR", "CFR", "DPR", "DMP", "DAP", "DCP", "GFG", "CFG", "DPG", "DMG", "DAG", "DCG", "DT", "OUT", "PERDA", "LL",
   "BEN", "RF", "RAB", "IMOB", "DOC", "MK", "PL", "PROJ", "PREC", "PIMP", "PCO", "PBEN", "LLI",
 ];
 const CHAVES_DOS_PROJETOS = ["PROJ", "PREC", "PIMP", "PCO", "PBEN"];
@@ -61,15 +61,11 @@ export type LinhaDoFechamento = Pick<LinhaDoRegional, "chave" | "rotulo" | "tipo
   valores: number[];
 };
 
-/** As partes do SG&A: o próprio (lançamento com regional) e o rateado (TD), por coluna. */
-export type ChaveDoSga = "CFR" | "DPR" | "DMP" | "DAP" | "DCP" | "CFG" | "DPG" | "DMG" | "DAG" | "DCG" | "DT";
-
 export type ResultadoDoFechamento = {
   colunas: ColunaDoFechamento[];
   linhas: LinhaDoFechamento[];
   /** O faturamento, o imposto sem o benefício e o custo operacional de cada serviço, sem os projetos. */
   servicos: { chave: ChaveDoServico; rotulo: string; faturamento: number[]; imposto: number[]; custo: number[] }[];
-  sga: Record<ChaveDoSga, number[]>;
   projetos: (ProjetoDoPeriodo & { empresa: EmpresaDoRegional })[];
   temProjetos: boolean;
   /** O imposto pago que fica com os projetos (o imposto teórico e o benefício deles). */
@@ -82,7 +78,6 @@ const reais = (c: number) => c / 100;
 type ValoresSemRegional = {
   linhas: Record<string, number>;
   servicos: Map<ChaveDoServico, { fat: number; imp: number; co: number }>;
-  sga: Partial<Record<ChaveDoSga, number>>;
 };
 
 /**
@@ -108,14 +103,14 @@ export function montarSemRegional(
   const l: Record<string, number> = {
     REC: soma(["REC"]), IMP: -teorico, CO: soma(["CO"]),
     CFR: soma(["CF"]), DPR: soma(["DP"]), CFG: 0, DPG: 0,
-    DM: soma(["DM"]), DA: soma(["DA"]), DC: soma(["DC"]), DT: soma(["DT"]),
+    DMP: soma(["DM"]), DAP: soma(["DA"]), DCP: soma(["DC"]), DMG: 0, DAG: 0, DCG: 0, DT: soma(["DT"]),
     OUT: soma(["DJ", "EMP"]), PERDA: 0, BEN: teorico - pago, RF: soma(["RF"]),
     IMOB: soma(["IMOB"]), DOC: 0, MK: 0, PL: soma(["PL"]),
     PROJ: 0, PREC: 0, PIMP: 0, PCO: 0, PBEN: 0,
   };
   l.RO = l.REC + l.IMP + l.CO;
-  l.GFR = l.CFR + l.DPR;
-  l.GFG = l.CFG + l.DPG + l.DM + l.DA + l.DC + l.DT;
+  l.GFR = l.CFR + l.DPR + l.DMP + l.DAP + l.DCP;
+  l.GFG = l.CFG + l.DPG + l.DMG + l.DAG + l.DCG + l.DT;
   l.LL = l.RO + l.GFR + l.GFG + l.OUT + l.PERDA;
   l.RAB = l.LL + l.BEN + l.RF;
   l.LLI = l.RAB + l.IMOB + l.DOC + l.MK + l.PL + l.PROJ;
@@ -145,7 +140,6 @@ export function montarSemRegional(
   return {
     linhas: Object.fromEntries(Object.entries(l).map(([k, v]) => [k, reais(v)])),
     servicos: new Map([...servicos].map(([k, v]) => [k, { fat: reais(v.fat), imp: reais(v.imp), co: reais(v.co) }])),
-    sga: { CFR: reais(l.CFR), DPR: reais(l.DPR), DMP: reais(l.DM), DAP: reais(l.DA), DCP: reais(l.DC), DT: reais(l.DT) },
   };
 }
 
@@ -158,7 +152,7 @@ export function montarFechamento(
   rateio: readonly PercentualDoRateio[],
 ): ResultadoDoFechamento {
   // As empresas com regional, e as colunas de cada uma na ordem do Fechamento (e "Sem regional", se houver).
-  type Fonte = { empresa: EmpresaDoFechamento; valor: (chave: string) => number; sga: (chave: ChaveDoSga) => number; servico: (s: ChaveDoServico) => { fat: number; imp: number; co: number } | undefined };
+  type Fonte = { empresa: EmpresaDoFechamento; valor: (chave: string) => number; servico: (s: ChaveDoServico) => { fat: number; imp: number; co: number } | undefined };
   const colunas: ColunaDoFechamento[] = [];
   const fontes: Fonte[] = [];
   const regionais = new Map<EmpresaDoRegional, ResultadoPorRegional>();
@@ -174,12 +168,6 @@ export function montarFechamento(
       fontes.push({
         empresa,
         valor: (chave) => {
-          const l = linha(chave);
-          return l ? pegar(l) : 0;
-        },
-        sga: (chave) => {
-          if (chave === "DMP" || chave === "DAP" || chave === "DCP") return pegar(r.partes[chave.slice(0, 2) as "DM"].proprio);
-          if (chave === "DMG" || chave === "DAG" || chave === "DCG") return pegar(r.partes[chave.slice(0, 2) as "DM"].rateio);
           const l = linha(chave);
           return l ? pegar(l) : 0;
         },
@@ -200,7 +188,6 @@ export function montarFechamento(
     fontes.push({
       empresa,
       valor: (chave) => v.linhas[chave] ?? 0,
-      sga: (chave) => v.sga[chave] ?? 0,
       servico: (s) => v.servicos.get(s),
     });
   }
@@ -223,9 +210,6 @@ export function montarFechamento(
     return [{ chave: sv.chave, rotulo: sv.rotulo, faturamento: de("fat"), imposto: de("imp"), custo: de("co") }];
   });
 
-  const chavesDoSga: ChaveDoSga[] = ["CFR", "DPR", "DMP", "DAP", "DCP", "CFG", "DPG", "DMG", "DAG", "DCG", "DT"];
-  const sga = Object.fromEntries(chavesDoSga.map((c) => [c, comTotal(fontes.map((f) => f.sga(c)))])) as Record<ChaveDoSga, number[]>;
-
   const projetos = [...regionais.entries()]
     .flatMap(([empresa, r]) => r.projetos.map((p) => ({ ...p, empresa })))
     .sort((x, y) => x.trimestre - y.trimestre || x.empresa.localeCompare(y.empresa) || x.nome.localeCompare(y.nome, "pt-BR"));
@@ -236,5 +220,5 @@ export function montarFechamento(
     ),
   );
 
-  return { colunas, linhas, servicos, sga, projetos, temProjetos, impostoDosProjetos };
+  return { colunas, linhas, servicos, projetos, temProjetos, impostoDosProjetos };
 }

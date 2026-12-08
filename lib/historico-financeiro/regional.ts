@@ -201,15 +201,22 @@ const ATE_O_LUCRO: ItemDoModelo[] = [
   { tipo: "teorico", chave: "IMP", rotulo: "Imposto sem o benefício" },
   custo("CO", "Custo operacional", ["CO"]),
   { tipo: "total", chave: "RO", rotulo: "Resultado operacional", soma: ["REC", "IMP", "CO"] },
-  { tipo: "grupo", chave: "GFR", rotulo: "Gastos fixos da regional", membros: ["CFR", "DPR"] },
+  // Como a planilha (Fechamento, abas "DRE Califa + CCH + Hit + Vet", linhas 79 e 157, e "DRE CMH
+  // Regional", linha 155): o marketing, a administrativa e a comercial com regional entram nos gastos
+  // fixos da regional; o TD deles, rateado, nos gerais. Na California, que rateia os três inteiros
+  // (`peloPercentual`), a parte própria fica zerada. O SG&A por regional usa estas mesmas linhas.
+  { tipo: "grupo", chave: "GFR", rotulo: "Gastos fixos da regional", membros: ["CFR", "DPR", "DMP", "DAP", "DCP"] },
   custo("CFR", "Custo fixo", ["CF"], "regional", true),
   custo("DPR", "Despesa com pessoal", ["DP"], "regional", true),
-  { tipo: "grupo", chave: "GFG", rotulo: "Gastos fixos gerais", membros: ["CFG", "DPG", "DM", "DA", "DC", "DT"] },
+  custo("DMP", "Despesa de marketing", ["DM"], "regional", true),
+  custo("DAP", "Despesa administrativa", ["DA"], "regional", true),
+  custo("DCP", "Despesa comercial", ["DC"], "regional", true),
+  { tipo: "grupo", chave: "GFG", rotulo: "Gastos fixos gerais", membros: ["CFG", "DPG", "DMG", "DAG", "DCG", "DT"] },
   custo("CFG", "Custo fixo (rateio)", ["CF"], "td", true),
   custo("DPG", "Despesa com pessoal (rateio)", ["DP"], "td", true),
-  custo("DM", "Despesa de marketing", ["DM"], "tudo", true),
-  custo("DA", "Despesa administrativa", ["DA"], "tudo", true),
-  custo("DC", "Despesa comercial", ["DC"], "tudo", true),
+  custo("DMG", "Despesa de marketing (rateio)", ["DM"], "td", true),
+  custo("DAG", "Despesa administrativa (rateio)", ["DA"], "td", true),
+  custo("DCG", "Despesa comercial (rateio)", ["DC"], "td", true),
   custo("DT", "Despesa trabalhista", ["DT"], "tudo", true),
   entrada("OUT", "Juros e empréstimos", ["DJ", "EMP"]),
 ];
@@ -287,8 +294,6 @@ export type ResultadoPorRegional = {
   linhas: LinhaDoRegional[];
   /** O faturamento, o imposto teórico e o custo operacional de cada serviço, sem os projetos (relatórios do Fechamento). */
   servicos: ServicoDoRegional[];
-  /** A parte própria (lançamento com regional) e a rateada (TD) da despesa de marketing, da administrativa e da comercial. */
-  partes: Record<"DM" | "DA" | "DC", { proprio: Celulas; rateio: Celulas }>;
   /** Os projetos proprietários do período, um por trimestre: a Copa inteira, ou cada job da CCH. */
   projetos: ProjetoDoPeriodo[];
 };
@@ -624,11 +629,6 @@ export function montarRegional(
     } else alocar(e.co, a, "CO", a.credito - a.debito, "tudo");
     porServico.set(chave, e);
   }
-  const celulas = (e: Exatos): Celulas => {
-    const r = arredondarComTotal([...e.regionais, e.semRegional]);
-    const semRegional = r.pop()!;
-    return comTotal(r, semRegional);
-  };
   // Em cada coluna, os serviços fecham no centavo com a linha de cima (o faturamento, o imposto teórico e o custo).
   const chavesDosServicos = SERVICOS.filter((sv) => porServico.has(sv.chave));
   const porColuna = (campo: "fat" | "teo" | "co", linha: string): Celulas[] => {
@@ -648,17 +648,6 @@ export function montarRegional(
   const servicos: ServicoDoRegional[] = chavesDosServicos.map((sv, k) => ({
     chave: sv.chave, rotulo: sv.rotulo, faturamento: fat[k], imposto: teo[k], custo: co[k],
   }));
-
-  // A parte própria e a rateada do marketing, da administrativa e da comercial: a rateada é a linha menos a própria.
-  const partes = {} as ResultadoPorRegional["partes"];
-  for (const grupo of ["DM", "DA", "DC"] as const) {
-    const proprio = vazio();
-    for (const a of daSigla) if (doPeriodo(a) && a.grupo === grupo) alocar(proprio, a, grupo, a.credito - a.debito, "regional");
-    const p = celulas(proprio);
-    const l = arredondados.get(grupo)!;
-    const menos = (x: number, y: number) => (emCentavos(x) - emCentavos(y)) / 100;
-    partes[grupo] = { proprio: p, rateio: comTotal(l.regionais.map((v, i) => menos(v, p.regionais[i])), menos(l.semRegional, p.semRegional)) };
-  }
 
   const reais = (v: number) => emCentavos(v) / 100;
   const listaFinal: ProjetoDoPeriodo[] = [...listaDeProjetos.values()]
@@ -692,7 +681,6 @@ export function montarRegional(
     temProjetos,
     linhas: visiveis,
     servicos,
-    partes,
     projetos: listaFinal,
   };
 }
@@ -729,7 +717,9 @@ function origemDaLinha(
   const fonte = "grupos" in item.origem ? tipo(item.origem.grupos) : `Coluna Jobs "${item.origem.jobs} nT"`;
   const parte =
     "grupos" in item.origem && item.origem.grupos.every((g) => peloPercentual.includes(g))
-      ? "todos os lançamentos pelo percentual do ano, mesmo com regional, como o Fechamento"
+      ? item.parte === "regional"
+        ? "nada: todos os lançamentos vão pelo percentual do ano, mesmo com regional, na linha do rateio, como o Fechamento"
+        : "todos os lançamentos pelo percentual do ano, mesmo com regional, como o Fechamento"
       : "grupos" in item.origem && item.origem.grupos.some((g) => DIVIDIDOS_PELO_JOB.includes(g))
       ? "a divisão do job (RATEIO % das abas Res. Jobs); sem ela, a regional do lançamento e o TD pelo percentual do ano; sem os projetos proprietários"
       : item.parte === "regional"

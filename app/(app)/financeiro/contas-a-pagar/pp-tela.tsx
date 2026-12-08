@@ -112,6 +112,11 @@ interface PropsDoFinanceiro {
   subtipos: PlanoContaSubtipo[];
   /** Módulo fiscal: cadastro de impostos, notas dos jobs e últimas retenções. */
   fiscal: FiscalDaAprovacaoPP;
+  /** Aberta pela conciliação (08/12/2026): a data de pagamento já vem com a
+   *  da linha do banco — o pagamento já aconteceu nesse dia. */
+  dataDePagamentoSugerida?: string | null;
+  /** Aberta pela conciliação: depois de aprovar, quem abriu fecha a tela e avisa. */
+  onAprovadaNaConciliacao?: () => void;
 }
 
 /** A produção só lê: basta o CNPJ das notas (o tomador). */
@@ -417,6 +422,12 @@ export function PPTela(
     setAprovarAberto(false);
     setToast(mensagem);
     router.refresh();
+    // Aberta pela conciliação (08/12/2026): quem abriu fecha e avisa.
+    if (financeiro?.onAprovadaNaConciliacao) {
+      const avisar = financeiro.onAprovadaNaConciliacao;
+      setTimeout(() => avisar(), 1200);
+      return;
+    }
     // Em fila de aprovação a tela NÃO fecha: a lista troca a `pp` pra
     // próxima e o toast dá o retorno visual. Fora da fila, fecha depois
     // de 1200 ms (comportamento antigo).
@@ -861,6 +872,7 @@ export function PPTela(
             cartoes={financeiro.cartoes}
             tipos={financeiro.tipos}
             subtipos={financeiro.subtipos}
+            dataSugerida={financeiro.dataDePagamentoSugerida ?? null}
             onAprovada={handleAprovada}
           />
 

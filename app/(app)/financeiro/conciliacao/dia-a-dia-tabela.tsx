@@ -60,7 +60,7 @@
  */
 
 import * as React from "react";
-import { AlertCircle, ArrowDown, ArrowLeftRight, Check, CheckCheck, ChevronDown, ChevronRight, CircleSlash, Copy, FilePlus2, HandCoins, Link2, ListChecks, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Save, Search, Undo2, Wand2, X } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowLeftRight, Check, CheckCheck, ChevronDown, ChevronRight, CircleSlash, Copy, FilePlus2, HandCoins, Layers, Link2, ListChecks, Loader2, Lock, MoreHorizontal, Pencil, Plus, RotateCcw, Save, Search, Undo2, Wand2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -72,6 +72,9 @@ import { REGIONAL_DAS_NOTAS } from "@/lib/financeiro/notas-de-socio";
 import { BotaoDaSecao, comCentro, CONTORNO, VERDE } from "./banco-tabela";
 import { InfoDica, linhasComMutuo, resumoDoSistema, type AcaoDescrita, type Item, type PropsDaFila } from "./fila-da-conta";
 import { celulasDoItem } from "./fila-linhas";
+import { NaturezasContext, ValorComLetra, naturezasDoPlano } from "./valor-dc";
+import { combinacoesQueFecham, nomeCurto } from "./juntos-fecham";
+import { ROTULO_SEM_TITULO, type PPSemTitulo } from "./pp-sem-titulo-dados";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
 import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
 import { trocarPlanilhaPelaBaixa } from "./actions-conciliacao";
@@ -881,7 +884,10 @@ const LARGURAS_DC = [70, 140, 94, 94, 100, 96, 94, 94, 156, 104, 84, 46, 100, 40
 /** Sem a coluna Status (opção do seletor "Status", 16/11/2026): os 104 px dela vão para as descrições (banco +50, sistema +54). */
 // 16/11/2026: o Tipo virou campo (58 px; a descrição do sistema cede 12).
 // Decisão 280: a Reg virou campo (56 px; a descrição do sistema cede 12).
-const LARGURAS_SEM_STATUS = [70, 220, 122, 108, 104, 114, 210, 116, 90, 58, 110, 40, 56, 152];
+// 08/12/2026 (Conciliação flexível): a Data do sistema cabe "13/11 → 11/11" numa linha (104 → 144; 18 px sobravam
+// na caixa de 1.588 e 22 saem da Descrição do banco, 220 → 198) e o Valor do sistema ganha a letra D/C (114 → 130;
+// a Descrição do sistema cede 16, 210 → 194). A soma continua 1.588: sem rolagem para os lados na tela do Tiago.
+const LARGURAS_SEM_STATUS = [70, 198, 122, 108, 144, 130, 194, 116, 90, 58, 110, 40, 56, 152];
 const LARGURAS_DC_SEM_STATUS = [70, 190, 94, 94, 100, 96, 94, 94, 198, 104, 84, 58, 100, 40, 44, 152];
 // Decisão 262: os débitos e créditos ficam no quadro do dia (a opção em colunas ficou no protótipo).
 const emColunas = () => false;
@@ -1114,7 +1120,13 @@ export function TabelaDeComposicoes({
     };
     // Todas as pendentes montadas: a linha de origem de um lançamento pode ser de outro dia.
     const porLinha = new Map(todasPend.map((r) => [r.mov.id as string, montar(r)]));
-    return { lista: pend.map((r) => porLinha.get(r.mov.id) as Comp), tomados, porLinha, sugeridos };
+    // O que já foi escolhido em outra linha (08/12/2026): a lista das outras linhas diz onde está.
+    const emOutra = new Map<string, EmOutraLinha>();
+    for (const [id, linha] of tomados) {
+      const m = porLinha.get(linha)?.r.mov;
+      if (m) emOutra.set(id, { data: m.data, valor: m.valor, historico: m.historico });
+    }
+    return { lista: pend.map((r) => porLinha.get(r.mov.id) as Comp), tomados, porLinha, sugeridos, emOutra };
   }, [resultados, edicoes, nosGrupos, porId, dia, p, candidatos, dono, centros]);
 
   const editar = (c: Comp, itens: string[], ajuste: Ajuste | null = null) => {
@@ -1135,6 +1147,8 @@ export function TabelaDeComposicoes({
   const [emDobro, setEmDobro] = React.useState<Comp | null>(null);
   // O plano de contas para o centro de custo na linha (16/11/2026), lido uma vez.
   const [plano, setPlano] = React.useState<PlanoDeContas | null>(null);
+  // A letra D/C ao lado do Valor do sistema (08/12/2026): a natureza de cada tipo.
+  const naturezas = React.useMemo(() => naturezasDoPlano(plano?.tipos ?? [], SIGLA_DO_TIPO), [plano]);
   React.useEffect(() => {
     let vivo = true;
     carregarDadosDoNovoLancamento()
@@ -1508,9 +1522,10 @@ export function TabelaDeComposicoes({
       aberta={abertas[c.r.mov.id] ?? (c.estado === "difere" || c.estado === "vazio")}
       alternar={() => setAbertas((a) => ({ ...a, [c.r.mov.id]: !(a[c.r.mov.id] ?? (c.estado === "difere" || c.estado === "vazio")) }))}
       candidatos={candidatos}
-      tomados={comps.tomados}
+      tomados={comps.emOutra}
       onRetirar={(id) => editar(c, c.itens.filter((i) => i.id !== id).map((i) => i.id))}
       onAdicionar={(id) => escolher(c, id, null)}
+      onAdicionarVarios={(ids) => editar(c, [...c.itens.map((i) => i.id), ...ids.filter((id) => !c.itens.some((i) => i.id === id))], null)}
       onTrocar={(de, para) => escolher(c, para, de)}
       onAjuste={(a) => editar(c, c.itens.map((i) => i.id), a)}
       onDesfazerEdicao={() => desfazerEdicao(c)}
@@ -1601,6 +1616,7 @@ export function TabelaDeComposicoes({
           Por `dangerouslySetInnerHTML`: como texto, o ">" do seletor sai escapado no servidor e a hidratação falha. */}
       <style dangerouslySetInnerHTML={{ __html: CSS_DA_TABELA }} />
       <PlanoCtx.Provider value={plano}>
+      <NaturezasContext.Provider value={naturezas}>
       <CentrosCtx.Provider value={centrosCtx}>
       <RegionaisCtx.Provider value={regionaisCtx}>
       <Saldos.Provider value={saldos}>
@@ -1713,6 +1729,7 @@ export function TabelaDeComposicoes({
       </Saldos.Provider>
       </RegionaisCtx.Provider>
       </CentrosCtx.Provider>
+      </NaturezasContext.Provider>
       </PlanoCtx.Provider>
 
       {resumo && (
@@ -2624,7 +2641,7 @@ function CelulasDoItem({
           </span>
         </span>
       </td>
-      <CelulasDeValor v={c.valor} onClick={onAbrir} className={SIS} />
+      <CelulasDeValor v={c.valor} onClick={onAbrir} className={SIS} conteudo={<ValorComLetra v={c.valor} tipoId={centro?.tipoId ?? null} sigla={e.tipo} />} />
       <td onClick={onAbrir} className={cn("text-xs", SIS, CEL)}>
         <span className="flex items-center gap-1.5">
           <button
@@ -3009,6 +3026,7 @@ function LinhaDoBanco({
   gravando,
   onUsar,
   onDispensar,
+  onAdicionarVarios,
   onRecebidoAntes,
   onEmDobro,
   pedeABaixa,
@@ -3020,7 +3038,7 @@ function LinhaDoBanco({
   aberta: boolean;
   alternar: () => void;
   candidatos: Candidato[];
-  tomados: Map<string, string>;
+  tomados: Map<string, EmOutraLinha>;
   onRetirar: (id: string) => void;
   onAdicionar: (id: string) => void;
   onTrocar: (de: string, para: string) => void;
@@ -3035,6 +3053,7 @@ function LinhaDoBanco({
   onUsar: () => void;
   /** A linha fica vazia, sem a sugestão (o ⋯ a traz de volta). */
   onDispensar: () => void;
+  onAdicionarVarios: (ids: string[]) => void;
   /** O "Recebimento antes da NF" do ⋯ da linha de entrada (decisão 262, D11). */
   onRecebidoAntes: () => void;
   /** O "Pagamento em dobro" do ⋯ da linha de saída: o título já pago em outro PIX (estende a 290). */
@@ -3111,7 +3130,7 @@ function LinhaDoBanco({
     <tr className="border-b border-border">
       <td colSpan={doSistema()} className="corte px-3 py-2">
         <span className="flex flex-wrap items-center gap-2 pl-6">
-          <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
+          <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
           {(c.estado === "difere" || c.estado === "ajuste") && possiveis.length > 0 && !ajusteNoStatus() && (
             <EscolhaDoAjuste c={c} possiveis={possiveis} onAjuste={onAjuste} modo="menu" />
           )}
@@ -3137,7 +3156,7 @@ function LinhaDoBanco({
             {celulasDoBanco}
             <td colSpan={doSistema()} className="corte px-3 py-2">
               <span className="flex flex-wrap items-center gap-2">
-                <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionar={onAdicionar} onLancar={lancar} sugestao={sug} onUsarSugestao={onUsar} />
+                <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={lancar} sugestao={sug} onUsarSugestao={onUsar} />
                 {/* O custo fixo diz por que foi sugerido (decisão 272). */}
                 {r.motivo?.startsWith("custo fixo") ? (
                   <span className="text-[11px] font-medium text-emerald-800">Sugestão: {r.motivo}.</span>
@@ -3308,7 +3327,7 @@ function LinhaDoBanco({
           {celulasDoBanco}
           <td colSpan={doSistema()} className="corte px-3 py-2">
             <span className="flex flex-wrap items-center gap-2">
-              <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
+              <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
               <span className={cn("text-[11px]", noDiaIguais || emOutraData ? "font-semibold text-amber-800" : "text-muted-foreground")}>
                 {noDiaIguais
                   ? noDiaIguais === 1
@@ -3395,6 +3414,18 @@ function passaNaBusca(x: Candidato, texto: string, p: PropsDaFila): boolean {
   return palavras.every((w) => tudo.includes(w.replace(/^r\$/, "")));
 }
 
+/** A PP que ainda não é título, na lista do "Adicionar lançamento" (08/12/2026). */
+type ItemSemTitulo = Base & { k: "pp"; pp: PPSemTitulo };
+type ItemDaLista = Candidato | ItemSemTitulo;
+function passaNaBuscaSemTitulo(x: ItemSemTitulo, texto: string): boolean {
+  const palavras = semAcentoNaBusca(texto.trim()).split(/\s+/).filter(Boolean);
+  if (!palavras.length) return true;
+  const tudo = semAcentoNaBusca(
+    [ddmm(x.data), `${x.data.slice(8, 10)}/${x.data.slice(5, 7)}/${x.data.slice(0, 4)}`, textosDoValor(x.valor), x.descricao, ROTULO_SEM_TITULO[x.pp.status], "sem título", x.quem ?? ""].join(" | "),
+  );
+  return palavras.every((w) => tudo.includes(w.replace(/^r\$/, "")));
+}
+
 function Adicionar({
   c,
   candidatos,
@@ -3409,10 +3440,11 @@ function Adicionar({
   daSugestao,
   sugestao,
   onUsarSugestao,
+  onAdicionarVarios,
 }: {
   c: Comp;
   candidatos: Candidato[];
-  tomados: Map<string, string>;
+  tomados: Map<string, EmOutraLinha>;
   onAdicionar: (id: string) => void;
   onLancar: () => void;
   /** O lançamento que está sendo trocado: o gatilho é o próprio campo dele. */
@@ -3427,6 +3459,8 @@ function Adicionar({
   /** Opção B: a sugestão do sistema, a primeira da lista. */
   sugestao?: Sugestao | null;
   onUsarSugestao?: () => void;
+  /** "Juntos fecham a conta" (08/12/2026): a combinação entra de uma vez. */
+  onAdicionarVarios?: (ids: string[]) => void;
 }) {
   const [abertoLocal, setAbertoLocal] = React.useState(false);
   const aberto = abertoDeFora ?? abertoLocal;
@@ -3446,12 +3480,14 @@ function Adicionar({
     }
   }, [popupDaVez]); // eslint-disable-line react-hooks/exhaustive-deps
   const [texto, setTexto] = React.useState("");
+  // As combinações abertas com "ver os N" (08/12/2026).
+  const [abertosJuntos, setAbertosJuntos] = React.useState<Set<string>>(new Set());
   // Decisão 290: "Qualquer data" (null) e os chips do tipo de lançamento.
   const [janela, setJanela] = React.useState<number | null>(7);
-  const [doTipo, setDoTipo] = React.useState<"todos" | Candidato["k"] | "ar">("todos");
+  const [doTipo, setDoTipo] = React.useState<"todos" | ItemDaLista["k"] | "ar">("todos");
   // Decisão 290: o chip "A recuperar" (os valores a recuperar do pagamento a maior).
-  const ehAR = (x: Candidato) => x.k === "titulo" && !!arDoTitulo(x.t.id, p.banco.aRecuperar);
-  const doTipoCerto = (x: Candidato) => doTipo === "todos" || (doTipo === "ar" ? ehAR(x) : x.k === doTipo);
+  const ehAR = (x: ItemDaLista) => x.k === "titulo" && !!arDoTitulo(x.t.id, p.banco.aRecuperar);
+  const doTipoCerto = (x: ItemDaLista) => doTipo === "todos" || (doTipo === "ar" ? ehAR(x) : x.k === doTipo);
   const campo = React.useRef<HTMLInputElement>(null);
   // A lista abre embaixo do lado do sistema inteiro (da coluna Data à Reg) e usa
   // as mesmas larguras das colunas da tabela: cada campo cai embaixo do seu.
@@ -3491,28 +3527,50 @@ function Adicionar({
   // A sugestão ainda não está na linha: a conta não muda sem ela.
   const falta = trocando && !daSugestao ? r2(c.falta + trocando.valor) : c.falta;
   const daLista = new Set([...(sugestao?.itens.map((i) => i.id) ?? []), ...(trocando ? [trocando.id] : [])]);
-  const livre = (x: Candidato) => !naLinha.has(x.id) && !daLista.has(x.id) && Math.sign(x.valor) === Math.sign(mov.valor);
-  const noPeriodo = (x: Candidato) => janela === null || Math.abs(diasEntre(mov.data, x.data)) <= janela;
+  const livre = (x: ItemDaLista) => !naLinha.has(x.id) && !daLista.has(x.id) && Math.sign(x.valor) === Math.sign(mov.valor);
+  const noPeriodo = (x: ItemDaLista) => janela === null || Math.abs(diasEntre(mov.data, x.data)) <= janela;
+  // As PPs que ainda não são título (08/12/2026): aparecem com cadeado e não entram na linha.
+  const semTitulo = React.useMemo<ItemSemTitulo[]>(
+    () =>
+      (p.semTitulo?.pps ?? []).map((pp) => ({
+        k: "pp" as const,
+        id: "pp:" + pp.id,
+        data: pp.vencimento,
+        valor: -pp.valor,
+        descricao: `${pp.codigo}${pp.parcela ? ` ${pp.parcela}` : ""} · ${pp.servico}`,
+        quem: pp.fornecedor,
+        daLinha: null,
+        pp,
+      })),
+    [p.semTitulo],
+  );
+  const naLista = React.useMemo<ItemDaLista[]>(() => [...candidatos, ...semTitulo], [candidatos, semTitulo]);
+  const busca = (x: ItemDaLista) => (x.k === "pp" ? passaNaBuscaSemTitulo(x, texto) : passaNaBusca(x, texto, p));
   const lista = React.useMemo(() => {
     const fornecedores = new Set((trocando ? [trocando, ...outros] : outros).map((i) => i.quem).filter(Boolean));
-    return candidatos
+    return naLista
       .filter((x) => livre(x) && noPeriodo(x))
       // Planilha e sistema juntos na mesma linha: a ligação mista (decisão 281).
       // Decisão 290: a busca em todas as colunas e o chip do tipo.
-      .filter((x) => passaNaBusca(x, texto, p) && doTipoCerto(x))
+      .filter((x) => busca(x) && doTipoCerto(x))
       .map((x) => ({ x, fecha: cents(x.valor) === cents(falta) && Math.sign(x.valor) === Math.sign(falta), mesmo: !!x.quem && fornecedores.has(x.quem), dias: Math.abs(diasEntre(mov.data, x.data)) }))
-      .sort((a, b) => Number(b.fecha) - Number(a.fecha) || a.dias - b.dias || Number(b.mesmo) - Number(a.mesmo) || Math.abs(b.x.valor) - Math.abs(a.x.valor))
+      .sort((a, b) => Number(b.fecha) - Number(a.fecha) || Number(tomados.has(a.x.id)) - Number(tomados.has(b.x.id)) || a.dias - b.dias || Number(b.mesmo) - Number(a.mesmo) || Math.abs(b.x.valor) - Math.abs(a.x.valor))
       .slice(0, LIMITE_DA_LISTA);
-  }, [candidatos, texto, janela, doTipo, c.itens, falta, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [naLista, texto, janela, doTipo, c.itens, falta, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Decisão 290: as contagens dos chips (no período e com a busca) e quantos há fora do período.
   const contagem = React.useMemo(() => {
-    const base = candidatos.filter((x) => livre(x) && noPeriodo(x) && passaNaBusca(x, texto, p));
-    return { todos: base.length, titulo: base.filter((x) => x.k === "titulo").length, baixa: base.filter((x) => x.k === "baixa").length, planilha: base.filter((x) => x.k === "planilha").length, ar: base.filter(ehAR).length };
-  }, [candidatos, texto, janela, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    const base = naLista.filter((x) => livre(x) && noPeriodo(x) && busca(x));
+    return { todos: base.length, titulo: base.filter((x) => x.k === "titulo").length, baixa: base.filter((x) => x.k === "baixa").length, planilha: base.filter((x) => x.k === "planilha").length, ar: base.filter(ehAR).length, pp: base.filter((x) => x.k === "pp").length };
+  }, [naLista, texto, janela, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const foraDoPeriodo = React.useMemo(() => {
     if (janela === null || !texto.trim()) return 0;
-    return candidatos.filter((x) => livre(x) && !noPeriodo(x) && passaNaBusca(x, texto, p) && doTipoCerto(x)).length;
-  }, [candidatos, texto, janela, doTipo, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    return naLista.filter((x) => livre(x) && !noPeriodo(x) && busca(x) && doTipoCerto(x)).length;
+  }, [naLista, texto, janela, doTipo, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Juntos fecham a conta" (08/12/2026): as combinações do mesmo fornecedor que fecham a linha.
+  const combos = React.useMemo(
+    () => (onAdicionarVarios && !trocando ? combinacoesQueFecham(candidatos.filter((x) => livre(x)), falta, mov.data) : []),
+    [candidatos, falta, mov.data, c.itens, trocando?.id, sugestao], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // Primeiro o que fecha a conta, depois o que é do mesmo fornecedor; o resto, pelo dia.
   const queFecha = lista.filter((i) => i.fecha);
   const doMesmo = lista.filter((i) => !i.fecha && i.mesmo);
@@ -3522,6 +3580,7 @@ function Adicionar({
   // Cada célula com o mesmo recuo das células da tabela.
   const GRADE = "grid items-center [&>span]:min-w-0 [&>span]:px-3";
   const linha = ({ x, fecha }: (typeof lista)[number], aoEscolher?: () => void, selo?: React.ReactNode) => {
+    if (x.k === "pp") return linhaSemTitulo(x, fecha);
     const e = extras(x, p);
     return (
       <button
@@ -3540,7 +3599,9 @@ function Adicionar({
           <span className="font-mono font-semibold">{ddmm(x.data)}</span>
           <span className="block text-[10px] text-muted-foreground">{x.k === "titulo" && arDoTitulo(x.t.id, p.banco.aRecuperar) ? <span className="font-semibold text-violet-700">a recuperar</span> : ROTULO_DO_TIPO[x.k]}</span>
         </span>
-        {valorNaGrade(x.valor, x.valor < 0 ? "text-california-red" : "text-emerald-700")}
+        <span className={cn("whitespace-nowrap text-right font-mono", x.valor < 0 ? "text-california-red" : "text-emerald-700")}>
+          <ValorComLetra v={x.valor} sigla={e.tipo} />
+        </span>
         <span>
           <TxtPassivo
             acima
@@ -3564,9 +3625,48 @@ function Adicionar({
         </span>
         <span className="font-mono text-[11px]">{e.tri}</span>
         <span className="font-mono text-[11px]">{e.reg ?? "—"}</span>
+        {tomados.has(x.id) && <SeloEmOutraLinha em={tomados.get(x.id)!} />}
       </button>
     );
   };
+  // A PP que ainda não é título: a linha mostra a situação e o cadeado; o clique abre o aviso do que falta.
+  const linhaSemTitulo = (x: ItemSemTitulo, fecha: boolean) => (
+    <button
+      key={x.id}
+      type="button"
+      onClick={() => {
+        p.semTitulo?.abrir({ pp: x.pp, dataDoBanco: mov.data });
+        setAberto(false);
+        setTexto("");
+      }}
+      style={grade}
+      title="PP sem título: não entra na linha. Clique para ver o que falta."
+      className={cn(GRADE, "w-full border-b border-border/40 py-1.5 text-left text-xs hover:bg-muted")}
+    >
+      <span className="leading-tight">
+        <span className="font-mono font-semibold">{ddmm(x.data)}</span>
+        <span className="block text-[10px] font-semibold text-amber-700">{ROTULO_SEM_TITULO[x.pp.status]}</span>
+      </span>
+      <span className="whitespace-nowrap text-right font-mono text-california-red">
+        <ValorComLetra v={x.valor} />
+      </span>
+      <span>
+        <TxtPassivo acima t={x.descricao} dica={fecha ? "Com este lançamento, a soma fecharia com o banco — depois de virar título." : undefined}>
+          <Lock className="mr-1 inline h-3 w-3 align-[-2px] text-muted-foreground" />
+          {fecha && <span className="mr-1.5 rounded bg-emerald-100 px-1 py-0.5 text-[10px] font-semibold text-emerald-800">fecha a conta</span>}
+          {x.descricao}
+        </TxtPassivo>
+      </span>
+      <span>
+        <TxtPassivo acima t={x.quem} />
+      </span>
+      <span className="font-mono text-[11px]">—</span>
+      <span className="font-mono text-[11px]">—</span>
+      <span className="text-[11px]">—</span>
+      <span className="font-mono text-[11px]">{trimestreDe(x.data)}</span>
+      <span className="font-mono text-[11px]">—</span>
+    </button>
+  );
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
       {trocando ? (
@@ -3669,6 +3769,7 @@ function Adicionar({
               ["baixa", "Baixados", contagem.baixa],
               ["planilha", "Planilha Fin", contagem.planilha],
               ...(contagem.ar ? ([["ar", "A recuperar", contagem.ar]] as const) : []),
+              ...(contagem.pp ? ([["pp", "PPs sem título", contagem.pp]] as const) : []),
             ] as Array<[typeof doTipo, string, number]>
           ).map(([k, rotulo, n]) => (
             <button
@@ -3754,6 +3855,122 @@ function Adicionar({
                   </button>
                 );
               })()}
+            </div>
+          )}
+          {combos.length > 0 && (
+            <div className="bg-violet-50/50">
+              {titulo("Juntos fecham a conta")}
+              {combos.map((cb) => {
+                const chave = cb.ids.join(",");
+                const xs = cb.ids.map((id) => candidatos.find((x) => x.id === id)).filter((x): x is Candidato => !!x);
+                const datas = new Set(xs.map((x) => x.data));
+                const aberta = abertosJuntos.has(chave);
+                const usar = () => {
+                  onAdicionarVarios?.(cb.ids);
+                  setAberto(false);
+                  setTexto("");
+                };
+                return (
+                  <div key={chave} className={cn(aberta && "border-l-2 border-violet-400")}>
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      title={`Usar os ${xs.length} lançamentos nesta linha`}
+                      onClick={usar}
+                      onKeyDown={(ev) => {
+                        if (ev.key === "Enter" || ev.key === " ") {
+                          ev.preventDefault();
+                          usar();
+                        }
+                      }}
+                      style={grade}
+                      className={cn(GRADE, "w-full cursor-pointer border-b border-border/40 py-1.5 text-left text-xs hover:bg-muted")}
+                    >
+                      <span className="leading-tight">
+                        <span className="font-mono font-semibold">{datas.size === 1 ? ddmm(xs[0].data) : "várias"}</span>
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setAbertosJuntos((a) => {
+                              const n = new Set(a);
+                              if (n.has(chave)) n.delete(chave);
+                              else n.add(chave);
+                              return n;
+                            });
+                          }}
+                          className="mt-0.5 flex items-center gap-0.5 rounded text-[10px] font-semibold text-violet-700 hover:underline"
+                        >
+                          {aberta ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                          {aberta ? "fechar" : `ver os ${xs.length}`}
+                        </button>
+                      </span>
+                      <span className={cn("whitespace-nowrap text-right font-mono", cb.soma < 0 ? "text-california-red" : "text-emerald-700")}>{comSinal(cb.soma)}</span>
+                      <span>
+                        <TxtPassivo acima t={`${cb.rotulos}: ${xs.map((x) => x.descricao).join(" + ")}`}>
+                          <span className="mr-1.5 inline-flex items-center gap-1 rounded bg-violet-100 px-1 py-0.5 text-[10px] font-semibold text-violet-800">
+                            <Layers className="h-3 w-3" />
+                            {xs.length} juntos
+                          </span>
+                          {cb.dif !== 0 && <span className="mr-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900">{moeda(Math.abs(cb.dif))} de diferença</span>}
+                          {xs.map((x) => nomeCurto(x.descricao)).join(" + ")}
+                        </TxtPassivo>
+                      </span>
+                      <span>
+                        <TxtPassivo acima t={cb.quem} />
+                      </span>
+                      <span className="font-mono text-[11px]">—</span>
+                      <span className="font-mono text-[11px]">—</span>
+                      <span className="font-mono text-[11px]">—</span>
+                      <span className="font-mono text-[11px]">—</span>
+                      <span className="font-mono text-[11px]">—</span>
+                    </div>
+                    {aberta && (
+                      <>
+                        {xs.map((x) => {
+                          const e = extras(x, p);
+                          return (
+                            <div key={x.id} style={grade} className={cn(GRADE, "w-full border-b border-border/30 bg-white/70 py-1 text-left text-xs")}>
+                              <span className="leading-tight">
+                                <span className="font-mono font-semibold">{ddmm(x.data)}</span>
+                                <span className="block text-[10px] text-muted-foreground">{ROTULO_DO_TIPO[x.k]}</span>
+                              </span>
+                              <span className={cn("whitespace-nowrap text-right font-mono", x.valor < 0 ? "text-california-red" : "text-emerald-700")}>
+                                <ValorComLetra v={x.valor} sigla={e.tipo} />
+                              </span>
+                              <span>
+                                <TxtPassivo acima t={x.descricao} />
+                              </span>
+                              <span>
+                                <TxtPassivo acima t={x.quem} />
+                              </span>
+                              <span className="font-mono text-[11px]">
+                                <TxtPassivo acima t={e.job} />
+                              </span>
+                              <span className="font-mono text-[11px]">{e.tipo ?? "—"}</span>
+                              <span className="text-[11px]">
+                                <TxtPassivo acima t={e.sub} />
+                              </span>
+                              <span className="font-mono text-[11px]">{e.tri}</span>
+                              <span className="font-mono text-[11px]">{e.reg ?? "—"}</span>
+                            </div>
+                          );
+                        })}
+                        <div className="flex items-center justify-between gap-3 border-b border-border/40 px-3 py-1.5 text-[11px]">
+                          <span className="text-muted-foreground">
+                            Soma {moeda(Math.abs(cb.soma))}
+                            {cb.dif !== 0 ? ` · ${moeda(Math.abs(cb.dif))} de diferença para o banco` : " · fecha com o banco"}
+                          </span>
+                          <button type="button" onClick={usar} className="inline-flex h-7 items-center gap-1 rounded-md bg-violet-600 px-2.5 text-xs font-semibold text-white hover:bg-violet-700">
+                            <Layers className="h-3.5 w-3.5" />
+                            Usar os {xs.length}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
           {queFecha.length > 0 && titulo(sugestao ? "Outros que fecham a conta" : "Fecha a conta")}
@@ -3894,7 +4111,7 @@ function LinhaSoNoSistema({
             </span>
           </span>
         </td>
-        <CelulasDeValor v={c.valor} />
+        <CelulasDeValor v={c.valor} conteudo={<ValorComLetra v={c.valor} sigla={e.tipo} />} />
         <td className={cn("text-xs", CEL)}>
           <Txt t={c.descricao} />
         </td>
@@ -4004,7 +4221,7 @@ function LinhaConciliada({
         <CelulasDeValor v={r.mov.valor} cor={false} />
         <CelulaDoSaldo id={r.mov.id} apagada />
         <td className={cn("corte whitespace-nowrap font-mono text-xs", CEL)}>{ignorada ? <Traco /> : ddmm(r.mov.data)}</td>
-        <CelulasDeValor v={r.mov.valor} cor={false} conteudo={ignorada ? <Traco /> : undefined} />
+        <CelulasDeValor v={r.mov.valor} cor={false} conteudo={ignorada ? <Traco /> : <ValorComLetra v={r.mov.valor} sigla={t.tipo ?? null} />} />
         <td className={cn("text-xs", CEL)}>
           {ignorada && semStatus() ? <span className="italic">Linha ignorada</span> : <Txt t={t.sistema} />}
         </td>
@@ -4122,5 +4339,27 @@ function Menu({ itens, ocupado }: { itens: AcaoDescrita[]; ocupado: boolean }) {
         })}
       </PopoverContent>
     </Popover>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// O lançamento já escolhido em outra linha do banco (08/12/2026)
+// ---------------------------------------------------------------------------
+
+type EmOutraLinha = { data: string; valor: number; historico: string };
+
+/** A segunda linha do lançamento na lista: em que linha do banco ele já está
+ *  (curta e em vermelho, pedido do Tiago; o histórico do banco fica na dica).
+ *  Clicar continua pedindo a confirmação de mover. */
+function SeloEmOutraLinha({ em }: { em: EmOutraLinha }) {
+  return (
+    <span
+      style={{ gridColumn: "3 / -1" }}
+      title={`Já escolhido na linha do banco de ${ddmm(em.data)} (${comSinal(em.valor)}): ${em.historico}`}
+      className="-mt-0.5 flex min-w-0 items-center gap-1 pb-0.5 text-[11px] font-semibold text-california-red"
+    >
+      <Link2 className="h-3 w-3 shrink-0" />
+      Já na linha {ddmm(em.data)} · {comSinal(em.valor)}
+    </span>
   );
 }

@@ -209,6 +209,7 @@ export function AprovarPPDialog({
   cartoes,
   tipos,
   subtipos,
+  dataSugerida = null,
   onAprovada,
 }: {
   open: boolean;
@@ -220,10 +221,13 @@ export function AprovarPPDialog({
   cartoes: CartaoOption[];
   tipos: PlanoContaTipo[];
   subtipos: PlanoContaSubtipo[];
+  /** A data que já vem escolhida (a da linha do banco, quando a PP é aprovada
+   *  pela conciliação, 08/12/2026); nula, o financeiro escolhe. */
+  dataSugerida?: string | null;
   /** O pai fecha o que estiver aberto, avisa e recarrega. */
   onAprovada: (mensagem: string) => void;
 }) {
-  const [dataPagamento, setDataPagamento] = React.useState("");
+  const [dataPagamento, setDataPagamento] = React.useState(dataSugerida ?? "");
   const [formaPagamento, setFormaPagamento] = React.useState("");
   const [cartaoId, setCartaoId] = React.useState("");
   const [tipoId, setTipoId] = React.useState("");
@@ -303,7 +307,7 @@ export function AprovarPPDialog({
   // herdar a data escolhida na PP anterior é como se erra a data.
   React.useEffect(() => {
     if (!open) return;
-    setDataPagamento("");
+    setDataPagamento(dataSugerida ?? "");
     // Decisão 209: o cartão corporativo já abre no cartão de crédito, com o
     // tipo em Custo Operacional, como a escolha manual faria.
     setFormaPagamento(pp?.cartaoCorporativo ? "cartao_credito" : "");
@@ -636,6 +640,7 @@ export function AprovarPPDialog({
                 <DatePicker
                   id="aprovar-pp-data-pagamento"
                   name="aprovar_pp_data_pagamento"
+                  defaultValue={dataSugerida ?? undefined}
                   onDateChange={(d) => {
                     setDataPagamento(
                       d
