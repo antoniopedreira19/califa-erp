@@ -31,14 +31,13 @@ const FILTROS: Array<{ key: FiltroStatus; label: string; cor: string }> = [
 
 type Props = {
   solicitacoes: SolicitacaoBeneficioLista[];
-  tenantId: string;
 };
 
 // ---------------------------------------------------------------------------
 // Componente principal
 // ---------------------------------------------------------------------------
 
-export function TabelaSolicitacoes({ solicitacoes, tenantId: _tenantId }: Props) {
+export function TabelaSolicitacoes({ solicitacoes }: Props) {
   const router = useRouter();
   const [filtro, setFiltro] = React.useState<FiltroStatus>("todas");
   const [selecionada, setSelecionada] =

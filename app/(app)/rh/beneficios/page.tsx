@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { ShieldPlus } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { PageHeader } from "@/components/ui/page-header";
@@ -20,6 +19,7 @@ import { TabelaColaboradores } from "./_components/tabela-colaboradores";
 import { TabCatalogo } from "./_components/tab-catalogo";
 import { TabFechamentos } from "./_components/tab-fechamentos";
 import { BotaoAdicionarBeneficiario } from "./_components/botao-adicionar-beneficiario";
+import { NavBeneficios } from "./_components/nav-beneficios";
 
 export const dynamic = "force-dynamic";
 
@@ -156,57 +156,13 @@ export default async function BeneficiosPage({
       />
 
       {/* Tabs */}
-      <div className="border-b border-border">
-        <nav className="flex gap-6">
-          {(
-            [
-              { key: "quadro" as Tab, label: "Quadro", href: undefined },
-              { key: "catalogo" as Tab, label: "Catálogo", href: undefined },
-              { key: "fechamentos" as Tab, label: "Fechamentos", href: undefined },
-              ...(podeVerSolicitacoes
-                ? [{ key: "solicitacoes" as Tab, label: "Solicitações", badge: pendentes, href: "/rh/beneficios/solicitacoes" }]
-                : []),
-            ] as Array<{ key: Tab; label: string; badge?: number; href?: string }>
-          ).map((t) => {
-            const ativo = t.key === tab;
-            let href = t.href;
-            if (!href) {
-              const params = new URLSearchParams();
-              params.set("tab", t.key);
-              // Preserva competência entre tabs
-              params.set("ano", String(ano));
-              params.set("mes", String(mes));
-              href = `/rh/beneficios?${params.toString()}`;
-            }
-            const temBadge = typeof t.badge === "number" && t.badge > 0;
-            return (
-              <Link
-                key={t.key}
-                href={href}
-                prefetch={false}
-                className={`px-1 pb-3 text-sm font-medium transition-colors border-b-2 -mb-px inline-flex items-center gap-1.5 ${
-                  ativo
-                    ? "border-california-red text-california-red"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span>{t.label}</span>
-                {temBadge && (
-                  <span
-                    className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${
-                      ativo
-                        ? "bg-california-red text-white"
-                        : "bg-california-red/10 text-california-red"
-                    }`}
-                  >
-                    {t.badge}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
+      <NavBeneficios
+        ativo={tab}
+        pendentes={pendentes}
+        ano={ano}
+        mes={mes}
+        podeVerSolicitacoes={podeVerSolicitacoes}
+      />
 
       {tab === "quadro" && (
         <div className="space-y-6">

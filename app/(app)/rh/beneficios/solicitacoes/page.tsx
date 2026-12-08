@@ -42,7 +42,7 @@ export default async function SolicitacoesBeneficiosPage() {
       {/* Nav de tabs — ativo hardcoded nesta rota */}
       <NavBeneficios ativo="solicitacoes" pendentes={pendentes} />
 
-      <TabelaSolicitacoes solicitacoes={solicitacoes} tenantId={tenantId} />
+      <TabelaSolicitacoes solicitacoes={solicitacoes} />
     </div>
   );
 }
