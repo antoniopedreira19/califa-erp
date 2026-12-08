@@ -307,6 +307,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 298 | [Exportar XLSX na aba Títulos a Pagar](298-exportar-xlsx-contas-a-pagar.md) | 2026-12-07 |
 | 299 | [Movimentação da conta: realizado e previsto, conta padrão do previsto e conciliação na mão](299-movimentacao-da-conta.md) | 2026-12-07 |
 | 300 | [A planilha tradicional do serviço Mídia é a planilha mensal](300-midia-tradicional-e-mensal.md) | 2026-12-07 |
+| 301 | [A Conciliação automática mostra só a pendência real](301-automatica-so-pendencia-real.md) | 2026-12-08 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a
@@ -319,4 +320,4 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 > definitivamente pra 097 no pull de 21/09/2026 — a data é a da decisão
 > original, não a da posição final.
 
-**Próximo número livre: 301**. (A 289 existe na pasta e ainda não está nesta tabela.) (A 287 está em uso por outra sessão — a planilha escolhida no orçamento de Mídia —, ainda sem arquivo nesta pasta.) (A 281, 282, 283 existem na pasta e ainda não estão nesta tabela — sessões em paralelo.) (A 270 está em uso por outra sessão, ainda sem arquivo nesta pasta.) (A 267 existe na pasta e ainda não está nesta tabela.) (A 264 existe na pasta e ainda não está nesta tabela.) (A 240 está em uso por outra frente, ainda sem arquivo neste índice.) (091 e 092 existem na pasta e ainda não estão nesta tabela.)
+**Próximo número livre: 302**. (A 289 existe na pasta e ainda não está nesta tabela.) (A 287 está em uso por outra sessão — a planilha escolhida no orçamento de Mídia —, ainda sem arquivo nesta pasta.) (A 281, 282, 283 existem na pasta e ainda não estão nesta tabela — sessões em paralelo.) (A 270 está em uso por outra sessão, ainda sem arquivo nesta pasta.) (A 267 existe na pasta e ainda não está nesta tabela.) (A 264 existe na pasta e ainda não está nesta tabela.) (A 240 está em uso por outra frente, ainda sem arquivo neste índice.) (091 e 092 existem na pasta e ainda não estão nesta tabela.)

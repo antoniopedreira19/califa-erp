@@ -137,7 +137,9 @@ export function mesesDaConta(dias: DiaDaConta[], saldos: SaldoDoDia[], completoA
     const faltas: string[] = [];
     const anterior = meses[meses.length - 1];
     if (anterior) faltas.push(`Feche ${nomeDoMes(anterior.fim)} antes: os meses fecham em ordem.`);
-    const comPendencia = ds.filter((d) => d.pendentes > 0);
+    // O dia em andamento (depois do extrato completo) não é falta: o banco
+    // ainda não o mostrou; a falta é o extrato, dita logo abaixo (08/12/2026).
+    const comPendencia = ds.filter((d) => d.pendentes > 0 && d.estado !== "andamento");
     const itens = comPendencia.reduce((t, d) => t + d.pendentes, 0);
     if (comPendencia.length)
       faltas.push(

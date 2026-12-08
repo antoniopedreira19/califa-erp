@@ -9752,3 +9752,29 @@ arquivo não traz; a reconhecida não entra, e a tela avisa com um chip
 `importar_extrato` é a mesma. As 3 linhas já repetidas de 16/11 na produção
 não mudaram (ficam com a sessão de conciliação). Ver a
 [198](../decisions/198-importacao-do-extrato-ofx.md), regra 4.
+
+## ⚠️ Nota de 2026-12-08 — a Conciliação automática mostra só a pendência real (decisão 301)
+
+A Automática da California Santander mostrava pendência em quase todos os
+dias de agosto a dezembro, com as três contas batendo com o banco. Três
+causas, e só a última era pendência de verdade:
+
+- **Antes do início da conta:** a leitura das baixas sem linha começava no
+  extrato mais antigo (02/08), não em `saldo_inicial_data` (03/11). Agosto a
+  outubro somem da barra de dias e dos meses (Santander 105 baixas, BB 17,
+  GoCrazy 8); o fechamento do banco já não as contava.
+- **Dias depois do extrato completo:** não contam mais como dias a conciliar
+  nem como faltas do mês; o mês só com eles diz "aguardando o extrato".
+- **"Trocar pela baixa"** no ⋯ da baixa sem linha: passa para a baixa a linha
+  do banco ligada só à planilha do mesmo pagamento (PP citada ou nome do
+  favorecido; nunca só valor e data; nunca o PIX que voltou) e prende a
+  previsão à baixa (`trocarPlanilhaPelaBaixa`).
+
+**Arquivos:** `banco-dados.ts`, `dia-a-dia.tsx`, `dia-a-dia-tabela.tsx`,
+`actions-conciliacao.ts`, `planilha-da-baixa.ts` (novo) e
+`lib/conciliacao/dia-a-dia.ts`, com testes. Sem migration.
+
+**Pendente com o Tiago e o financeiro:** baixas da folha de 30/11 a 03/12 na
+Santander com valor diferente do PIX (13º), com PIX que voltou ou sem
+pagamento no banco; PP-00721/00724 (0,12 de diferença em 11/11) e PP-00891.
+

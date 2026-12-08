@@ -40,7 +40,7 @@ import { faltamAsAplicacoes } from "@/lib/conciliacao/aplicacao-automatica";
 import { formaDaBaixaPeloHistorico } from "@/lib/conciliacao/motor";
 import type { EntradaDaBaixaEmLote } from "@/lib/financeiro/baixa-em-lote";
 import { darBaixaEmLote } from "../actions-baixa-em-lote";
-import { cancelarBaixa, type TipoDeBaixa } from "../actions-baixa-registrada";
+import { cancelarBaixa, ligarBaixaAoHistorico, type TipoDeBaixa } from "../actions-baixa-registrada";
 import { cancelarBaixaImposto } from "../fiscal/impostos/actions";
 import { cancelarRecebimentoAntesNf } from "../contas-a-receber/actions-recebimento-antes-nf";
 
@@ -372,6 +372,63 @@ export async function conciliarPeloHistorico(
     { p_linha_id: linhaId, p_movimento_ids: movimentoIds, p_sozinha: sozinha },
     "Não foi possível conciliar esta linha pelo histórico. Tente de novo.",
   );
+}
+
+/**
+ * A linha do banco ligada só à planilha quando o sistema já tem a baixa do
+ * mesmo pagamento (08/12/2026): a baixa ficava "sem linha no banco" e
+ * travava o mês, com o mesmo dinheiro registrado duas vezes (verbas de 24/11
+ * da Santander, ligadas à previsão da Fin e baixadas depois com 04/12). A
+ * tela só oferece a linha do mesmo pagamento (`planilha-da-baixa.ts`: a PP
+ * citada ou o nome do favorecido). Troca a ligação:
+ * desfaz a da planilha, liga a baixa à linha (com a data do banco, como o
+ * "Associar") e prende a previsão à baixa (`ligar_baixa_ao_historico`, decisão
+ * 270), para ela não voltar como previsão em aberto. Se a baixa não entrar,
+ * a linha volta à planilha.
+ */
+export async function trocarPlanilhaPelaBaixa(linhaId: string, lancamentoIds: string[]): Promise<Resultado> {
+  if (!UUID.safeParse(linhaId).success || !z.array(UUID).min(1).max(50).safeParse(lancamentoIds).success) {
+    return { ok: false, message: "Entrada inválida." };
+  }
+  const g = await gate();
+  if (!g.ok) return g;
+  const tenantId = g.session.activeTenant.id;
+  const [linhaRes, planilhaRes, ligadosRes] = await Promise.all([
+    g.supabase
+      .from("extrato_linhas")
+      .select("id, conciliada_como, grupo")
+      .eq("tenant_id", tenantId)
+      .eq("id", linhaId)
+      .maybeSingle<{ id: string; conciliada_como: string | null; grupo: string | null }>(),
+    g.supabase.from("historico_movimentos").select("id").eq("tenant_id", tenantId).eq("extrato_linha_id", linhaId).returns<Array<{ id: string }>>(),
+    g.supabase.from("lancamentos_financeiros").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId).eq("extrato_linha_id", linhaId),
+  ]);
+  if (linhaRes.error || !linhaRes.data) return { ok: false, message: "Linha do extrato não encontrada." };
+  const movimentoIds = (planilhaRes.data ?? []).map((m) => m.id);
+  // Só a linha ligada SÓ à planilha e sozinha: o "Desfazer" da linha com baixa
+  // cancelaria a baixa, e o da linha em grupo desfaria as outras do grupo.
+  if (linhaRes.data.conciliada_como !== "historico" || linhaRes.data.grupo || !movimentoIds.length || (ligadosRes.count ?? 0) > 0) {
+    return { ok: false, message: "Esta linha do banco não está ligada só à planilha: recarregue a página." };
+  }
+
+  const desfeito = await desfazerConciliacao(linhaId);
+  if (!desfeito.ok) return desfeito;
+  const ligada = await conciliarLinha(linhaId, lancamentoIds);
+  if (!ligada.ok) {
+    const volta = await conciliarPeloHistorico(linhaId, movimentoIds);
+    return {
+      ok: false,
+      message: volta.ok
+        ? `${ligada.message} A linha continua ligada à planilha.`
+        : `${ligada.message} A linha ficou pendente: ligue-a de novo pela planilha.`,
+    };
+  }
+  const presa = await ligarBaixaAoHistorico({ lancamento_ids: lancamentoIds, movimento_ids: movimentoIds });
+  revalidar();
+  if (!presa.ok) {
+    return { ok: true, mensagem: `A baixa entrou na linha do banco, mas a previsão da planilha não ficou presa a ela: ${presa.message}` };
+  }
+  return { ok: true, mensagem: "A linha do banco passou para a baixa, e a previsão da planilha ficou presa a ela." };
 }
 
 /**

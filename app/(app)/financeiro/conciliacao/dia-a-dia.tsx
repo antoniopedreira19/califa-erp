@@ -64,6 +64,10 @@ export function ConciliacaoDiaADia(p: PropsDaFila) {
   // O último dia completo do extrato (o que o fechamento aceita): o que vem
   // depois dele está em andamento.
   const completoAte = p.condicoes?.ate ?? null;
+  // O que vem antes do início da conta é histórico (decisão 211): não entra na
+  // barra de dias nem nos meses (08/12/2026; antes, agosto a outubro da
+  // Santander apareciam com as baixas antigas, que o fechamento não conta).
+  const inicio = p.banco.conta.inicio;
   const dias = React.useMemo(() => {
     const entradas = [
       ...resultados.map((r) => ({ data: r.mov.data, linha: true, pendente: !r.resolvido })),
@@ -72,9 +76,9 @@ export function ConciliacaoDiaADia(p: PropsDaFila) {
       ...doSistema
         .filter((c) => !c.daLinha && (c.k === "baixa" || (c.k === "planilha" && !c.previsao)))
         .map((c) => ({ data: c.data, linha: false, pendente: true })),
-    ];
+    ].filter((e) => !inicio || e.data >= inicio);
     return diasDaConta(entradas, p.fechadaAte, completoAte);
-  }, [resultados, doSistema, p.fechadaAte, completoAte]);
+  }, [resultados, doSistema, p.fechadaAte, completoAte, inicio]);
   // O dia fechado sai da barra (decisão 262): sem dia aberto, "Todos os dias".
   const diasAbertos = React.useMemo(() => dias.filter((d) => d.estado !== "fechado"), [dias]);
   const primeiroAberto = diasAbertos[0]?.data ?? null;
@@ -238,8 +242,11 @@ function LinhaDosMeses({ p, meses, onFechar, ocupado }: { p: PropsDaFila; meses:
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2">
       <FechadosNaLinha contaId={p.banco.conta.id} contaNome={p.banco.conta.nome} bancoNome={p.banco.conta.banco} fechamento={p.fechamento} />
       {meses.map((m) => {
-        const dias = m.dias.length;
-        const feitos = m.dias.filter((d) => d.pendentes === 0).length;
+        // O dia depois do extrato completo está em andamento (o banco ainda
+        // não mostrou): não conta como dia a conciliar (08/12/2026).
+        const contados = m.dias.filter((d) => d.estado !== "andamento");
+        const dias = contados.length;
+        const feitos = contados.filter((d) => d.pendentes === 0).length;
         return (
           <span key={m.mes} className="inline-flex items-center gap-2 rounded-lg border border-border bg-white py-1 pl-3 pr-1">
             <span className="flex flex-col leading-tight">
@@ -248,7 +255,7 @@ function LinhaDosMeses({ p, meses, onFechar, ocupado }: { p: PropsDaFila; meses:
                 <SeloReaberto fim={m.fim} registros={p.fechamento.registros} />
               </span>
               <span className={cn("text-[11px]", m.faltas.length ? "text-muted-foreground" : "text-emerald-700")}>
-                {m.faltas.length ? `${feitos} de ${dias} ${dias === 1 ? "dia" : "dias"} com ✓` : "tudo conciliado"}
+                {!m.faltas.length ? "tudo conciliado" : dias ? `${feitos} de ${dias} ${dias === 1 ? "dia" : "dias"} com ✓` : "aguardando o extrato"}
               </span>
             </span>
             <BotaoDoMes m={m} onFechar={onFechar} ocupado={ocupado} />
