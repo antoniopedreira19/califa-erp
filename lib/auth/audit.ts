@@ -550,6 +550,11 @@ export type AuditAction =
   | "beneficio.faixa.removida"
   | "beneficio.fechamento.aplicado"
   | "beneficio.fechamento.desaplicado"
+  // Solicitações de benefício (fase 2, 2026-12-08)
+  | "beneficio_solicitacao.criada"
+  | "beneficio_solicitacao.aprovada"
+  | "beneficio_solicitacao.recusada"
+  | "beneficio_solicitacao.cancelada"
   // Leitura de NF por IA (spec 2026-10-08-ler-nf-por-ia). Loga TODA
   // chamada, hit ou miss do cache. Metadata guarda modelo, tokens,
   // custo estimado em USD e flag de confiança baixa.
