@@ -11,6 +11,7 @@ import { formatDiaBr } from "@/lib/formatar-data-hora";
 import { montarFechamento, type ResultadoDoFechamento } from "@/lib/historico-financeiro/fechamento";
 import { Aviso, Filtro, Filtros, Opcao, anosEntre, fimDoTrimestre } from "../_historico/filtros";
 import { carregarSomasDoFechamento } from "./dados";
+import { AbasDaDre, hrefDaDre, tituloDaDre, type DetalheDaRegional } from "../_dre/abas";
 
 const PERIODOS: readonly { slug: string; rotulo: string; trimestre: number | null }[] = [
   { slug: "ano", rotulo: "Ano", trimestre: null },
@@ -35,14 +36,15 @@ export type ContextoDoFechamento = {
 export async function PaginaDoFechamento({
   searchParams,
   caminho,
-  titulo,
+  detalhe,
   descricao,
   icone,
   conteudo,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
   caminho: string;
-  titulo: string;
+  /** A aba de detalhe da DRE › Por regional que esta página é. */
+  detalhe: DetalheDaRegional;
   descricao: string;
   icone: LucideIcon;
   conteudo: (contexto: ContextoDoFechamento) => { tabela: ReactNode; notas: (ReactNode | false | null)[] };
@@ -64,7 +66,8 @@ export async function PaginaDoFechamento({
   const anos = cobertura ? anosEntre(cobertura.de, cobertura.ate) : [];
   const noHistorico = anos.includes(ano);
   const href = (a: number, p: string, prev = comPrevisoes) => `${caminho}?ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}`;
-  const tituloDoPeriodo = noHistorico ? `${titulo} ${periodo.trimestre ? `${periodo.trimestre}T ` : ""}${ano}` : titulo;
+  const tituloDoPeriodo = tituloDaDre(noHistorico ? ano : null, periodo.trimestre);
+  const filtrosDaDre = { ano, periodo: periodo.slug, previsoes: comPrevisoes };
 
   let corpo: ReactNode = null;
   if (somas && cobertura && noHistorico) {
@@ -101,6 +104,7 @@ export async function PaginaDoFechamento({
     <div className="space-y-6">
       <BotaoVoltar reserva="/relatorios" />
       <PageHeader eyebrow="RELATÓRIOS" title={tituloDoPeriodo} description={`${descricao} Só leitura.`} icon={icone} />
+      <AbasDaDre aba="regional" detalhe={detalhe} filtros={filtrosDaDre} />
 
       {!somas ? (
         <Aviso>Não foi possível ler o histórico agora. Tente de novo em instantes.</Aviso>
@@ -114,6 +118,20 @@ export async function PaginaDoFechamento({
       ) : (
         <>
           <Filtros>
+            {detalhe === "resultado" && (
+              // A empresa: todas lado a lado (esta página) ou uma só, com o rateio dela (o Resultado por regional).
+              <Filtro rotulo="Empresa">
+                <Opcao href={hrefDaDre(caminho, filtrosDaDre)} ativa>
+                  Todas
+                </Opcao>
+                <Opcao href={hrefDaDre("/relatorios/regional-historico", filtrosDaDre, { empresa: "california" })} ativa={false}>
+                  Agência California
+                </Opcao>
+                <Opcao href={hrefDaDre("/relatorios/regional-historico", filtrosDaDre, { empresa: "cch" })} ativa={false}>
+                  CCH
+                </Opcao>
+              </Filtro>
+            )}
             <Filtro rotulo="Ano">
               {anos.map((a) => (
                 <Opcao key={a} href={href(a, periodo.slug)} ativa={a === ano}>

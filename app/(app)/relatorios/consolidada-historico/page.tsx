@@ -11,6 +11,7 @@ import { EMPRESAS_DA_CONSOLIDADA, montarConsolidada, valorNoPeriodo } from "@/li
 import { Aviso, Filtro, Filtros, Opcao, anosEntre, fimDoTrimestre } from "../_historico/filtros";
 import { carregarSomasDaDre } from "../dre-historico/dados";
 import { TabelaConsolidada, type LinhaDaTabelaConsolidada } from "./tabela-consolidada";
+import { AbasDaDre, tituloDaDre } from "../_dre/abas";
 
 export const dynamic = "force-dynamic";
 
@@ -55,9 +56,7 @@ export default async function ConsolidadaDoHistoricoPage({ searchParams }: Props
   const noHistorico = anos.includes(ano);
   const href = (a: number, p: string, prev = comPrevisoes) =>
     `/relatorios/consolidada-historico?ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}`;
-  const titulo = noHistorico
-    ? `DRE consolidada do histórico ${periodo.trimestre ? `${periodo.trimestre}T ` : ""}${ano}`
-    : "DRE consolidada do histórico";
+  const titulo = tituloDaDre(noHistorico ? ano : null, periodo.trimestre);
 
   return (
     <div className="space-y-6">
@@ -68,6 +67,7 @@ export default async function ConsolidadaDoHistoricoPage({ searchParams }: Props
         description="As DREs do histórico da California, da CCH, da Hitlab e da Ventura lado a lado, com o total até o lucro líquido. Só leitura."
         icon={Layers}
       />
+      <AbasDaDre aba="consolidada" filtros={{ ano, periodo: periodo.slug, previsoes: comPrevisoes }} />
 
       {!somas ? (
         <Aviso>Não foi possível ler o histórico agora. Tente de novo em instantes.</Aviso>

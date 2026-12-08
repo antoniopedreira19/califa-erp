@@ -1316,6 +1316,15 @@ export interface LinhaJobRentabilidade {
    *  sem o save (decisão 103). */
   faturamento_previsto_bruto: number;
   faturamento_realizado_bruto: number;
+  /** Honorários do job (08/12/2026): no sistema, os itens orçados dos tipos
+   *  A, AR, B, D e F (fora do save) × o percentual de honorários do job (no
+   *  internacional, o Fee); nulo na Mídia Off. No histórico, o FEE LÍQUIDO da
+   *  planilha (coluna Y das abas Res. Jobs). Rentabilidade sem honorários =
+   *  resultado − honorários. */
+  honorarios_previstos: number | null;
+  /** De onde vem a linha: o job do sistema ou um job das abas Res. Jobs do
+   *  histórico que não está no sistema (cada job entra uma vez só). */
+  origem: "sistema" | "historico";
 }
 
 /**

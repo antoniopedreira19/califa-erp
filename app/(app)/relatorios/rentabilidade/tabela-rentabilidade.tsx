@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import { ChevronRight, ChevronDown } from "lucide-react";
-import { formatCurrency, cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import {
   classificarRentBadge,
   computarResultado,
   faturamentoComSave,
+  rentabilidadeSemHonorarios,
   saveAConsumirDaLinha,
   type GrupoRentabilidade,
   type ModoRentabilidade,
@@ -26,14 +27,42 @@ interface Props {
     resultadoSemCusto: boolean;
     /** Save a consumir somado (decisão 103). */
     saveAConsumir: number;
+    /** Honorários somados (08/12/2026). */
+    honorarios: number;
   };
+  /** Mostra de onde vem cada job (sistema ou histórico). */
+  mostrarOrigem: boolean;
 }
+
+/** Valor em reais sem o símbolo (a tabela tem nove colunas de número); travessão no nulo. */
+function valor(v: number | null): string {
+  if (v === null) return "—";
+  // Sem "−0,00": o resto de centavo vira zero.
+  const n = Math.abs(v) < 0.005 ? 0 : v;
+  return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function pct(v: number | null): string {
+  return v === null ? "—" : `${v.toFixed(1).replace(".", ",")}%`;
+}
+
+const COLUNAS: readonly { rotulo: string; dica: string }[] = [
+  { rotulo: "Receita", dica: "O faturamento do job (previsto ou realizado), com o save a consumir. No histórico, TOTAL RECEITA da aba Res. Jobs." },
+  { rotulo: "Imposto", dica: "O imposto do faturamento. No histórico, o das notas emitidas." },
+  { rotulo: "Custo", dica: "O custo realizado menos o BV. No histórico, TOTAL CO." },
+  { rotulo: "Resultado", dica: "Receita − imposto − custo" },
+  { rotulo: "%", dica: "O resultado sobre a receita dos jobs" },
+  { rotulo: "Honorários", dica: "No sistema, os itens orçados com honorário (A, AR, B, D e F) × o percentual do job; no internacional, o Fee. No histórico, o FEE LÍQUIDO da planilha." },
+  { rotulo: "Rentab. sem honorários", dica: "O resultado menos os honorários: o que o job rende só nas linhas" },
+  { rotulo: "%", dica: "A rentabilidade sem honorários sobre a receita dos jobs" },
+  { rotulo: "Rep %", dica: "A parte da receita do período" },
+];
 
 export function TabelaRentabilidade({
   visao,
   modo,
   grupos,
   totalBases,
+  mostrarOrigem,
 }: Props) {
   // Padrão: todos os grupos EXPANDIDOS. Rastreamos os RECOLHIDOS —
   // set vazio = tudo aberto, que é o comportamento esperado por default.
@@ -51,6 +80,7 @@ export function TabelaRentabilidade({
   // Total = base filtrada; Rent% do total recalculado via helper único.
   const { resultadoOperacional: resultOpTotal, resultadoGeral: rentTotalPct } =
     computarResultado(totalBases);
+  const semHonTotal = rentabilidadeSemHonorarios({ ...totalBases, resultadoOperacional: resultOpTotal });
 
   const rotuloVisao =
     visao === "cliente" ? "Clientes" : visao === "marca" ? "Marcas" : "Jobs";
@@ -59,10 +89,8 @@ export function TabelaRentabilidade({
   // 24/09/2026): fecha com o que foi faturado. Result. Op e Rent % seguem
   // só sobre os jobs — o save não é receita de job nenhum até ser consumido.
   const faturamentoTotal = faturamentoComSave(totalBases);
-  const pctDoTotal = (valor: number) =>
-    faturamentoTotal > 0
-      ? `${((valor / faturamentoTotal) * 100).toFixed(1).replace(".", ",")}%`
-      : "—";
+  const pctDoTotal = (v: number) =>
+    faturamentoTotal > 0 ? pct((v / faturamentoTotal) * 100) : "—";
 
   if (grupos.length === 0) {
     return (
@@ -74,32 +102,49 @@ export function TabelaRentabilidade({
     );
   }
 
+  const td = "px-3 py-3 text-right font-mono";
+  const tdJob = "px-3 py-2 text-right font-mono text-muted-foreground";
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
-      <table className="w-full text-sm">
+    <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-soft">
+      <table className="w-full table-fixed text-sm" style={{ minWidth: 1220 }}>
+        <colgroup>
+          <col style={{ width: 290 }} />
+          <col />
+          <col />
+          <col />
+          <col />
+          <col style={{ width: 72 }} />
+          <col />
+          <col />
+          <col style={{ width: 72 }} />
+          <col style={{ width: 72 }} />
+        </colgroup>
         <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
           <tr>
             <th className="px-4 py-3 text-left font-semibold">{rotuloVisao}</th>
-            <th className="px-4 py-3 text-right font-semibold">Faturamento</th>
-            <th className="px-4 py-3 text-right font-semibold">Result. Op</th>
-            <th className="px-4 py-3 text-center font-semibold">Rent %</th>
-            <th className="px-4 py-3 text-center font-semibold">Rep %</th>
+            {COLUNAS.map((c, i) => (
+              <th key={i} title={c.dica} className={cn("px-3 py-3 font-semibold", c.rotulo.endsWith("%") ? "text-center" : "text-right")}>
+                {c.rotulo}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
           {/* Linha total */}
           <tr className="bg-muted/20 font-bold">
             <td className="px-4 py-3">{rotuloVisao}</td>
-            <td className="px-4 py-3 text-right font-mono">
-              {formatCurrency(faturamentoTotal, "BRL")}
-            </td>
-            <td className="px-4 py-3 text-right font-mono">
-              {resultOpTotal === null ? "—" : formatCurrency(resultOpTotal, "BRL")}
-            </td>
-            <td className="px-4 py-3 text-center">
+            <td className={td}>{valor(faturamentoTotal)}</td>
+            <td className={td}>{valor(totalBases.imposto)}</td>
+            <td className={td}>{valor(totalBases.custo - totalBases.bv)}</td>
+            <td className={td}>{valor(resultOpTotal)}</td>
+            <td className="px-3 py-3 text-center">
               <BadgeRent pct={rentTotalPct} />
             </td>
-            <td className="px-4 py-3 text-center">
+            <td className={td}>{valor(totalBases.honorarios)}</td>
+            <td className={td}>{valor(semHonTotal.valor)}</td>
+            <td className="px-3 py-3 text-center font-mono">{pct(semHonTotal.pct)}</td>
+            <td className="px-3 py-3 text-center">
               <BadgeRep pct={100} isTotal />
             </td>
           </tr>
@@ -107,6 +152,7 @@ export function TabelaRentabilidade({
           {grupos.map((g) => {
             const expandido = !recolhidos.has(g.chave);
             const podeExpandir = visao !== "job";
+            const semHon = rentabilidadeSemHonorarios(g.bases);
             return (
               <React.Fragment key={g.chave}>
                 <tr
@@ -119,54 +165,66 @@ export function TabelaRentabilidade({
                   }
                 >
                   <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
                       {podeExpandir ? (
                         expandido ? (
-                          <ChevronDown className="h-4 w-4 text-california-red" />
+                          <ChevronDown className="h-4 w-4 shrink-0 text-california-red" />
                         ) : (
-                          <ChevronRight className="h-4 w-4 text-california-red" />
+                          <ChevronRight className="h-4 w-4 shrink-0 text-california-red" />
                         )
                       ) : (
-                        <span className="w-4" />
+                        <span className="w-4 shrink-0" />
                       )}
-                      {g.rotulo}
+                      {mostrarOrigem && visao === "job" && <Origem origem={g.jobs[0]?.origem} />}
+                      <span className="truncate" title={g.rotulo}>
+                        {g.rotulo}
+                      </span>
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {formatCurrency(faturamentoComSave(g.bases), "BRL")}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {g.bases.resultadoOperacional === null
-                      ? "—"
-                      : formatCurrency(g.bases.resultadoOperacional, "BRL")}
-                  </td>
-                  <td className="px-4 py-3 text-center">
+                  <td className={td}>{valor(faturamentoComSave(g.bases))}</td>
+                  <td className={td}>{valor(g.bases.imposto)}</td>
+                  <td className={td}>{valor(g.bases.custo - g.bases.bv)}</td>
+                  <td className={td}>{valor(g.bases.resultadoOperacional)}</td>
+                  <td className="px-3 py-3 text-center">
                     <BadgeRent pct={g.bases.resultadoGeral} />
                   </td>
-                  <td className="px-4 py-3 text-center">
+                  <td className={td}>{valor(g.bases.honorarios)}</td>
+                  <td className={td}>{valor(semHon.valor)}</td>
+                  <td className="px-3 py-3 text-center font-mono">{pct(semHon.pct)}</td>
+                  <td className="px-3 py-3 text-center">
                     <BadgeRep pct={g.representatividadePct} />
                   </td>
                 </tr>
 
+                {/* Na visão por job, a linha do grupo já é o job: sem a linha repetida embaixo. */}
                 {expandido &&
+                  podeExpandir &&
                   g.jobs.map((j) => {
                     const fatJ = faturamentoDaLinha(j, modo);
                     const resultOpJ = resultOpDaLinha(j, modo);
+                    const honJ = j.honorarios_previstos;
+                    const semHonJ = rentabilidadeSemHonorarios({ faturamento: fatJ, honorarios: honJ ?? 0, resultadoOperacional: resultOpJ });
                     return (
                       <tr key={j.job_id} className="bg-muted/10">
                         <td className="px-4 py-2 pl-12 text-muted-foreground">
-                          {j.job_codigo} · {j.job_nome}
+                          <span className="flex min-w-0 items-center gap-2">
+                            {mostrarOrigem && <Origem origem={j.origem} />}
+                            <span className="truncate" title={rotuloDoJob(j)}>
+                              {rotuloDoJob(j)}
+                            </span>
+                          </span>
                         </td>
-                        <td className="px-4 py-2 text-right font-mono text-muted-foreground">
-                          {formatCurrency(fatJ, "BRL")}
-                        </td>
-                        <td className="px-4 py-2 text-right font-mono text-muted-foreground">
-                          {resultOpJ === null ? "—" : formatCurrency(resultOpJ, "BRL")}
-                        </td>
-                        <td className="px-4 py-2 text-center">
+                        <td className={tdJob}>{valor(fatJ)}</td>
+                        <td className={tdJob}>{valor(impostoDaLinha(j, modo))}</td>
+                        <td className={tdJob}>{valor(j.custo_realizado - j.bv_realizado)}</td>
+                        <td className={tdJob}>{valor(resultOpJ)}</td>
+                        <td className="px-3 py-2 text-center">
                           <BadgeRent pct={rentDaLinha(j, modo)} />
                         </td>
-                        <td className="px-4 py-2 text-center text-xs text-muted-foreground">
+                        <td className={tdJob}>{valor(honJ)}</td>
+                        <td className={tdJob}>{valor(semHonJ.valor)}</td>
+                        <td className="px-3 py-2 text-center font-mono text-xs text-muted-foreground">{pct(semHonJ.pct)}</td>
+                        <td className="px-3 py-2 text-center text-xs text-muted-foreground">
                           {pctDoTotal(fatJ)}
                         </td>
                       </tr>
@@ -175,7 +233,7 @@ export function TabelaRentabilidade({
 
                 {/* Save a consumir: uma linha por job que gerou save que
                     ninguém consumiu ainda, depois dos jobs do grupo. Entra
-                    no faturamento; não tem Result. Op nem Rent %. */}
+                    no faturamento; não tem resultado nem rentabilidade. */}
                 {expandido &&
                   g.jobs
                     .filter((j) => saveAConsumirDaLinha(j, modo) > 0.004)
@@ -183,19 +241,16 @@ export function TabelaRentabilidade({
                       const saveJ = saveAConsumirDaLinha(j, modo);
                       return (
                         <tr key={`save-${j.job_id}`} className="bg-muted/10">
-                          <td className="px-4 py-2 pl-12 text-muted-foreground">
-                            Save a consumir · {j.job_codigo} · {j.job_nome}
+                          <td className="truncate px-4 py-2 pl-12 text-muted-foreground">
+                            Save a consumir · {rotuloDoJob(j)}
                           </td>
-                          <td className="px-4 py-2 text-right font-mono text-muted-foreground">
-                            {formatCurrency(saveJ, "BRL")}
-                          </td>
-                          <td className="px-4 py-2 text-right font-mono text-muted-foreground">
-                            —
-                          </td>
-                          <td className="px-4 py-2 text-center">
-                            <span className="text-muted-foreground">—</span>
-                          </td>
-                          <td className="px-4 py-2 text-center text-xs text-muted-foreground">
+                          <td className={tdJob}>{valor(saveJ)}</td>
+                          {Array.from({ length: 7 }, (_, k) => (
+                            <td key={k} className="px-3 py-2 text-center text-muted-foreground">
+                              —
+                            </td>
+                          ))}
+                          <td className="px-3 py-2 text-center text-xs text-muted-foreground">
                             {pctDoTotal(saveJ)}
                           </td>
                         </tr>
@@ -210,14 +265,34 @@ export function TabelaRentabilidade({
         <p className="border-t border-border px-4 py-3 text-xs leading-relaxed text-muted-foreground">
           <span className="font-semibold text-foreground">Save a consumir</span>{" "}
           é o crédito de save que o cliente ainda não usou em outro job. Ele
-          entra no faturamento, porque foi cobrado na nota, mas não no
-          Result. Op nem no Rent %: esses são calculados só sobre os jobs.
+          entra na receita, porque foi cobrado na nota, mas não no resultado
+          nem na rentabilidade: esses são calculados só sobre os jobs.
           Quando outro job consome o crédito, o valor sai desta linha e vai
-          para o faturamento dele.
+          para a receita dele.
         </p>
       )}
     </div>
   );
+}
+
+/** A origem do job, discreta: o sistema ou a planilha (histórico). */
+function Origem({ origem }: { origem: LinhaJobRentabilidade["origem"] | undefined }) {
+  if (!origem) return null;
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-full border px-2 py-px text-[10px] font-semibold uppercase tracking-wide",
+        origem === "sistema" ? "border-california-red/30 text-california-red" : "border-border text-muted-foreground",
+      )}
+    >
+      {origem === "sistema" ? "Sistema" : "Histórico"}
+    </span>
+  );
+}
+
+/** O nome do job: o código e o nome no sistema; só o nome na planilha. */
+function rotuloDoJob(l: LinhaJobRentabilidade): string {
+  return l.job_codigo ? `${l.job_codigo} · ${l.job_nome}` : l.job_nome;
 }
 
 // Helpers de linha individual — mesma fórmula, sobre o job sozinho.

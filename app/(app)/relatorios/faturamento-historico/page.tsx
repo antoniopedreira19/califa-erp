@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
+import { AbasDoFaturamento } from "../_faturamento/abas";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { formatDiaBr } from "@/lib/formatar-data-hora";
 import {
@@ -72,11 +73,7 @@ export default async function FaturamentoDoHistoricoPage({ searchParams }: Props
   const noHistorico = anos.includes(ano);
   const anoDoLink = noHistorico ? ano : anos[anos.length - 1];
   const base: Endereco = { empresa: slug, ano: anoDoLink, periodo: periodo.slug, visao: visao.slug, emissor: texto("emissor") };
-  const titulo = !noHistorico
-    ? "Faturamento dos jobs do histórico"
-    : porCnpj
-      ? `Faturamento por CNPJ do histórico ${ano}`
-      : `Faturamento dos jobs do histórico ${periodo.trimestre ? `${periodo.trimestre} ` : ""}${ano}`;
+  const titulo = !noHistorico ? "Faturamento" : `Faturamento ${!porCnpj && periodo.trimestre ? `${periodo.trimestre} ` : ""}${ano}`;
 
   return (
     <div className="space-y-6">
@@ -91,6 +88,7 @@ export default async function FaturamentoDoHistoricoPage({ searchParams }: Props
         }
         icon={Receipt}
       />
+      <AbasDoFaturamento aba="notas" veHistorico ano={noHistorico ? ano : null} />
 
       {!dados ? (
         <Aviso>Não foi possível ler o histórico agora. Tente de novo em instantes.</Aviso>

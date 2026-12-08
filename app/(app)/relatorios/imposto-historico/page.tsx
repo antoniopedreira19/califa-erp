@@ -38,7 +38,7 @@ export default function ImpostoEBeneficioPage({ searchParams }: Props) {
     <PaginaDoFechamento
       searchParams={searchParams}
       caminho="/relatorios/imposto-historico"
-      titulo="Imposto e benefício por regional do histórico"
+      detalhe="imposto"
       descricao="O imposto teórico de cada regional, o benefício do ISS e do PERSE e o imposto pago."
       icone={ReceiptText}
       conteudo={({ resultado }) => ({

@@ -10,6 +10,7 @@ import {
 import type { LinhaJobRentabilidade } from "@/lib/types";
 import { parseFiltros } from "./parse-filtros";
 import { carregarLinhas } from "./carregar-linhas";
+import { carregarLinhasDoHistorico } from "./carregar-historico";
 import { carregarDimensoesRelatorio } from "./carregar-dimensoes";
 import { FiltrosCliente } from "./filtros-cliente";
 import { ModoProvider } from "./modo-provider";
@@ -52,6 +53,7 @@ function computarPorModo(
     bv: grupos.reduce((s, g) => s + g.bases.bv, 0),
     resultadoSemCusto: grupos.length > 0 && grupos.every((g) => g.bases.resultadoSemCusto),
     saveAConsumir: grupos.reduce((s, g) => s + g.bases.saveAConsumir, 0),
+    honorarios: grupos.reduce((s, g) => s + g.bases.honorarios, 0),
   });
 
   return {
@@ -149,23 +151,33 @@ export default async function RentabilidadePage({ searchParams }: Props) {
   // As linhas da view dependem dos filtros e do período — não são cached.
   // As dimensões (clientes, marcas, empresas, regionais) mudam raro —
   // vêm de cache com TTL de 5 min (P2 do diagnóstico de perf).
-  const [linhasPeriodoA, linhasPeriodoB, dimensoes] = await Promise.all([
+  // Admin e financeiro veem também os jobs do histórico que não estão no
+  // sistema (08/12/2026), como os relatórios do histórico; o GP, só os do sistema.
+  const veHistorico = session.activeRole === "administrador" || session.activeRole === "financeiro";
+  const [sistemaA, sistemaB, dimensoes, historicoA, historicoB] = await Promise.all([
     carregarLinhas(supabase, tenantId, filtros.ano, filtrosComDefault),
     filtros.compararAno !== null
       ? carregarLinhas(supabase, tenantId, filtros.compararAno, filtrosComDefault)
       : Promise.resolve(null),
     carregarDimensoesRelatorio(tenantId),
+    veHistorico ? carregarLinhasDoHistorico(supabase, tenantId, filtros.ano, filtrosComDefault, session.empresas) : Promise.resolve(null),
+    veHistorico && filtros.compararAno !== null
+      ? carregarLinhasDoHistorico(supabase, tenantId, filtros.compararAno, filtrosComDefault, session.empresas)
+      : Promise.resolve(null),
   ]);
+  const linhasPeriodoA = [...sistemaA, ...(historicoA?.linhas ?? [])];
+  const linhasPeriodoB = sistemaB ? [...sistemaB, ...(historicoB?.linhas ?? [])] : null;
+  const rotulosDoHistorico = new Map([...(historicoA?.rotulos ?? []), ...(historicoB?.rotulos ?? [])]);
 
   const clientesById = new Map(dimensoes.clientes.map((c) => [c.id, c.nome]));
   const marcasById = new Map(dimensoes.marcas.map((m) => [m.id, m.nome]));
   const jobsById = new Map(
-    linhasPeriodoA.map((l) => [l.job_id, `${l.job_codigo} · ${l.job_nome}`]),
+    [...linhasPeriodoA, ...(linhasPeriodoB ?? [])].map((l) => [l.job_id, rotuloDoJob(l)]),
   );
 
   const resolveRotulo = (chave: string): string => {
-    if (filtros.visao === "cliente") return clientesById.get(chave) ?? "(sem cliente)";
-    if (filtros.visao === "marca") return marcasById.get(chave) ?? "(sem marca)";
+    if (filtros.visao === "cliente") return clientesById.get(chave) ?? rotulosDoHistorico.get(chave) ?? "(sem cliente)";
+    if (filtros.visao === "marca") return marcasById.get(chave) ?? rotulosDoHistorico.get(chave) ?? "(sem marca)";
     return jobsById.get(chave) ?? chave;
   };
 
@@ -198,6 +210,7 @@ export default async function RentabilidadePage({ searchParams }: Props) {
     bv: grupos.reduce((s, g) => s + g.bases.bv, 0),
     resultadoSemCusto: grupos.length > 0 && grupos.every((g) => g.bases.resultadoSemCusto),
     saveAConsumir: grupos.reduce((s, g) => s + g.bases.saveAConsumir, 0),
+    honorarios: grupos.reduce((s, g) => s + g.bases.honorarios, 0),
   });
   const totalBasesA = {
     previsto: somarBases(gruposFiltrados.gruposA.previsto),
@@ -210,8 +223,12 @@ export default async function RentabilidadePage({ searchParams }: Props) {
         <BotaoVoltar reserva="/relatorios" />
         <PageHeader
           eyebrow="RELATÓRIOS"
-          title={`Rentabilidade de Jobs ${filtros.ano}${filtros.compararAno !== null ? ` vs ${filtros.compararAno}` : ""}`}
-          description="Faturamento, resultado operacional e rentabilidade por cliente, marca ou job. Data de referência: abertura financeira do job."
+          title={`Rentabilidade ${filtros.ano}${filtros.compararAno !== null ? ` vs ${filtros.compararAno}` : ""}`}
+          description={
+            veHistorico
+              ? "Resultado e rentabilidade sem honorários por cliente, marca ou job. Os jobs do sistema e os do histórico juntos, cada job uma vez só."
+              : "Resultado e rentabilidade sem honorários por cliente, marca ou job. Data de referência: abertura financeira do job."
+          }
           icon={BarChart3}
           showEmpresaFilter
           empresas={session.empresasVisiveis}
@@ -233,8 +250,31 @@ export default async function RentabilidadePage({ searchParams }: Props) {
           gruposB={gruposFiltrados.gruposB}
           anoA={filtros.ano}
           anoB={filtros.compararAno}
+          mostrarOrigem={veHistorico}
         />
+
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <p>
+            Resultado é o faturamento menos o imposto e o custo (menos o BV). Honorários: no sistema, os itens orçados com
+            honorário (A, AR, B, D e F) vezes o percentual do job, o Fee no internacional; na Mídia Off ainda não entram.
+            Rentabilidade sem honorários é o resultado menos os honorários: o que o job rende só nas linhas.
+          </p>
+          {veHistorico && (
+            <p>
+              Cada job aparece uma vez: se ele está no sistema, valem os números do sistema; se não, os das abas Res. Jobs da
+              planilha, com o FEE LÍQUIDO como honorário. O período do job do sistema é a abertura financeira; o do
+              histórico, a coluna T da aba. Previsto e Realizado mudam só os jobs do sistema: no histórico, tudo é realizado.
+              {(historicoA === null || (filtros.compararAno !== null && historicoB === null)) &&
+                " Não foi possível ler o histórico agora: só os jobs do sistema."}
+            </p>
+          )}
+        </div>
       </div>
     </ModoProvider>
   );
+}
+
+/** O nome do job na tabela: o código e o nome no sistema; só o nome na planilha. */
+function rotuloDoJob(l: LinhaJobRentabilidade): string {
+  return l.job_codigo ? `${l.job_codigo} · ${l.job_nome}` : l.job_nome;
 }

@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
+import { AbasDaDre, tituloDaDre } from "../_dre/abas";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { formatDiaBr } from "@/lib/formatar-data-hora";
 import { montarDre, type EmpresaDaDre } from "@/lib/historico-financeiro/dre";
@@ -48,17 +49,21 @@ export default async function DreDoHistoricoPage({ searchParams }: Props) {
   const cobertura = somas?.cobertura ?? null;
   const anos = cobertura ? anosEntre(cobertura.de, cobertura.ate) : [];
   const noHistorico = anos.includes(ano);
-  const href = (e: string, a: number, p = comPrevisoes) => `/relatorios/dre-historico?empresa=${e}&ano=${a}${p ? "&previsoes=1" : ""}`;
+  // O período não muda esta tabela (ela mostra os quatro trimestres), mas segue no endereço para as outras abas da DRE.
+  const periodo = typeof params.periodo === "string" && ["ano", "1", "2", "3", "4"].includes(params.periodo) ? params.periodo : "ano";
+  const href = (e: string, a: number, p = comPrevisoes) =>
+    `/relatorios/dre-historico?empresa=${e}&ano=${a}&periodo=${periodo}${p ? "&previsoes=1" : ""}`;
 
   return (
     <div className="space-y-6">
       <BotaoVoltar reserva="/relatorios" />
       <PageHeader
         eyebrow="RELATÓRIOS"
-        title={noHistorico ? `DRE do histórico ${ano}` : "DRE do histórico"}
+        title={tituloDaDre(noHistorico ? ano : null, null)}
         description="DRE por competência de cada empresa, refeita dos lançamentos da planilha financeira. Só leitura."
         icon={ScrollText}
       />
+      <AbasDaDre aba="empresa" filtros={{ ano, periodo, previsoes: comPrevisoes }} />
 
       {!somas ? (
         <Aviso>Não foi possível ler o histórico agora. Tente de novo em instantes.</Aviso>

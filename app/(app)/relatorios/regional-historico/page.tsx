@@ -11,6 +11,7 @@ import { descricaoDosProjetos, montarRegional, type EmpresaDoRegional } from "@/
 import { Aviso, Filtro, Filtros, Opcao, anosEntre, fimDoTrimestre } from "../_historico/filtros";
 import { carregarSomasDoRegional } from "./dados";
 import { RateioDaEmpresa, TabelaRegional } from "./tabela-regional";
+import { AbasDaDre, hrefDaDre, tituloDaDre } from "../_dre/abas";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,8 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
   const noHistorico = anos.includes(ano);
   const href = (e: string, a: number, p: string, prev = comPrevisoes) =>
     `/relatorios/regional-historico?empresa=${e}&ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}`;
-  const titulo = noHistorico ? `Resultado por regional do histórico ${periodo.trimestre ? `${periodo.trimestre}T ` : ""}${ano}` : "Resultado por regional do histórico";
+  const titulo = tituloDaDre(noHistorico ? ano : null, periodo.trimestre);
+  const filtrosDaDre = { ano, periodo: periodo.slug, previsoes: comPrevisoes };
 
   return (
     <div className="space-y-6">
@@ -70,6 +72,7 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
         description="A DRE regional da planilha refeita dos lançamentos do histórico: o faturamento e o custo pela divisão de cada job, o imposto teórico com o benefício do ISS e do PERSE, e o TD pelo percentual do ano. Só leitura."
         icon={MapPinned}
       />
+      <AbasDaDre aba="regional" detalhe="resultado" filtros={filtrosDaDre} />
 
       {!somas ? (
         <Aviso>Não foi possível ler o histórico agora. Tente de novo em instantes.</Aviso>
@@ -84,6 +87,10 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
         <>
           <Filtros>
             <Filtro rotulo="Empresa">
+              {/* Todas: as empresas lado a lado, na consolidada por regional (DRE › Por regional). */}
+              <Opcao href={hrefDaDre("/relatorios/consolidada-regional-historico", filtrosDaDre)} ativa={false}>
+                Todas
+              </Opcao>
               {EMPRESAS.map((e) => (
                 <Opcao key={e.slug} href={href(e.slug, noHistorico ? ano : anos[anos.length - 1], periodo.slug)} ativa={e.slug === slug}>
                   {e.empresa}

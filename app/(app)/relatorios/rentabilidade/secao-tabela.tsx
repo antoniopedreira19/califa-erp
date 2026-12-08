@@ -17,6 +17,8 @@ type TotalBases = {
   /** Save a consumir somado (decisão 103) — entra no faturamento da
    *  linha de total, não no Result. Op. */
   saveAConsumir: number;
+  /** Honorários somados (08/12/2026). */
+  honorarios: number;
 };
 
 interface Props {
@@ -33,6 +35,8 @@ interface Props {
   } | null;
   anoB: number | null;
   anoA: number;
+  /** Mostra de onde vem cada job (sistema ou histórico): só quem vê o histórico. */
+  mostrarOrigem: boolean;
 }
 
 export function SecaoTabela({
@@ -42,6 +46,7 @@ export function SecaoTabela({
   gruposB,
   anoA,
   anoB,
+  mostrarOrigem,
 }: Props) {
   const { modo } = useModo();
 
@@ -66,6 +71,7 @@ export function SecaoTabela({
       modo={modo}
       grupos={grupos}
       totalBases={totalBases}
+      mostrarOrigem={mostrarOrigem}
     />
   );
 }

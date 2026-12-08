@@ -92,7 +92,7 @@ export default function ProjetosProprietariosPage({ searchParams }: Props) {
     <PaginaDoFechamento
       searchParams={searchParams}
       caminho="/relatorios/projetos-historico"
-      titulo="Projetos proprietários do histórico"
+      detalhe="projetos"
       descricao="A Copa e os projetos da CCH: faturamento, imposto, custo, benefício e a divisão de cada trimestre."
       icone={FolderKanban}
       conteudo={({ resultado }) => ({

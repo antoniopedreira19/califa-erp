@@ -26,8 +26,27 @@ export interface BasesAgregadas {
    *  faturamento que a tela mostra, mas não no Result. Op nem no Rent % —
    *  não é receita de job nenhum até alguém consumir. */
   saveAConsumir: number;
+  /** Os honorários dos jobs (08/12/2026): no sistema, os orçados; no
+   *  histórico, o FEE LÍQUIDO da planilha. Job sem honorário conta zero. */
+  honorarios: number;
   resultadoOperacional: number | null;
   resultadoGeral: number | null;
+}
+
+/**
+ * A rentabilidade sem honorários (08/12/2026): o resultado menos os
+ * honorários, o que o job rende só nas linhas (negociação, margem de
+ * fornecedor). Sem resultado, sem rentabilidade; o % é sobre o faturamento
+ * dos jobs, como o Rent %.
+ */
+export function rentabilidadeSemHonorarios(bases: {
+  faturamento: number;
+  honorarios: number;
+  resultadoOperacional: number | null;
+}): { valor: number | null; pct: number | null } {
+  if (bases.resultadoOperacional === null) return { valor: null, pct: null };
+  const valor = bases.resultadoOperacional - bases.honorarios;
+  return { valor, pct: bases.faturamento > 0 ? (valor / bases.faturamento) * 100 : null };
 }
 
 /** O faturamento que a tela mostra: o dos jobs mais o save a consumir.
@@ -128,6 +147,7 @@ export function agregarBases(
     (s, l) => s + saveAConsumirDaLinha(l, modo),
     0,
   );
+  const honorarios = linhas.reduce((s, l) => s + (l.honorarios_previstos ?? 0), 0);
 
   const { resultadoOperacional, resultadoGeral } = computarResultado({
     faturamento,
@@ -143,6 +163,7 @@ export function agregarBases(
     bv,
     saveAConsumir,
     resultadoSemCusto,
+    honorarios,
     resultadoOperacional,
     resultadoGeral,
   };

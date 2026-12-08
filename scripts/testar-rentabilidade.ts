@@ -39,6 +39,7 @@ const linha = (over: Partial<LinhaJobRentabilidade>): LinhaJobRentabilidade => (
   resultado_sem_custo: false,
   save_a_consumir_previsto: 0, save_a_consumir_realizado: 0,
   faturamento_previsto_bruto: 0, faturamento_realizado_bruto: 0,
+  honorarios_previstos: null, origem: "sistema",
   ...over,
 });
 

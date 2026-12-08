@@ -45,7 +45,7 @@ export default function FaturamentoPorServicoPage({ searchParams }: Props) {
     <PaginaDoFechamento
       searchParams={searchParams}
       caminho="/relatorios/servicos-historico"
-      titulo="Faturamento por serviço do histórico"
+      detalhe="servico"
       descricao="Faturamento, imposto sem o benefício, custo e resultado de Ativação/Conteúdo, Mídia, Always On e Fee, por regional."
       icone={Tags}
       conteudo={({ resultado }) => ({
