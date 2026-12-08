@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, Wallet, ListTree, CreditCard, FolderKanban, Scale, Car, History, type LucideIcon } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -11,6 +12,9 @@ export const dynamic = "force-dynamic";
 
 export default async function CadastrosFinanceiroPage() {
   const session = await requireSession();
+  if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
+    redirect("/home?reason=sem_permissao_financeira");
+  }
   const supabase = createClient();
 
   const podeCarregarHistorico = session.activeRole === "administrador" || session.activeRole === "financeiro";

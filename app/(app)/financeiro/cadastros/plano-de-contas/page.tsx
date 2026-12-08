@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { ListTree } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -10,6 +11,9 @@ export const dynamic = "force-dynamic";
 
 export default async function PlanoDeContasPage() {
   const session = await requireSession();
+  if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
+    redirect("/home?reason=sem_permissao_financeira");
+  }
   const supabase = createClient();
 
   const [tiposRes, subtiposRes, lancTipoRes, lancSubtipoRes] =
