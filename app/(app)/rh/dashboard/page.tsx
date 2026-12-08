@@ -31,6 +31,11 @@ const DonutComposicao = dynamicImport(
   { ssr: false, loading: () => <div className="h-60 w-full animate-pulse rounded-2xl bg-muted/50" /> },
 );
 
+const GraficoCusto = dynamicImport(
+  () => import("./grafico-custo").then((m) => m.GraficoCusto),
+  { ssr: false, loading: () => <div className="h-80 w-full animate-pulse rounded-xl bg-muted/50" /> },
+);
+
 export const dynamic = "force-dynamic";
 
 export default async function PeopleDashboardPage({
@@ -181,7 +186,11 @@ export default async function PeopleDashboardPage({
         </div>
       </div>
 
-      {/* Seções Custo e Diversidade entram nas Tasks 8-9. */}
+      <Secao titulo="CUSTO DA FOLHA">
+        <GraficoCusto linhas={dados.folha} />
+      </Secao>
+
+      {/* Seção Diversidade entra na Task 9. */}
     </div>
   );
 }
