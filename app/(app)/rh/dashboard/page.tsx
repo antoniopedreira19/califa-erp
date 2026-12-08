@@ -36,6 +36,11 @@ const GraficoCusto = dynamicImport(
   { ssr: false, loading: () => <div className="h-80 w-full animate-pulse rounded-xl bg-muted/50" /> },
 );
 
+const SecaoDiversidade = dynamicImport(
+  () => import("./secao-diversidade").then((m) => m.SecaoDiversidade),
+  { ssr: false, loading: () => <div className="h-96 w-full animate-pulse rounded-2xl bg-muted/50" /> },
+);
+
 export const dynamic = "force-dynamic";
 
 export default async function PeopleDashboardPage({
@@ -190,7 +195,7 @@ export default async function PeopleDashboardPage({
         <GraficoCusto linhas={dados.folha} />
       </Secao>
 
-      {/* Seção Diversidade entra na Task 9. */}
+      <SecaoDiversidade blocos={dados.diversidade} totalAtivos={dados.totalAtivosGlobal} />
     </div>
   );
 }
