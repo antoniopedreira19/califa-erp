@@ -95,7 +95,28 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-056 | DRE 3T · Custo da California com o Tipo "CO  3T 2026" | Omissão da planilha com prova | R$ 4.800,00 no lucro líquido da California | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
 | DIV-057 | Regional e Fechamento 3T · Trimestre do Tipo diferente do trimestre do job | Omissão da planilha com prova | R$ 1.872,85 no custo de SP e R$ 945,15 no do RJ (a receita da Agency foi corrigida em 30/11) | Caso de SP decidido e aplicado no sistema: vale o trimestre do job (4T); os outros seguem o Tipo |
 | DIV-058 | Regional e Fechamento 3T · Regional da CCH marcada só na coluna Reg | Omissão da planilha com prova | R$ 23.630,07 de custo fixo TD, R$ 1.056,90 de despesa administrativa e R$ 205,38 de imobilizado | Vale o sistema; aguarda a correção na planilha, por quem a mantém |
+| DIV-059 | NFs da Fin · PIS e COFINS da aba Faturamento sem seguir o item da nota | Omissão da planilha com prova | Três percentuais digitados linha a linha nas 284 notas desde 01/10 | Vale o item da nota (XML ou PDF); notas reemitidas em 30/11; o financeiro define o percentual de cada nota |
+| DIV-060 | NFs da Fin · Valor da NF errado na aba Faturamento | Omissão da planilha com prova | 6470 e 6471 trocadas entre si; R$ 0,99 na 6439; R$ 0,01 na 6504 | Vale a nota; o sistema seguiu o XML em 30/11; aguarda a correção na planilha |
+| DIV-061 | NFs da Fin · Emissão e vencimento em 2027 na aba Faturamento | Omissão da planilha com prova | Emissão da 6496, 6497, 6498 e 6501; vencimento da 6514 | Vale 2026, como na nota; aguarda a correção na planilha |
+| DIV-062 | NFs da Fin · Nota emitida duas vezes na prefeitura (6531 e 6532) | Pendência de conciliação | R$ 12.937,00 | O sistema tem só a 6532; o financeiro cancela uma das duas na prefeitura |
+| DIV-063 | NFs da Fin · Nota em dobro ou com número trocado no sistema | Erro do sistema | 6475 (R$ 535.000,00), 6481 × 6483, 6406, 6415, 6421 e 6445 | Cópias canceladas e reemitidas em 30/11 e 01/12; o item das notas de outubro espera o XML de outubro |
+| DIV-064 | NFs da Fin · Número da NF errado nas abas de conta | Omissão da planilha com prova | Linhas das contas BB e Santander citam outra nota; Fortaleza de setembro com a numeração antiga | Vale o número da nota; aguarda a correção na planilha |
+| DIV-065 | NFs da Fin · Previsão de recebimento diferente do valor da nota | Omissão da planilha com prova | R$ 10,00 na 6461, R$ 0,20 na 6315, R$ 1,58 na 6407 e R$ 0,01 na 6303 | Vale a nota; aguarda a correção na planilha |
+| DIV-066 | NFs da Fin · Valor do job diferente da soma das notas | Regra do sistema | R$ 0,01 no AMB-1014, R$ 6.213,50 no WAR-1003, a 6513 inteira no GOO-1008 e R$ 0,02 no ANI-1008 | Decididos pelo Tiago (30/11 e 01/12); a 6513 aguarda o GP dividir a nota entre dois jobs |
+| DIV-067 | NFs da Fin · Tomador da nota diferente do cliente da planilha | Regra do sistema | Sem valor: só o tomador | O sistema segue o tomador do XML; notas corrigidas em 30/11 e 01/12 |
+| DIV-068 | NFs da Fin · NF 58 da GoCrazy recebida com retenções que a planilha não prevê | Omissão da planilha com prova | R$ 49.948,53 de retenções (436.231,60 na nota, 386.283,07 no banco) | Vale o banco; baixa com retenções em 30/11; aguarda a correção na planilha |
 | DIV-069 | DRE 2T, 3T e 4T · Bloco de tributos de 30/10 da GoCrazy em dobro | Omissão da planilha com prova | 3T: R$ 227.461,78 no lucro líquido da California, R$ 58.354,44 no da CCH e R$ 46.256,32 no da Hitlab | Vale o sistema, sem a cópia; aguarda a correção na planilha, por quem a mantém |
+| DIV-070 | NFs da Fin · Um job da planilha e dois no sistema com o mesmo nome (Deezer - Sessions Pacubra) | Regra do sistema | R$ 1.290.498,32 lançados no DEE-1002 em 23/11 | Vale o DEE-1001; notas movidas em 30/11; falta dar nomes diferentes aos dois jobs no financeiro |
+| DIV-071 | NFs da Fin · Recebimento do "Sequencial Mídia 2T" da Ambev sem NF na aba Faturamento | Pendência de conciliação | R$ 136.416,00 e R$ 17.734,08 em 03/11 | Explicada pela Fin de 01/12 (NFs 5872 e 5873); nada a mudar no sistema |
+| DIV-072 | NFs da Fin · Reembolso de R$ 268,35 pago duas vezes (PP-01028) | Omissão da planilha com prova | R$ 268,35 no custo do job | Vale o sistema, que cobra a devolução; aguarda o financeiro confirmar |
+| DIV-073 | NFs da Fin · Job da planilha com outro nome no sistema (Ambev - Coffee Break 2 SP) | Regra do sistema | R$ 509,06 (NF 6474) | Registrada no AMB-1076 e no AMB-1056 em 01/12; falta ligar a chave da planilha ao AMB-1056 ou dar a ele o nome da planilha |
+| DIV-074 | NFs da Fin · Uma NF registrada em partes no sistema, com o mesmo número | Regra do sistema | Sem valor: a soma das partes é a nota (6222 e 6445) | Decidido pelo Tiago; somar as partes antes de comparar com a planilha ou o XML |
+| DIV-075 | NFs da Fin · Tomador tirado do PIX, sem XML (6267 e 6268) | Pendência de conciliação | Sem valor: só o tomador | Pelo PIX, com o OK do Tiago (01/12); confirmar com o XML de setembro |
+| DIV-076 | NFs da Fin · Notas da Nacional Gás sem job na Fin (6528, 6529 e 6530) | Omissão da planilha com prova | R$ 3.200,73 em três notas | Presas ao job da planilha (decisão 276); aguarda o financeiro abrir o job e a planilha pôr o nome |
+| DIV-077 | Conciliação de outubro · Carrinho do Trident lançado no job Boca Rosa na Fin | Omissão da planilha com prova | R$ 6.000,00 de custo no job errado | Vale o job da PP (HOU-1001); aguarda o financeiro trocar o job da linha |
+| DIV-078 | Conciliação de outubro · Tarifa bancária da Fin sem débito no extrato (30/10) | Omissão da planilha com prova | R$ 35,64 | No só DRE (01/12, Tiago); se o extrato não mostrar a cobrança, sai do DRE no relatório final |
+| DIV-079 | Conciliação de outubro · Rendimento lançado na conta corrente do BB, que entrou na aplicação | Omissão da planilha com prova | R$ 21,17 | No só DRE (01/12, Tiago); o financeiro lança o rendimento na aba da aplicação |
+| DIV-080 | Extrato · Saldo de setembro da Santander California acima do movimento na Fin de 29/11 | Omissão da planilha com prova | R$ 12.369,61 no saldo de 30/09 | Corrigido na Fin de 01/12; recarregar o 3T com ela é decisão do Tiago |
 | DIV-081 | Fechamento 2025 · Gastos fixos da Hitlab no 2T, 3T e 4T | Omissão da planilha com prova | R$ 181.302,45 a menos de gastos fixos no ano (lucro da Hitlab maior na consolidada) | Vale o sistema (a DRE HIT); aguarda a correção na planilha, por quem a mantém |
 
 ---
@@ -869,6 +890,34 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **O que é:** um job já faturado que a produção ainda não abriu.
 - **Sistema:** registradas em 01/12 como NF presa ao job da planilha (decisão 276), com o nome provisório "Nacional Gás - Expositores 4T 2026" (regional NO). Quando o financeiro abrir o job e escolher esse nome na sugestão, as notas e os títulos passam para ele sozinhos. Se o job for aberto sem escolher a sugestão, as notas ficam avulsas, e hoje não há como ligá-las depois.
 - **Para zerar na planilha:** pôr o nome do job na coluna de jobs das três linhas.
+
+### DIV-077 · Carrinho do Trident lançado no job Boca Rosa na Fin
+
+- **Na Fin de 29/11:** a linha 56233 da Santander California (01/10, R$ 6.000,00, "PP01170 - Carrinho de Trident") está no job Boca Rosa Festa Debut 4T 2026.
+- **Sistema:** a PP-01170 (carrinho, R$ 6.000,00) é do job HOU-1001 (Trident Festa Debut), criada pelo GP em 12/11. Aprovada e baixada pelo histórico em 01/12, na data do PIX, ligada à linha.
+- **Qual vale:** o job da PP, que tem a NF do fornecedor. O custo de R$ 6.000,00 sai do Boca Rosa e vai para o Trident na rentabilidade.
+- **Para zerar:** o financeiro troca o job da linha na Fin.
+
+### DIV-078 · Tarifa bancária da Fin sem débito no extrato (30/10)
+
+- **Na Fin de 29/11:** a linha 58202 da Santander California lança R$ 35,64 de tarifas bancárias em 30/10.
+- **No extrato:** não há débito de tarifa nesse valor em outubro nem até 30/11. As outras tarifas de outubro da Fin já estavam no só DRE pelo mesmo motivo.
+- **Sistema:** a linha foi para o só DRE (01/12, Tiago): conta no resultado e não no saldo. O dia 30/10 fecha com o banco.
+- **Para zerar:** se o extrato de novembro mostrar a cobrança depois, a divergência se resolve sozinha. Se não mostrar, é erro da planilha, e a tarifa sai do DRE no relatório final.
+
+### DIV-079 · Rendimento lançado na conta corrente do BB, que entrou na aplicação
+
+- **Na Fin de 29/11:** a linha 44266 do BB California lança R$ 21,17 de rendimento de aplicação em 31/10, na conta corrente.
+- **No extrato:** o BB California não tem esse crédito em outubro nem em novembro. O rendimento é da aplicação (BB Rende Fácil California), que está no sistema sem extrato.
+- **Sistema:** a linha foi para o só DRE (01/12, Tiago): o rendimento fica no resultado, e o saldo do BB fecha outubro com o banco.
+- **Para zerar:** o financeiro lança o rendimento na aba da aplicação. Quando a aplicação tiver extrato no sistema, o rendimento vai para ela.
+
+### DIV-080 · Saldo de setembro da Santander California acima do movimento na Fin de 29/11 (corrigido na de 01/12)
+
+- **Na Fin de 29/11:** o saldo da Santander California em 30/09 é R$ 27.017,74, mas o saldo de agosto (R$ 80.344,83) mais o movimento de setembro da mesma aba (−R$ 65.696,70) dá R$ 14.648,13, R$ 12.369,61 a menos. A causa são as linhas 54969 (R$ 1.906,60) e 54970 (R$ 10.463,01), de 08/09, tipo DC 3T 2026: têm débito e a célula de Saldo vazia, e o saldo corrido as pula. O erro segue em outubro (R$ 426.598,84 contra R$ 414.229,23).
+- **No banco:** a ContaMax California fecha exatamente no saldo pelo movimento, e a conta corrente começa a véspera do início zerada.
+- **Sistema:** soma as linhas, não a célula do saldo. Vale R$ 14.648,13 em 30/09 e R$ 414.229,23 em 02/11.
+- **Na Fin de 01/12:** já corrigido. A coluna Saldo bate com a soma das linhas em setembro (R$ 14.648,13), outubro (R$ 414.229,23) e novembro (R$ 507.164,85). A linha 54970 ganhou a fórmula, e a 54969 mudou de conteúdo e valor, com o mesmo total no mês. Recarregar o 3T com a Fin de 01/12 é decisão do Tiago.
 
 ## Como refazer a conferência
 
