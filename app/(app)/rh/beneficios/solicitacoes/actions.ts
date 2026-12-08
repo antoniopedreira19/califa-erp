@@ -44,22 +44,26 @@ function assertRh(role: string): ActionResult | null {
 // Schemas Zod
 // ---------------------------------------------------------------------------
 
-const dependenteExistenteSchema = z.object({
-  dependente_id: z.string().uuid(),
-});
+const dependenteExistenteSchema = z
+  .object({
+    dependente_id: z.string().uuid(),
+  })
+  .strict();
 
-const dependenteNovoSchema = z.object({
-  nome: z.string().min(2, "Nome do dependente é obrigatório."),
-  cpf: z
-    .string()
-    .length(11, "CPF deve ter 11 dígitos.")
-    .refine(isValidCpf, "CPF inválido."),
-  data_nascimento: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Data de nascimento inválida."),
-  parentesco: z.string().min(1, "Parentesco é obrigatório."),
-  observacao: z.string().optional(),
-});
+const dependenteNovoSchema = z
+  .object({
+    nome: z.string().min(2, "Nome do dependente é obrigatório."),
+    cpf: z
+      .string()
+      .length(11, "CPF deve ter 11 dígitos.")
+      .refine(isValidCpf, "CPF inválido."),
+    data_nascimento: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Data de nascimento inválida."),
+    parentesco: z.string().min(1, "Parentesco é obrigatório."),
+    observacao: z.string().optional(),
+  })
+  .strict();
 
 const solicitarBeneficioSchema = z.object({
   beneficio_id: z.string().uuid("ID do benefício inválido."),
