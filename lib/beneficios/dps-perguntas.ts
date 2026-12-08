@@ -1,0 +1,30 @@
+// Fonte: PDF SulAmérica "Declaração Pessoal de Saúde" — Quadro I e Continuação.
+// 25 perguntas verbatim; índice 0 corresponde à pergunta q1.
+
+export const DPS_PERGUNTAS: readonly string[] = [
+  "Doença cardiovascular, como pressão alta, angina, infarto, arritmia ou outra?",
+  "Doença do aparelho circulatório como: varizes, insuficiência arterial ou venosa, linfagite, hemorroida, aneurisma, trombose ou outra?",
+  "Doença endocrinológica como: diabetes, doenças da tireoide ou outra?",
+  "Doença digestiva como: gastrite, úlcera, doença de Crohn, diverticulite ou outra?",
+  "Alguma hérnia como: inguinal, umbilical ou outro tipo?",
+  "Doença urológica como: insuficiência renal, problema na próstata, incontinência urinária, cálculos ou outra?",
+  "Algum problema dos ossos, articulações ou coluna (hérnia de disco, escoliose, osteoporose, artrite, artrose ou outro)? Informar tipo, local e demais detalhes no quadro descritivo.",
+  "Doença do sangue ou autoimune como: anemias, leucemia, linfoma, lúpus, artrite reumatoide, psoríase etc.?",
+  "Doença pulmonar como: Asma, Bronquite, Enfisema, Atelectasia ou outras?",
+  "Doença do ouvido, nariz ou garganta (surdez, desvio de septo, sinusite ou outra)?",
+  "Alguma doença nos olhos como: glaucoma, miopia, estrabismo, ceratocone, catarata ou outra?",
+  "Possui alguma doença ou deformidade hereditária ou congênita?",
+  "Tem alguma doença infectocontagiosa (AIDS / HIV, Hepatite, Tuberculose, Malária, Chagas ou outra)?",
+  "Algum tipo de câncer, neoplasia ou tumor benigno ou maligno?",
+  "Alguma doença neurológica como: epilepsia, Alzheimer, mal de Parkinson, paralisia cerebral, etc.?",
+  "Algum problema psiquiátrico (depressão, esquizofrenia, retardo mental, psicose, esclerose múltipla ou outra)?",
+  "Alguma doença do fígado como: cirrose, hepatite ou outra?",
+  "Possui algum tipo de sequela, dano ou deficiência psicomotora, de órgão ou membro decorrente de doença que saiba ser portador?",
+  "Alguma doença da mama, útero ou ovário (nódulo, cisto, mioma, endometriose ou outra)?",
+  "Está realizando algum tratamento médico?",
+  "É portador de algum transplante (rim, fígado, medula ou algum outro)? ou há a necessidade de realizar algum transplante?",
+  "Possui alguma prótese ou órtese (placa, parafuso, stent, válvula, marca-passo, prótese mamária ou outra)?",
+  "Faz quimioterapia, radioterapia, hemodiálise ou transfusão de sangue? Ou há a necessidade de realizar algum desses citados?",
+  "Possui algum transtorno na face como: desalinhamento da arcada dentária, oclusão dentária, dificuldade de mastigação? ou usa aparelho ortodôntico?",
+  "Possui alguma doença ou transtorno não relacionado acima?",
+] as const;

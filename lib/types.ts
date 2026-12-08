@@ -7620,3 +7620,59 @@ export interface SolicitacaoBeneficioCompleta extends SolicitacaoBeneficio {
     origem: "existente" | "novo";
   }>;
 }
+
+// ============================================================================
+// DPS SULAMERICA (migration 20261208000002_dps_sulamerica)
+// ============================================================================
+
+/** 'S' = sim, 'N' = não — resposta a cada pergunta da DPS. */
+export type DpsResposta = "S" | "N";
+
+/**
+ * Respostas às 25 perguntas da DPS.
+ * Shape prático: { q1: 'N', q2: 'S', ..., q25: 'N' }
+ */
+export type DpsRespostas = Record<`q${number}`, DpsResposta>;
+
+/**
+ * Detalhamento livre das perguntas respondidas com 'S'.
+ * Shape prático: { q2: "varizes nas pernas desde 2020" }
+ * Apenas chaves com resposta 'S' precisam estar presentes.
+ */
+export type DpsDetalhes = Record<`q${number}`, string>;
+
+/** Payload enviado pelo cliente ao server ao salvar a DPS de uma pessoa. */
+export type DpsPessoaPayload = {
+  pessoa_tipo: "titular" | "dependente";
+  /** Índice no array de dependentes do payload da solicitação; null para o titular. */
+  sbd_index: number | null;
+  altura_cm: number;
+  peso_kg: number;
+  respondeu_tudo_nao: boolean;
+  respostas: DpsRespostas;
+  detalhes: DpsDetalhes;
+  veracidade_aceita: boolean;
+};
+
+/** Shape devolvido pelo server para a UI de detalhe da DPS de uma pessoa. */
+export type DpsPessoa = {
+  pessoa_tipo: "titular" | "dependente";
+  pessoa_nome: string;
+  altura_cm: number;
+  peso_kg: number;
+  imc: number;
+  respondeu_tudo_nao: boolean;
+  respostas: DpsRespostas;
+  detalhes: DpsDetalhes;
+  veracidade_aceita: boolean;
+  /** ISO 8601 — data/hora em que a declaração foi assinada. */
+  declarada_em: string;
+};
+
+/**
+ * Benefício com flag de exigência de DPS.
+ * Estende `Beneficio` apenas com `exige_dps`.
+ */
+export interface BeneficioComExigeDps extends Beneficio {
+  exige_dps: boolean;
+}
