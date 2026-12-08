@@ -108,8 +108,8 @@ export async function GET(request: Request) {
 
   const { data: freelancers, error } = await query.returns<FreelancerComStatus[]>();
   if (error) {
-    console.error("[freelancers.export]", error.message);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[freelancers.export]", error);
+    return NextResponse.json({ error: "Erro ao exportar freelancers." }, { status: 500 });
   }
 
   // Monta XLSX

@@ -94,7 +94,8 @@ export async function POST(
     .select("id");
 
   if (updErr) {
-    return NextResponse.json({ error: updErr.message }, { status: 500 });
+    console.error("[distrato.gerar-minuta] update falhou", updErr);
+    return NextResponse.json({ error: "Erro ao salvar a minuta de distrato." }, { status: 500 });
   }
 
   if (!atualizados || atualizados.length === 0) {
