@@ -1,0 +1,322 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { carregarRegionalDominantePorColaborador } from "@/lib/ferias/alocacao-dominante";
+import { carregarEmpresaDominantePorColaborador } from "@/lib/rh/empresa-dominante";
+import {
+  agregarMovimentoMensal,
+  agregarComposicao,
+  agregarDiversidade,
+  reconstruirHeadcountAtivoAoFimDe,
+  calcularTurnoverAnualizado,
+  type ColaboradorMinimo,
+  type MovimentoMensal,
+  type ComposicaoItem,
+  type DiversidadeBloco,
+} from "@/lib/rh/dashboard-agregacoes";
+import {
+  agregarFolhaMensal,
+  aplicarAjusteBeneficios,
+  totalDoMes,
+  type FolhaBrutaLinhaEntrada,
+  type FolhaLinhaMensal,
+  type TipoFolha,
+} from "@/lib/rh/dashboard-folha";
+
+export type DashboardKPIs = {
+  headcountAtivo: { atual: number; delta: number };
+  contratacoesMes: { atual: number; ytd: number };
+  rescisoesMes: { atual: number; ytd: number };
+  turnoverAnualizado: number;
+  folhaBrutaMes: { atual: number; delta: number };
+  folhaLiquidaMes: { atual: number; delta: number };
+};
+
+export type DashboardDados = {
+  kpis: DashboardKPIs;
+  movimento: MovimentoMensal[];
+  composicao: {
+    porEmpresa: ComposicaoItem[];
+    porRegional: ComposicaoItem[];
+    porArea: ComposicaoItem[];
+  };
+  folha: FolhaLinhaMensal[];
+  diversidade: DiversidadeBloco[];
+  empresas: Array<{ id: string; nome: string }>;
+  ano: number;
+  anoCorrente: number;
+  mesCorrente: number;
+  empresaFiltrada: string | null;
+  totalAtivosGlobal: number;
+};
+
+const TIPOS_FOLHA_ACEITOS = [
+  "salario",
+  "ferias",
+  "decimo_terceiro_1a_parcela",
+  "decimo_terceiro_2a_parcela",
+  "decimo_terceiro_adiantamento",
+  "rescisao",
+];
+
+function hojeIsoSaoPaulo(): string {
+  const agora = new Date();
+  const saoPauloFmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  return saoPauloFmt.format(agora);
+}
+
+export async function carregarDashboard(
+  supabase: SupabaseClient,
+  tenantId: string,
+  ano: number,
+  empresaFiltrada: string | null,
+): Promise<DashboardDados> {
+  const hojeIso = hojeIsoSaoPaulo();
+  const anoCorrente = Number(hojeIso.slice(0, 4));
+  const mesCorrente = Number(hojeIso.slice(5, 7));
+
+  const [
+    colaboradoresRes,
+    rescisoesRes,
+    folhasRes,
+    ajusteBeneficiosRes,
+    empresasRes,
+    regionaisRes,
+    empresaPorColab,
+    regionalPorColab,
+  ] = await Promise.all([
+    supabase
+      .from("colaboradores")
+      .select(
+        "id, status, data_admissao, data_encerramento, area, genero_identidade, etnia, orientacao_sexual, pcd, possui_filhos",
+      )
+      .eq("tenant_id", tenantId),
+    supabase
+      .from("rescisoes")
+      .select("colaborador_id, data_rescisao")
+      .eq("tenant_id", tenantId)
+      .gte("data_rescisao", `${ano}-01-01`)
+      .lt("data_rescisao", `${ano + 1}-01-01`),
+    supabase
+      .from("folhas_pagamento")
+      .select(
+        "colaborador_id, competencia_ano, competencia_mes, tipo, salario_base, desconto_beneficios",
+      )
+      .eq("tenant_id", tenantId)
+      .eq("competencia_ano", ano)
+      .in("status", ["enviada", "aprovada", "paga"])
+      .in("tipo", TIPOS_FOLHA_ACEITOS),
+    supabase
+      .from("vw_dre_despesa_pessoal_ajustada_mensal")
+      .select("ano, mes, valor_dre_pessoal_ajuste")
+      .eq("ano", ano),
+    supabase
+      .from("empresas")
+      .select("id, razao_social, nome_fantasia, ativo")
+      .eq("tenant_id", tenantId)
+      .eq("ativo", true),
+    supabase
+      .from("regionais")
+      .select("id, nome")
+      .eq("tenant_id", tenantId)
+      .eq("ativo", true),
+    carregarEmpresaDominantePorColaborador(supabase, tenantId),
+    carregarRegionalDominantePorColaborador(supabase, tenantId),
+  ]);
+
+  if (colaboradoresRes.error) throw colaboradoresRes.error;
+  if (rescisoesRes.error) throw rescisoesRes.error;
+  if (folhasRes.error) throw folhasRes.error;
+  if (empresasRes.error) throw empresasRes.error;
+  if (regionaisRes.error) throw regionaisRes.error;
+  // vw_dre pode falhar se a view não existir num tenant; não bloqueia o dashboard
+  const ajusteBeneficios = ajusteBeneficiosRes.error ? [] : (ajusteBeneficiosRes.data ?? []);
+
+  const colaboradoresRaw = (colaboradoresRes.data ?? []) as Array<{
+    id: string;
+    status: "ativo" | "inativo";
+    data_admissao: string;
+    data_encerramento: string | null;
+    area: string | null;
+    genero_identidade: string | null;
+    etnia: string | null;
+    orientacao_sexual: string | null;
+    pcd: string | null;
+    possui_filhos: boolean | null;
+  }>;
+
+  // anexa empresa/regional dominantes a cada colaborador
+  const colaboradores: ColaboradorMinimo[] = colaboradoresRaw.map((c) => {
+    const empresa = empresaPorColab.get(c.id) ?? null;
+    const regional = regionalPorColab.get(c.id) ?? null;
+    return {
+      ...c,
+      empresa_id: empresa?.id ?? null,
+      regional_id: regional?.id ?? null,
+    };
+  });
+
+  const ativos = colaboradores.filter((c) => c.status === "ativo");
+
+  // labels de empresa/regional
+  const labelsEmpresas = new Map<string, string>();
+  for (const e of empresasRes.data ?? []) {
+    labelsEmpresas.set(
+      e.id,
+      (e.nome_fantasia as string | null)?.trim() || (e.razao_social as string).trim() || "—",
+    );
+  }
+  const labelsRegionais = new Map<string, string>();
+  for (const r of regionaisRes.data ?? []) {
+    labelsRegionais.set(r.id, (r.nome as string).trim() || "—");
+  }
+
+  // Rescisões com empresa_id dominante do colaborador
+  const rescisoesRaw = (rescisoesRes.data ?? []) as Array<{
+    colaborador_id: string;
+    data_rescisao: string;
+  }>;
+  const rescisoes = rescisoesRaw.map((r) => ({
+    ...r,
+    empresa_id: empresaPorColab.get(r.colaborador_id)?.id ?? null,
+  }));
+
+  // Folha: linhas com empresa_id dominante do colaborador
+  const folhasRaw = (folhasRes.data ?? []) as Array<{
+    colaborador_id: string;
+    competencia_ano: number;
+    competencia_mes: number;
+    tipo: string;
+    salario_base: number | string;
+    desconto_beneficios: number | string;
+  }>;
+  const folhasEntrada: FolhaBrutaLinhaEntrada[] = folhasRaw.map((f) => ({
+    competencia_ano: f.competencia_ano,
+    competencia_mes: f.competencia_mes,
+    tipo: f.tipo,
+    salario_base: Number(f.salario_base),
+    desconto_beneficios: Number(f.desconto_beneficios),
+    colaborador_empresa_id: empresaPorColab.get(f.colaborador_id)?.id ?? null,
+  }));
+
+  const folhaAgregada = agregarFolhaMensal(folhasEntrada, ano, empresaFiltrada);
+  const ajustesTyped = (ajusteBeneficios as Array<{
+    ano: number;
+    mes: number;
+    valor_dre_pessoal_ajuste: number | string;
+  }>).map((a) => ({
+    ano: a.ano,
+    mes: a.mes,
+    valor_dre_pessoal_ajuste: Number(a.valor_dre_pessoal_ajuste),
+  }));
+  // Ajuste de benefícios é tenant-wide (não tem corte por empresa); só
+  // aplicamos quando não há filtro de empresa, pra não inflar o bruto de
+  // uma única empresa com o ajuste de todas. No V1 isso é aceitável.
+  const folha = empresaFiltrada
+    ? folhaAgregada
+    : aplicarAjusteBeneficios(folhaAgregada, ajustesTyped);
+
+  // KPIs
+  const todosTipos: Set<TipoFolha> = new Set([
+    "salario",
+    "ferias",
+    "decimo_terceiro",
+    "rescisao",
+  ]);
+  const folhaMesAtual = totalDoMes(folha, mesCorrente, todosTipos);
+  const folhaMesAnterior =
+    mesCorrente === 1 ? { bruto: 0, liquido: 0 } : totalDoMes(folha, mesCorrente - 1, todosTipos);
+
+  const movimento = agregarMovimentoMensal({
+    ano,
+    colaboradores,
+    rescisoes,
+    empresaFiltrada,
+  });
+
+  const headcountFimDoMesAtual = reconstruirHeadcountAtivoAoFimDe(
+    `${anoCorrente}-${String(mesCorrente).padStart(2, "0")}-${String(
+      new Date(anoCorrente, mesCorrente, 0).getDate(),
+    ).padStart(2, "0")}`,
+    colaboradores,
+    empresaFiltrada,
+  );
+  const mesAntesAtual = mesCorrente === 1 ? 12 : mesCorrente - 1;
+  const anoAntesAtual = mesCorrente === 1 ? anoCorrente - 1 : anoCorrente;
+  const headcountFimMesAnterior = reconstruirHeadcountAtivoAoFimDe(
+    `${anoAntesAtual}-${String(mesAntesAtual).padStart(2, "0")}-${String(
+      new Date(anoAntesAtual, mesAntesAtual, 0).getDate(),
+    ).padStart(2, "0")}`,
+    colaboradores,
+    empresaFiltrada,
+  );
+
+  const idxMesCorrente = mesCorrente - 1;
+  const contratacoesMesAtual =
+    anoCorrente === ano ? movimento[idxMesCorrente]?.contratacoes ?? 0 : 0;
+  const rescisoesMesAtual = anoCorrente === ano ? movimento[idxMesCorrente]?.rescisoes ?? 0 : 0;
+  const contratacoesYtd =
+    anoCorrente === ano
+      ? movimento.slice(0, mesCorrente).reduce((s, m) => s + m.contratacoes, 0)
+      : movimento.reduce((s, m) => s + m.contratacoes, 0);
+  const rescisoesYtd =
+    anoCorrente === ano
+      ? movimento.slice(0, mesCorrente).reduce((s, m) => s + m.rescisoes, 0)
+      : movimento.reduce((s, m) => s + m.rescisoes, 0);
+
+  const turnover = calcularTurnoverAnualizado({
+    ano,
+    hojeIso,
+    colaboradores,
+    rescisoes,
+    empresaFiltrada,
+  });
+
+  const kpis: DashboardKPIs = {
+    headcountAtivo: {
+      atual: headcountFimDoMesAtual,
+      delta: headcountFimDoMesAtual - headcountFimMesAnterior,
+    },
+    contratacoesMes: { atual: contratacoesMesAtual, ytd: contratacoesYtd },
+    rescisoesMes: { atual: rescisoesMesAtual, ytd: rescisoesYtd },
+    turnoverAnualizado: turnover,
+    folhaBrutaMes: {
+      atual: folhaMesAtual.bruto,
+      delta: folhaMesAtual.bruto - folhaMesAnterior.bruto,
+    },
+    folhaLiquidaMes: {
+      atual: folhaMesAtual.liquido,
+      delta: folhaMesAtual.liquido - folhaMesAnterior.liquido,
+    },
+  };
+
+  const composicao = agregarComposicao(
+    ativos,
+    { empresas: labelsEmpresas, regionais: labelsRegionais },
+    empresaFiltrada,
+  );
+
+  // Diversidade: sempre global (não filtra por empresa). Usa TODOS os ativos.
+  const diversidade = agregarDiversidade(ativos);
+
+  const empresas = Array.from(labelsEmpresas.entries())
+    .map(([id, nome]) => ({ id, nome }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  return {
+    kpis,
+    movimento,
+    composicao,
+    folha,
+    diversidade,
+    empresas,
+    ano,
+    anoCorrente,
+    mesCorrente,
+    empresaFiltrada,
+    totalAtivosGlobal: ativos.length,
+  };
+}
