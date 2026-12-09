@@ -62,6 +62,12 @@ import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import type { LiberacaoPagamentosAtrasados } from "@/lib/pagamentos-atrasados";
 import { SeloAtrasadoNaLista, SeloCartaoNaLista } from "@/app/(app)/_pagamentos-atrasados/componentes";
 import { usePublicarContagemPorEmpresa } from "@/components/ui/contagem-nos-seletores";
+import {
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 /** Decisão 257: a Planilha Interna do job em leitura, com a linha da PP em
  *  destaque — o mesmo pop-up da abertura. Carregado só quando abre: a
@@ -877,6 +883,22 @@ export function PedidosCompraList({
     [filtrados],
   );
 
+  // Paginação (09/12/2026): corta só as linhas da tabela. Contagens dos
+  // chips, "marcar todas" e a fila da aprovação seguem sobre a lista
+  // filtrada inteira. Filtro, busca, regional, títulos das colunas ou a
+  // troca do "Por página" voltam para a página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const ordenadas = React.useMemo(() => [...urgentes, ...demais], [urgentes, demais]);
+  const paginacao = usePaginacao(
+    ordenadas.length,
+    porPagina,
+    JSON.stringify([filtro, regionaisFiltro, busca.trim().toLowerCase(), colunas.emTexto, porPagina]),
+  );
+  const daPagina = React.useMemo(
+    () => ordenadas.slice(paginacao.inicio, paginacao.fim),
+    [ordenadas, paginacao.inicio, paginacao.fim],
+  );
+
   const regionaisOrdenadas = React.useMemo(
     () => [...regionais].filter((r) => r.ativo).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
     [regionais],
@@ -1128,11 +1150,16 @@ export function PedidosCompraList({
                 </td>
               </tr>
             )}
-            {[...urgentes, ...demais].map((r, i) => (
+            {daPagina.map((r, iNaPagina) => {
+              // Posição na lista inteira: as faixas Urgentes / Demais PPs
+              // seguem a ordem global, não a da página (09/12/2026).
+              const i = paginacao.inicio + iNaPagina;
+              return (
               <React.Fragment key={r.id}>
               {/* A seção das urgentes: o título faz o papel do selo, que
-                  saiu da linha (16/11/2026). */}
-              {i === 0 && urgentes.length > 0 && (
+                  saiu da linha (16/11/2026). Numa página que começa no
+                  meio das urgentes, a faixa abre a página de novo. */}
+              {iNaPagina === 0 && i < urgentes.length && (
                 <tr className="border-b border-border bg-california-red/[0.07]">
                   <td
                     colSpan={totalColunas}
@@ -1360,10 +1387,24 @@ export function PedidosCompraList({
                 />
               )}
               </React.Fragment>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
+
+      <PaginacaoDaLista
+        total={ordenadas.length}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="PP"
+        plural="PPs"
+      />
 
       {/* Sticky da aprovação em lote. Só aparece na aba "Em avaliação" e
           com pelo menos uma PP marcada. "Seguir para aprovação" abre a

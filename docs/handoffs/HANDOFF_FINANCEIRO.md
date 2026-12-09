@@ -9845,3 +9845,14 @@ Com 700+ títulos a lista virava rolagem infinita. A aba **Títulos a Pagar** ga
 - Empresa, status, origem, busca, período "Pago em", filtro de coluna ou a troca do "Por página" voltam para a página 1. Se a lista encolher (baixa dada), a página fica presa à última que existe.
 - A caixa de marcar vazia ficou clara (55%) só nesta lista; a desligada desce para 20% para não se confundir com ela. A caixa é compartilhada (`components/financeiro/baixa-em-lote.tsx`) e não foi mexida: as outras telas seguem como eram.
 - **Pendente:** a linha **Total** do rodapé soma só a página exibida. Ela é calculada dentro de `components/financeiro/planilha-de-titulos/planilha.tsx` (compartilhado com Conciliação, Contas a Receber e Impostos); somar todos os filtrados pede uma prop opcional ali, ainda não combinada.
+
+## ⚠️ Nota de 2026-12-09 — Paginação levada a PPs, Notas fiscais e Títulos a Receber
+
+A paginação de Títulos a Pagar (25, 50, 75, 100 por página; padrão 50) foi para mais quatro listas. O componente saiu de `contas-a-pagar/` para `components/financeiro/paginacao-da-lista.tsx`, e as cinco listas usam o mesmo.
+
+- **Contas a Pagar → PPs:** pagina a lista inteira, urgentes primeiro. A faixa **Urgentes · N** abre a página que começa no meio delas, e **Demais PPs** aparece só na página em que elas terminam. Contagens dos chips, "marcar todas" e a fila da aprovação seguem sobre todas as filtradas.
+- **Notas fiscais → Tomadas e Emitidas:** o "Mostrar mais 200" (`MaisLinhas` / `useLimiteDeLinhas`, apagados de `notas-fiscais/comum.tsx`) virou paginação, nas visões Notas e Impostos. O total do pé da visão Impostos, o resumo e o Exportar Excel seguem somando todas as notas do filtro.
+- **Contas a Receber → Títulos a Receber:** como Títulos a Pagar. Chips, seleção e "marcar todos" do lote seguem sobre todos os filtrados.
+- **Correção no hook `usePaginacao`** (vale também para Títulos a Pagar): voltar a um filtro já usado trazia de volta a página em que se estava nele. Agora qualquer troca de filtro leva à página 1.
+- **Pendente, igual a Títulos a Pagar:** em Títulos a Receber a linha **Total** da planilha soma só a página exibida (`planilha-de-titulos/planilha.tsx`).
+- Ficaram de fora, por agruparem as linhas (falta decidir se a página conta grupos ou linhas): Faturamento, People, Recorrentes, Abertura de job, Conciliação e Mútuos.

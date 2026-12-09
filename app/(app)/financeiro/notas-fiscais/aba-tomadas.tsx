@@ -36,7 +36,13 @@ import {
   type SituacaoDaTomada,
   type SituacaoDoPagamento,
 } from "./dados";
-import { BotaoExportar, CelulaDoCnpj, Divisoria, FiltrosDasNotas, ResumoItem, Selo, StatusChip, dataBR, moeda, semAcento, MaisLinhas, useLimiteDeLinhas } from "./comum";
+import { BotaoExportar, CelulaDoCnpj, Divisoria, FiltrosDasNotas, ResumoItem, Selo, StatusChip, dataBR, moeda, semAcento } from "./comum";
+import {
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 import { NotaTomadaDrawer } from "./nota-tomada-drawer";
 import { NavegadorDePeriodo, janelaInicial, naJanela, type Janela } from "./navegacao";
 import { AlternarVisao, FECHO, IMPOSTOS_DAS_TOMADAS, TabelaDosImpostos, impostosDaTomada } from "./impostos";
@@ -206,7 +212,11 @@ export function AbaTomadas({ dados, cnpjs, hoje }: { dados: DadosDasTomadas; cnp
   const doTopo = React.useMemo(() => daOrigem.filter(passaNoFiltro), [daOrigem, passaNoFiltro]);
   const colunas = useFiltrosDeColuna(doTopo, COLUNAS, { guardarEm: "notas-fiscais-tomadas", contexto: `${janela.gran}${janela.ref}` });
   const visiveis = colunas.visiveis;
-  const corte = useLimiteDeLinhas(`${visao}|${visiveis.length}|${visiveis[0]?.id ?? ""}|${visiveis[visiveis.length - 1]?.id ?? ""}`);
+  // Paginação (09/12/2026): no lugar do "Mostrar mais 200". Totais, busca e
+  // exportação seguem sobre todas as notas do filtro; filtro ou "Por página"
+  // novos voltam para a página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const corte = usePaginacao(visiveis.length, porPagina, `${visao}|${visiveis.length}|${visiveis[0]?.id ?? ""}|${visiveis[visiveis.length - 1]?.id ?? ""}|${porPagina}`);
   const vendo = vendoId ? dados.notas.find((n) => n.id === vendoId) ?? null : null;
   const impostos = React.useMemo(() => new Map(visiveis.map((n) => [n.id, impostosDaTomada(n)])), [visiveis]);
 
@@ -346,7 +356,8 @@ export function AbaTomadas({ dados, cnpjs, hoje }: { dados: DadosDasTomadas; cnp
       {visao === "impostos" ? (
         <TabelaDosImpostos
           colunas={IMPOSTOS_DAS_TOMADAS}
-          limite={corte.limite}
+          inicio={corte.inicio}
+          fim={corte.fim}
           rotulos={FECHO.tomadas}
           rotuloNome="Emitente"
           linhas={visiveis.map((n) => ({
@@ -401,7 +412,7 @@ export function AbaTomadas({ dados, cnpjs, hoje }: { dados: DadosDasTomadas; cnp
                   </TableCell>
                 </TableRow>
               )}
-              {visiveis.slice(0, corte.limite).map((n) => (
+              {visiveis.slice(corte.inicio, corte.fim).map((n) => (
                 <LinhaTomada
                   key={n.id}
                   n={n}
@@ -424,7 +435,18 @@ export function AbaTomadas({ dados, cnpjs, hoje }: { dados: DadosDasTomadas; cnp
         </div>
       )}
 
-      <MaisLinhas mostrando={Math.min(corte.limite, visiveis.length)} total={visiveis.length} onMais={corte.mais} />
+      <PaginacaoDaLista
+        total={visiveis.length}
+        pagina={corte.pagina}
+        totalPaginas={corte.totalPaginas}
+        inicio={corte.inicio}
+        fim={corte.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={corte.irPara}
+        singular="nota"
+        plural="notas"
+      />
 
       {editando && (
         <RodapeDaEdicao alteradas={alteradas.length} comErro={comErro} onCancelar={sairDaEdicao} onSalvar={() => setConfirmando(true)} />

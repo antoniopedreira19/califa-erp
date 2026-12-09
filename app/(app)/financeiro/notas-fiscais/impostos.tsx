@@ -221,14 +221,16 @@ export function TabelaDosImpostos({
   colunas,
   rotulos,
   rotuloNome,
-  limite,
+  inicio,
+  fim,
 }: {
   linhas: LinhaDaVisao[];
   colunas: ColunaDeImposto[];
   rotulos: { total: string; fecho: string; dicaFecho: string };
   rotuloNome: string;
-  /** Quantas linhas desenhar; o total do pé soma todas. */
-  limite: number;
+  /** A faixa da página que se desenha; o total do pé soma todas. */
+  inicio: number;
+  fim: number;
 }) {
   const valem = linhas.filter((l) => !l.cancelada);
   const soma = somarImpostos(
@@ -288,7 +290,7 @@ export function TabelaDosImpostos({
                 </TableCell>
               </TableRow>
             )}
-            {linhas.slice(0, limite).map((l) => (
+            {linhas.slice(inicio, fim).map((l) => (
               <TableRow key={l.id} className={l.cancelada ? "text-muted-foreground" : undefined}>
                 <TableCell className={cn("font-mono text-[13px] font-bold", l.cancelada && "line-through")}>{l.numero}</TableCell>
                 <TableCell className={cn("text-right font-mono text-[13px] font-semibold tabular-nums", l.cancelada && "line-through")}>{moeda(l.valor)}</TableCell>

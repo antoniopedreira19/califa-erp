@@ -99,6 +99,12 @@ import {
 } from "@/components/financeiro/baixa-em-lote";
 import { BarraDosFiltrosDeColuna, useFiltrosDeColuna } from "@/components/ui/filtro-de-coluna";
 import { PlanilhaDeTitulos } from "@/components/financeiro/planilha-de-titulos/planilha";
+import {
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 import { colunasFiltraveis } from "@/components/financeiro/planilha-de-titulos/colunas";
 import { BotaoDetalhes, type AcaoDoDetalhe } from "@/components/financeiro/detalhes-do-titulo/botao-detalhes";
 import type { ExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
@@ -455,6 +461,21 @@ export function TitulosList({
    *  nenhum, a de sempre: pelo vencimento). A seleção do lote sai daqui. */
   const visiveis = React.useMemo(() => colunas.visiveis.map(tituloDe), [colunas.visiveis]);
 
+  // Paginação (09/12/2026): corta só o que a planilha desenha. Chips, o
+  // "marcar todos" da baixa em lote e a seleção seguem sobre `visiveis`
+  // inteiro. Status, títulos das colunas ou "Por página" novos voltam para
+  // a página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const paginacao = usePaginacao(
+    colunas.visiveis.length,
+    porPagina,
+    JSON.stringify([filtroStatus, colunas.emTexto, porPagina]),
+  );
+  const daPagina = React.useMemo(
+    () => colunas.visiveis.slice(paginacao.inicio, paginacao.fim),
+    [colunas.visiveis, paginacao.inicio, paginacao.fim],
+  );
+
   // Baixa em lote (pedido do Tiago, 02/10/2026). A caixa do cabeçalho marca
   // só os visíveis (o filtro de status vale), e quem sai da lista sai da
   // seleção. Uma origem por lote (revisão da decisão 140, 05/10/2026).
@@ -675,7 +696,7 @@ export function TitulosList({
       )}
 
       <PlanilhaDeTitulos<Linha>
-        linhas={colunas.visiveis}
+        linhas={daPagina}
         contaId={null}
         hoje={hoje}
         colunaStatus
@@ -753,6 +774,19 @@ export function TitulosList({
               ? "Nenhum título com esse status."
               : "Nenhum título com esse filtro."
         }
+      />
+
+      <PaginacaoDaLista
+        total={colunas.visiveis.length}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="título"
+        plural="títulos"
       />
 
       {/* Baixa em lote: a barra da seleção, logo abaixo da tabela (ela gruda

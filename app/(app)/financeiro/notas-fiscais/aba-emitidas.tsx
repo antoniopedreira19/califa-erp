@@ -28,7 +28,13 @@ import { cn, formatCnpj, formatDocumento } from "@/lib/utils";
 import { AlternarVisao, FECHO, IMPOSTOS_DAS_EMITIDAS, TabelaDosImpostos, impostosDaEmitida } from "./impostos";
 import { NavegadorDePeriodo, janelaInicial, naJanela, type Janela } from "./navegacao";
 import { ORIGENS, type CnpjDaLista, type DadosDasEmitidas, type NotaEmitida, type SituacaoDoRecebimento } from "./dados";
-import { BotaoExportar, CelulaDoCnpj, ChipDaOrigem, Divisoria, FiltrosDasNotas, ROTULO_DA_ORIGEM, ResumoItem, Selo, StatusChip, dataBR, moeda, semAcento, MaisLinhas, useLimiteDeLinhas } from "./comum";
+import { BotaoExportar, CelulaDoCnpj, ChipDaOrigem, Divisoria, FiltrosDasNotas, ROTULO_DA_ORIGEM, ResumoItem, Selo, StatusChip, dataBR, moeda, semAcento } from "./comum";
+import {
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 type Filtro = "emitidas" | "canceladas" | "todas";
 
@@ -124,7 +130,11 @@ export function AbaEmitidas({
   );
   const colunas = useFiltrosDeColuna(doTopo, COLUNAS, { guardarEm: "notas-fiscais-emitidas", contexto: `${janela.gran}${janela.ref}` });
   const visiveis = colunas.visiveis;
-  const corte = useLimiteDeLinhas(`${visao}|${visiveis.length}|${visiveis[0]?.faturamento_id ?? ""}|${visiveis[visiveis.length - 1]?.faturamento_id ?? ""}`);
+  // Paginação (09/12/2026): no lugar do "Mostrar mais 200". Totais, busca e
+  // exportação seguem sobre todas as notas do filtro; filtro ou "Por página"
+  // novos voltam para a página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const corte = usePaginacao(visiveis.length, porPagina, `${visao}|${visiveis.length}|${visiveis[0]?.faturamento_id ?? ""}|${visiveis[visiveis.length - 1]?.faturamento_id ?? ""}|${porPagina}`);
   const impostos = React.useMemo(
     () => new Map(visiveis.map((n) => [n.faturamento_id, impostosDaEmitida(n, fiscal.cadastro)])),
     [visiveis, fiscal],
@@ -207,7 +217,8 @@ export function AbaEmitidas({
       {visao === "impostos" ? (
         <TabelaDosImpostos
           colunas={IMPOSTOS_DAS_EMITIDAS}
-          limite={corte.limite}
+          inicio={corte.inicio}
+          fim={corte.fim}
           rotulos={FECHO.emitidas}
           rotuloNome="Tomador"
           linhas={visiveis.map((n) => ({
@@ -266,7 +277,7 @@ export function AbaEmitidas({
                   </TableCell>
                 </TableRow>
               )}
-              {visiveis.slice(0, corte.limite).map((n) => (
+              {visiveis.slice(corte.inicio, corte.fim).map((n) => (
                 <LinhaEmitida key={n.faturamento_id} n={n} onVer={() => setVendo(n)} />
               ))}
             </TableBody>
@@ -274,7 +285,18 @@ export function AbaEmitidas({
         </div>
       )}
 
-      <MaisLinhas mostrando={Math.min(corte.limite, visiveis.length)} total={visiveis.length} onMais={corte.mais} />
+      <PaginacaoDaLista
+        total={visiveis.length}
+        pagina={corte.pagina}
+        totalPaginas={corte.totalPaginas}
+        inicio={corte.inicio}
+        fim={corte.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={corte.irPara}
+        singular="nota"
+        plural="notas"
+      />
 
       {vendo && !vendo.historico && (
         <NotaEmitidaDrawer

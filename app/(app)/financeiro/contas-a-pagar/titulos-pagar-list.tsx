@@ -108,7 +108,7 @@ import {
   POR_PAGINA_PADRAO,
   usePaginacao,
   type PorPagina,
-} from "./paginacao-da-lista";
+} from "@/components/financeiro/paginacao-da-lista";
 
 // ---------------------------------------------------------------------------
 // Tipo da linha
