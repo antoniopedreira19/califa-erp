@@ -651,16 +651,6 @@ export type AuditAction =
   | "comite.regras_alteradas"
   | "comite.membro_adicionado"
   | "comite.membro_removido"
-  // Benefícios dos sócios — fluxo paralelo manual
-  | "socios_familia.criada"
-  | "socios_familia.editada"
-  | "socios_familia.inativada"
-  | "socios_beneficiario.criado"
-  | "socios_beneficiario.editado"
-  | "socios_beneficiario.inativado"
-  | "socios_lancamento.registrado"
-  | "socios_lancamento.editado"
-  | "socios_lancamento.removido"
   | "acao_negada";
 
 export interface AuditPayload {

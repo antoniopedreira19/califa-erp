@@ -1,8 +1,5 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { SociosFamiliaComBeneficiarios, SociosParentesco } from "@/lib/types";
-import { AcoesBeneficiario } from "./acoes-beneficiario";
-import { AcoesFamilia } from "./acoes-familia";
-import { BotaoNovoBeneficiario } from "./botao-novo-beneficiario";
 
 const PARENTESCO_LABEL: Record<SociosParentesco, string> = {
   titular: "Titular",
@@ -31,17 +28,7 @@ function formatarData(iso: string | null): string {
   return `${dia}/${mes}/${ano}`;
 }
 
-export function CardFamilia({
-  familia,
-  ano,
-  mes,
-  socios,
-}: {
-  familia: SociosFamiliaComBeneficiarios;
-  ano: number;
-  mes: number;
-  socios: { id: string; nome: string }[];
-}) {
+export function CardFamilia({ familia }: { familia: SociosFamiliaComBeneficiarios }) {
   const badgeClass = familia.titular_eh_colaborador
     ? "bg-california-red/10 text-california-red"
     : "bg-muted text-muted-foreground";
@@ -58,24 +45,19 @@ export function CardFamilia({
             {badgeLabel}
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          <BotaoNovoBeneficiario familiaId={familia.id} />
-          <AcoesFamilia familia={familia} socios={socios} />
-        </div>
       </CardHeader>
       <CardContent className="p-0">
         <div className="relative overflow-x-auto">
           <table className="w-full table-fixed text-sm">
             <colgroup>
-              <col className="w-[22%]" />
-              <col className="w-[12%]" />
+              <col className="w-[26%]" />
+              <col className="w-[14%]" />
+              <col className="w-[11%]" />
+              <col className="w-[6%]" />
               <col className="w-[10%]" />
-              <col className="w-[5%]" />
-              <col className="w-[9%]" />
-              <col className="w-[10%]" />
-              <col className="w-[10%]" />
-              <col className="w-[12%]" />
-              <col className="w-[10%]" />
+              <col className="w-[11%]" />
+              <col className="w-[11%]" />
+              <col className="w-[11%]" />
             </colgroup>
             <thead>
               <tr className="border-b border-border bg-muted/20 text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -87,14 +69,13 @@ export function CardFamilia({
                 <th className="px-3 py-2 font-medium">Início vig.</th>
                 <th className="px-3 py-2 text-right font-medium">Prêmio</th>
                 <th className="px-3 py-2 text-right font-medium">Valor cobrado</th>
-                <th className="px-3 py-2 text-right font-medium">Ações</th>
               </tr>
             </thead>
             <tbody>
               {familia.beneficiarios.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-3 py-6 text-center text-sm text-muted-foreground">
-                    Nenhum beneficiário nesta família ainda. Use &quot;+ Adicionar beneficiário&quot;.
+                  <td colSpan={8} className="px-3 py-6 text-center text-sm text-muted-foreground">
+                    Família sem beneficiários cadastrados.
                   </td>
                 </tr>
               )}
@@ -115,18 +96,10 @@ export function CardFamilia({
                     {formatarData(b.inicio_vigencia)}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-foreground">
-                    {b.total_premio > 0 ? formatarMoeda(b.total_premio) : "—"}
+                    {b.premio_base !== null ? formatarMoeda(Number(b.premio_base)) : "—"}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-foreground">
-                    {b.total_cobrado > 0 ? formatarMoeda(b.total_cobrado) : "—"}
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <AcoesBeneficiario
-                      beneficiario={b}
-                      ano={ano}
-                      mes={mes}
-                      lancamentoExistente={b.lancamentos[0] ?? null}
-                    />
+                    {b.valor_cobrado !== null ? formatarMoeda(Number(b.valor_cobrado)) : "—"}
                   </td>
                 </tr>
               ))}
@@ -145,7 +118,6 @@ export function CardFamilia({
                   <td className="px-3 py-2 text-right tabular-nums text-foreground">
                     {formatarMoeda(familia.total_familia_cobrado)}
                   </td>
-                  <td className="px-3 py-2"></td>
                 </tr>
               )}
             </tbody>

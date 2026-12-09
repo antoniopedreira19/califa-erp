@@ -39,12 +39,7 @@ export function NavBeneficios({
 
   function hrefTab(key: TabBeneficios): string {
     if (key === "solicitacoes") return "/rh/beneficios/solicitacoes";
-    if (key === "socios") {
-      const params = new URLSearchParams();
-      params.set("ano", String(anoFinal));
-      params.set("mes", String(mesFinal));
-      return `/rh/beneficios/socios?${params.toString()}`;
-    }
+    if (key === "socios") return "/rh/beneficios/socios";
     const params = new URLSearchParams();
     params.set("tab", key);
     params.set("ano", String(anoFinal));

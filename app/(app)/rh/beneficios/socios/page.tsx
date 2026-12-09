@@ -6,23 +6,16 @@ import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   listarFamiliasComBeneficiarios,
-  listarSociosDisponiveis,
-  somaValorCobradoCompetencia,
+  somaValorCobrado,
 } from "@/lib/queries/socios-beneficios";
 import { contarPendentes } from "@/lib/queries/solicitacao-beneficio";
 import { NavBeneficios } from "../_components/nav-beneficios";
-import { SeletorCompetencia } from "./_components/seletor-competencia";
 import { CardTotalGeral } from "./_components/card-total-geral";
 import { CardFamilia } from "./_components/card-familia";
-import { BotaoNovaFamilia } from "./_components/botao-nova-familia";
 
 export const dynamic = "force-dynamic";
 
-export default async function SociosBeneficiosPage({
-  searchParams,
-}: {
-  searchParams: { ano?: string; mes?: string };
-}) {
+export default async function SociosBeneficiosPage() {
   const session = await requireSession();
   if (
     session.activeRole !== "administrador" &&
@@ -32,28 +25,15 @@ export default async function SociosBeneficiosPage({
     redirect("/home?reason=sem_permissao_rh");
   }
 
-  const hoje = new Date();
-  const ano = Number(searchParams.ano) || hoje.getFullYear();
-  const mes = Number(searchParams.mes) || hoje.getMonth() + 1;
-
   const podeVerSolicitacoes =
     session.activeRole === "administrador" || session.activeRole === "rh";
 
-  const [familias, somaCobrado, pendentes, socios] = await Promise.all([
-    listarFamiliasComBeneficiarios({
-      tenantId: session.activeTenant.id,
-      ano,
-      mes,
-    }),
-    somaValorCobradoCompetencia({
-      tenantId: session.activeTenant.id,
-      ano,
-      mes,
-    }),
+  const [familias, somaCobrado, pendentes] = await Promise.all([
+    listarFamiliasComBeneficiarios({ tenantId: session.activeTenant.id }),
+    somaValorCobrado({ tenantId: session.activeTenant.id }),
     podeVerSolicitacoes
       ? contarPendentes(session.activeTenant.id)
       : Promise.resolve(0),
-    listarSociosDisponiveis({ tenantId: session.activeTenant.id }),
   ]);
 
   return (
@@ -63,26 +43,20 @@ export default async function SociosBeneficiosPage({
         title="Gestão de Benefícios"
         description="Planos de saúde, dental e dependentes dos colaboradores. Custo mensal calculado por faixa etária e modo de custeio."
         icon={ShieldPlus}
-        topActions={<BotaoNovaFamilia socios={socios} />}
       />
 
       <NavBeneficios
         ativo="socios"
         pendentes={pendentes}
-        ano={ano}
-        mes={mes}
         podeVerSolicitacoes={podeVerSolicitacoes}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-sm text-muted-foreground">
-          Fluxo paralelo manual. Mostra o valor dos benefícios dos sócios e família
-          a abater fora do sistema. Não entra na folha nem no DRE.
-        </div>
-        <SeletorCompetencia ano={ano} mes={mes} />
+      <div className="text-sm text-muted-foreground">
+        Fluxo paralelo manual. Mostra o valor dos benefícios dos sócios e família
+        a abater fora do sistema. Não entra na folha nem no DRE.
       </div>
 
-      <CardTotalGeral valor={somaCobrado} ano={ano} mes={mes} />
+      <CardTotalGeral valor={somaCobrado} />
 
       {familias.length === 0 ? (
         <Card>
@@ -95,7 +69,7 @@ export default async function SociosBeneficiosPage({
                 Nenhuma família cadastrada
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Use o botão &quot;Nova família&quot; acima para começar o cadastro manual.
+                Os dados são inseridos diretamente no banco pela equipe técnica.
               </p>
             </div>
           </CardContent>
@@ -103,7 +77,7 @@ export default async function SociosBeneficiosPage({
       ) : (
         <div className="space-y-4">
           {familias.map((f) => (
-            <CardFamilia key={f.id} familia={f} ano={ano} mes={mes} socios={socios} />
+            <CardFamilia key={f.id} familia={f} />
           ))}
         </div>
       )}

@@ -7816,6 +7816,9 @@ export interface SociosBeneficiario {
   inicio_vigencia: string;
   fim_vigencia: string | null;
   ativo: boolean;
+  plano_nome: string | null;
+  premio_base: number | null;
+  valor_cobrado: number | null;
   created_at: string;
   updated_at: string;
   created_by: string | null;
@@ -7838,8 +7841,10 @@ export interface SociosBeneficioMensal {
 }
 
 /**
- * Beneficiário com idade calculada no server (anos completos na competência
- * pedida) e lançamentos da competência agregados.
+ * Beneficiário com idade calculada no server (anos completos até hoje).
+ * `lancamentos`, `total_premio` e `total_cobrado` mantidos por compat
+ * com a tabela de cardFamilia; os totais hoje vêm direto das colunas
+ * premio_base/valor_cobrado do beneficiário.
  */
 export interface SociosBeneficiarioComLancamentos extends SociosBeneficiario {
   idade: number;
