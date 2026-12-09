@@ -107,6 +107,12 @@ import {
   useFiltrosDeColuna,
   type ColunaFiltravel,
 } from "@/components/ui/filtro-de-coluna";
+import {
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 // ---------------------------------------------------------------------------
 // Tipos das linhas
@@ -1080,6 +1086,18 @@ export function FaturamentoList({
     [colunas.visiveis],
   );
 
+  // Paginação (09/12/2026), por linha: corta só o que a tabela desenha. A
+  // seleção do Faturamento Agrupado, os chips e os totais seguem sobre a
+  // lista filtrada inteira. Uma nota com linhas juntas (recebido antes da
+  // NF, partes do recebimento) pode ficar dividida entre duas páginas.
+  // Qualquer filtro ou "Por página" novo volta para a página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const paginacao = usePaginacao(
+    colunas.visiveis.length,
+    porPagina,
+    JSON.stringify([filtroSit, filtroContraparte, busca.trim().toLowerCase(), cnpjsFiltro, colunas.emTexto, porPagina]),
+  );
+
   // Faturamento Agrupado: a nota que um título tira da lista sai da
   // seleção, como na baixa em lote (`useSelecao`) — a NF agrupada nunca
   // leva uma nota que não está na tela por causa de um filtro escondido no
@@ -1565,7 +1583,10 @@ export function FaturamentoList({
               </tr>
             )}
 
-            {colunas.visiveis.map((x, i) => {
+            {colunas.visiveis.slice(paginacao.inicio, paginacao.fim).map((x, iNaPagina) => {
+              // A vizinha vem da lista inteira: a última linha da página
+              // ainda sabe se a nota continua na próxima.
+              const i = paginacao.inicio + iNaPagina;
               const proxima = colunas.visiveis[i + 1];
               if (x.tipo !== "pendente") {
                 return linhaFaturada(x.f, x.parte, proxima?.tipo === "faturado" && proxima.f.faturamento_id === x.f.faturamento_id);
@@ -1855,6 +1876,19 @@ export function FaturamentoList({
         </table>
       </div>
       </div>
+
+      <PaginacaoDaLista
+        total={colunas.visiveis.length}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="linha"
+        plural="linhas"
+      />
 
       {planilhaDe && (
         <PopUpDaPlanilha

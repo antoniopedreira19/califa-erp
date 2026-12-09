@@ -17,6 +17,12 @@ import type { ColaboradorPagamento } from "@/lib/financeiro/colaboradores-pagame
 import { RevisarFolhaDrawer } from "./revisar-folha-drawer";
 import { aprovarLinhasFolhaEmLote } from "./actions-folhas";
 import type { FolhaLinhaFinanceiro } from "./people-list-types";
+import {
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 type OrdenacaoColuna = "nome" | "valor" | null;
 type OrdenacaoDirecao = "asc" | "desc";
@@ -536,6 +542,27 @@ export function PeopleList({
     }
     return Array.from(map.entries()).map(([chave, items]) => ({ chave, items }));
   }, [itemsFiltrados]);
+
+  // Paginação (09/12/2026), por linha da tabela: cada pagamento é uma linha;
+  // o híbrido, com as partes recolhidas, também. As partes abertas ficam na
+  // página do pai. Seleção, "marcar todos" e a barra de aprovação seguem
+  // sobre todos os filtrados. Filtro, busca, ordem ou "Por página" novos
+  // voltam para a página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const paginacao = usePaginacao(
+    grupos.length,
+    porPagina,
+    JSON.stringify([
+      busca.trim().toLowerCase(),
+      filtroTipo,
+      filtroContratacao,
+      filtroDocumento,
+      filtroEmpresa,
+      filtroRegional,
+      ordenacao,
+      porPagina,
+    ]),
+  );
 
   function renderLinhaPagamento(
     item: PeopleAprovarItem,
@@ -1062,7 +1089,7 @@ export function PeopleList({
                 </td>
               </tr>
             )}
-            {grupos.map((grupo) => {
+            {grupos.slice(paginacao.inicio, paginacao.fim).map((grupo) => {
               if (grupo.items.length === 1) {
                 return renderLinhaPagamento(grupo.items[0], "unica");
               }
@@ -1080,6 +1107,19 @@ export function PeopleList({
           </tbody>
         </table>
       </div>
+
+      <PaginacaoDaLista
+        total={grupos.length}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="pagamento"
+        plural="pagamentos"
+      />
 
       {linhaRevisando && (
         <RevisarFolhaDrawer

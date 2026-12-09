@@ -37,6 +37,13 @@ import {
   SeloDaFila,
 } from "./fila-celulas";
 import { resumoDosDesvios } from "@/lib/calculos/excecao-fechamento";
+import {
+  fatiarGrupos,
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 export interface FilaLinha extends JobNaFila {
   /** "há 2 horas" — calculado no server para não divergir na hidratação. */
@@ -230,6 +237,30 @@ export function FilaAbertura({
   const novas = React.useMemo(
     () => visiveis.filter((l) => l.revisao === null),
     [visiveis],
+  );
+
+  // Paginação (09/12/2026), por linha, nas quatro faixas em ordem:
+  // Cancelamentos, Saves, Erratas e Aberturas novas. Busca, títulos das
+  // colunas ou "Por página" novos voltam para a página 1.
+  type ItemDaFaixa =
+    | { tipo: "cancelamento"; c: CancelamentoDaFila }
+    | { tipo: "save"; s: SaveFilaLinha }
+    | { tipo: "job"; l: FilaLinha };
+  const faixas = React.useMemo(
+    (): Array<{ rotulo: string; itens: ItemDaFaixa[] }> => [
+      { rotulo: "Cancelamentos", itens: cancelamentos.map((c) => ({ tipo: "cancelamento" as const, c })) },
+      { rotulo: "Saves", itens: savesVisiveis.map((s) => ({ tipo: "save" as const, s })) },
+      { rotulo: "Erratas", itens: erratas.map((l) => ({ tipo: "job" as const, l })) },
+      { rotulo: "Aberturas novas", itens: novas.map((l) => ({ tipo: "job" as const, l })) },
+    ],
+    [cancelamentos, savesVisiveis, erratas, novas],
+  );
+  const totalDeLinhas = faixas.reduce((n, f) => n + f.itens.length, 0);
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const paginacao = usePaginacao(totalDeLinhas, porPagina, JSON.stringify([q, colunas.emTexto, porPagina]));
+  const faixasDaPagina = React.useMemo(
+    () => fatiarGrupos(faixas, (f) => f.itens, paginacao.inicio, paginacao.fim),
+    [faixas, paginacao.inicio, paginacao.fim],
   );
 
   const total = visiveis.reduce((s, l) => s + (l.valor_total ?? 0), 0);
@@ -456,33 +487,26 @@ export function FilaAbertura({
             <tbody>
               {/* As faixas só aparecem quando há DUAS coortes ou mais. Com
                   uma só, a tabela é a de sempre e o rótulo seria ruído. */}
-              {comFaixas && cancelamentos.length > 0 && (
-                <Faixa rotulo="Cancelamentos" quantos={cancelamentos.length} />
-              )}
-              {cancelamentos.map((c) => (
-                <LinhaCancelamentoNaFila
-                  key={c.pedido.id}
-                  c={c}
-                  onAbrir={() => setRevisandoCancelamentoJob(c.jobId)}
-                />
-              ))}
-              {comFaixas && savesVisiveis.length > 0 && (
-                <Faixa rotulo="Saves" quantos={savesVisiveis.length} />
-              )}
-              {savesVisiveis.map((s) => (
-                <LinhaSave key={s.id} s={s} />
-              ))}
-              {comFaixas && erratas.length > 0 && (
-                <Faixa rotulo="Erratas" quantos={erratas.length} />
-              )}
-              {erratas.map((l) => (
-                <Linha key={l.id} l={l} />
-              ))}
-              {comFaixas && novas.length > 0 && (
-                <Faixa rotulo="Aberturas novas" quantos={novas.length} />
-              )}
-              {novas.map((l) => (
-                <Linha key={l.id} l={l} />
+              {/* Paginada por linha (09/12/2026): a faixa se repete no topo
+                  da página que continua a da anterior, com a contagem da
+                  faixa inteira. */}
+              {faixasDaPagina.map(({ grupo, linhas: itens }) => (
+                <React.Fragment key={grupo.rotulo}>
+                  {comFaixas && <Faixa rotulo={grupo.rotulo} quantos={grupo.itens.length} />}
+                  {itens.map((item) =>
+                    item.tipo === "cancelamento" ? (
+                      <LinhaCancelamentoNaFila
+                        key={item.c.pedido.id}
+                        c={item.c}
+                        onAbrir={() => setRevisandoCancelamentoJob(item.c.jobId)}
+                      />
+                    ) : item.tipo === "save" ? (
+                      <LinhaSave key={item.s.id} s={item.s} />
+                    ) : (
+                      <Linha key={item.l.id} l={item.l} />
+                    ),
+                  )}
+                </React.Fragment>
               ))}
               {colunas.visiveis.length === 0 && cancelamentos.length === 0 && (
                 <tr>
@@ -511,6 +535,19 @@ export function FilaAbertura({
           </p>
         </div>
       )}
+
+      <PaginacaoDaLista
+        total={totalDeLinhas}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="linha"
+        plural="linhas"
+      />
 
       {/* A conferência sai de cena enquanto a reprovação está aberta: dois
           modais empilhados escondem o texto que a pessoa está escrevendo. */}

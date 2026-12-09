@@ -33,6 +33,13 @@ import {
 } from "@/components/ui/filtro-de-coluna";
 import { formatDiaBr } from "@/lib/formatar-data-hora";
 import { BotaoCriarJobDePagamentos } from "./criar-job-de-pagamentos";
+import {
+  fatiarGrupos,
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 const TODOS = "Todos";
 
@@ -730,6 +737,27 @@ export function JobsAbertosList({
     [visiveis, colunas.ordenacao],
   );
 
+  // Paginação (09/12/2026), por linha da tela. "Por job": cada job é uma
+  // linha. "Por projeto": o projeto aberto conta os jobs dele, e a faixa se
+  // repete no topo da página que o continua; o recolhido conta 1 (a faixa).
+  // Totais, faixas e Exportar seguem sobre todos os filtrados. Filtro,
+  // busca, arrumação ou "Por página" novos voltam para a página 1; recolher
+  // ou abrir projeto não.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const linhasDoGrupo = (g: GrupoProjeto): ReadonlyArray<JobAberto | null> => (g.aberto ? g.jobs : [null]);
+  const totalDeLinhas =
+    modo === "projeto" ? grupos.reduce((n, g) => n + linhasDoGrupo(g).length, 0) : linhasPorJob.length;
+  const paginacao = usePaginacao(
+    totalDeLinhas,
+    porPagina,
+    JSON.stringify([busca.trim().toLowerCase(), chip, regional, gp, produto, ano, modo, colunas.emTexto, porPagina]),
+  );
+  const gruposDaPagina = React.useMemo(
+    () => (modo === "projeto" ? fatiarGrupos(grupos, linhasDoGrupo, paginacao.inicio, paginacao.fim) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [modo, grupos, paginacao.inicio, paginacao.fim],
+  );
+
   const totalVisivel = visiveis.reduce((s, j) => s + (j.valor_total ?? 0), 0);
   // Os dois números do design particionam o visível: ou a nota saiu, ou
   // ainda não. Somam o valor de faturamento, não o valor do job.
@@ -1099,7 +1127,7 @@ export function JobsAbertosList({
               </tr>
             </thead>
             <tbody>
-              {grupos.map((g) => (
+              {gruposDaPagina.map(({ grupo: g, linhas: jobsDaPagina, desde }) => (
                 <React.Fragment key={g.projetoId}>
                   <tr
                     role="button"
@@ -1176,7 +1204,10 @@ export function JobsAbertosList({
                   </tr>
 
                   {g.aberto &&
-                    g.jobs.map((j, i) => (
+                    jobsDaPagina.map((j, iNaPagina) => {
+                      if (!j) return null;
+                      const i = desde + iNaPagina;
+                      return (
                       <tr
                         key={j.id}
                         role="button"
@@ -1217,7 +1248,8 @@ export function JobsAbertosList({
                           </td>
                         ))}
                       </tr>
-                    ))}
+                      );
+                    })}
                 </React.Fragment>
               ))}
             </tbody>
@@ -1239,7 +1271,7 @@ export function JobsAbertosList({
               </tr>
             </thead>
             <tbody>
-              {linhasPorJob.map((j) => (
+              {linhasPorJob.slice(paginacao.inicio, paginacao.fim).map((j) => (
                 <tr
                   key={j.id}
                   role="button"
@@ -1274,6 +1306,19 @@ export function JobsAbertosList({
           {linhasPorJob.length === 0 && vazio}
         </div>
       )}
+
+      <PaginacaoDaLista
+        total={totalDeLinhas}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular={modo === "projeto" ? "linha" : "job"}
+        plural={modo === "projeto" ? "linhas" : "jobs"}
+      />
 
       {/* O aviso do job de pagamentos criado: o mesmo cartão das baixas do
           Contas a Pagar. */}

@@ -1,7 +1,9 @@
 "use client";
 
 /**
- * Paginação da lista de Títulos a Pagar (09/12/2026).
+ * Paginação das listas do Financeiro (09/12/2026). Nasceu em Títulos a
+ * Pagar e foi levada para PPs, Notas fiscais (Tomadas e Emitidas) e
+ * Títulos a Receber.
  *
  * Só corta o que a TABELA mostra. O resumo do caixa, os contadores dos
  * chips, o Exportar XLSX e o "marcar todos" da baixa em lote continuam
@@ -15,6 +17,8 @@
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+export { fatiarGrupos } from "./fatiar-grupos";
 import {
   Select,
   SelectContent,
@@ -38,6 +42,9 @@ export const POR_PAGINA_PADRAO: PorPagina = 50;
  */
 export function usePaginacao(total: number, porPagina: number, chave: string) {
   const [estado, setEstado] = React.useState({ chave, pagina: 1 });
+  // A chave mudou: esquece a página velha já neste render. Sem isso, voltar
+  // ao filtro anterior trazia de volta a página em que se estava nele.
+  if (estado.chave !== chave) setEstado({ chave, pagina: 1 });
   const paginaPedida = estado.chave === chave ? estado.pagina : 1;
   const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
   const pagina = Math.min(paginaPedida, totalPaginas);
@@ -109,7 +116,7 @@ export function PaginacaoDaLista({
             value={String(porPagina)}
             onValueChange={(v) => onPorPagina(Number(v) as PorPagina)}
           >
-            <SelectTrigger className="h-8 w-[76px] px-2.5 text-[12.5px]" aria-label="Títulos por página">
+            <SelectTrigger className="h-8 w-[76px] px-2.5 text-[12.5px]" aria-label={`${plural.charAt(0).toUpperCase()}${plural.slice(1)} por página`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
