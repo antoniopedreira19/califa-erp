@@ -6,6 +6,7 @@
 **Docs profundos linkados daqui:**
 - [20-folha-mensal.md](20-folha-mensal.md) — decisões D1-D14 da folha mensal (2026-09-18)
 - [50-beneficios.md](50-beneficios.md) + [54-beneficios-integracao-folha.md](54-beneficios-integracao-folha.md) — fluxo de benefícios e integração com folha
+- [16-beneficios-socios.md](16-beneficios-socios.md) — **fluxo paralelo manual** dos benefícios dos sócios e família (incluindo parentes não-colaboradores). Não entra na folha nem na DRE; só mostra o valor a abater fora do sistema.
 - [60-decimo-terceiro.md](60-decimo-terceiro.md) — 13º
 - [41-ferias-fluxo-solicitacao.md](41-ferias-fluxo-solicitacao.md) — férias
 - [../pgto-remessa/04-fluxo-geracao.md](../pgto-remessa/04-fluxo-geracao.md) — pipeline CNAB Santander

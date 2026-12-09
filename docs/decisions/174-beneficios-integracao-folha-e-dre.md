@@ -172,3 +172,22 @@ Antes de ligar Fase 2 em produção:
 4. **Linha no CLAUDE.md** apontando pra view (quando a view existir).
 
 Fases 2 e 3 em branches/PRs separados.
+
+---
+
+## 7. Fora do escopo deste ADR — Benefícios dos sócios
+
+Benefícios dos **sócios** da agência e seus familiares (incluindo casos externos
+como parentes **não-colaboradores**) ficam **fora** deste ADR. O fluxo deles é
+paralelo e manual, documentado em [`docs/modulos/rh/16-beneficios-socios.md`](../modulos/rh/16-beneficios-socios.md),
+e vive em `/rh/beneficios/socios` com tabelas próprias (`socios_familias`,
+`socios_beneficiarios`, `socios_beneficios_mensais`).
+
+- A **avulsa automática da operadora** (SulAmerica/Bradesco) descrita aqui
+  continua sendo criada só pros CLTs/PJ ativos no fluxo B11.
+- A **view `vw_dre_despesa_pessoal_ajustada_mensal`** não lê as tabelas `socios_*`.
+- O custo dos sócios é **abatido do que eles recebem, fora do sistema** — a
+  página só mostra o número a abater.
+
+Resumo: sócios continuam excluídos do fluxo de Benefícios da folha (regra B11)
+e o fluxo paralelo não altera nada do que este ADR definiu pros demais papéis.
