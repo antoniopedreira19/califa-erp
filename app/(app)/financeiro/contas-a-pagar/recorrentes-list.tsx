@@ -42,6 +42,13 @@ import { CabecalhoDosDetalhes, CorpoDosDetalhes, SeloSituacao, regionalResumo } 
 import { AnexarDocumento } from "./recorrencias/documento";
 import { DialogoDeDesativar, type Desativar } from "./recorrencias/desativar";
 import { LancarConta, Selo } from "./recorrencias/lancar-conta";
+import {
+  fatiarGrupos,
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 interface Props {
   recs: Recorrencia[];
@@ -192,6 +199,21 @@ export function RecorrentesList(props: Props) {
     }
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b, "pt-BR")).map(([nome, linhas]) => ({ nome, linhas }));
   }, [visiveis, agrupar]);
+
+  // Paginação (09/12/2026), por linha: com "Agrupar", a faixa do grupo se
+  // repete no topo da página quando o grupo vem da página anterior, e
+  // segue contando e somando o grupo inteiro. Filtro, busca, agrupamento ou
+  // "Por página" novos voltam para a página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const paginacao = usePaginacao(
+    visiveis.length,
+    porPagina,
+    JSON.stringify([busca.trim().toLowerCase(), status, semDocumento, semFornecedor, filtroTitulo, agrupar, colunas.emTexto, porPagina]),
+  );
+  const gruposDaPagina = React.useMemo(
+    () => fatiarGrupos(grupos, (g) => g.linhas, paginacao.inicio, paginacao.fim),
+    [grupos, paginacao.inicio, paginacao.fim],
+  );
 
   // O resumo (sobre tudo da empresa escolhida, não sobre os filtros).
   const ativas = recs.filter((r) => r.situacao === "ativa");
@@ -501,7 +523,7 @@ export function RecorrentesList(props: Props) {
                   </td>
                 </tr>
               )}
-              {grupos.map((grupo) => (
+              {gruposDaPagina.map(({ grupo, linhas }) => (
                 <React.Fragment key={grupo.nome || "todas"}>
                   {grupo.nome && (
                     <tr className="border-b border-border bg-muted/30">
@@ -510,7 +532,7 @@ export function RecorrentesList(props: Props) {
                       </td>
                     </tr>
                   )}
-                  {grupo.linhas.map((r) => {
+                  {linhas.map((r) => {
                     const prox = proximoDa(r);
                     const lancar = prox?.titulo && prox.titulo.estimado && !prox.titulo.travado ? prox.titulo : null;
                     return (
@@ -636,6 +658,19 @@ export function RecorrentesList(props: Props) {
           </table>
         </div>
       )}
+
+      <PaginacaoDaLista
+        total={visiveis.length}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="recorrência"
+        plural="recorrências"
+      />
 
       {/* Detalhes e formulário: o mesmo pop-up */}
       <Dialog open={Boolean(painel)} onOpenChange={(o) => !o && fechar()}>

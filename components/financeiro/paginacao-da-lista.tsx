@@ -17,6 +17,8 @@
 import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+export { fatiarGrupos } from "./fatiar-grupos";
 import {
   Select,
   SelectContent,

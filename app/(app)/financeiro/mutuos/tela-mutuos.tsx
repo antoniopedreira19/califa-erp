@@ -36,6 +36,20 @@ import { cancelarBaixa } from "@/app/(app)/financeiro/actions-baixa-registrada";
 import { darBaixaTransferencia, excluirTituloReceberAvulso } from "@/app/(app)/financeiro/contas-a-receber/actions-recebimento-avulso";
 import { definirJurosDaAbertura } from "./actions";
 import { MutuoForm, type AlvoDoForm } from "./mutuo-form";
+import {
+  fatiarGrupos,
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
+
+/** As linhas de um par na tabela: o saldo da planilha (se houver) e os
+ *  movimentos. O par sem nenhuma ainda ocupa uma (a faixa). */
+function linhasDoPar(p: SaldoDoPar): number[] {
+  const n = (p.abertura !== 0 ? 1 : 0) + p.movimentos.length;
+  return Array.from({ length: Math.max(1, n) }, (_, i) => i);
+}
 
 const brl = (v: number) => formatCurrency(v, "BRL");
 const diaBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -179,6 +193,15 @@ export function TelaMutuos({ dados: d }: { dados: DadosDoMutuo }) {
 
   const colunas = ["Código", "Data", "Sai de → Entra em", "Valor", "Depois deste", "No banco", ""];
 
+  // Paginação (09/12/2026), por linha: o saldo da planilha e cada movimento
+  // são uma linha; a faixa do par se repete no topo da página que o
+  // continua. "Depois deste" é sempre o saldo corrido do par inteiro. Os
+  // cartões de cima seguem sobre todos os mútuos.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const totalDeLinhas = pares.reduce((n, p) => n + linhasDoPar(p).length, 0);
+  const paginacao = usePaginacao(totalDeLinhas, porPagina, String(porPagina));
+  const paresDaPagina = fatiarGrupos(pares, linhasDoPar, paginacao.inicio, paginacao.fim);
+
   return (
     <TooltipProvider>
       <PageHeader
@@ -236,8 +259,19 @@ export function TelaMutuos({ dados: d }: { dados: DadosDoMutuo }) {
             </tr>
           </thead>
           <tbody>
-            {pares.map((p) => (
-              <Par key={p.chave} p={p} d={d} colunas={colunas.length} nomeDoLado={nomeDoLado} devolver={devolver} corrigir={corrigir} setDlg={setDlg} />
+            {paresDaPagina.map(({ grupo: p, linhas, desde }) => (
+              <Par
+                key={p.chave}
+                p={p}
+                d={d}
+                colunas={colunas.length}
+                de={desde}
+                ate={desde + linhas.length}
+                nomeDoLado={nomeDoLado}
+                devolver={devolver}
+                corrigir={corrigir}
+                setDlg={setDlg}
+              />
             ))}
             {pares.length === 0 && (
               <tr>
@@ -249,6 +283,19 @@ export function TelaMutuos({ dados: d }: { dados: DadosDoMutuo }) {
           </tbody>
         </table>
       </div>
+
+      <PaginacaoDaLista
+        total={totalDeLinhas}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="linha"
+        plural="linhas"
+      />
 
       {dlg?.tipo === "form" && (
         <Dialog open onOpenChange={(o) => !o && fechar()}>
@@ -282,6 +329,8 @@ function Par({
   p,
   d,
   colunas,
+  de,
+  ate,
   nomeDoLado,
   devolver,
   corrigir,
@@ -290,6 +339,10 @@ function Par({
   p: SaldoDoPar;
   d: DadosDoMutuo;
   colunas: number;
+  /** As linhas do par que caem nesta página: [de, ate), contando o saldo
+   *  da planilha (se houver) como a primeira. */
+  de: number;
+  ate: number;
   nomeDoLado: (contaId: string | null, m: MutuoDaLista) => string;
   devolver: (m: MutuoDaLista) => void;
   corrigir: (m: MutuoDaLista) => void;
@@ -297,6 +350,8 @@ function Par({
 }) {
   let corrente = p.abertura;
   const abertura = d.aberturas.find((x) => x.id === p.aberturaId);
+  const naPagina = (i: number) => i >= de && i < ate;
+  const antesDosMovimentos = p.abertura !== 0 ? 1 : 0;
   return (
     <>
       <tr className="border-b border-border bg-[#f3f2ee]">
@@ -305,7 +360,7 @@ function Par({
           {ehParteDeFora(p.a) && <span className="ml-2 font-normal text-muted-foreground">Empresa de fora: só a nossa perna</span>}
         </td>
       </tr>
-      {p.abertura !== 0 && (
+      {p.abertura !== 0 && naPagina(0) && (
         <tr className="border-b border-border">
           <td className="px-3 py-2 text-xs text-muted-foreground">Planilha</td>
           <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{p.dataDaAbertura ? diaBr(p.dataDaAbertura) : "—"}</td>
@@ -328,8 +383,11 @@ function Par({
           </td>
         </tr>
       )}
-      {p.movimentos.map((m) => {
+      {p.movimentos.map((m, i) => {
+        // O saldo corrido soma TODOS os movimentos, também os das páginas
+        // anteriores; a linha só aparece se cai nesta.
         if (m.status === "transferida") corrente += parteDoLado(d, m.destinoId, m.fornecedorId) === p.a ? m.valor : -m.valor;
+        if (!naPagina(antesDosMovimentos + i)) return null;
         const j = jurosDoMutuo(m, d.hoje);
         return (
           <tr key={m.id} className="border-b border-border">

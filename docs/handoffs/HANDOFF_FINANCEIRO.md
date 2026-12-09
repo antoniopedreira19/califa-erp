@@ -9855,4 +9855,17 @@ A paginação de Títulos a Pagar (25, 50, 75, 100 por página; padrão 50) foi 
 - **Contas a Receber → Títulos a Receber:** como Títulos a Pagar. Chips, seleção e "marcar todos" do lote seguem sobre todos os filtrados.
 - **Correção no hook `usePaginacao`** (vale também para Títulos a Pagar): voltar a um filtro já usado trazia de volta a página em que se estava nele. Agora qualquer troca de filtro leva à página 1.
 - **Pendente, igual a Títulos a Pagar:** em Títulos a Receber a linha **Total** da planilha soma só a página exibida (`planilha-de-titulos/planilha.tsx`).
-- Ficaram de fora, por agruparem as linhas (falta decidir se a página conta grupos ou linhas): Faturamento, People, Recorrentes, Abertura de job, Conciliação e Mútuos.
+- Ficaram de fora, por agruparem as linhas (falta decidir se a página conta grupos ou linhas): Faturamento, People, Recorrentes, Abertura de job, Conciliação e Mútuos. **Resolvido na nota seguinte: a página conta linhas.**
+
+## ⚠️ Nota de 2026-12-09 — Paginação por linha nas listas agrupadas
+
+O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, não grupos**. Quando um grupo começa numa página e termina na outra, a faixa dele se repete no topo da página seguinte, com a contagem e o total do grupo inteiro. O corte mora em `fatiarGrupos` (`components/financeiro/fatiar-grupos.ts`, com teste), usado ao lado de `usePaginacao`.
+
+- **Contas a Receber → Faturamento:** a lista é corrida; pagina por linha. Uma nota com linhas juntas (recebido antes da NF, partes do recebimento) pode ficar dividida entre duas páginas. A seleção do Faturamento Agrupado e o resumo seguem sobre todas.
+- **Contas a Pagar → People:** cada pagamento é uma linha; o híbrido recolhido também. Ao abrir um híbrido, as partes aparecem na página do pai (a página não muda). Seleção e barra de aprovação sobre todos os filtrados.
+- **Contas a Pagar → Recorrências:** por linha; com "Agrupar", a faixa do subtipo ou da empresa se repete na página que continua o grupo.
+- **Abertura de job → Jobs aguardando abertura:** por linha, nas faixas Cancelamentos, Saves, Erratas e Aberturas novas, nessa ordem.
+- **Abertura de job → Visualizar Jobs** (e **Resultado de Job**, que usa a mesma lista): "Por job", cada job é uma linha. "Por projeto", o projeto aberto conta os jobs dele, e o recolhido conta 1 (a faixa). Recolher ou abrir projeto não muda de página; filtro, busca e a troca de arrumação voltam para a 1.
+- **Conciliação → Extrato:** por linha; a faixa da folha aberta conta os pagamentos, a recolhida conta 1. O saldo é o do extrato inteiro, o "Total do filtro" soma todos, e as linhas previstas (lilás) ficam só na última página. O `&highlight=` leva à página da linha.
+- **Conciliação → Títulos:** por linha. A faixa do dia soma o dia inteiro, mesmo quando o dia fica dividido entre duas páginas: prop nova e opcional `linhasDasFaixas` em `planilha-de-titulos/planilha.tsx` (sem ela, nada muda nas outras telas). A linha **Total** segue somando só a página (decisão do Gustavo: deixar como está).
+- **Mútuos:** por linha (o saldo da planilha e cada movimento); a faixa do par se repete. "Depois deste" é sempre o saldo corrido do par inteiro. O Sandbox não tem mútuo: na tela, só a lista vazia foi conferida.

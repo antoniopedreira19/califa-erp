@@ -40,6 +40,13 @@ import {
   type CelulaDaColuna,
   type ColunaFiltravel,
 } from "@/components/ui/filtro-de-coluna";
+import {
+  fatiarGrupos,
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 /**
  * As colunas do extrato que filtram e ordenam pelo título, como no Excel
@@ -218,6 +225,8 @@ export function ConciliacaoList({
   ajusteDeAbertura?: { inicio: string; saldoInicial: number; historicoNaVespera: number };
 }) {
   const rowRefs = React.useRef<Record<string, HTMLTableRowElement | null>>({});
+  // A página atual, para o efeito do `&highlight=` (a paginação vem depois).
+  const [paginaAtual, setPaginaAtual] = React.useState(1);
   const [abertos, setAbertos] = React.useState<Set<string>>(() => new Set());
   const alternar = (chave: string) =>
     setAbertos((prev) => {
@@ -245,7 +254,10 @@ export function ConciliacaoList({
       );
       return () => clearTimeout(timer);
     }
-  }, [highlight, linhas]);
+    // A página entra na lista: o `&highlight=` pode estar em outra página,
+    // e a linha só existe depois que a paginação vai até ela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlight, linhas, paginaAtual]);
 
   // As colunas que filtram (a Empresa da guia rateada diz "Múltiplas",
   // como a célula). Os detalhes das guias não mudam depois da carga.
@@ -308,6 +320,49 @@ export function ConciliacaoList({
     if (f) setFaixasAbertas((prev) => (prev.has(f.chave) ? prev : new Set(prev).add(f.chave)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlight]);
+
+  // Paginação (09/12/2026), por linha da tela: cada lançamento é uma linha;
+  // a faixa da folha aberta conta os pagamentos dela (e se repete no topo
+  // da página que a continua); recolhida, conta 1. O saldo é o do extrato
+  // inteiro, os cartões de cima e o "Total do filtro" seguem sobre todos os
+  // lançamentos, e as linhas previstas (lilás) ficam na última página.
+  // Conta, período, títulos das colunas ou "Por página" novos voltam para a
+  // página 1; abrir ou recolher a faixa não.
+  type ItemNaPagina = ItemDoExtrato<LancamentoLinha>;
+  const linhasDoItem = (item: ItemNaPagina, abertas: Set<string>): ReadonlyArray<LancamentoLinha | null> =>
+    item.tipo === "linha" ? [item.linha] : abertas.has(item.chave) ? item.linhas : [null];
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const totalDeLinhas = itensDoExtrato.reduce((n, item) => n + linhasDoItem(item, faixasAbertas).length, 0);
+  const paginacao = usePaginacao(
+    totalDeLinhas,
+    porPagina,
+    JSON.stringify([contexto, colunas.emTexto, porPagina]),
+  );
+  const itensDaPagina = React.useMemo(
+    () => fatiarGrupos(itensDoExtrato, (item) => linhasDoItem(item, faixasAbertas), paginacao.inicio, paginacao.fim),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [itensDoExtrato, faixasAbertas, paginacao.inicio, paginacao.fim],
+  );
+  const ultimaPagina = paginacao.pagina === paginacao.totalPaginas;
+  React.useEffect(() => setPaginaAtual(paginacao.pagina), [paginacao.pagina]);
+  // O `&highlight=` leva à página da linha (com a faixa dela já aberta).
+  React.useEffect(() => {
+    if (!highlight) return;
+    const faixa = faixaDe(highlight);
+    const abertas = faixa ? new Set(faixasAbertas).add(faixa.chave) : faixasAbertas;
+    let antes = 0;
+    for (const item of itensDoExtrato) {
+      const doItem = linhasDoItem(item, abertas);
+      const pos = doItem.findIndex((l) => l?.id === highlight);
+      if (pos >= 0) {
+        paginacao.irPara(Math.floor((antes + pos) / porPagina) + 1);
+        return;
+      }
+      antes += doItem.length;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlight, itensDoExtrato, porPagina]);
+
   const saldoFinal = linhas.length ? linhas[linhas.length - 1].saldo : 0;
   const fantasmas = React.useMemo(() => {
     let s = saldoFinal;
@@ -643,7 +698,7 @@ export function ConciliacaoList({
               </td>
             </tr>
           )}
-          {itensDoExtrato.map((item) =>
+          {itensDaPagina.map(({ grupo: item, linhas: daPagina }) =>
             item.tipo === "linha" ? (
               renderLinha(item.linha)
             ) : (
@@ -656,11 +711,13 @@ export function ConciliacaoList({
                   aberta={faixasAbertas.has(item.chave)}
                   onAlternar={() => alternarFaixa(item.chave)}
                 />
-                {faixasAbertas.has(item.chave) && item.linhas.map(renderLinha)}
+                {faixasAbertas.has(item.chave) &&
+                  daPagina.flatMap((l) => (l ? [l] : [])).map(renderLinha)}
               </React.Fragment>
             ),
           )}
           {mostrarPrevistas &&
+            ultimaPagina &&
             fantasmas.map((p) => (
               <tr key={`previsto-${p.chave}`} className="border-b border-dashed border-violet-200 bg-violet-50/50 italic text-violet-900/80">
                 {comBanco && <td />}
@@ -714,6 +771,18 @@ export function ConciliacaoList({
         )}
       </table>
     </div>
+    <PaginacaoDaLista
+      total={totalDeLinhas}
+      pagina={paginacao.pagina}
+      totalPaginas={paginacao.totalPaginas}
+      inicio={paginacao.inicio}
+      fim={paginacao.fim}
+      porPagina={porPagina}
+      onPorPagina={setPorPagina}
+      onIrPara={paginacao.irPara}
+      singular="lançamento"
+      plural="lançamentos"
+    />
     {mostrarPrevistas && fantasmas.length > 0 && (
       <p className="text-xs text-violet-700">
         As linhas em lilás ainda não existem: são os títulos marcados na aba Títulos, mostrados onde a baixa vai pô-los.

@@ -95,6 +95,10 @@ export interface PropsDaPlanilha<L extends LinhaDaPlanilha> {
   hoje: string;
   mostrarSaldo?: boolean;
   agruparPorDia?: boolean;
+  /** Lista paginada (09/12/2026): todas as linhas filtradas, não só as da
+   *  página. Com ela, a faixa do dia conta e soma o dia inteiro, mesmo
+   *  quando a página mostra só parte dele. Sem ela, a faixa usa `linhas`. */
+  linhasDasFaixas?: Array<L & { saldo?: number }>;
   colunaStatus?: boolean;
   creditoFino?: boolean;
   /** Esconder a coluna de contraparte (Fornecedor/Cliente). Usada quando o
@@ -216,6 +220,10 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
     });
 
   const grupos = p.agruparPorDia ? agruparPorDia(p.linhas, p.hoje) : [{ data: "", linhas: p.linhas }];
+  const diasInteiros =
+    p.agruparPorDia && p.linhasDasFaixas
+      ? new Map(agruparPorDia(p.linhasDasFaixas, p.hoje).map((g) => [g.data, g.linhas]))
+      : null;
   const total = totalDaPlanilha(p.linhas, p.contaId);
   const ultimo = p.linhas[p.linhas.length - 1];
 
@@ -267,7 +275,7 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
           )}
           {grupos.map((g) => (
             <React.Fragment key={g.data || "_"}>
-              {p.agruparPorDia && <FaixaDoDia data={g.data} linhas={g.linhas} chaves={chaves} hoje={p.hoje} contaId={p.contaId} />}
+              {p.agruparPorDia && <FaixaDoDia data={g.data} linhas={diasInteiros?.get(g.data) ?? g.linhas} chaves={chaves} hoje={p.hoje} contaId={p.contaId} />}
               {g.linhas.map((l) => (
                 <React.Fragment key={l.chave}>
                   <LinhaDaTabela

@@ -81,6 +81,12 @@ import {
   type Lado,
   type Linha,
 } from "./linhas-da-aba";
+import {
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "@/components/financeiro/paginacao-da-lista";
 
 // ---------------------------------------------------------------------------
 // Datas e dinheiro
@@ -261,6 +267,22 @@ export function AbaTitulos({
     contexto: contaId,
   });
   const filtrados = colunas.visiveis;
+
+  // Paginação (09/12/2026), por linha: corta só o que a planilha desenha.
+  // O saldo previsto, os cartões, as contagens, a seleção do lote e a faixa
+  // do dia (que soma o dia inteiro, `linhasDasFaixas`) seguem sobre todos
+  // os filtrados. Conta, filtro, busca ou "Por página" novos voltam para a
+  // página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const paginacao = usePaginacao(
+    filtrados.length,
+    porPagina,
+    JSON.stringify([contaId, vencimento, tipo, busca.trim().toLowerCase(), agrupar, colunas.emTexto, porPagina]),
+  );
+  const daPagina = React.useMemo(
+    () => filtrados.slice(paginacao.inicio, paginacao.fim),
+    [filtrados, paginacao.inicio, paginacao.fim],
+  );
 
   // A baixa em lote, como nas listas: uma origem por lote (revisão da
   // decisão 140), e o que some do filtro sai da seleção.
@@ -481,7 +503,8 @@ export function AbaTitulos({
       )}
 
       <PlanilhaDeTitulos<Linha>
-        linhas={filtrados}
+        linhas={daPagina}
+        linhasDasFaixas={filtrados}
         contaId={contaId}
         hoje={hoje}
         mostrarSaldo
@@ -535,6 +558,19 @@ export function AbaTitulos({
               ? "Nenhum título com esse filtro."
               : "Nenhum título encontrado com esses filtros."
         }
+      />
+
+      <PaginacaoDaLista
+        total={filtrados.length}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="título"
+        plural="títulos"
       />
 
       {/* A barra da seleção — quantos títulos, o que sai e o que entra, como
