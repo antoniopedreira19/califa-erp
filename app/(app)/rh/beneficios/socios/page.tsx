@@ -1,11 +1,12 @@
 import { redirect } from "next/navigation";
-import { Plus, ShieldPlus, Users } from "lucide-react";
+import { ShieldPlus, Users } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   listarFamiliasComBeneficiarios,
+  listarSociosDisponiveis,
   somaValorCobradoCompetencia,
 } from "@/lib/queries/socios-beneficios";
 import { contarPendentes } from "@/lib/queries/solicitacao-beneficio";
@@ -13,6 +14,7 @@ import { NavBeneficios } from "../_components/nav-beneficios";
 import { SeletorCompetencia } from "./_components/seletor-competencia";
 import { CardTotalGeral } from "./_components/card-total-geral";
 import { CardFamilia } from "./_components/card-familia";
+import { BotaoNovaFamilia } from "./_components/botao-nova-familia";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +39,7 @@ export default async function SociosBeneficiosPage({
   const podeVerSolicitacoes =
     session.activeRole === "administrador" || session.activeRole === "rh";
 
-  const [familias, somaCobrado, pendentes] = await Promise.all([
+  const [familias, somaCobrado, pendentes, socios] = await Promise.all([
     listarFamiliasComBeneficiarios({
       tenantId: session.activeTenant.id,
       ano,
@@ -51,6 +53,7 @@ export default async function SociosBeneficiosPage({
     podeVerSolicitacoes
       ? contarPendentes(session.activeTenant.id)
       : Promise.resolve(0),
+    listarSociosDisponiveis({ tenantId: session.activeTenant.id }),
   ]);
 
   return (
@@ -60,17 +63,7 @@ export default async function SociosBeneficiosPage({
         title="Gestão de Benefícios"
         description="Planos de saúde, dental e dependentes dos colaboradores. Custo mensal calculado por faixa etária e modo de custeio."
         icon={ShieldPlus}
-        topActions={
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-md bg-california-red px-3 py-2 text-sm font-medium text-white hover:bg-california-red/90 disabled:opacity-50"
-            disabled
-            title="Disponível na Task 4"
-          >
-            <Plus className="h-4 w-4" />
-            Nova família
-          </button>
-        }
+        topActions={<BotaoNovaFamilia socios={socios} />}
       />
 
       <NavBeneficios
@@ -110,7 +103,7 @@ export default async function SociosBeneficiosPage({
       ) : (
         <div className="space-y-4">
           {familias.map((f) => (
-            <CardFamilia key={f.id} familia={f} ano={ano} mes={mes} />
+            <CardFamilia key={f.id} familia={f} ano={ano} mes={mes} socios={socios} />
           ))}
         </div>
       )}

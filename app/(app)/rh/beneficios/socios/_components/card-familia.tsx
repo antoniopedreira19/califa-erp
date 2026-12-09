@@ -1,4 +1,3 @@
-import { Pencil, Plus, UserMinus } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { SociosFamiliaComBeneficiarios, SociosParentesco } from "@/lib/types";
 import { AcoesBeneficiario } from "./acoes-beneficiario";
@@ -36,10 +35,12 @@ export function CardFamilia({
   familia,
   ano,
   mes,
+  socios,
 }: {
   familia: SociosFamiliaComBeneficiarios;
   ano: number;
   mes: number;
+  socios: { id: string; nome: string }[];
 }) {
   const badgeClass = familia.titular_eh_colaborador
     ? "bg-california-red/10 text-california-red"
@@ -59,7 +60,7 @@ export function CardFamilia({
         </div>
         <div className="flex items-center gap-2">
           <BotaoNovoBeneficiario familiaId={familia.id} />
-          <AcoesFamilia familia={familia} />
+          <AcoesFamilia familia={familia} socios={socios} />
         </div>
       </CardHeader>
       <CardContent className="p-0">
