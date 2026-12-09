@@ -144,7 +144,7 @@ export function DialogFamilia({ open, onOpenChange, familia, socios }: Props) {
                 id="nome-externo"
                 value={nomeExterno}
                 onChange={(e) => setNomeExterno(e.target.value)}
-                placeholder="Ex: Simone Reesink Gomes"
+                placeholder="Nome completo do titular externo"
                 disabled={pending}
               />
             </div>
