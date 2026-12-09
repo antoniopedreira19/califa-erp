@@ -7782,3 +7782,81 @@ export type DpsPessoa = {
 export interface BeneficioComExigeDps extends Beneficio {
   exige_dps: boolean;
 }
+
+// =============================================================================
+// Benefícios dos Sócios — fluxo paralelo manual
+// Ver docs/modulos/rh/16-beneficios-socios.md
+// =============================================================================
+
+export type SociosParentesco = "titular" | "conjuge" | "filho" | "outro";
+
+export interface SociosFamilia {
+  id: string;
+  tenant_id: string;
+  titular_colaborador_id: string | null;
+  titular_nome_externo: string | null;
+  inicio_vigencia: string;
+  fim_vigencia: string | null;
+  ativo: boolean;
+  obs: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by: string | null;
+  updated_by: string | null;
+}
+
+export interface SociosBeneficiario {
+  id: string;
+  tenant_id: string;
+  familia_id: string;
+  nome: string;
+  cpf: string | null;
+  data_nascimento: string;
+  parentesco: SociosParentesco;
+  inicio_vigencia: string;
+  fim_vigencia: string | null;
+  ativo: boolean;
+  created_at: string;
+  updated_at: string;
+  created_by: string | null;
+  updated_by: string | null;
+}
+
+export interface SociosBeneficioMensal {
+  id: string;
+  tenant_id: string;
+  beneficiario_id: string;
+  competencia: string;
+  plano_nome: string;
+  premio_base: number;
+  valor_cobrado: number;
+  obs: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by: string | null;
+  updated_by: string | null;
+}
+
+/**
+ * Beneficiário com idade calculada no server (anos completos na competência
+ * pedida) e lançamentos da competência agregados.
+ */
+export interface SociosBeneficiarioComLancamentos extends SociosBeneficiario {
+  idade: number;
+  lancamentos: SociosBeneficioMensal[];
+  total_premio: number;
+  total_cobrado: number;
+}
+
+/**
+ * Família enriquecida devolvida por listarFamiliasComBeneficiarios:
+ * beneficiários ativos na competência + totais já somados.
+ */
+export interface SociosFamiliaComBeneficiarios extends SociosFamilia {
+  titular_label: string;
+  titular_eh_colaborador: boolean;
+  beneficiarios: SociosBeneficiarioComLancamentos[];
+  qtde_pessoas: number;
+  total_familia_premio: number;
+  total_familia_cobrado: number;
+}
