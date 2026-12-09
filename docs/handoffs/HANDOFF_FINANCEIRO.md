@@ -9836,3 +9836,12 @@ Entrou `plano_depara_planilha`: cada par Grupo + Cod do histórico da planilha a
 - **Par novo no histórico** (um Cod que a planilha passe a usar) não tem linha no de-para: a soma da entrega 3 precisa tratar o par sem de-para, e a aba mostra só os pares cadastrados.
 - **`sem_destino`** tem `subtipo_novo_id` nulo e a linha da DRE na própria linha do de-para. O custo tributário sem imposto identificado fica em Impostos sobre o faturamento, como na DRE de hoje.
 - Nenhum relatório mudou.
+
+## ⚠️ Nota de 2026-12-09 — Paginação na aba Títulos a Pagar
+
+Com 700+ títulos a lista virava rolagem infinita. A aba **Títulos a Pagar** ganhou paginação embaixo da tabela (`paginacao-da-lista.tsx`): "Mostrando 1–50 de 726 títulos", o seletor **Por página** (25, 50, 75, 100; padrão 50) e Anterior / números / Próxima, no visual da paginação de Fornecedores.
+
+- A paginação corta **só o que a tabela desenha**. O resumo (Em aberto, Vencendo em 7 dias, Pagos este mês), os contadores dos chips, o **Exportar XLSX** e o "marcar todos" da baixa em lote seguem sobre a lista filtrada inteira.
+- Empresa, status, origem, busca, período "Pago em", filtro de coluna ou a troca do "Por página" voltam para a página 1. Se a lista encolher (baixa dada), a página fica presa à última que existe.
+- A caixa de marcar vazia ficou clara (55%) só nesta lista; a desligada desce para 20% para não se confundir com ela. A caixa é compartilhada (`components/financeiro/baixa-em-lote.tsx`) e não foi mexida: as outras telas seguem como eram.
+- **Pendente:** a linha **Total** do rodapé soma só a página exibida. Ela é calculada dentro de `components/financeiro/planilha-de-titulos/planilha.tsx` (compartilhado com Conciliação, Contas a Receber e Impostos); somar todos os filtrados pede uma prop opcional ali, ainda não combinada.
