@@ -53,6 +53,26 @@ test("usufruto proíbe dias_abono > 0", () => {
   assert.equal(r.success, false);
 });
 
+// saldo_override é opcional (default false) — checkbox "Lançamento retroativo"
+// do RH liga pra bypassar fn_valida_saldo_periodo em período sem saldo.
+test("saldo_override: opcional, default false, aceita true", () => {
+  const base = {
+    colaborador_id: COLAB_UUID,
+    periodo_id: UUID_FAKE,
+    tipo: "usufruto",
+    data_inicio: "2026-01-05",
+    data_fim: "2026-01-11",
+    dias_abono: 0,
+  };
+  const semFlag = lancarDiretoSchema.safeParse(base);
+  assert.equal(semFlag.success, true);
+  assert.equal(semFlag.success && semFlag.data.saldo_override, false);
+
+  const comFlag = lancarDiretoSchema.safeParse({ ...base, saldo_override: true });
+  assert.equal(comFlag.success, true);
+  assert.equal(comFlag.success && comFlag.data.saldo_override, true);
+});
+
 // Pré-2026-11-25 abono_avulso rodava com periodo_id=null e nunca abatia saldo.
 // Agora exige o aquisitivo de origem, igual qualquer outro tipo.
 test("abono_avulso: periodo_id obrigatório + dias_abono=0", () => {

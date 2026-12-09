@@ -656,6 +656,7 @@ export async function lancarDiretoPeloRh(
       aprovado_em: new Date().toISOString(),
       observacao: dados.observacao || null,
       lancado_direto_por_rh: true,
+      saldo_override_rh: dados.saldo_override,
       valor_base_remuneracao: valores?.valor_base_remuneracao ?? null,
       valor_ferias: valores?.valor_ferias ?? null,
       valor_um_terco: valores?.valor_um_terco ?? null,
@@ -713,6 +714,7 @@ export async function lancarDiretoPeloRh(
       colaborador_id: dados.colaborador_id,
       tipo: dados.tipo,
       dias,
+      ...(dados.saldo_override ? { saldo_override: true } : {}),
     },
   });
 

@@ -6094,6 +6094,11 @@ export interface ColaboradorFeriasLancamento {
   /** True quando RH lança sem passar pelo fluxo de solicitação do colaborador
    *  (ex: histórico, excepcionalidade). Rastro de auditoria. */
   lancado_direto_por_rh: boolean;
+  /** True quando o RH forçou o lançamento mesmo com o período sem saldo
+   *  (retroativo em regularizado/nao_habilitado, antecipação combinada).
+   *  Ligado pelo checkbox "Lançamento retroativo" da tela do RH; bypassa
+   *  fn_valida_saldo_periodo. Ver migration 20261209010002. */
+  saldo_override_rh: boolean;
   /** PJ: salário mensal usado como base de cálculo. */
   valor_base_remuneracao: string | null;
   valor_ferias: string | null;

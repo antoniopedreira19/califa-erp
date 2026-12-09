@@ -57,6 +57,10 @@ export function LancarDiretoForm({
     return lancarDiretoPeloRh({
       colaborador_id: colaboradorId,
       ...payload,
+      // Checkbox "Lançamento retroativo" ativa o override do trigger de saldo.
+      // Ver migration 20261209010002: sem esse flag, período regularizado/
+      // nao_habilitado barra o insert mesmo com a UI aceitando.
+      saldo_override: modoRetroativo,
     });
   }
 

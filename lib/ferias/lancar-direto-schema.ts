@@ -29,6 +29,11 @@ export const lancarDiretoSchema = z
     data_fim: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     dias_abono: z.number().int().min(0).max(30).default(0),
     observacao: z.string().max(500).optional().nullable(),
+    /** Override explícito do RH pra gravar lançamento que estoure o saldo do
+     *  período (retroativo em período regularizado/nao_habilitado, antecipação
+     *  combinada). Ligado ao checkbox "Lançamento retroativo" da tela do RH;
+     *  bypassa o trigger fn_valida_saldo_periodo. Ver migration 20261209010002. */
+    saldo_override: z.boolean().optional().default(false),
   })
   .superRefine((data, ctx) => {
     if (data.tipo === "abono_combinado" && data.dias_abono <= 0) {
