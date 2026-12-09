@@ -122,7 +122,7 @@ RLS do banco faz a mesma amarração — admin+rh+financeiro têm SELECT/INSERT/
 
 - **Sócio continua excluído do fluxo principal.** O SQL de benefícios da folha (regra B11, migration `20261006100001`) filtra `tipo_contratacao != 'socio'`. Esse filtro **não muda** por causa deste módulo. O sócio pode existir em `colaboradores` **e** em `socios_familias` ao mesmo tempo — são universos separados.
 - **Zero entrada em DRE/folha/avulsa.** Nenhuma query de sócios toca ou é tocada por `vw_dre_despesa_pessoal_ajustada_mensal`, `colaborador_beneficio`, `dependentes`, `contas_avulsas`, `folhas_pagamento`.
-- **Simone (e outros externos)**: `titular_colaborador_id` é null, `titular_nome_externo` preenchido. O check XOR do banco garante que não é possível preencher os dois nem deixar os dois nulos.
+- **Famílias externas** (titular não-colaborador): `titular_colaborador_id` é null, `titular_nome_externo` preenchido. O check XOR do banco garante que não é possível preencher os dois nem deixar os dois nulos.
 - **Lançamento mensal é único por `(beneficiario_id, competencia, plano_nome)`.** A UI faz upsert explícito; tentar inserir duplicata retorna erro do banco.
 - **`competencia` é sempre o primeiro dia do mês.** Check constraint `extract(day from competencia) = 1`.
 

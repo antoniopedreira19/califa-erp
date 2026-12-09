@@ -78,6 +78,7 @@ export async function listarFamiliasComBeneficiarios(args: {
     supabase
       .from("socios_beneficiarios")
       .select("*")
+      .eq("tenant_id", args.tenantId)
       .in("familia_id", familiaIds)
       .eq("ativo", true)
       .lte("inicio_vigencia", competenciaISO)
@@ -107,6 +108,7 @@ export async function listarFamiliasComBeneficiarios(args: {
     ? await supabase
         .from("socios_beneficios_mensais")
         .select("*")
+        .eq("tenant_id", args.tenantId)
         .in("beneficiario_id", beneficiarioIds)
         .eq("competencia", competenciaISO)
     : { data: [] as SociosBeneficioMensal[], error: null };

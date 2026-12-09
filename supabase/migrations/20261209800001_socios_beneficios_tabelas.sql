@@ -3,7 +3,8 @@
 -- Plan: docs/superpowers/plans/2026-12-09-beneficios-socios.md (Task 1)
 --
 -- Materializa 3 tabelas isoladas para controle manual dos benefícios dos sócios
--- (Bruno, Fabio, Rafael) + família + casos externos como Simone (parente, não-colaboradora).
+-- (colaboradores com tipo_contratacao='socio') + família + casos externos (titular
+-- não-colaborador, como parente coberto pelo plano).
 -- É fluxo totalmente paralelo ao de benefícios da folha: NÃO entra em colaborador_beneficio,
 -- NÃO entra em vw_dre_despesa_pessoal_ajustada_mensal, NÃO cria avulsa automática de operadora.
 -- Página read-only operacional só exibe o valor a abater; o abatimento acontece fora do sistema.
@@ -30,7 +31,7 @@ comment on type public.socios_parentesco is
 -- =============================================================================
 -- 2. TABELA socios_familias
 -- =============================================================================
--- Uma linha por grupo (Bruno+família, Fabio+família, Rafael+família, Simone sozinha).
+-- Uma linha por grupo familiar (um por sócio-titular + grupos sem colaborador).
 
 create table public.socios_familias (
   id                      uuid primary key default gen_random_uuid(),
@@ -39,7 +40,7 @@ create table public.socios_familias (
   -- Caminho A: titular é um colaborador existente (ex: os 3 sócios)
   titular_colaborador_id  uuid references public.colaboradores(id) on delete restrict,
 
-  -- Caminho B: titular é externo (ex: Simone, parente não-colaboradora)
+  -- Caminho B: titular é externo (parente coberto pelo plano, sem vínculo em colaboradores)
   titular_nome_externo    text,
 
   inicio_vigencia         date not null,

@@ -108,7 +108,7 @@ export function CardFamilia({
                     {formatarData(b.data_nascimento)}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                    {String(b.idade).padStart(3, "0")}
+                    {b.idade}
                   </td>
                   <td className="px-3 py-2 text-foreground">{PARENTESCO_LABEL[b.parentesco]}</td>
                   <td className="px-3 py-2 tabular-nums text-muted-foreground">
@@ -136,7 +136,7 @@ export function CardFamilia({
                     TOTAL DA FAMÍLIA
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-foreground">
-                    {String(familia.qtde_pessoas).padStart(3, "0")}
+                    {familia.qtde_pessoas}
                   </td>
                   <td className="px-3 py-2" colSpan={2}></td>
                   <td className="px-3 py-2 text-right tabular-nums text-foreground">

@@ -305,8 +305,9 @@ const lancamentoPayloadSchema = z.object({
 });
 
 /**
- * Upsert por (beneficiario_id, competencia, plano_nome). Se já existe lançamento
- * nessa chave, atualiza os valores; senão insere.
+ * Upsert atômico por (beneficiario_id, competencia, plano_nome): o conflito é
+ * resolvido pela unique constraint `sbm_unique_beneficiario_comp_plano` — uma
+ * chamada só, sem race condition entre SELECT e INSERT.
  */
 export async function lancarValorMensal(input: unknown): Promise<ActionResult> {
   const session = await requireSession();
@@ -319,51 +320,22 @@ export async function lancarValorMensal(input: unknown): Promise<ActionResult> {
   }
 
   const supabase = createClient();
-
-  const { data: existente, error: errBusca } = await supabase
+  const { data, error } = await supabase
     .from("socios_beneficios_mensais")
-    .select("id")
-    .eq("beneficiario_id", parsed.data.beneficiario_id)
-    .eq("competencia", parsed.data.competencia)
-    .eq("plano_nome", parsed.data.plano_nome)
-    .maybeSingle();
-  if (errBusca) return { ok: false, message: errBusca.message };
-
-  if (existente) {
-    const { error } = await supabase
-      .from("socios_beneficios_mensais")
-      .update({
+    .upsert(
+      {
+        tenant_id: session.activeTenant.id,
+        beneficiario_id: parsed.data.beneficiario_id,
+        competencia: parsed.data.competencia,
+        plano_nome: parsed.data.plano_nome,
         premio_base: parsed.data.premio_base,
         valor_cobrado: parsed.data.valor_cobrado,
         obs: parsed.data.obs ?? null,
+        created_by: session.profile.id,
         updated_by: session.profile.id,
-      })
-      .eq("id", existente.id);
-    if (error) return { ok: false, message: error.message };
-    await logAuditEvent({
-      acao: "socios_lancamento.editado",
-      tenantId: session.activeTenant.id,
-      entidadeTipo: "socios_beneficios_mensais",
-      entidadeId: existente.id,
-      metadata: { competencia: parsed.data.competencia, plano_nome: parsed.data.plano_nome },
-    });
-    revalidatePath("/rh/beneficios/socios");
-    return { ok: true, id: existente.id };
-  }
-
-  const { data, error } = await supabase
-    .from("socios_beneficios_mensais")
-    .insert({
-      tenant_id: session.activeTenant.id,
-      beneficiario_id: parsed.data.beneficiario_id,
-      competencia: parsed.data.competencia,
-      plano_nome: parsed.data.plano_nome,
-      premio_base: parsed.data.premio_base,
-      valor_cobrado: parsed.data.valor_cobrado,
-      obs: parsed.data.obs ?? null,
-      created_by: session.profile.id,
-      updated_by: session.profile.id,
-    })
+      },
+      { onConflict: "beneficiario_id,competencia,plano_nome" },
+    )
     .select("id")
     .single();
   if (error || !data) {
