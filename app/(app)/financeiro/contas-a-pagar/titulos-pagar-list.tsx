@@ -103,6 +103,12 @@ import { ExportarRemessaCnabDialog } from "./remessa-cnab-dialog";
 import { ExportarXlsxDialog, type Abrangencia } from "./exportar-xlsx-dialog";
 import { detalhesParaExportar } from "./actions-exportar-xlsx";
 import type { FiltroDaExportacao } from "./_exportar-contas-a-pagar-xlsx";
+import {
+  PaginacaoDaLista,
+  POR_PAGINA_PADRAO,
+  usePaginacao,
+  type PorPagina,
+} from "./paginacao-da-lista";
 
 // ---------------------------------------------------------------------------
 // Tipo da linha
@@ -666,6 +672,27 @@ export function TitulosPagarList({
   const colunas = useFiltrosDeColuna<Linha>(linhasDoTopo, colunasDoFiltro, { guardarEm: "contas-a-pagar-planilha" });
   const filtrados = colunas.visiveis;
 
+  // Paginação (09/12/2026): corta só o que a planilha desenha. Exportar,
+  // resumo, chips e o "marcar todos" seguem sobre `filtrados` inteiro.
+  // Qualquer filtro (empresa, status, origem, busca, período, títulos das
+  // colunas) ou a troca da quantidade por página volta para a página 1.
+  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const chaveDaPaginacao = JSON.stringify([
+    empresasDoFiltro,
+    statusFiltro,
+    filtroOrigem,
+    busca.trim().toLowerCase(),
+    dataDe,
+    dataAte,
+    colunas.emTexto,
+    porPagina,
+  ]);
+  const paginacao = usePaginacao(filtrados.length, porPagina, chaveDaPaginacao);
+  const daPagina = React.useMemo(
+    () => filtrados.slice(paginacao.inicio, paginacao.fim),
+    [filtrados, paginacao.inicio, paginacao.fim],
+  );
+
   // Baixa em lote (pedido do Tiago, 02/10/2026): marcar vários títulos da
   // lista e dar baixa de uma vez. "Marcar todos" do cabeçalho segue os
   // visíveis; mas a seleção em si é preservada entre filtros — o
@@ -1095,8 +1122,14 @@ export function TitulosPagarList({
         />
       )}
 
+      {/* A caixa de marcar vazia fica clara (09/12/2026, pedido do Gustavo):
+          o preto nativo chamava atenção demais numa lista longa. Marcada,
+          parcial ou com o mouse em cima, volta ao normal. A desligada desce
+          junto, para continuar mais apagada que a vazia. Só nesta tela: a
+          caixa é compartilhada (`baixa-em-lote.tsx`). */}
+      <div className="[&_input[type=checkbox]:not(:checked):not(:indeterminate):not(:disabled):not(:hover)]:opacity-55 [&_input[type=checkbox]:disabled]:opacity-20">
       <PlanilhaDeTitulos<Linha>
-        linhas={filtrados}
+        linhas={daPagina}
         contaId={null}
         hoje={hoje}
         colunaStatus
@@ -1201,6 +1234,20 @@ export function TitulosPagarList({
                   : "Nenhum título encontrado."
               : "Nenhum título encontrado com esses filtros."
         }
+      />
+      </div>
+
+      <PaginacaoDaLista
+        total={filtrados.length}
+        pagina={paginacao.pagina}
+        totalPaginas={paginacao.totalPaginas}
+        inicio={paginacao.inicio}
+        fim={paginacao.fim}
+        porPagina={porPagina}
+        onPorPagina={setPorPagina}
+        onIrPara={paginacao.irPara}
+        singular="título"
+        plural="títulos"
       />
 
       {/* Baixa em lote: a barra da seleção — quantos títulos, o que sai da

@@ -11,6 +11,7 @@ import { TabelaFaturamento, type LinhaFaturamento } from "./tabela-faturamento";
 import { carregarLinhas } from "../rentabilidade/carregar-linhas";
 import { carregarDimensoesRelatorio } from "../rentabilidade/carregar-dimensoes";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
+import { AbasDoFaturamento } from "../_faturamento/abas";
 
 export const dynamic = "force-dynamic";
 
@@ -90,12 +91,17 @@ export default async function FaturamentoPage({ searchParams }: Props) {
       <BotaoVoltar reserva="/relatorios" />
       <PageHeader
         eyebrow="RELATÓRIOS"
-        title={`Faturamento de Jobs ${filtros.ano}`}
+        title={`Faturamento ${filtros.ano}`}
         description="Compara o valor do job (contratado) com o valor efetivamente faturado. Data de referência: abertura financeira do job."
         icon={Receipt}
         showEmpresaFilter
         empresas={session.empresasVisiveis}
         activeEmpresas={activeEmpresasEfetivas}
+      />
+      <AbasDoFaturamento
+        aba="contratado"
+        veHistorico={session.activeRole === "administrador" || session.activeRole === "financeiro"}
+        ano={filtros.ano}
       />
 
       <FiltrosCliente

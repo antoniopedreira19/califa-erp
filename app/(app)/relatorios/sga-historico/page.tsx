@@ -51,7 +51,7 @@ export default function SgaPorRegionalPage({ searchParams }: Props) {
     <PaginaDoFechamento
       searchParams={searchParams}
       caminho="/relatorios/sga-historico"
-      titulo="SG&A por regional do histórico"
+      detalhe="sga"
       descricao="Custo fixo, pessoal, marketing, administrativa e comercial de cada regional, próprios e rateados."
       icone={Building2}
       conteudo={({ resultado }) => ({

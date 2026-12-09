@@ -27,7 +27,7 @@ export async function carregarLinhas(
     let query = supabase
       .from("vw_job_rentabilidade")
       .select(
-        "job_id, tenant_id, empresa_id, regional_id, cliente_id, marca_id, job_codigo, job_nome, data_abertura_financeiro, faturamento_previsto, imposto_previsto, faturamento_realizado, imposto_realizado, custo_realizado, bv_realizado, resultado_sem_custo, save_a_consumir_previsto, save_a_consumir_realizado, faturamento_previsto_bruto, faturamento_realizado_bruto",
+        "job_id, tenant_id, empresa_id, regional_id, cliente_id, marca_id, job_codigo, job_nome, data_abertura_financeiro, faturamento_previsto, imposto_previsto, faturamento_realizado, imposto_realizado, custo_realizado, bv_realizado, resultado_sem_custo, save_a_consumir_previsto, save_a_consumir_realizado, faturamento_previsto_bruto, faturamento_realizado_bruto, honorarios_previstos",
       )
       .eq("tenant_id", tenantId)
       .gte("data_abertura_financeiro", faixa.inicio)
@@ -43,7 +43,12 @@ export async function carregarLinhas(
       console.error("[relatorios.rentabilidade.carregar-linhas]", error.message);
       return [];
     }
-    return (data ?? []) as LinhaJobRentabilidade[];
+    // Os números vêm como texto do PostgREST quando são numeric: a tela soma em número.
+    return (data ?? []).map((l) => ({
+      ...(l as Omit<LinhaJobRentabilidade, "origem">),
+      honorarios_previstos: l.honorarios_previstos === null ? null : Number(l.honorarios_previstos),
+      origem: "sistema" as const,
+    }));
   };
 
   // Uma faixa só (ano inteiro ou 1 trimestre) — query única.

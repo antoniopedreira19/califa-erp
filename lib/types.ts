@@ -1316,6 +1316,15 @@ export interface LinhaJobRentabilidade {
    *  sem o save (decisão 103). */
   faturamento_previsto_bruto: number;
   faturamento_realizado_bruto: number;
+  /** Honorários do job (08/12/2026): no sistema, os itens orçados dos tipos
+   *  A, AR, B, D e F (fora do save) × o percentual de honorários do job (no
+   *  internacional, o Fee); nulo na Mídia Off. No histórico, o FEE LÍQUIDO da
+   *  planilha (coluna Y das abas Res. Jobs). Rentabilidade sem honorários =
+   *  resultado − honorários. */
+  honorarios_previstos: number | null;
+  /** De onde vem a linha: o job do sistema ou um job das abas Res. Jobs do
+   *  histórico que não está no sistema (cada job entra uma vez só). */
+  origem: "sistema" | "historico";
 }
 
 /**
@@ -3877,6 +3886,87 @@ export interface PlanoContaSubtipo {
   uso_especifico: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// ---------- Decisão 304: o plano de contas novo, ao lado do atual ----------
+export type LinhaDreDoPlanoNovo =
+  | "faturamento"
+  | "impostos_faturamento"
+  | "custo_operacional"
+  | "sga_pessoal"
+  | "sga_gerais"
+  | "sga_comercial"
+  | "resultado_financeiro"
+  | "ir_csll"
+  | "abaixo_da_dre";
+
+export interface PlanoNovoTipo {
+  id: string;
+  tenant_id: string;
+  codigo: string;
+  nome: string;
+  ativo: boolean;
+}
+
+export interface PlanoNovoSubtipo {
+  id: string;
+  tenant_id: string;
+  tipo_id: string;
+  codigo: string;
+  nome: string;
+  /** A linha da DRE gerencial em que o subtipo soma. */
+  linha_dre: LinhaDreDoPlanoNovo;
+  /** A conta contábil padrão (a ponte); texto, porque várias ainda são regra ou "a decidir". */
+  ponte_contabil: string | null;
+  /** O código da planilha do financeiro de onde o subtipo vem. */
+  origem_planilha: string | null;
+  /** Não existe no plano atual. */
+  novo: boolean;
+  ativo: boolean;
+}
+
+/** De um subtipo do plano atual para um subtipo do plano novo; com mais de um alvo, a escolha é do financeiro. */
+export interface PlanoDeparaAtual {
+  id: string;
+  tenant_id: string;
+  subtipo_atual_id: string;
+  subtipo_novo_id: string;
+  ordem: number;
+}
+
+/** De onde vem o destino de um par Grupo + Cod da planilha no plano novo. */
+export type ComoChegaDaPlanilha = "direto" | "outro_tipo" | "outros" | "a_revisar" | "sem_destino";
+
+/** De um par Grupo + Cod da planilha do financeiro para o plano novo. */
+export interface PlanoDeparaPlanilha {
+  id: string;
+  tenant_id: string;
+  grupo: string;
+  /** Normalizado (minúsculo, sem espaço nas pontas); vazio é "". */
+  cod: string;
+  /** Nulo quando não há subtipo novo que sirva: fica só a linha da DRE. */
+  subtipo_novo_id: string | null;
+  linha_dre: LinhaDreDoPlanoNovo;
+  como: ComoChegaDaPlanilha;
+}
+
+/** Quantas linhas do histórico um par Grupo + Cod tem (função `plano_depara_planilha_uso`). */
+export interface UsoDoParDaPlanilha {
+  grupo: string;
+  cod: string;
+  linhas: number;
+  linhas_recentes: number;
+}
+
+export interface PlanoContabilConta {
+  id: string;
+  tenant_id: string;
+  codigo: string;
+  nome: string;
+  /** Sintética agrupa; analítica recebe lançamento. */
+  sintetica: boolean;
+  ordem: number;
+  ativo: boolean;
 }
 
 // ---------- Decisão 290: o pagamento a maior pela conciliação ----------

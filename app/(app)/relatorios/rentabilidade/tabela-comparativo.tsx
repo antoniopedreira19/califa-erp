@@ -37,6 +37,7 @@ export function TabelaComparativo({ visao, gruposA, gruposB, anoA, anoB }: Props
       bv: 0,
       saveAConsumir: 0,
       resultadoSemCusto: false,
+      honorarios: 0,
       resultadoOperacional: null,
       resultadoGeral: null,
     },

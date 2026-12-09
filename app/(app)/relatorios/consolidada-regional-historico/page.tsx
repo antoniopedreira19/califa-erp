@@ -19,7 +19,7 @@ export default function ConsolidadaPorRegionalPage({ searchParams }: Props) {
     <PaginaDoFechamento
       searchParams={searchParams}
       caminho="/relatorios/consolidada-regional-historico"
-      titulo="Consolidada por regional do histórico"
+      detalhe="resultado"
       descricao="As regionais da California e da CCH, a Hitlab e a Ventura lado a lado, com o total igual à DRE consolidada."
       icone={Network}
       conteudo={({ resultado }) => ({

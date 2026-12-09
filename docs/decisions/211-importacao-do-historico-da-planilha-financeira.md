@@ -652,6 +652,8 @@ o relatório ganhou:
 
 ### Os relatórios do Fechamento em Relatórios (30/11/2026)
 
+> **Desde 08/12/2026 (decisão 303):** estes relatórios, a DRE do histórico, a consolidada e o Resultado por regional viraram abas de uma tela só, a DRE; o Faturamento dos jobs do histórico virou a aba Notas por CNPJ do Faturamento; e a Rentabilidade dos jobs do histórico entrou na Rentabilidade, junto com os jobs do sistema.
+
 Pedido: os relatórios que a planilha de Fechamento usa para fechar o
 trimestre. O Tiago aprovou o protótipo (página privada "Relatórios do
 Fechamento", 30/11/2026) com as opções recomendadas: "Seguir as
