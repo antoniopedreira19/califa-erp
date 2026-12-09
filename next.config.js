@@ -42,8 +42,11 @@ const nextConfig = {
     },
   },
   // Headers de segurança aplicados a TODAS as rotas (07/12/2026):
-  //   X-Frame-Options: DENY         — bloqueia o califa-erp dentro de iframe
-  //                                   (previne clickjacking com login ativo).
+  //   X-Frame-Options: SAMEORIGIN   — bloqueia o califa-erp dentro de iframe
+  //                                   de terceiros (previne clickjacking com
+  //                                   login ativo). Same-origin precisa passar
+  //                                   porque o Comitê embute a planilha do
+  //                                   orçamento/job num pop-up via iframe.
   //   X-Content-Type-Options: nosniff — navegador não chuta tipo do arquivo;
   //                                     bloqueia execução acidental de conteúdo.
   //   Referrer-Policy               — em link externo, manda só o domínio, não
@@ -59,7 +62,7 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: [
-          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
