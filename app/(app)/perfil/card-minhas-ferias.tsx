@@ -50,26 +50,29 @@ export function CardMinhasFerias({
   }
 
   // Períodos "ativos pra ação" exibidos no card do /perfil: apto,
-  // em_alerta e vencido. Passados regularizados e futuros em curso
-  // ficam escondidos — o colaborador só precisa ver o que pode
-  // agendar ou o que já estourou prazo.
+  // em_alerta, vencido e incompleto. Passados regularizados ficam
+  // escondidos. Incompleto entra porque o colaborador pode solicitar
+  // antecipado desde que o gozo comece após o fim do aquisitivo
+  // (ver validação em perfil/actions.ts).
   const periodosAtivos = periodos.filter(
     (p) =>
       p.status === "apto" ||
       p.status === "em_alerta" ||
-      p.status === "vencido",
+      p.status === "vencido" ||
+      p.status === "incompleto",
   );
 
   // Saldo exibido no hero = dias que o colaborador ainda pode solicitar.
-  // Inclui vencido porque o colaborador ainda pode gozar/vender dias de um
-  // período vencido (CLT art. 137: mesmo após o concessivo, direito persiste;
-  // perder direito nunca é automático). Server também aceita vencido.
+  // Inclui vencido (art. 137 CLT: direito persiste) e incompleto
+  // (solicitação antecipada permitida, gozo após o fim do aquisitivo).
+  // Server valida a data mínima em ambos os casos.
   const periodosComSaldo = periodos
     .filter(
       (p) =>
         p.status === "apto" ||
         p.status === "em_alerta" ||
-        p.status === "vencido",
+        p.status === "vencido" ||
+        p.status === "incompleto",
     )
     .map((p) => ({
       ...p,
@@ -99,10 +102,14 @@ export function CardMinhasFerias({
     return (b.created_at ?? "").localeCompare(a.created_at ?? "");
   });
 
-  // Status principal: pega o pior entre "vencido", "em_alerta", "apto".
+  // Status principal: pega o pior entre "vencido", "em_alerta", "apto",
+  // "incompleto". Incompleto vira "Pode agendar antecipado" — colaborador
+  // ainda não tem direito gozado, mas pode já marcar com início após o
+  // fim do aquisitivo.
   const temVencido = periodos.some((p) => p.status === "vencido");
   const temAlerta = periodos.some((p) => p.status === "em_alerta");
   const temApto = periodos.some((p) => p.status === "apto");
+  const temIncompleto = periodos.some((p) => p.status === "incompleto");
 
   const statusPrincipal: {
     label: string;
@@ -113,7 +120,9 @@ export function CardMinhasFerias({
       ? { label: "Férias em alerta", tom: "atencao" }
       : temApto
         ? { label: "Apto a tirar férias", tom: "bom" }
-        : { label: "Ainda não há direito", tom: "neutro" };
+        : temIncompleto
+          ? { label: "Pode agendar antecipado", tom: "bom" }
+          : { label: "Ainda não há direito", tom: "neutro" };
 
   // Próximo vencimento = o data_limite_gozo mais próximo entre os apto/em_alerta.
   // Usamos data_limite_gozo (= aquisitivo_fim + 11 meses) e não concessivo_fim
@@ -232,14 +241,29 @@ export function CardMinhasFerias({
                           p.aquisitivo_fim + "T00:00:00",
                         ).toLocaleDateString("pt-BR")}
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        Precisa agendar até:{" "}
-                        <span className="font-medium text-foreground">
-                          {new Date(
-                            p.data_limite_gozo + "T00:00:00",
-                          ).toLocaleDateString("pt-BR")}
-                        </span>
-                      </p>
+                      {p.status === "incompleto" ? (
+                        <p className="text-xs text-muted-foreground">
+                          Pode começar a partir de:{" "}
+                          <span className="font-medium text-foreground">
+                            {(() => {
+                              const d = new Date(
+                                p.aquisitivo_fim + "T00:00:00",
+                              );
+                              d.setDate(d.getDate() + 1);
+                              return d.toLocaleDateString("pt-BR");
+                            })()}
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Precisa agendar até:{" "}
+                          <span className="font-medium text-foreground">
+                            {new Date(
+                              p.data_limite_gozo + "T00:00:00",
+                            ).toLocaleDateString("pt-BR")}
+                          </span>
+                        </p>
+                      )}
                     </div>
                     <BadgeStatusPeriodo status={p.status} />
                   </div>

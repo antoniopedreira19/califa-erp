@@ -89,7 +89,11 @@ Quando o RH aprova férias de `usufruto` (ou parte de usufruto num `abono_combin
 
 Colaborador tem parte CLT (folha pela contabilidade) e parte PJ (NF direto pra California). Férias da parte PJ passa pelo fluxo normal; a parte CLT é feita off-sistema pela contabilidade e não aparece em `folhas_pagamento`.
 
-### 5.4 Sócio
+### 5.4 Solicitação antecipada (período em curso)
+
+Desde 2026-12-09, o colaborador pode solicitar férias de um aquisitivo ainda `incompleto` (12 meses não completos), **desde que a `data_inicio` do gozo seja ≥ `aquisitivo_fim + 1 dia`**. A validação roda no server (`solicitarFerias` em `app/(app)/perfil/actions.ts`); o form do `/perfil` empurra a data mínima no calendário pra bloquear a tentativa antes. Abono avulso (PJ) ignora essa trava — não implica gozo. Ver §F17 em `25-ferias.md` pra racional completo.
+
+### 5.5 Sócio
 
 `tipo_contratacao='socio'` não tem período de férias. Migration `20261002000012` dropou os 63 períodos dos 3 sócios ativos em 2026-10-02. A trigger de geração também é no-op pra sócio.
 

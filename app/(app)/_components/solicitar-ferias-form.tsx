@@ -211,15 +211,26 @@ export function SolicitarFeriasForm({
     });
   }
 
-  // Antecedência: colab = +5 dias; RH = sem antecedência (retroativo permitido)
+  // Antecedência: colab = +5 dias; RH = sem antecedência (retroativo permitido).
+  // Se o período escolhido ainda está "em curso" (incompleto), o gozo também
+  // precisa começar após o fim do aquisitivo (regra de solicitação antecipada).
   const dateDisabled = React.useMemo(() => {
     if (modo === "rh") return undefined;
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
-    const minimo = new Date(hoje);
-    minimo.setDate(hoje.getDate() + ANTECEDENCIA_MINIMA_DIAS);
+    const minimoAntecedencia = new Date(hoje);
+    minimoAntecedencia.setDate(hoje.getDate() + ANTECEDENCIA_MINIMA_DIAS);
+
+    let minimo = minimoAntecedencia;
+    if (periodoAtivo?.status === "incompleto") {
+      const posAquisitivo = new Date(
+        periodoAtivo.aquisitivo_fim + "T00:00:00",
+      );
+      posAquisitivo.setDate(posAquisitivo.getDate() + 1);
+      if (posAquisitivo > minimo) minimo = posAquisitivo;
+    }
     return (d: Date) => d < minimo;
-  }, [modo]);
+  }, [modo, periodoAtivo]);
 
   const submitDesabilitado =
     pending ||
@@ -327,13 +338,26 @@ export function SolicitarFeriasForm({
                 </span>
               )}
             </span>
-            {periodoAtivo.data_limite_gozo && (
+            {periodoAtivo.status === "incompleto" ? (
               <span className="text-muted-foreground">
-                Precisa começar até{" "}
-                {new Date(
-                  periodoAtivo.data_limite_gozo + "T00:00:00",
-                ).toLocaleDateString("pt-BR")}
+                Pode começar a partir de{" "}
+                {(() => {
+                  const d = new Date(
+                    periodoAtivo.aquisitivo_fim + "T00:00:00",
+                  );
+                  d.setDate(d.getDate() + 1);
+                  return d.toLocaleDateString("pt-BR");
+                })()}
               </span>
+            ) : (
+              periodoAtivo.data_limite_gozo && (
+                <span className="text-muted-foreground">
+                  Precisa começar até{" "}
+                  {new Date(
+                    periodoAtivo.data_limite_gozo + "T00:00:00",
+                  ).toLocaleDateString("pt-BR")}
+                </span>
+              )
             )}
           </div>
         )}

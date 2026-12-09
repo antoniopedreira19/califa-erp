@@ -14,6 +14,40 @@
 > - Import histórico documentado em [`40-historico-ferias-importado.md`](40-historico-ferias-importado.md).
 > - Trigger de geração de períodos corrigida em 2026-10-03 (migration `20261003000002`) — ver §F15 "Alteração de data de admissão".
 
+## F17. Solicitação antecipada (período em curso)
+
+Desde 2026-12-09, o colaborador **pode solicitar férias de um período aquisitivo ainda em curso** (`status = 'incompleto'`), desde que a `data_inicio` do gozo seja **igual ou posterior a `aquisitivo_fim + 1 dia`** (ou seja, o primeiro dia após completar os 12 meses do período).
+
+### Regra
+
+| Situação | Comportamento |
+|---|---|
+| Período `apto` / `em_alerta` / `vencido` | Antecedência mínima de 5 dias (CLT). Sem outras travas. |
+| Período `incompleto`, tipo = `usufruto` ou `abono_combinado` | `data_inicio >= aquisitivo_fim + 1 dia`. Server bloqueia se violar. |
+| Período `incompleto`, tipo = `abono_avulso` (PJ) | Sem a trava — abono avulso não implica gozo, a `data_inicio` entra só pra marcar competência da folha. |
+| Período `regularizado` / `nao_habilitado` / `pago_rescisao` | Continua bloqueado — não entra no fluxo de solicitação. |
+
+### Por que
+
+Caso real: André (admissão 02/03/2026) tentou solicitar férias em 09/12/2026 e viu "Ainda não há direito" com botão desabilitado. O aquisitivo dele termina em 01/03/2027 — faltavam ~3 meses. A regra nova permite que ele já reserve o período agora pra começar em 02/03/2027 (ou qualquer data posterior), em vez de esperar o aquisitivo completar pra só então pedir.
+
+Isso casa com a realidade operacional: férias precisa de antecedência pra planejamento de equipe, e exigir que o colaborador espere o aquisitivo completar pra só então solicitar criava uma janela de atraso desnecessária.
+
+### Implementação
+
+Dupla trava (frontend + servidor):
+
+- **Server** ([app/(app)/perfil/actions.ts](../../../app/(app)/perfil/actions.ts)) — `solicitarFerias` aceita `status = 'incompleto'` e valida `data_inicio > aquisitivo_fim` quando aplicável. Mensagem de erro cita a data mínima.
+- **Card do /perfil** ([app/(app)/perfil/card-minhas-ferias.tsx](../../../app/(app)/perfil/card-minhas-ferias.tsx)) — `periodosAtivos`/`periodosComSaldo` passam a incluir `incompleto` (saldo = `dias_direito - ocupados`). Status principal novo: **"Pode agendar antecipado"** (verde). Rótulo da linha do período: **"Pode começar a partir de DD/MM/AAAA"** no lugar de "Precisa agendar até".
+- **Form de solicitação** ([app/(app)/_components/solicitar-ferias-form.tsx](../../../app/(app)/_components/solicitar-ferias-form.tsx)) — `dateDisabled` empurra a data mínima pra `aquisitivo_fim + 1` quando o período selecionado é `incompleto`. Painel do período mostra a mesma informação.
+
+### O que **não** mudou
+
+- Aprovação líder (`/perfil/equipe`) e RH (`/rh/ferias`) — nenhum deles checa status do período novamente, só olham o status do lançamento.
+- Modo retroativo do RH — continua aceitando qualquer status.
+- Fluxo de solicitação de períodos `apto`/`em_alerta`/`vencido` — inalterado.
+- Banco de dados — nenhuma migration; só mudança de aplicação.
+
 ## F16. Aprovação em duas etapas (líder → RH)
 
 Desde 2026-11-21, o fluxo de aprovação passa por **duas etapas em série**:

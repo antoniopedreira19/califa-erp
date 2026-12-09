@@ -102,7 +102,8 @@ export async function solicitarFerias(input: unknown): Promise<ActionResult> {
     if (
       periodo.status !== "apto" &&
       periodo.status !== "em_alerta" &&
-      periodo.status !== "vencido"
+      periodo.status !== "vencido" &&
+      periodo.status !== "incompleto"
     ) {
       return {
         ok: false,
@@ -112,6 +113,27 @@ export async function solicitarFerias(input: unknown): Promise<ActionResult> {
           ").",
         fieldErrors: { periodo_id: ["Período indisponível."] },
       };
+    }
+
+    // Período ainda em curso (12 meses não completos): aceita a solicitação
+    // antecipada DESDE QUE o gozo comece pelo menos 1 dia após o fim do
+    // aquisitivo. A regra vale pra usufruto/combinado — abono_avulso usa
+    // hoje só pra marcar competência da folha e não implica gozo.
+    if (periodo.status === "incompleto" && dados.tipo !== "abono_avulso") {
+      const inicioGozo = new Date(dados.data_inicio + "T00:00:00");
+      const fimAquisitivo = new Date(periodo.aquisitivo_fim + "T00:00:00");
+      const primeiroDiaValido = new Date(fimAquisitivo);
+      primeiroDiaValido.setDate(fimAquisitivo.getDate() + 1);
+      if (inicioGozo < primeiroDiaValido) {
+        const dataMin = primeiroDiaValido.toLocaleDateString("pt-BR");
+        return {
+          ok: false,
+          message: `Período aquisitivo em curso: as férias só podem começar a partir de ${dataMin} (um dia após completar os 12 meses do período).`,
+          fieldErrors: {
+            data_inicio: [`Início deve ser igual ou posterior a ${dataMin}.`],
+          },
+        };
+      }
     }
 
     // Soma dias de lançamentos aprovados + pendentes/em análise do período
