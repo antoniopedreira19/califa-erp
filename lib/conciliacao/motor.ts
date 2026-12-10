@@ -45,6 +45,7 @@
  */
 
 import { normalizar } from "./ofx";
+import { combinacoesQueSomam } from "./combinacoes";
 import { reconhecerCustoFixo, type CustoFixoDoTitulo } from "./custo-fixo";
 
 export type LadoDoTitulo = "pagar" | "receber" | "imposto" | "transf";
@@ -222,8 +223,12 @@ export function somaDias(iso: string, n: number): string {
 const cents = (v: number) => Math.round(Math.abs(v) * 100);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+// Um formatador só (10/12/2026): `toLocaleString` com opções monta um novo a
+// cada número, e o motor escreve o valor no motivo de milhares de candidatos.
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
 export function fmt(n: number): string {
-  return Math.abs(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return BRL.format(Math.abs(n));
 }
 
 export type FormaDoHistorico = "tarifa" | "concessionaria" | "boleto" | "devolucao" | "pix" | "ted" | "outro";
@@ -670,25 +675,24 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
       if (cnpj && tp.cnpjLimpo && tp.cnpjLimpo !== cnpj) continue;
       porContraparte.set(t.contraparte, [...(porContraparte.get(t.contraparte) ?? []), t]);
     }
-    const achadas: TituloDoMotor[][] = [];
+    // 10/12/2026 (caso 13 de docs/PERFORMANCE.md): quantas combinações há e a
+    // primeira delas, sem testar todas uma a uma (`combinacoes.ts`). Com 82
+    // títulos da mesma contraparte no dia (Santander GoCrazy), a busca de
+    // antes levava 79 s com o navegador travado. A resposta é a mesma.
+    let quantas = 0;
+    let primeira: TituloDoMotor[] | null = null;
     porContraparte.forEach((ts) => {
-      const busca = (ini: number, escolhidos: TituloDoMotor[], soma: number): void => {
-        if (soma === alvo && escolhidos.length >= 2) {
-          achadas.push(escolhidos);
-          return;
-        }
-        if (escolhidos.length === 6 || soma >= alvo) return;
-        for (let i = ini; i < ts.length; i++) busca(i + 1, [...escolhidos, ts[i]], soma + porT.get(ts[i])!.centsLiquido);
-      };
-      busca(0, [], 0);
+      const achado = combinacoesQueSomam(ts.map((t) => porT.get(t)!.centsLiquido), alvo);
+      quantas += achado.quantas;
+      if (!primeira && achado.primeira) primeira = achado.primeira.map((i) => ts[i]);
     });
-    if (!achadas.length) return;
-    const ts = achadas[0];
+    if (!primeira) return;
+    const ts: TituloDoMotor[] = primeira;
     ts.forEach((t) => usados.add(t.id));
     r.estado = "combinacao";
     r.titulos = ts;
-    r.confianca = achadas.length === 1 ? "alta" : "media";
-    r.motivo = `A soma de ${ts.length} títulos de ${ts[0].contraparte} bate centavo a centavo${achadas.length > 1 ? ` · há ${achadas.length} combinações possíveis` : ""}.`;
+    r.confianca = quantas === 1 ? "alta" : "media";
+    r.motivo = `A soma de ${ts.length} títulos de ${ts[0].contraparte} bate centavo a centavo${quantas > 1 ? ` · há ${quantas} combinações possíveis` : ""}.`;
   });
 
   // 5. Juros e multa: no boleto pago depois (até 3%, até 10 dias) e na guia

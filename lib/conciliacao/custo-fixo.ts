@@ -50,7 +50,9 @@ const normalizar = (s: string | null | undefined) =>
 const dias = (de: string, ate: string) =>
   Math.round((Date.parse(ate.slice(0, 10) + "T12:00:00Z") - Date.parse(de.slice(0, 10) + "T12:00:00Z")) / 86_400_000);
 
-const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+// Um formatador só (10/12/2026): `toLocaleString` com opções monta um novo a cada número.
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const brl = (n: number) => BRL.format(n);
 const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /**

@@ -410,6 +410,40 @@ As medidas de antes e de depois foram em horas diferentes do mesmo dia: a difere
 - **`revalidatePath` numa Server Action monta a página atual na resposta.** Somado a um `router.refresh()`, são duas; num laço, uma por volta. Um gesto, uma leitura: ou a ação revalida e a tela não relê, ou a tela relê e a ação não revalida.
 - Para contar montagens de uma página nos registros do banco, escolha uma consulta que ela faz uma vez só (aqui, `condicoes_do_fechamento`) e conte depois de cada ação.
 
+### 13. Conciliação automática: o dia com muitas pendentes travava o navegador (dez/2026)
+
+**Sintoma:** na produção, trocar para o dia 08/12 da California Santander (234 linhas do banco, todas pendentes; 482 linhas na tabela) travava o navegador **12 a 15 s num quadro só** (`long-animation-frame` de 15.319 e 11.874 ms), sem nenhum pedido ao servidor. O dia 03/11 (270 linhas, todas conciliadas) levava ~1 s. E o travamento se repetia a cada releitura da página naquele dia. Investigando, apareceu um segundo: na Santander GoCrazy o motor levava **79 a 82 s** para rodar (Automática e aba Títulos).
+
+**Diagnóstico** (a tabela do dia desenhada em Node com os dados reais, `renderToString` + `--cpu-prof`, como na fase 3 do caso 10): 6,3 s de desenho, quase tudo em formatar número.
+- **O conteúdo dos pop-ups era montado com eles fechados.** O JSX dentro do `PopoverContent` é criado pelo componente de fora a cada desenho, mesmo sem aparecer. Cada linha pendente montava a lista do "Adicionar lançamento" (até 300 lançamentos, cada um com valor formatado, mais contagens e o "juntos fecham a conta"), e cada linha "só no sistema" montava a lista do "Associar" com todas as pendentes do dia, formatando o valor de cada uma para a busca (248 × 234), mesmo com a busca vazia.
+- **Um formatador novo a cada número.** `formatBRL` fazia `new Intl.NumberFormat(...)` a cada chamada, e `toLocaleString("pt-BR", {...})` faz o mesmo por dentro: montar o formatador custa dezenas de vezes mais do que formatar.
+- **O "Trocar pela baixa"** testava o PIX que voltou (que compara a linha com todas as outras) antes dos testes baratos, para toda linha de toda baixa.
+- **A busca de combinações do motor** (passo 4b: de 2 a 6 títulos da mesma contraparte que somam a linha) testava todas, uma a uma. Com 82 títulos da mesma contraparte vencendo no dia (GoCrazy), centenas de milhões por linha do banco.
+
+**Fix (sem mudar o que a tela mostra):**
+- `dia-a-dia-tabela.tsx`: a lista, as contagens e as combinações do "Adicionar lançamento" e a lista do "Associar" só são montadas com o pop-up aberto.
+- `lib/format.ts` (`formatBRL`), `dia-a-dia-tabela.tsx`, `valor-dc.tsx`, `motor-da-conta.ts`, `lib/conciliacao/motor.ts` e `custo-fixo.ts`: um `Intl.NumberFormat` só por formato, criado uma vez.
+- `planilha-da-baixa.ts`: os testes baratos antes do PIX que voltou.
+- `lib/conciliacao/combinacoes.ts` (novo): quantas combinações há e a primeira, sem testar todas. Percorre os começos de até 3 valores e, para o resto, consulta uma tabela das somas de 1, 2 e 3 valores separadas pelo menor índice (de n⁶ para n³). A busca simples continua lá, como referência e para poucos valores.
+
+**Conferência:** o HTML da tabela, antes × depois, **idêntico byte a byte** em quatro telas com dados reais (Santander 08/12 e 03/11 com a coluna Saldo, GoCrazy 09/12, Sandbox); a saída inteira do motor (resultados, textos, seções) idêntica nas quatro contas, inclusive o "há 200 combinações possíveis" da GoCrazy; a contagem rápida contra a busca simples em 60 casos sorteados; no Sandbox, pelo navegador, "Adicionar lançamento" (chips, contagens, "Qualquer data") e "Associar" (lista e busca) abertos. 1.494 testes.
+
+**Medição (Node, dados reais):**
+
+| | Antes | Depois |
+|---|---|---|
+| Desenhar a tabela do dia 08/12 da Santander | ~6.300 ms | ~200 ms |
+| Motor, Santander | ~730 ms | ~120 ms |
+| Motor, Santander GoCrazy | 78.800 a 82.000 ms | ~120 ms |
+
+No navegador os números de antes eram cerca do dobro (12–15 s). Falta medir na produção depois do deploy.
+
+**Aprendizado:**
+- **O filho de um `PopoverContent`/`DialogContent` fechado não aparece, mas o JSX dele é montado** a cada desenho de quem o escreve, com todos os `.map`, filtros e formatações. Numa linha de tabela, isso vezes o número de linhas. Monte só com o pop-up aberto (ou ponha o conteúdo num componente próprio).
+- **`Intl.NumberFormat` e `toLocaleString` com opções: crie o formatador uma vez.** Num laço de milhares, a criação é o custo.
+- **Busca de combinações cresce com n⁶.** "De 2 a 6 de até N" parece pequeno até um fornecedor ter 80 títulos no mesmo dia.
+- Trocar de dia e reler a página são desenho de tela: meça o navegador (`long-animation-frame`, do clique a dois `requestAnimationFrame`) antes de culpar o servidor.
+
 ---
 
 ## Anti-padrões proibidos
@@ -420,6 +454,8 @@ As medidas de antes e de depois foram em horas diferentes do mesmo dia: a difere
 - ❌ Carregar cadastro que **cresce** (cidades, fornecedores, categorias de item) inteiro num `<Select>`. Traga as primeiras N no servidor e busque o resto por digitação — ver `lib/data/cidades.ts` + `CidadeCombobox`. Para fornecedores, `buscar_fornecedores` + `Combobox` com `buscar` (decisão 255); lista que precisa mesmo de tudo lê página a página com `lib/supabase/todas-as-linhas.ts` — o PostgREST corta em 1.000 sem erro. "São só 2 linhas hoje" é o argumento que deixa a query sem `limit` numa página `force-dynamic`.
 - ❌ Ler view pesada página a página (`range`) quando a ordem é por coluna calculada: cada página recalcula a view inteira ([case study 9](#9-fluxo-de-caixa-em-40-s-a-view-inteira-recalculada-a-cada-página-de-mil-nov2026)). Uma leitura só, por RPC que devolve JSON.
 - ❌ `useEffect` que dispara fetch no mount de client component sem loading state.
+- ❌ `new Intl.NumberFormat(...)` ou `toLocaleString("pt-BR", {...})` dentro de função chamada por linha de tabela: crie o formatador uma vez, no módulo ([case study 13](#13-conciliação-automática-o-dia-com-muitas-pendentes-travava-o-navegador-dez2026)). `formatBRL` já faz isso.
+- ❌ Lista pesada montada dentro de `PopoverContent`/`DialogContent` de cada linha de uma tabela: o JSX é criado mesmo com o pop-up fechado. Só com ele aberto.
 - ❌ Server Action com `revalidatePath` chamada num laço, ou seguida de `router.refresh()`: cada chamada monta a página inteira na resposta ([case study 12](#12-conciliação-automática-uma-leitura-da-página-por-gesto-dez2026)). Um gesto, uma leitura.
 - ❌ `history.replaceState`/`pushState` (ou biblioteca que sincroniza a query string) numa tela com Server Action em curso: o roteador do Next 14 descarta a ação e relê a página inteira ([case study 11](#11-conciliação-automática-um-dia-por-vez-dez2026)). Estado que o servidor precisa na releitura vai em cookie.
 - ❌ `for (const x of items) { await supabase.from(...).insert(x); }`. Bulk sempre.

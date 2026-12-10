@@ -923,7 +923,7 @@ const sistemaAte = () => (emColunas() ? 15 : 13);
 /** Quantas colunas o lado do sistema tem (Data … Reg). */
 const doSistema = () => sistemaAte() - sistemaDe();
 /** O valor sem sinal e sem "R$" (como o Saldo): na opção em colunas, a coluna diz se é débito ou crédito. */
-const semSinal = (v: number) => Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const semSinal = (v: number) => DUAS_CASAS.format(Math.abs(v));
 
 /** O valor numa coluna só, com sinal; ou, na opção em colunas, no Débito ou no Crédito. */
 function CelulasDeValor({ v, className, onClick, rowSpan, conteudo, cor = true }: { v: number; className?: string; onClick?: () => void; rowSpan?: number; conteudo?: React.ReactNode; cor?: boolean }) {
@@ -954,7 +954,7 @@ const CSS_DA_TABELA =
 const Saldos = React.createContext<Map<string, number>>(new Map());
 const DICA_DO_SALDO = "O saldo do banco depois desta linha, na ordem do extrato.";
 /** Sem o "R$" (como no extrato): cabe até a casa dos milhões. */
-const textoDoSaldo = (v: number) => `${v < 0 ? "− " : ""}${Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const textoDoSaldo = (v: number) => `${v < 0 ? "− " : ""}${DUAS_CASAS.format(Math.abs(v))}`;
 
 function CelulaDoSaldo({ id, rowSpan, apagada }: { id: string; rowSpan?: number; apagada?: boolean }) {
   const v = React.useContext(Saldos).get(id);
@@ -3429,11 +3429,15 @@ function AvisoQueFecha({ onFechar, avisar }: { onFechar: () => void; avisar: () 
 // Decisão 290: a busca em todas as colunas da lista do "Adicionar lançamento".
 /** Até quantos lançamentos a lista mostra (antes eram 40). */
 const LIMITE_DA_LISTA = 300;
+/** O número com duas casas, à brasileira. Um formatador só: `toLocaleString`
+ *  com opções monta um novo a cada chamada, e a tabela formata milhares de
+ *  valores por desenho (10/12/2026). O texto que sai é o mesmo. */
+const DUAS_CASAS = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const semAcentoNaBusca = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 /** O valor em todos os jeitos que alguém digita: "4800", "4.800", "4800,00", "4.800,00". */
 function textosDoValor(v: number): string {
   const a = Math.abs(v);
-  const br = a.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const br = DUAS_CASAS.format(a);
   return [br, br.replace(/\./g, ""), a.toFixed(2), String(Math.round(a * 100) / 100), br.replace(/,00$/, "")].join(" ");
 }
 /** Tudo o que a linha da lista mostra, num texto só: cada palavra da busca precisa aparecer nele. */
@@ -3562,10 +3566,16 @@ function Adicionar({
   const daLista = new Set([...(sugestao?.itens.map((i) => i.id) ?? []), ...(trocando ? [trocando.id] : [])]);
   const livre = (x: ItemDaLista) => !naLinha.has(x.id) && !daLista.has(x.id) && Math.sign(x.valor) === Math.sign(mov.valor);
   const noPeriodo = (x: ItemDaLista) => janela === null || Math.abs(diasEntre(mov.data, x.data)) <= janela;
+  // 10/12/2026, o dia com muitas pendentes travava o navegador (caso 13 de
+  // docs/PERFORMANCE.md): a lista, as contagens e as combinações eram montadas
+  // a cada desenho de CADA linha pendente, com a lista fechada (o conteúdo do
+  // pop-up é criado aqui, mesmo sem aparecer). No dia 08/12 da Santander eram
+  // 234 linhas × até 300 lançamentos, cada um com o valor formatado. Fechada,
+  // a lista não é montada; aberta, sai igual.
   // As PPs que ainda não são título (08/12/2026): aparecem com cadeado e não entram na linha.
   const semTitulo = React.useMemo<ItemSemTitulo[]>(
     () =>
-      (p.semTitulo?.pps ?? []).map((pp) => ({
+      (!aberto ? [] : p.semTitulo?.pps ?? []).map((pp) => ({
         k: "pp" as const,
         id: "pp:" + pp.id,
         data: pp.vencimento,
@@ -3575,9 +3585,9 @@ function Adicionar({
         daLinha: null,
         pp,
       })),
-    [p.semTitulo],
+    [p.semTitulo, aberto],
   );
-  const naLista = React.useMemo<ItemDaLista[]>(() => [...candidatos, ...semTitulo], [candidatos, semTitulo]);
+  const naLista = React.useMemo<ItemDaLista[]>(() => (aberto ? [...candidatos, ...semTitulo] : []), [candidatos, semTitulo, aberto]);
   const busca = (x: ItemDaLista) => (x.k === "pp" ? passaNaBuscaSemTitulo(x, texto) : passaNaBusca(x, texto, p));
   const lista = React.useMemo(() => {
     const fornecedores = new Set((trocando ? [trocando, ...outros] : outros).map((i) => i.quem).filter(Boolean));
@@ -3589,7 +3599,7 @@ function Adicionar({
       .map((x) => ({ x, fecha: cents(x.valor) === cents(falta) && Math.sign(x.valor) === Math.sign(falta), mesmo: !!x.quem && fornecedores.has(x.quem), dias: Math.abs(diasEntre(mov.data, x.data)) }))
       .sort((a, b) => Number(b.fecha) - Number(a.fecha) || Number(tomados.has(a.x.id)) - Number(tomados.has(b.x.id)) || a.dias - b.dias || Number(b.mesmo) - Number(a.mesmo) || Math.abs(b.x.valor) - Math.abs(a.x.valor))
       .slice(0, LIMITE_DA_LISTA);
-  }, [naLista, texto, janela, doTipo, c.itens, falta, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [naLista, texto, janela, doTipo, c.itens, falta, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- `naLista` vem vazia com a lista fechada
   // Decisão 290: as contagens dos chips (no período e com a busca) e quantos há fora do período.
   const contagem = React.useMemo(() => {
     const base = naLista.filter((x) => livre(x) && noPeriodo(x) && busca(x));
@@ -3601,8 +3611,8 @@ function Adicionar({
   }, [naLista, texto, janela, doTipo, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Juntos fecham a conta" (08/12/2026): as combinações do mesmo fornecedor que fecham a linha.
   const combos = React.useMemo(
-    () => (onAdicionarVarios && !trocando ? combinacoesQueFecham(candidatos.filter((x) => livre(x)), falta, mov.data) : []),
-    [candidatos, falta, mov.data, c.itens, trocando?.id, sugestao], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (aberto && onAdicionarVarios && !trocando ? combinacoesQueFecham(candidatos.filter((x) => livre(x)), falta, mov.data) : []),
+    [aberto, candidatos, falta, mov.data, c.itens, trocando?.id, sugestao], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Primeiro o que fecha a conta, depois o que é do mesmo fornecedor; o resto, pelo dia.
   const queFecha = lista.filter((i) => i.fecha);
@@ -4074,11 +4084,17 @@ function LinhaSoNoSistema({
   // Decisão 290: a busca do Associar (dia cheio: 30, 40 linhas).
   const [buscaAssoc, setBuscaAssoc] = React.useState("");
   const alvosDoSinal = linhas.filter((x) => Math.sign(x.r.mov.valor) === Math.sign(c.valor));
-  const alvos = alvosDoSinal.filter((x) => {
-    const ws = semAcentoNaBusca(buscaAssoc.trim()).split(/\s+/).filter(Boolean);
-    const t = semAcentoNaBusca(`${x.r.mov.historico} ${textosDoValor(x.r.mov.valor)} ${ddmm(x.r.mov.data)}`);
-    return ws.every((w) => t.includes(w));
-  });
+  // Só com o "Associar" aberto (10/12/2026): fechado, cada linha só no sistema
+  // montava a lista com todas as linhas pendentes do dia (248 × 234 no 08/12
+  // da Santander), com o valor de cada uma formatado para a busca.
+  const palavrasDaBusca = semAcentoNaBusca(buscaAssoc.trim()).split(/\s+/).filter(Boolean);
+  const alvos = !aberto
+    ? []
+    : alvosDoSinal.filter((x) => {
+        if (!palavrasDaBusca.length) return true;
+        const t = semAcentoNaBusca(`${x.r.mov.historico} ${textosDoValor(x.r.mov.valor)} ${ddmm(x.r.mov.data)}`);
+        return palavrasDaBusca.every((w) => t.includes(w));
+      });
   // 08/12/2026: a linha do banco deste pagamento foi para a planilha (só a
   // previsão), e a baixa ficou sem linha. A troca passa a linha para a baixa.
   const naPlanilha = c.k === "baixa" ? linhasDaPlanilhaDaBaixa({ data: c.data, valor: c.valor, descricao: c.descricao ?? "", quem: c.quem }, linhasDaTroca(p.banco)).slice(0, 3) : [];

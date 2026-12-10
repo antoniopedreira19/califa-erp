@@ -9909,3 +9909,11 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Na tela, nada muda:** os mesmos avisos, a mesma contagem do dia, o mesmo estado depois da ação. Conferido no Sandbox (desfazer, ignorar, conciliar tudo) e nos registros do banco (uma página por gesto).
 - **Como:** `conciliacao/releitura.ts` e `conciliacao/actions-sem-releitura.ts` (as mesmas ações, sem o `revalidatePath`). Quem chama por ali **relê a página no fim** (`router.refresh()`); sem isso a tela fica com o dado velho. As outras telas e o "Conciliar" de uma linha não mudaram.
 - **Não entrou:** as ações de outros módulos abertas pelos diálogos da aba (baixa real, cancelar baixa, avulso, mútuo) ainda montam a página duas vezes; e cada gesto ainda relê a página inteira uma vez. Ver `docs/PERFORMANCE.md`, case study 12.
+
+## ⚠️ Nota de 2026-12-10 — o dia com muitas pendentes não trava mais o navegador
+
+- **O que acontecia:** na Conciliação automática, abrir (ou reler, depois de cada ação) um dia com muitas linhas pendentes travava o navegador: 12 a 15 s no dia 08/12 da California Santander (234 pendentes). Na Santander GoCrazy, a Automática e a aba Títulos travavam mais de um minuto (o motor levava ~80 s).
+- **Causas:** a lista do "Adicionar lançamento" de cada linha pendente e a do "Associar" de cada linha só no sistema eram montadas com o pop-up fechado; cada valor em reais criava um formatador novo; e o motor testava uma a uma todas as combinações de 2 a 6 títulos da mesma contraparte (82 títulos no mesmo dia na GoCrazy).
+- **Na tela, nada muda:** o HTML da tabela saiu idêntico, antes × depois, em quatro telas com dados reais, e a saída do motor também (as mesmas sugestões, os mesmos textos, o mesmo "há N combinações possíveis").
+- **Arquivos:** `conciliacao/dia-a-dia-tabela.tsx`, `valor-dc.tsx`, `planilha-da-baixa.ts`, `motor-da-conta.ts`, `lib/conciliacao/motor.ts`, `lib/conciliacao/combinacoes.ts` (novo), `lib/conciliacao/custo-fixo.ts` e `lib/format.ts` (o `formatBRL` de todo o sistema passou a usar um formatador só; o texto que sai é o mesmo). Ver `docs/PERFORMANCE.md`, case study 13.
+- **Falta:** medir na produção depois do deploy.

@@ -74,10 +74,13 @@ export function linhasDaPlanilhaDaBaixa<L extends LinhaParaTroca>(b: BaixaSemLin
     );
   return linhas
     .filter((l) => {
-      if (voltou(l)) return false;
       if (!l.conciliada || l.conciliadaComo !== "historico" || l.grupo || !l.historicos.length) return false;
       if (centavos(l.valor) !== centavos(b.valor)) return false;
       if (centavos(l.historicos.reduce((t, h) => t + h.valor, 0)) !== centavos(l.valor)) return false;
+      // O PIX que voltou por último (10/12/2026): ele compara a linha com
+      // todas as outras, e vinha antes dos testes baratos, para toda linha de
+      // toda baixa sem linha. A resposta é a mesma, na ordem que for.
+      if (voltou(l)) return false;
       const citaAPP = !!pp && l.historicos.some((h) => numeroDaPP(h.descricao) === pp);
       if (citaAPP) return true;
       const mesmoNome = l.historicos.every((h) => nomesEmComum(nomesDaBaixa, nomesDoTexto(`${h.fornecedor ?? ""} ${h.descricao ?? ""}`)) >= 2);
