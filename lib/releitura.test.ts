@@ -3,7 +3,7 @@
  * chamada por `semRevalidar` não revalida, nem as que ela chamar, nem depois
  * de esperar por algo; fora dela, a revalidação é a de sempre.
  *
- * Rode com:  node --import tsx --test "app/(app)/financeiro/conciliacao/releitura.test.ts"
+ * Rode com:  node --import tsx --test lib/releitura.test.ts
  */
 
 import { test } from "node:test";
@@ -44,4 +44,15 @@ test("uma chamada sem releitura não contamina outra que corre ao mesmo tempo", 
 test("o erro da ação passa adiante", async () => {
   await assert.rejects(semRevalidar(async () => Promise.reject(new Error("falhou"))), /falhou/);
   assert.equal(aTelaRele(), false);
+});
+
+test("revalidarCaminho: dentro de semRevalidar não chama o revalidatePath; fora, chama", async () => {
+  const { revalidarCaminho } = await import("./releitura");
+  // Fora de um pedido do Next, o `revalidatePath` de verdade falha: serve para ver se ele foi chamado.
+  assert.throws(() => revalidarCaminho("/financeiro/conciliacao"), "fora de semRevalidar, o revalidatePath de sempre é chamado");
+  await semRevalidar(async () => {
+    revalidarCaminho("/financeiro/conciliacao");
+    await new Promise((ok) => setTimeout(ok, 5));
+    revalidarCaminho("/financeiro/contas-a-pagar");
+  });
 });

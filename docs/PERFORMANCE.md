@@ -397,14 +397,14 @@ As medidas de antes e de depois foram em horas diferentes do mesmo dia: a difere
 **Diagnóstico:** no Next 14, a Server Action que chama `revalidatePath` (de qualquer caminho) devolve na própria resposta a página em que a pessoa está, montada de novo (`action-handler.js`: `skipFlight: !pathWasRevalidated`). As ações da conciliação revalidam; a tela ainda chamava `router.refresh()` depois (duas montagens); e os laços (o "Conciliar tudo", o "Conciliar os N", a remessa grande em partes de 20, o "Retirar este extrato") chamam uma ação por item (uma montagem por item). O caso 10 tinha descartado o "render duplo" olhando só o "Conciliar" de uma linha, que chama a ação sem `router.refresh()` e por isso monta uma vez.
 
 **Fix:** a ação grava sem montar a página, e a tela relê uma vez no fim do gesto.
-- `conciliacao/releitura.ts`: `semRevalidar(acao)` (um `AsyncLocalStorage`) e `aTelaRele()`; os três `revalidar()` das ações da conciliação não revalidam dentro dele.
+- `lib/releitura.ts` (nasceu em `conciliacao/releitura.ts`): `semRevalidar(acao)` (um `AsyncLocalStorage`) e `aTelaRele()`; os três `revalidar()` das ações da conciliação não revalidam dentro dele.
 - `conciliacao/actions-sem-releitura.ts`: as mesmas ações, com os mesmos argumentos, embrulhadas em `semRevalidar`. A aba (`aba-banco.tsx`, `dia-a-dia.tsx`) e o "Conciliar tudo" da tabela chamam por ali; `PropsDaFila.reler` dá à tabela a releitura do fim.
 - As outras telas e o "Conciliar" de uma linha seguem como estavam (a ação revalida e a resposta traz a página: uma montagem).
 - `router.refresh()` também esvazia o cache de páginas do navegador (`refresh-reducer.js`: `prefetchCache = new Map()`), que era o outro papel do `revalidatePath`; as telas do financeiro são `force-dynamic`, sem cache no servidor.
 
 **Conferência (Sandbox, servidor local, e os registros do banco):** "Desfazer" e "Ignorar": 1 chamada da ação (resposta de 0 KB) + 1 releitura, contra 2 páginas antes; "Conciliar tudo" de 2 linhas: 2 chamadas + 1 releitura, contra 2 páginas. A tela termina com o mesmo estado (contagem do dia, linha conciliada, aviso). 1.488 testes, typecheck e lint limpos.
 
-**O que não entrou:** as ações de outros módulos abertas pelos diálogos da aba (a baixa real, cancelar baixa, avulso, mútuo) continuam trazendo a página na resposta, e a aba relê depois: duas montagens. E toda ação ainda relê a página inteira uma vez (~2,5 s na Santander); atualizar só o que mudou pede refazer como a aba guarda os dados.
+**O que não entrou:** as ações de outros módulos abertas pelos diálogos da aba (a baixa real, cancelar baixa, avulso, mútuo) continuavam trazendo a página na resposta, e a aba relia depois: duas montagens (resolvido no case study 14). E toda ação ainda relê a página inteira uma vez (~2,5 s na Santander); atualizar só o que mudou pede refazer como a aba guarda os dados.
 
 **Aprendizado:**
 - **`revalidatePath` numa Server Action monta a página atual na resposta.** Somado a um `router.refresh()`, são duas; num laço, uma por volta. Um gesto, uma leitura: ou a ação revalida e a tela não relê, ou a tela relê e a ação não revalida.
@@ -454,6 +454,25 @@ Os 2,1 s que sobram no dia de 234 pendentes são o navegador criando as 482 linh
 - **`Intl.NumberFormat` e `toLocaleString` com opções: crie o formatador uma vez.** Num laço de milhares, a criação é o custo.
 - **Busca de combinações cresce com n⁶.** "De 2 a 6 de até N" parece pequeno até um fornecedor ter 80 títulos no mesmo dia.
 - Trocar de dia e reler a página são desenho de tela: meça o navegador (`long-animation-frame`, do clique a dois `requestAnimationFrame`) antes de culpar o servidor.
+
+### 14. Conciliação automática: os diálogos de outros módulos também releem uma vez só (dez/2026)
+
+**Sintoma:** depois do caso 12, sobraram os diálogos que a aba abre e que chamam ações de outros módulos. O "Lançar avulso" pela linha do banco montava a página **três vezes** (a resposta da ação com a página, a releitura do próprio formulário e a da aba); a baixa real pelo diálogo, cancelar a baixa, o recebimento avulso, o mútuo, o IOF, a baixa do imposto e mudar a data do título, **duas**.
+
+**Diagnóstico:** essas ações são de módulos de outras telas (`contas-a-pagar`, `contas-a-receber`, `fiscal/impostos`, `mutuos`, `actions-baixa-registrada`) e chamam o `revalidatePath` direto. Umas a aba chama ela mesma (dá para embrulhar, como no caso 12); outras são chamadas por dentro de diálogos compartilhados (`ContaAvulsaDrawer`, `RecebimentoAvulsoDialog`, `BaixaImpostoDialog`, o formulário do mútuo), e a aba não tem como trocar a ação que eles importam.
+
+**Fix:**
+- `lib/releitura.ts` (saiu de `conciliacao/releitura.ts`): além do `semRevalidar`, o `revalidarCaminho`, um `revalidatePath` que não revalida quando a tela que chamou avisou que relê sozinha. Oito módulos de ações passaram a importá-lo no lugar do `revalidatePath` (uma linha em cada); para as outras telas, nada muda.
+- Dois jeitos de avisar, só a Conciliação automática os usa:
+  1. `semRevalidar`, para as ações que a aba chama direto (a baixa do título a pagar e a receber, do recebimento avulso e da transferência, cancelar a baixa, mudar a data do título), por `actions-sem-releitura.ts`.
+  2. O cookie `conc_sem_releitura`, que a aba grava enquanto um diálogo de outro módulo está aberto nela e apaga quando ele fecha (e ao montar e ao sair). O servidor só o aceita com o pedido vindo da própria aba (`referer` com `aba=banco`).
+- `aba-banco.tsx`: saíram duas releituras repetidas (o formulário do avulso já relê depois de criar e de salvar).
+
+**Conferência (Sandbox, servidor local):** "Lançar avulso" pela linha: o cookie aparece com o formulário aberto e some ao fechar; criar = 1 ação com resposta de 0 KB + 1 releitura (antes, 3 páginas); o título entra na linha, com o aviso de sempre. A regra do `revalidarCaminho` (pula dentro do `semRevalidar`, revalida fora) tem teste. Os outros diálogos (baixa real, cancelar baixa, mútuo, IOF, imposto, editar avulso, mudar data) usam o mesmo mecanismo e **não foram exercitados no navegador**. 1.495 testes, typecheck e lint limpos.
+
+**Aprendizado:**
+- Ação chamada por dentro de componente compartilhado não se embrulha por quem o usa: o sinal tem de ir no pedido. Cookie com `path` da página e vida curta, gravado só enquanto o diálogo está aberto, e conferido com o `referer`, para um cookie esquecido não calar a revalidação de outra tela.
+- Diálogo que relê por conta própria + tela que relê quando ele fecha = duas leituras. Um dos dois.
 
 ---
 

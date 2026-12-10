@@ -73,6 +73,13 @@ export function saldosDoExtrato(
 export const cookieDoDia = (contaId: string) => `conc_dia_${contaId}`;
 /** Onde o cookie vale: a página da conciliação (é ela que a releitura pede). */
 export const CAMINHO_DO_COOKIE_DO_DIA = "/financeiro/conciliacao";
+/**
+ * O cookie que a Conciliação automática grava enquanto um diálogo de outro
+ * módulo está aberto nela (o avulso, o mútuo, a baixa do imposto): as ações
+ * que ele chama não montam a página na resposta, e a aba relê uma vez quando
+ * ele fecha (`lib/releitura.ts`). Vale no mesmo caminho do cookie do dia.
+ */
+export const COOKIE_SEM_RELEITURA = "conc_sem_releitura";
 /** O que o cookie pode dizer: um dia, ou todos os dias em aberto. */
 export const VALOR_DO_COOKIE_DO_DIA = /^(\d{4}-\d{2}-\d{2}|todos)$/;
 

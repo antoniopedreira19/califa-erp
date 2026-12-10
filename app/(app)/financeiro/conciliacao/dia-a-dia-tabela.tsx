@@ -77,7 +77,7 @@ import { combinacoesQueFecham, nomeCurto } from "./juntos-fecham";
 import { ROTULO_SEM_TITULO, type PPSemTitulo } from "./pp-sem-titulo-dados";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
 import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
-// Sem a página montada junto na resposta (`releitura.ts`): o `p.rodar` relê no fim.
+// Sem a página montada junto na resposta (`lib/releitura.ts`): o `p.rodar` relê no fim.
 import { trocarPlanilhaPelaBaixa } from "./actions-sem-releitura";
 import * as semReleitura from "./actions-sem-releitura";
 import { linhasDaPlanilhaDaBaixa } from "./planilha-da-baixa";
@@ -236,7 +236,7 @@ const ACOES_DO_ACERTO: Record<string, (...args: never[]) => Promise<ResultadoDaC
   abaterPagoAMaisPelaLinha,
 };
 /** As mesmas ações sem a página montada junto na resposta (10/12/2026,
- *  `releitura.ts`): para o "Conciliar tudo", que relê a página uma vez no fim
+ *  `lib/releitura.ts`): para o "Conciliar tudo", que relê a página uma vez no fim
  *  e não uma vez por linha. */
 const ACOES_DO_ACERTO_SEM_RELER: Record<keyof typeof ACOES_DO_ACERTO, (...args: never[]) => Promise<ResultadoDaChamada>> = {
   baixarEConciliar: semReleitura.baixarEConciliar,

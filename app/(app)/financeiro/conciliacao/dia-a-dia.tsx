@@ -28,13 +28,11 @@ import { maiuscula, nomeDoMes } from "@/lib/conciliacao/fechamento";
 import { InfoDica, LinhaDeAvisos, LinhaDoArquivo, linhasComMutuo, type PropsDaFila } from "./fila-da-conta";
 import { itensDoSistema, TabelaDeComposicoes, type AcoesDoDia } from "./dia-a-dia-tabela";
 import { previaDeRetirarExtrato, type PreviaDaRetirada } from "./actions-dia-a-dia";
-// Sem a página montada junto na resposta: o `rodar` da aba relê no fim (`releitura.ts`).
-import { conciliarMisto, fecharConciliacao, mudarDataDaBaixa, mudarDataDaPrevisao, retirarExtrato } from "./actions-sem-releitura";
+// Sem a página montada junto na resposta: o `rodar` da aba relê no fim (`lib/releitura.ts`).
+import { conciliarMisto, fecharConciliacao, mudarDataDaBaixa, mudarDataDaPrevisao, repactuarDataPagamento, repactuarPrevisaoRecebimento, retirarExtrato } from "./actions-sem-releitura";
 import { bancoComOsDias, conciliacaoComOsDias } from "./linhas-por-dia";
 import { useLinhasPorDia } from "./usar-linhas-por-dia";
 import { FechadosNaLinha, SeloReaberto } from "./fechamento";
-import { repactuarDataPagamento } from "../contas-a-pagar/actions-titulos";
-import { repactuarPrevisaoRecebimento } from "../contas-a-receber/actions";
 
 /** Os créditos e os débitos de um lado (banco ou sistema) — decisão 262. */
 export interface CreditosEDebitos {

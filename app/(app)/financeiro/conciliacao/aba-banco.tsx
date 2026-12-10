@@ -44,18 +44,14 @@ import { formaDaBaixaPeloHistorico, RETENCOES_COMUNS, retencaoQueExplica, type T
 import type { ImpostoRetido } from "@/lib/types";
 import { BaixaTituloDialog, type LinhaDoBancoNaBaixa } from "@/components/financeiro/baixa-titulo-dialog";
 import { BaixaImpostoDialog, CENTRO } from "../fiscal/impostos/dialogos";
-import { cancelarBaixaImposto } from "../fiscal/impostos/actions";
 import { BaixaRecebimentoDialog } from "../contas-a-receber/baixa-recebimento-dialog";
 import { TransferirDialog } from "../contas-a-receber/transferir-dialog";
 import { RecebimentoAvulsoDialog } from "../contas-a-receber/recebimento-avulso-dialog";
 import { ContaAvulsaDrawer } from "../contas-a-pagar/conta-avulsa-drawer";
 import { contaAvulsaParaEditar } from "../contas-a-pagar/actions-lancamento-avulso";
-import { darBaixaTitulo as darBaixaTituloAPagar } from "../contas-a-pagar/actions-titulos";
-import { darBaixaTitulo as darBaixaTituloAReceber } from "../contas-a-receber/actions";
-import { darBaixaRecebimentoAvulso, darBaixaTransferencia } from "../contas-a-receber/actions-recebimento-avulso";
 import { mutuoDaLinha, pixDeEmpresaDeFora } from "@/lib/financeiro/mutuo";
 import { DialogoDoIof, DialogoDoMutuoNaLinha } from "./mutuo-na-linha";
-import { cancelarBaixa, type TipoDeBaixa } from "../actions-baixa-registrada";
+import type { TipoDeBaixa } from "../actions-baixa-registrada";
 import { carregarDadosDoNovoLancamento, type DadosDoNovoLancamento } from "./actions-novo-lancamento";
 import type { DadosDaAbaTitulos } from "./titulos-dados";
 import type { DadosDaAbaBanco, LancamentoSemLinha } from "./banco-dados";
@@ -70,13 +66,19 @@ import {
   type ResultadoDaLinha,
   type SecoesDoBanco,
 } from "./motor-da-conta";
-// Uma leitura da página por gesto (10/12/2026, `releitura.ts`): as ações da
+// Uma leitura da página por gesto (10/12/2026, `lib/releitura.ts`): as ações da
 // aba vêm sem a página montada junto na resposta, e toda chamada aqui termina
 // num `router.refresh()` (em `executar`, `rodar`, `emSerie` e nos diálogos).
 import {
   baixarEConciliar,
   baixarPelaLinha,
+  cancelarBaixa,
+  cancelarBaixaImposto,
   cancelarBaixasDesfeitas,
+  darBaixaRecebimentoAvulso,
+  darBaixaTituloAPagar,
+  darBaixaTituloAReceber,
+  darBaixaTransferencia,
   conciliarEmConjunto,
   conciliarLinha,
   conciliarPeloHistorico,
@@ -98,6 +100,7 @@ import { AgruparLancamentosDialog, type SelecaoDoAgrupamento } from "./agrupar-l
 import { ConciliacaoDiaADia } from "./dia-a-dia";
 import { AvisoPPSemTitulo, type AlvoSemTitulo } from "./pp-sem-titulo";
 import { mensagemDoPeriodoFechado, noPeriodoFechado, type FechamentoDaConta } from "@/lib/conciliacao/fechamento";
+import { CAMINHO_DO_COOKIE_DO_DIA, COOKIE_SEM_RELEITURA } from "@/lib/conciliacao/dia-a-dia";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -303,7 +306,7 @@ export function AbaBanco({
         if (!res.ok) {
           setAviso({ tom: "erro", texto: res.message });
           // A ação em partes (retirar o extrato) pode ter feito uma parte antes
-          // de falhar, e a resposta dela não traz mais a página (`releitura.ts`).
+          // de falhar, e a resposta dela não traz mais a página (`lib/releitura.ts`).
           router.refresh();
           return;
         }
@@ -314,6 +317,29 @@ export function AbaBanco({
     },
     [router],
   );
+
+  // Os diálogos de outros módulos que chamam as ações por dentro (o avulso, o
+  // mútuo, o IOF, a baixa do imposto): enquanto um deles está aberto, o
+  // cookie avisa o servidor de que a aba relê sozinha quando ele fechar
+  // (`lib/releitura.ts`). Todos terminam num `router.refresh()`, aqui ou no
+  // próprio diálogo. Ao montar e ao sair, o cookie some.
+  const dialogoDeFora = !!(baixando || avulso || editandoAvulso || mutuoDaLinhaAberto || iofDaLinha);
+  React.useLayoutEffect(() => {
+    const cookie = (valor: string, vida: number) => {
+      document.cookie = `${COOKIE_SEM_RELEITURA}=${valor}; path=${CAMINHO_DO_COOKIE_DO_DIA}; max-age=${vida}; SameSite=Lax`;
+    };
+    const apagar = () => cookie("", 0);
+    if (!dialogoDeFora) {
+      apagar();
+      return;
+    }
+    cookie("1", 900);
+    window.addEventListener("pagehide", apagar);
+    return () => {
+      window.removeEventListener("pagehide", apagar);
+      apagar();
+    };
+  }, [dialogoDeFora]);
 
   /** A releitura da página no fim de um gesto que chamou as ações por conta
    *  própria (o "Conciliar tudo" da tabela): uma vez, depois de todas. */
@@ -1020,7 +1046,8 @@ export function AbaBanco({
               const a = avulso;
               setAvulso(null);
               if (a) setParaALinha({ r: a.r, lado: "pagar", id });
-              router.refresh();
+              // O próprio formulário relê a página logo depois de avisar aqui:
+              // outra releitura daqui montava a página mais uma vez.
             }}
           />
           {editandoAvulso && (
@@ -1028,10 +1055,9 @@ export function AbaBanco({
               mode="editar"
               open
               onOpenChange={(o) => {
-                if (!o) {
-                  setEditandoAvulso(null);
-                  router.refresh();
-                }
+                // Sem releitura aqui: salvando, o próprio formulário relê a
+                // página; fechando sem salvar, nada mudou.
+                if (!o) setEditandoAvulso(null);
               }}
               tenantId={dadosNovo.tenantId}
               conta={editandoAvulso.conta}
