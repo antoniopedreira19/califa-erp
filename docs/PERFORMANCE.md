@@ -365,9 +365,21 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 | HTML da abertura (servidor local) | 5,83 MB | 3,97 MB |
 | Tempo de servidor (RSC, servidor local) | ~4,0 s | ~3,5–3,7 s (dentro da variação) |
 | Maior quadro travado na abertura (servidor local) | ~1,4 s | ~1,4–1,6 s (igual) |
-| Trocar de dia | na hora (tudo na mão) | na hora no dia adiantado; 0,3–0,5 s no que não estava (média de 471 ms nos 25 dias, direto no banco) |
+| Trocar de dia | na hora (tudo na mão) | na hora no dia adiantado; no que não estava, um pedido (média de 471 ms nos 25 dias, direto no banco; 0,45–0,95 s na produção) |
 
-O ganho é o tamanho e o fim do crescimento (a resposta deixou de depender do mês); o tempo de servidor e o travamento da abertura não mudaram, porque não vêm das linhas (títulos e motor). Falta medir na produção depois do deploy, pelo mesmo método do caso 10.
+O ganho é o tamanho e o fim do crescimento (a resposta deixou de depender do mês); no servidor local, o tempo de servidor e o travamento da abertura não mudaram, porque não vêm das linhas (títulos e motor).
+
+**Na produção, depois do deploy (10/12, `54be715a`, mesmo método do caso 10, sessão logada, só leitura):**
+
+| | Antes (10/12 de manhã) | Depois |
+|---|---|---|
+| Resposta de dados da aba (RSC) | 4,8 MB em 2,8–3,9 s | 2,60 MB num dia comum (08/12) e 2,98 MB no maior dia (09/11, 371 linhas), em 2,4–2,9 s |
+| HTML da abertura | completo em 5,2 s | 3,4–4,0 MB (0,5 MB na rede), completo em 5,1–5,4 s |
+| Tela visível / quieta | ~6,6 s / 8,1 s | 4,4–5,9 s / 5,7–6,8 s |
+| Maior quadro travado na abertura | — | ~0,65 s (travado ao todo ~1,0 s) |
+| Um dia pedido à parte | — | 0,45–0,95 s (23 a 376 KB); o primeiro pedido depois do deploy, 1,1 s |
+
+As medidas de antes e de depois foram em horas diferentes do mesmo dia: a diferença de tempo de servidor (~0,5 s) pode ter carga do banco no meio. O tamanho não depende disso. Nenhuma releitura extra da página depois da abertura.
 
 **Aprendizado:**
 - **No Next 14, não troque o endereço (`history.replaceState`) com Server Action em curso.** O roteador acompanha o `replaceState` (vira `ACTION_RESTORE`), e a fila dele (`action-queue.js`) descarta a Server Action pendente e marca `needsRefresh`: sai uma releitura inteira da página. A primeira versão punha o dia aberto no endereço para a releitura depois de cada ação já trazer o dia; como a aba tem Server Action em curso quase sempre (o plano de contas ao abrir, o acerto de cada linha salvo enquanto a pessoa trabalha), cada abertura rendia uma segunda leitura de ~3 s. O dia aberto foi para um cookie da conta (`cookieDoDia`), gravado a cada troca de dia e apagado ao sair da aba; o endereço não muda.

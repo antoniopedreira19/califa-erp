@@ -9900,4 +9900,5 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Não mudam:** a aba Títulos, o selo de pendentes das abas e o Extrato.
 - **O dia aberto** fica num cookie da conta (`conc_dia_<conta>`), para a releitura depois de cada ação já trazer as linhas dele; sai junto com a aba. O endereço não muda.
 - Arquivos: `conciliacao/banco-dados.ts`, `linhas-por-dia.ts` (novo), `usar-linhas-por-dia.ts` (novo), `dia-a-dia.tsx`, `dia-a-dia-tabela.tsx`, `motor-da-conta.ts`, `planilha-da-baixa.ts`, `page.tsx`, `app/api/financeiro/conciliacao/linhas-dos-dias/route.ts` (novo), `lib/conciliacao/dia-a-dia.ts`. Ver `docs/PERFORMANCE.md`, case study 11.
-- **Falta:** medir na produção depois do deploy. Os próximos passos da lentidão (previsões da planilha, baixas a pagar e fornecedores, conciliar sem refazer a página) não entraram aqui.
+- **Na produção, depois do deploy (10/12):** a resposta de dados da aba na California Santander foi de 4,8 MB para 2,6 MB num dia comum (3,0 MB no maior dia, 371 linhas); um dia que não veio adiantado chega em 0,45 a 0,95 s.
+- **Não entraram aqui:** os próximos passos da lentidão (previsões da planilha, baixas a pagar e fornecedores, conciliar sem refazer a página).
