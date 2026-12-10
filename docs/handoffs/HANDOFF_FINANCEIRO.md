@@ -9869,3 +9869,15 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Conciliação → Extrato:** por linha; a faixa da folha aberta conta os pagamentos, a recolhida conta 1. O saldo é o do extrato inteiro, o "Total do filtro" soma todos, e as linhas previstas (lilás) ficam só na última página. O `&highlight=` leva à página da linha.
 - **Conciliação → Títulos:** por linha. A faixa do dia soma o dia inteiro, mesmo quando o dia fica dividido entre duas páginas: prop nova e opcional `linhasDasFaixas` em `planilha-de-titulos/planilha.tsx` (sem ela, nada muda nas outras telas). A linha **Total** segue somando só a página (decisão do Gustavo: deixar como está).
 - **Mútuos:** por linha (o saldo da planilha e cada movimento); a faixa do par se repete. "Depois deste" é sempre o saldo corrido do par inteiro. O Sandbox não tem mútuo: na tela, só a lista vazia foi conferida.
+
+## ⚠️ Nota de 2026-12-10 — Títulos a Pagar é a primeira aba de Contas a Pagar
+
+- **Ordem da barra:** Títulos a Pagar → Pedidos de Produção (PPs) → Pedidos de Desembolsos → Recorrências → People → Cartão. Antes, Títulos era a 5ª.
+- **Aba padrão não mudou:** sem `?tab=` na URL, a tela já abria em Títulos a Pagar desde 17/08/2026 (`contas-pagar-tabs.tsx`). O `?tab=` continua mandando (links diretos, F5, "← Voltar").
+- Só a ordem dos botões mudou: dados, contadores e consultas ficaram iguais.
+
+## ⚠️ Nota de 2026-12-10 — o título da recorrência abre no pop-up (decisão 305)
+
+- **Aba Recorrências:** o código do título (AV-…) na tabela do pop-up da recorrência deixou de levar à página `/avulsa/[id]`. O clique troca o conteúdo do pop-up pelo título, com "‹ Voltar à recorrência" no topo. Ações iguais às da página (Editar, Baixar, Excluir, Cancelar baixa); a lista ao fundo se atualiza sem perder filtros, página e rolagem. Excluir volta à recorrência.
+- **A página `/avulsa/[id]` continua** para Conciliação e Fechamento de benefícios do RH. Página e pop-up usam `avulsa/[id]/corpo-do-titulo.tsx` (desenho) e `avulsa/[id]/carregar-titulo.ts` (carga); o pop-up chama `recorrencias/actions-titulo.ts`.
+- Os botões de `acoes-client.tsx` ganharam `onFechou` (Editar, Baixar, Cancelar baixa) e `onExcluido` (Excluir), opcionais: sem eles, a página se comporta como antes.

@@ -41,6 +41,7 @@ import { FormularioDaRecorrencia, type ListasDoFormulario } from "./recorrencias
 import { CabecalhoDosDetalhes, CorpoDosDetalhes, SeloSituacao, regionalResumo } from "./recorrencias/detalhes";
 import { AnexarDocumento } from "./recorrencias/documento";
 import { DialogoDeDesativar, type Desativar } from "./recorrencias/desativar";
+import { TituloNoPopup } from "./recorrencias/titulo-no-popup";
 import { LancarConta, Selo } from "./recorrencias/lancar-conta";
 import {
   fatiarGrupos,
@@ -69,7 +70,13 @@ interface Props {
 
 type Status = "ativas" | "pausadas" | "encerradas" | "todas";
 type Agrupar = "nada" | "subtipo" | "empresa";
-type Painel = { modo: "detalhes"; id: string } | { modo: "criar" } | { modo: "editar"; id: string; daDetalhes: boolean };
+type Painel =
+  | { modo: "detalhes"; id: string }
+  | { modo: "criar" }
+  | { modo: "editar"; id: string; daDetalhes: boolean }
+  // O título da recorrência no próprio pop-up (10/12/2026), no lugar da
+  // página `/avulsa/[id]`: `id` é a recorrência, para onde o "Voltar" leva.
+  | { modo: "titulo"; id: string; tituloId: string };
 
 /** Valor por mês (quinzenal conta duas vezes; anual, um doze avos). */
 function porMes(r: Recorrencia): number {
@@ -309,6 +316,21 @@ export function RecorrentesList(props: Props) {
           <p className="mt-2 text-sm text-muted-foreground">Esta recorrência não está na lista (outra empresa no filtro, ou foi excluída).</p>
         </div>
       );
+    if (painel.modo === "titulo") {
+      const titulo = recDoPainel.titulos.find((t) => t.id === painel.tituloId);
+      return (
+        <TituloNoPopup
+          key={painel.tituloId}
+          tituloId={painel.tituloId}
+          codigo={titulo?.codigo ?? "Título"}
+          codigoDaRecorrencia={recDoPainel.codigo}
+          tenantId={props.tenantId}
+          listas={listas}
+          sinal={recDoPainel}
+          onVoltar={() => setPainel({ modo: "detalhes", id: recDoPainel.id })}
+        />
+      );
+    }
     if (painel.modo === "editar")
       return (
         <>
@@ -355,6 +377,7 @@ export function RecorrentesList(props: Props) {
         />
         <CorpoDosDetalhes
           rec={recDoPainel}
+          onAbrirTitulo={(t) => setPainel({ modo: "titulo", id: recDoPainel.id, tituloId: t.id })}
           onAnexar={(t) => setAnexando(t.id)}
           onLancar={(t) => setLancando(t.id)}
           onMudou={() => router.refresh()}
