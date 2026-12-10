@@ -9890,3 +9890,14 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Ensaio antes:** no Sandbox (`20261210900001_ensaio_sandbox_baixa_lote_planilhao.sql`), com uma linha de valor errado de propósito para provar a trava.
 - **Ficaram de fora, para conferência manual:** 10 já baixadas antes do lote; 3 com o valor do planilhão já lançado como baixa parcial (PP-01228, PP-01496, PP-01903); 2 com diferença de R$ 0,01 (PP-01132, PP-00236); 17 na remessa CNAB 44, ainda sem retorno. As linhas "Alta" e "Revisar" não foram tocadas.
 - **Para desfazer uma baixa:** o cancelamento normal na tela.
+
+## ⚠️ Nota de 2026-12-10 — a Conciliação automática lê as linhas do banco um dia por vez
+
+- **O que mudou:** a aba deixou de carregar todas as linhas do extrato desde o início da conta a cada abertura e a cada clique (na California Santander, 2.422 linhas, 1,9 MB dos 4,8 MB, ~1.700 novas por mês). A página traz as pendentes de qualquer data, as linhas do dia aberto e um resumo por dia dos outros. **A informação na tela é a mesma**: linhas, ordem, saldo depois de cada linha, "N de M linhas conciliadas", totais, barra de dias (o dia sem pendência continua com ✓), meses e faltas foram comparados, antigo × novo, em cada dia em aberto das contas com extrato (produção e Sandbox).
+- **O que a pessoa nota:** ao ir para um dia que ainda não veio, "Carregando as linhas de dd/mm…" por um instante; o dia vizinho já vem adiantado, e a seta troca na hora. "Todos os dias" carrega tudo só quando clicado. Quem chega pela aba ou recarrega a página continua começando no primeiro dia em aberto.
+- **"Trocar pela baixa"** (08/12): a busca da linha ligada só à planilha passou para o servidor (`conciliacao_linhas_para_troca`, pelo valor das baixas sem linha); a regra (PP citada, nome do favorecido, 3 dias, o PIX que voltou) continua em `planilha-da-baixa.ts`.
+- **Banco:** migration `20261210950001_conciliacao_linhas_por_dia.sql`, três funções só de leitura (SECURITY INVOKER). Nenhuma tabela, view ou policy mudou.
+- **Não mudam:** a aba Títulos, o selo de pendentes das abas e o Extrato.
+- **O dia aberto** fica num cookie da conta (`conc_dia_<conta>`), para a releitura depois de cada ação já trazer as linhas dele; sai junto com a aba. O endereço não muda.
+- Arquivos: `conciliacao/banco-dados.ts`, `linhas-por-dia.ts` (novo), `usar-linhas-por-dia.ts` (novo), `dia-a-dia.tsx`, `dia-a-dia-tabela.tsx`, `motor-da-conta.ts`, `planilha-da-baixa.ts`, `page.tsx`, `app/api/financeiro/conciliacao/linhas-dos-dias/route.ts` (novo), `lib/conciliacao/dia-a-dia.ts`. Ver `docs/PERFORMANCE.md`, case study 11.
+- **Falta:** medir na produção depois do deploy. Os próximos passos da lentidão (previsões da planilha, baixas a pagar e fornecedores, conciliar sem refazer a página) não entraram aqui.

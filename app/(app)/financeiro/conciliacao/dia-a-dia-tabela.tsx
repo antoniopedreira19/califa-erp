@@ -83,7 +83,8 @@ import type { ValorARecuperar } from "./a-recuperar-dados";
 import { DialogoEncerrar, DialogoPagoAMais, DialogoPagoEmDobro, DialogoReclassificar } from "./pago-a-mais-dialogos";
 import { EditarDataPagamentoDialog } from "../contas-a-pagar/editar-data-pagamento-dialog";
 import { EditarPrevisaoDialog } from "../contas-a-receber/editar-previsao-dialog";
-import { naOrdemDoExtrato, saldosDoExtrato, type SaldoBase } from "@/lib/conciliacao/dia-a-dia";
+import { naOrdemDoExtrato, saldoNoFimDoDia, saldosDoExtrato, type SaldoBase } from "@/lib/conciliacao/dia-a-dia";
+import { linhasDaTroca } from "./linhas-por-dia";
 import { donosDaPlanilha as donosPelaRegra } from "@/lib/conciliacao/planilha-de-titulo";
 import { ehRetencao } from "@/lib/conciliacao/historico";
 import type { EntradaDaBaixaEmLote } from "@/lib/financeiro/baixa-em-lote";
@@ -983,7 +984,18 @@ export function TabelaDeComposicoes({
   const porId = React.useMemo(() => new Map(candidatos.map((c) => [c.id, c])), [candidatos]);
   const resultados = React.useMemo(() => linhasComMutuo(p.secoes, p.conciliacao.resultados), [p.secoes, p.conciliacao.resultados]);
   const nosGrupos = React.useMemo(() => new Set(p.secoes.grupos.flatMap((g) => g.linhas.map((r) => r.mov.id as string))), [p.secoes.grupos]);
-  const saldos = React.useMemo(() => saldosDoExtrato(p.banco.linhas, saldoBase), [p.banco.linhas, saldoBase]);
+  // Um dia por vez (10/12/2026): a tela tem as linhas do dia aberto, e o
+  // saldo delas parte do saldo do fim do dia (a base do fechamento, andada
+  // pela soma dos dias entre os dois). Em "Todos os dias" a tela tem todas
+  // as linhas, e o saldo anda por elas a partir da base, como sempre.
+  const resumoDosDias = p.banco.resumoDosDias;
+  const saldos = React.useMemo(
+    () =>
+      dia && resumoDosDias && saldoBase
+        ? saldosDoExtrato(p.banco.linhas.filter((l) => l.data === dia), { ate: dia, saldo: saldoNoFimDoDia(resumoDosDias, saldoBase, dia) })
+        : saldosDoExtrato(p.banco.linhas, saldoBase),
+    [p.banco.linhas, saldoBase, dia, resumoDosDias],
+  );
 
   // ---- O que a pessoa acertou: fica guardado no banco até a conciliação (decisão 262) ----
   // Dá para parar, recarregar a página ou outra pessoa do financeiro continuar.
@@ -4048,7 +4060,7 @@ function LinhaSoNoSistema({
   });
   // 08/12/2026: a linha do banco deste pagamento foi para a planilha (só a
   // previsão), e a baixa ficou sem linha. A troca passa a linha para a baixa.
-  const naPlanilha = c.k === "baixa" ? linhasDaPlanilhaDaBaixa({ data: c.data, valor: c.valor, descricao: c.descricao ?? "", quem: c.quem }, p.banco.linhas).slice(0, 3) : [];
+  const naPlanilha = c.k === "baixa" ? linhasDaPlanilhaDaBaixa({ data: c.data, valor: c.valor, descricao: c.descricao ?? "", quem: c.quem }, linhasDaTroca(p.banco)).slice(0, 3) : [];
   const trocas: AcaoDescrita[] =
     c.k === "baixa"
       ? naPlanilha.map((x) => ({

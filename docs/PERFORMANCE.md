@@ -345,6 +345,37 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 
 **Aprendizado:** função de comparação "todos contra todos" com normalização dentro do laço é O(n×m) normalizações; com o volume da conciliação (milhares × centenas) passa de 1 s. Normalize uma vez, fora do laço; quando o laço é um `find` por chave, troque por `Map` do primeiro.
 
+### 11. Conciliação automática: um dia por vez (dez/2026)
+
+**Sintoma:** o volume do caso 10 continuou crescendo. Em 10/12, na California Santander, abrir a aba levava 6,6 a 12 s na produção, com **4,8 MB** de dados e ~107 pedidos ao banco de uma vez na máquina Small (2 núcleos). A aba carregava todas as linhas do extrato desde o início da conta (**2.422 linhas, 1,9 MB**, ~1.700 novas por mês) a cada abertura e a cada clique, para mostrar um dia. Nenhuma conta tem mês fechado, e fechar o mês foi descartado como solução (a empresa cresce).
+
+**Fix:** a página traz as pendentes de qualquer data, as linhas completas só do dia aberto e um resumo por dia dos outros.
+- Migration `20261210950001_conciliacao_linhas_por_dia.sql`, três funções só de leitura, SECURITY INVOKER: `conciliacao_resumo_dos_dias` (por dia: linhas, resolvidas, soma), `conciliacao_linhas_do_dia` (pendentes + o dia; sem dia, o primeiro do período aberto) e `conciliacao_linhas_para_troca` (as linhas de outros dias que o "Trocar pela baixa" procura, pelo valor das baixas sem linha).
+- `banco-dados.ts`: com `diasAbertos`, o modo `dia`; a planilha ligada (`historico_movimentos` com linha do banco) vem só das linhas carregadas. `carregarLinhasDosDias` + a rota `GET /api/financeiro/conciliacao/linhas-dos-dias` entregam um dia quando a pessoa chega nele. A aba Títulos e o selo do Extrato usam os caminhos de antes.
+- Tela (`dia-a-dia.tsx`, `usar-linhas-por-dia.ts`, `linhas-por-dia.ts`): a barra de dias e os meses saem do resumo; o saldo depois de cada linha parte do saldo do fim do dia (`saldoNoFimDoDia`: a base do fechamento andada pela soma dos dias); o dia vizinho é adiantado; "Todos os dias" carrega tudo só no clique. O motor não roda de novo quando um dia chega: a linha que chega é resolvida (`resultadoSemMotor`).
+
+**Conferência:** antiga × nova nos dados reais (só leitura), nas contas com extrato da produção (Santander, GoCrazy, BB) e do Sandbox: para **cada dia em aberto** (25 na Santander), as linhas, a ordem, o saldo depois de cada linha (com a base em três dias diferentes e sem saldo), o "N de M", os totais, a barra de dias, os meses com as faltas e a troca pela baixa; mais o resultado do motor e os campos que não deviam mudar. **Sem diferença.** No navegador, logado no Sandbox: trocar de dia, desfazer, conciliar de novo, "Todos os dias", recarregar e trocar de aba.
+
+**Medição (Santander, 10/12):**
+
+| | Antes | Depois |
+|---|---|---|
+| Dados do banco na aba (carregador, do Mac) | 3.078 KB, sendo 1.889 de linhas | 1.171 KB num dia comum (08/12), 1.370 no primeiro dia (03/11, 270 linhas) |
+| Resposta de dados da aba (RSC, servidor local) | 4,48 MB | 2,58 MB (dia comum) a 2,81 MB (03/11) |
+| HTML da abertura (servidor local) | 5,83 MB | 3,97 MB |
+| Tempo de servidor (RSC, servidor local) | ~4,0 s | ~3,5–3,7 s (dentro da variação) |
+| Maior quadro travado na abertura (servidor local) | ~1,4 s | ~1,4–1,6 s (igual) |
+| Trocar de dia | na hora (tudo na mão) | na hora no dia adiantado; 0,3–0,5 s no que não estava (média de 471 ms nos 25 dias, direto no banco) |
+
+O ganho é o tamanho e o fim do crescimento (a resposta deixou de depender do mês); o tempo de servidor e o travamento da abertura não mudaram, porque não vêm das linhas (títulos e motor). Falta medir na produção depois do deploy, pelo mesmo método do caso 10.
+
+**Aprendizado:**
+- **No Next 14, não troque o endereço (`history.replaceState`) com Server Action em curso.** O roteador acompanha o `replaceState` (vira `ACTION_RESTORE`), e a fila dele (`action-queue.js`) descarta a Server Action pendente e marca `needsRefresh`: sai uma releitura inteira da página. A primeira versão punha o dia aberto no endereço para a releitura depois de cada ação já trazer o dia; como a aba tem Server Action em curso quase sempre (o plano de contas ao abrir, o acerto de cada linha salvo enquanto a pessoa trabalha), cada abertura rendia uma segunda leitura de ~3 s. O dia aberto foi para um cookie da conta (`cookieDoDia`), gravado a cada troca de dia e apagado ao sair da aba; o endereço não muda.
+- `components/top-progress-bar.tsx` acende em qualquer `replaceState` para endereço diferente do atual, mesmo sem navegação.
+- **Dado adiantado não vai para o estado.** O dia vizinho guardado em `useState` redesenhava a tabela inteira ao chegar (quadro de ~280 ms no modo de desenvolvimento) sem mudar nada na tela. Fica num `ref`, e só o dia em que a pessoa está avisa a tela.
+- **A tabela não desmonta enquanto o dia carrega** (fica escondida): ela guarda o que a pessoa acertou e ainda não conciliou, e remontar perderia isso até a próxima releitura.
+- Compare o que a tela deriva (saldo de cada linha, barra, meses), não só os campos: é onde um dia a menos mudaria o resultado.
+
 ---
 
 ## Anti-padrões proibidos
@@ -355,6 +386,7 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 - ❌ Carregar cadastro que **cresce** (cidades, fornecedores, categorias de item) inteiro num `<Select>`. Traga as primeiras N no servidor e busque o resto por digitação — ver `lib/data/cidades.ts` + `CidadeCombobox`. Para fornecedores, `buscar_fornecedores` + `Combobox` com `buscar` (decisão 255); lista que precisa mesmo de tudo lê página a página com `lib/supabase/todas-as-linhas.ts` — o PostgREST corta em 1.000 sem erro. "São só 2 linhas hoje" é o argumento que deixa a query sem `limit` numa página `force-dynamic`.
 - ❌ Ler view pesada página a página (`range`) quando a ordem é por coluna calculada: cada página recalcula a view inteira ([case study 9](#9-fluxo-de-caixa-em-40-s-a-view-inteira-recalculada-a-cada-página-de-mil-nov2026)). Uma leitura só, por RPC que devolve JSON.
 - ❌ `useEffect` que dispara fetch no mount de client component sem loading state.
+- ❌ `history.replaceState`/`pushState` (ou biblioteca que sincroniza a query string) numa tela com Server Action em curso: o roteador do Next 14 descarta a ação e relê a página inteira ([case study 11](#11-conciliação-automática-um-dia-por-vez-dez2026)). Estado que o servidor precisa na releitura vai em cookie.
 - ❌ `for (const x of items) { await supabase.from(...).insert(x); }`. Bulk sempre.
 - ❌ `console.log` de debug esquecido em produção.
 - ❌ `export const dynamic = "force-dynamic"` removido sem plano de compensação de prefetch.

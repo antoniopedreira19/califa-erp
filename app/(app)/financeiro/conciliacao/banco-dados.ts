@@ -5,7 +5,10 @@
  *
  * - **as linhas do banco**: as pendentes desde o início da conta (sem lançamento
  *   ligado e não ignoradas) e as resolvidas do período aberto, pela view
- *   `vw_extrato_linhas` (o `conciliada` calculado);
+ *   `vw_extrato_linhas` (o `conciliada` calculado). Na Conciliação
+ *   automática (10/12/2026, um dia por vez), as resolvidas vêm só do dia
+ *   aberto, com o resumo dos outros dias; a tela pede cada dia quando a
+ *   pessoa chega nele (`carregarLinhasDosDias`);
  * - **a última importação** (o cabeçalho, o saldo do banco e o dia em
  *   andamento) e os períodos de todas (os dias que o extrato cobre);
  * - **os lançamentos da conta ainda sem linha**, agrupados como o banco os
@@ -160,6 +163,32 @@ export interface RegraDaConta extends RegraDoMotor {
   regionalId: string | null;
 }
 
+/** Um dia do período aberto, pela função `conciliacao_resumo_dos_dias`:
+ *  o que a barra de dias, a linha dos meses e o saldo depois de cada linha
+ *  precisam dos dias que a tela não carregou. */
+export interface ResumoDoDia {
+  data: string;
+  /** Todas as linhas do banco do dia. */
+  linhas: number;
+  /** As já resolvidas: conciliadas ou ignoradas. */
+  resolvidas: number;
+  /** A soma de todas as linhas do dia, com sinal (a ignorada entra: mexeu no saldo). */
+  soma: number;
+}
+
+/** O que o "Trocar pela baixa" olha numa linha do banco (`planilha-da-baixa.ts`). */
+export type LinhaParaTroca = Pick<LinhaDoBanco, "id" | "data" | "ordem" | "valor" | "historico" | "conciliada" | "conciliadaComo" | "grupo" | "historicos">;
+
+/** As linhas de dias que a tela ainda não tinha, com o que elas mostram:
+ *  o que a barra de dias pede ao servidor (`carregarLinhasDosDias`). */
+export interface LinhasDosDias {
+  linhas: LinhaDoBanco[];
+  /** Dos lançamentos ligados a essas linhas. */
+  extratoPorLancamento: DadosDaAbaBanco["extratoPorLancamento"];
+  /** Dos documentos no texto dessas linhas. */
+  quemPorDocumento: DadosDaAbaBanco["quemPorDocumento"];
+}
+
 export interface DadosDaAbaBanco {
   conta: {
     id: string;
@@ -179,6 +208,17 @@ export interface DadosDaAbaBanco {
   /** Os períodos de todas as importações: os dias que o extrato cobre. */
   periodos: Array<{ inicio: string | null; fim: string | null; geradoDia: string | null }>;
   linhas: LinhaDoBanco[];
+  /** Um dia por vez (10/12/2026): o resumo de cada dia do período aberto.
+   *  Nulo fora da Conciliação automática (a aba Títulos lê o período do
+   *  filtro, e `linhas` tem o que ela usa). */
+  resumoDosDias: ResumoDoDia[] | null;
+  /** O dia cujas linhas resolvidas vieram em `linhas`; "todos", as de todos
+   *  os dias em aberto; nulo, as de nenhum dia (ou fora da Automática). */
+  diaCarregado: string | "todos" | null;
+  /** As linhas resolvidas, de qualquer dia em aberto, que o "Trocar pela
+   *  baixa" procura para as baixas sem linha (`conciliacao_linhas_para_troca`);
+   *  vazio quando `linhas` já tem todos os dias. */
+  linhasParaTroca: LinhaParaTroca[];
   /** Um por débito que o banco mostra: a baixa da remessa é um débito só
    *  dela (decisão 202). */
   lancamentos: LancamentoSemLinha[];
@@ -542,6 +582,177 @@ function separarACauda(caudaCrua: CaudaCrua[]): {
 
 const assinado = (l: Pick<LancamentoCru, "natureza" | "valor">) => (l.natureza === "entrada" ? Number(l.valor) : -Number(l.valor));
 
+const SELECT_CAUDA =
+  "id, data, data_prevista, valor, job_nome, descricao, documento, observacao, parcela, fornecedor, regional_nome, regional_todas, empresa_id, grupo, extrato_linha_id, subtipo:plano_contas_subtipos(nome), carga:historico_cargas!inner(tipo, situacao, planilha_versao)";
+
+/** A cauda do histórico (A6) e as previsões (decisão 232) da conta: desde o
+ *  início dela, das cargas ativas. Quem chama diz quais (todas, as sem linha
+ *  do banco, as de certas linhas), a ordem e a página. */
+function consultaDaCauda(supabase: Supabase, tenantId: string, contaId: string, inicioDaConta: string) {
+  return supabase
+    .from("historico_movimentos")
+    .select(SELECT_CAUDA)
+    .eq("tenant_id", tenantId)
+    .eq("conta_bancaria_id", contaId)
+    .in("carga.tipo", ["cauda", "previsao"])
+    .eq("carga.situacao", "ativa")
+    .gte("data", inicioDaConta);
+}
+
+/** Quantos ids vão num endereço: 150 UUIDs cabem com folga (o limite que o
+ *  "como no Extrato" usava antes de virar função). */
+const IDS_POR_PEDIDO = 150;
+
+/**
+ * As linhas da planilha ligadas a certas linhas do banco (um dia por vez,
+ * 10/12/2026): a mesma consulta da cauda, só das linhas pedidas. Antes a aba
+ * lia a cauda inteira da conta, e 1.359 das 3.718 linhas da Santander eram
+ * as já ligadas a linhas conciliadas de outros dias.
+ */
+async function caudaDasLinhas(
+  supabase: Supabase,
+  tenantId: string,
+  contaId: string,
+  inicioDaConta: string | null,
+  linhaIds: string[],
+): Promise<CaudaCrua[]> {
+  if (!inicioDaConta || !linhaIds.length) return [];
+  const partes: string[][] = [];
+  for (let i = 0; i < linhaIds.length; i += IDS_POR_PEDIDO) partes.push(linhaIds.slice(i, i + IDS_POR_PEDIDO));
+  const res = await Promise.all(
+    partes.map((parte) =>
+      todasAsLinhas<CaudaCrua>((de, ate) =>
+        consultaDaCauda(supabase, tenantId, contaId, inicioDaConta)
+          .in("extrato_linha_id", parte)
+          .order("data", { ascending: true })
+          .order("id", { ascending: true })
+          .range(de, ate)
+          .returns<CaudaCrua[]>(),
+      ),
+    ),
+  );
+  for (const r of res) if (r.error) console.error("[conciliacao.banco.cauda_das_linhas]", r.error.message);
+  return res.flatMap((r) => r.data);
+}
+
+/** A correção da baixa de cada linha conciliada corrigindo (a não desfeita). */
+async function correcoesDasLinhas(
+  supabase: Supabase,
+  tenantId: string,
+  conciliadas: ExtratoLinhaComSituacao[],
+): Promise<Map<string, NonNullable<LinhaDoBanco["correcao"]>>> {
+  const corrigidas = conciliadas.filter((l) => l.conciliada_como === "correcao").map((l) => l.id);
+  if (!corrigidas.length) return new Map();
+  const { data, error } = await supabase
+    .from("baixa_correcoes")
+    .select("extrato_linha_id, de, para, motivo")
+    .eq("tenant_id", tenantId)
+    .in("extrato_linha_id", corrigidas)
+    .is("desfeita_em", null);
+  if (error) console.error("[conciliacao.banco.correcoes]", error.message);
+  return new Map(
+    ((data ?? []) as Array<{ extrato_linha_id: string; de: { total: number }; para: { total: number }; motivo: string }>).map((c) => [
+      c.extrato_linha_id,
+      { de: Number(c.de.total), para: Number(c.para.total), motivo: c.motivo },
+    ]),
+  );
+}
+
+/** As linhas da view como a aba as mostra: com os lançamentos ligados, a
+ *  correção da baixa e as linhas da planilha de cada uma. */
+function montarLinhasDoBanco(
+  cruas: ExtratoLinhaComSituacao[],
+  ligadosCrus: LigadoCru[],
+  correcaoDaLinha: Map<string, NonNullable<LinhaDoBanco["correcao"]>>,
+  caudaPorLinha: Map<string, LinhaDoBanco["historicos"]>,
+): LinhaDoBanco[] {
+  const ligadosPorLinha = new Map<string, LinhaDoBanco["ligados"]>();
+  for (const l of ligadosCrus) {
+    if (!l.extrato_linha_id) continue;
+    const lista = ligadosPorLinha.get(l.extrato_linha_id) ?? [];
+    lista.push({ id: l.id, descricao: l.descricao, valor: assinado(l), origem: l.origem });
+    ligadosPorLinha.set(l.extrato_linha_id, lista);
+  }
+  return cruas.map((l) => ({
+    id: l.id,
+    digital: l.digital,
+    data: l.data,
+    valor: Number(l.valor),
+    historico: l.historico,
+    tipo: l.tipo,
+    documento: l.documento,
+    ordem: l.ordem,
+    conciliada: l.conciliada,
+    ignorada: l.ignorada_em ? { em: l.ignorada_em, motivo: l.motivo_ignorada } : null,
+    resolvidaSozinha: l.resolvida_sozinha,
+    semAuto: l.sem_auto,
+    avaliada: l.avaliada_em !== null,
+    ligados: ligadosPorLinha.get(l.id) ?? [],
+    conciliadaComo: l.conciliada_como,
+    grupo: l.grupo,
+    datasTrocadas: l.desfazer?.datas ?? [],
+    correcao: correcaoDaLinha.get(l.id) ?? null,
+    regraId: l.desfazer?.regra_id ?? null,
+    transferenciaId: l.desfazer?.transferencia_id ?? null,
+    historicos: caudaPorLinha.get(l.id) ?? [],
+  }));
+}
+
+/**
+ * De onde a Conciliação automática começa a olhar (decisão 254): do início
+ * da conta, ou do dia seguinte ao último fechado, o que vier depois. Nulo,
+ * a conta não tem nem um nem outro.
+ */
+export function inicioDoPeriodoAberto(inicioDaConta: string | null, fechadaAte: string | null): string | null {
+  const depoisDoFechado = fechadaAte ? somaDias(fechadaAte, 1) : null;
+  return [depoisDoFechado, inicioDaConta].filter((d): d is string => !!d).sort().pop() ?? null;
+}
+
+/** As linhas que as funções `conciliacao_linhas_*` devolvem: a linha da view inteira, em `linha`. */
+type LinhaEmJson = { linha: ExtratoLinhaComSituacao };
+type RespostaEmJson = PromiseLike<{ data: LinhaEmJson[] | null; error: { message: string } | null }>;
+
+/**
+ * As linhas já resolvidas, de qualquer dia em aberto, que o "Trocar pela
+ * baixa" procura para as baixas sem linha no banco (08/12/2026,
+ * `planilha-da-baixa.ts`): a conciliada só pela planilha com o valor de uma
+ * baixa, e a devolução desse valor. A tela procurava nas linhas de todos os
+ * dias; com um dia por vez, o banco devolve só as que podem servir
+ * (`conciliacao_linhas_para_troca`), e a regra continua na tela.
+ */
+async function linhasParaATroca(
+  supabase: Supabase,
+  a: { tenantId: string; contaId: string; abertoDesde: string; inicioDaConta: string | null; centavos: number[] },
+): Promise<LinhaParaTroca[]> {
+  if (!a.centavos.length) return [];
+  const { data, error } = await todasAsLinhas<LinhaEmJson>(
+    (de, ate) =>
+      supabase
+        .rpc("conciliacao_linhas_para_troca", { p_tenant: a.tenantId, p_conta: a.contaId, p_de: a.abertoDesde, p_centavos: a.centavos })
+        .order("data", { ascending: true })
+        .order("ordem", { ascending: true })
+        .order("id", { ascending: true })
+        .range(de, ate) as unknown as RespostaEmJson,
+  );
+  if (error) console.error("[conciliacao.banco.para_troca]", error.message);
+  const cruas = data.map((r) => r.linha);
+  const { caudaPorLinha } = separarACauda(
+    await caudaDasLinhas(supabase, a.tenantId, a.contaId, a.inicioDaConta, cruas.filter((l) => l.conciliada).map((l) => l.id)),
+  );
+  return cruas.map((l) => ({
+    id: l.id,
+    data: l.data,
+    ordem: l.ordem,
+    valor: Number(l.valor),
+    historico: l.historico,
+    conciliada: l.conciliada,
+    conciliadaComo: l.conciliada_como,
+    grupo: l.grupo,
+    // Só o que a troca lê de cada linha da planilha (o nome, a PP citada e o valor).
+    historicos: (caudaPorLinha.get(l.id) ?? []).map((h) => ({ id: h.id, valor: h.valor, job: h.job, descricao: h.descricao, fornecedor: h.fornecedor })),
+  }));
+}
+
 /**
  * O número do selo da aba Conciliação automática, para quando ela não está
  * aberta (04/12/2026, a lentidão da conciliação): no Extrato, o carregador
@@ -576,7 +787,17 @@ export async function contarPendentesDoBanco(
 
 export async function carregarBancoDaConciliacao(
   supabase: Supabase,
-  args: { tenantId: string; contaId: string; dataDe: string; dataAte: string; diasAbertos?: boolean },
+  args: {
+    tenantId: string;
+    contaId: string;
+    dataDe: string;
+    dataAte: string;
+    diasAbertos?: boolean;
+    /** Com `diasAbertos` (10/12/2026, um dia por vez): o dia aberto na barra
+     *  de dias, de que vêm as linhas resolvidas; "todos", as de todos os dias
+     *  em aberto; sem ele, o primeiro dia do período aberto com linha. */
+    dia?: string | "todos" | null;
+  },
 ): Promise<DadosDaAbaBanco> {
   const { tenantId, contaId } = args;
   let { dataDe, dataAte } = args;
@@ -669,7 +890,18 @@ export async function carregarBancoDaConciliacao(
   // fechado, em diante. A tela é dia a dia e precisa de cada dia inteiro (o
   // "N de M linhas conciliadas" do dia e o saldo depois de cada linha). O
   // começo da conta vem da própria leitura da conta.
-  const periodoP: Promise<void> = args.diasAbertos
+  //
+  // Um dia por vez (10/12/2026, a lentidão da aba): as resolvidas de todos
+  // os dias em aberto eram 2.100 das 2.422 linhas da Santander (1,9 MB), e
+  // crescem ~1.700 por mês, para a tela mostrar um dia. No modo `dia` vêm só
+  // as do dia aberto na barra de dias, e dos outros o resumo
+  // (`resumoDosDias`); a tela pede cada dia quando a pessoa chega nele
+  // (`carregarLinhasDosDias`). "Todos os dias" lê tudo, como antes.
+  type Periodo =
+    | { modo: "periodo" }
+    | { modo: "todos"; abertoDesde: string }
+    | { modo: "dia"; abertoDesde: string; diaPedido: string | null };
+  const periodoP: Promise<Periodo> = args.diasAbertos
     ? Promise.all([
         contaP,
         supabase
@@ -679,55 +911,86 @@ export async function carregarBancoDaConciliacao(
           .eq("conta_bancaria_id", contaId)
           .eq("ativo", true)
           .maybeSingle<{ ate: string }>(),
-      ]).then(([inicio, fechado]) => {
-        const depoisDoFechado = fechado.data?.ate ? somaDias(fechado.data.ate, 1) : null;
+      ]).then(([inicio, fechado]): Periodo => {
         const comeco = (inicio.data as { saldo_inicial_data: string | null } | null)?.saldo_inicial_data ?? null;
-        const de = [depoisDoFechado, comeco].filter((d): d is string => !!d).sort().pop();
-        if (de) {
-          dataDe = de;
-          dataAte = "9999-12-31";
-        }
+        const de = inicioDoPeriodoAberto(comeco, fechado.data?.ate ?? null);
+        if (!de) return { modo: "periodo" };
+        dataDe = de;
+        dataAte = "9999-12-31";
+        if (args.dia === "todos") return { modo: "todos", abertoDesde: de };
+        // O dia de antes do período aberto não é da barra de dias: vale o primeiro.
+        return { modo: "dia", abertoDesde: de, diaPedido: args.dia && args.dia >= de ? args.dia : null };
       })
-    : Promise.resolve();
+    : Promise.resolve({ modo: "periodo" });
 
-  // As pendentes de qualquer data e as resolvidas do período aberto; as
-  // pendentes de antes do início da conta saem logo depois da leitura.
-  const linhasLidasP = periodoP.then(() =>
-    todasAsPaginas<ExtratoLinhaComSituacao>(
-      (de, ate) =>
-        supabase
-          .from("vw_extrato_linhas")
-          .select("*")
-          .eq("tenant_id", tenantId)
-          .eq("conta_bancaria_id", contaId)
-          .or(`and(conciliada.is.false,ignorada_em.is.null),and(data.gte.${dataDe},data.lte.${dataAte})`)
-          .order("data", { ascending: true })
-          .order("ordem", { ascending: true })
-          .order("id", { ascending: true })
-          .range(de, ate),
-      "linhas",
-    ),
+  // As pendentes de qualquer data e as resolvidas do período aberto (no modo
+  // `dia`, só as do dia); as pendentes de antes do início da conta saem logo
+  // depois da leitura.
+  const linhasLidasP = periodoP.then((periodo) =>
+    periodo.modo === "dia"
+      ? todasAsLinhas<LinhaEmJson>(
+          (de, ate) =>
+            supabase
+              .rpc("conciliacao_linhas_do_dia", { p_tenant: tenantId, p_conta: contaId, p_de: periodo.abertoDesde, p_dia: periodo.diaPedido })
+              .order("data", { ascending: true })
+              .order("ordem", { ascending: true })
+              .order("id", { ascending: true })
+              .range(de, ate) as unknown as RespostaEmJson,
+        ).then(({ data, error }) => {
+          if (error) console.error("[conciliacao.banco.linhas]", error.message);
+          return data.map((r) => r.linha);
+        })
+      : todasAsPaginas<ExtratoLinhaComSituacao>(
+          (de, ate) =>
+            supabase
+              .from("vw_extrato_linhas")
+              .select("*")
+              .eq("tenant_id", tenantId)
+              .eq("conta_bancaria_id", contaId)
+              .or(`and(conciliada.is.false,ignorada_em.is.null),and(data.gte.${dataDe},data.lte.${dataAte})`)
+              .order("data", { ascending: true })
+              .order("ordem", { ascending: true })
+              .order("id", { ascending: true })
+              .range(de, ate),
+          "linhas",
+        ),
+  );
+  // O resumo de cada dia do período aberto: a barra de dias, os meses e o
+  // saldo depois de cada linha, dos dias que a tela não carregou.
+  const resumoP: Promise<ResumoDoDia[] | null> = periodoP.then((periodo) =>
+    periodo.modo === "periodo"
+      ? null
+      : todasAsLinhas<{ data: string; linhas: number; resolvidas: number; soma: string | number }>(
+          (de, ate) =>
+            supabase
+              .rpc("conciliacao_resumo_dos_dias", { p_tenant: tenantId, p_conta: contaId, p_de: periodo.abertoDesde })
+              .order("data", { ascending: true })
+              .range(de, ate) as unknown as PromiseLike<{
+              data: Array<{ data: string; linhas: number; resolvidas: number; soma: string | number }> | null;
+              error: { message: string } | null;
+            }>,
+        ).then(({ data, error }) => {
+          if (error) console.error("[conciliacao.banco.resumo_dos_dias]", error.message);
+          return data.map((d) => ({ data: d.data, linhas: d.linhas, resolvidas: d.resolvidas, soma: Number(d.soma) }));
+        }),
   );
 
   // A cauda do histórico (A6) e as previsões (decisão 232): desde o início
-  // da conta, das cargas ativas. Só depende da conta.
-  const caudaP = contaP.then((res) => {
+  // da conta, das cargas ativas. Só depende da conta (e do modo: com um dia
+  // por vez, a já ligada a uma linha do banco vem só das linhas carregadas,
+  // por `caudaDasLinhas`; aqui, a que ainda não tem linha).
+  const caudaP = Promise.all([contaP, periodoP]).then(([res, periodo]) => {
     const inicioDaConta = (res.data as { saldo_inicial_data: string | null } | null)?.saldo_inicial_data ?? null;
     return inicioDaConta
       ? todasAsPaginas<CaudaCrua>(
-          (de, ate) =>
-            supabase
-              .from("historico_movimentos")
-              .select("id, data, data_prevista, valor, job_nome, descricao, documento, observacao, parcela, fornecedor, regional_nome, regional_todas, empresa_id, grupo, extrato_linha_id, subtipo:plano_contas_subtipos(nome), carga:historico_cargas!inner(tipo, situacao, planilha_versao)")
-              .eq("tenant_id", tenantId)
-              .eq("conta_bancaria_id", contaId)
-              .in("carga.tipo", ["cauda", "previsao"])
-              .eq("carga.situacao", "ativa")
-              .gte("data", inicioDaConta)
+          (de, ate) => {
+            const q = consultaDaCauda(supabase, tenantId, contaId, inicioDaConta);
+            return (periodo.modo === "dia" ? q.is("extrato_linha_id", null) : q)
               .order("data", { ascending: true })
               .order("id", { ascending: true })
               .range(de, ate)
-              .returns<CaudaCrua[]>(),
+              .returns<CaudaCrua[]>();
+          },
           "cauda",
         )
       : Promise.resolve([] as CaudaCrua[]);
@@ -926,7 +1189,7 @@ export async function carregarBancoDaConciliacao(
       ? { de: conta.inicio && conta.inicio > deJanela ? conta.inicio : deJanela, ate: somaDias(dias[dias.length - 1], 3) }
       : null;
 
-  const corrigidas = conciliadas.filter((l) => l.conciliada_como === "correcao").map((l) => l.id);
+  const periodo = await periodoP;
   const docsDoTexto = [...new Set(linhasCruas.flatMap((l) => documentosDoTexto(l.historico ?? "")))];
   // Os lançamentos das linhas conciliadas, numa leitura só: os ligados de
   // cada linha e como o Extrato os mostra (decisão 243). Antes eram duas
@@ -955,6 +1218,21 @@ export async function carregarBancoDaConciliacao(
   const extratoDosSemLinhaP = semLinhaP.then((crus) =>
     comoNoExtrato(supabase, tenantId, { coluna: "id", ids: agruparComoNoBanco(crus).map((l) => l.id) }).then((r) => r.porLancamento),
   );
+  // Um dia por vez: a planilha ligada só às linhas carregadas, e as linhas
+  // de outros dias que o "Trocar pela baixa" procura para as baixas sem linha.
+  const caudaLigadaP = periodo.modo === "dia" ? caudaDasLinhas(supabase, tenantId, contaId, conta.inicio, conciliadas.map((l) => l.id)) : null;
+  const linhasParaTrocaP: Promise<LinhaParaTroca[]> =
+    periodo.modo === "dia"
+      ? semLinhaP.then((crus) =>
+          linhasParaATroca(supabase, {
+            tenantId,
+            contaId,
+            abertoDesde: periodo.abertoDesde,
+            inicioDaConta: conta.inicio,
+            centavos: [...new Set(agruparComoNoBanco(crus).map((l) => Math.round(l.valor * 100)))],
+          }),
+        )
+      : Promise.resolve([]);
   // O mútuo só olha a data e o valor das pendentes: começa já.
   const mutuoP = contextoDoMutuoNaConta(
     supabase,
@@ -962,68 +1240,29 @@ export async function carregarBancoDaConciliacao(
     contaId,
     pendentes.map((l) => ({ data: l.data, valor: Number(l.valor) })),
   );
-  const [semLinhaCrus, ligadosRes, saldoNoFim, correcoesRes, caudaCrua, quemPorDocumento] = await Promise.all([
+  const [semLinhaCrus, ligadosRes, saldoNoFim, correcaoDaLinha, caudaCrua, quemPorDocumento, caudaLigada] = await Promise.all([
     semLinhaP,
     ligadosP,
     saldoNoFimP,
-    corrigidas.length
-      ? supabase
-          .from("baixa_correcoes")
-          .select("extrato_linha_id, de, para, motivo")
-          .eq("tenant_id", tenantId)
-          .in("extrato_linha_id", corrigidas)
-          .is("desfeita_em", null)
-      : Promise.resolve({ data: [], error: null }),
+    correcoesDasLinhas(supabase, tenantId, conciliadas),
     caudaP,
     quemDosDocumentos(supabase, tenantId, docsDoTexto),
+    caudaLigadaP,
   ]);
-  if (correcoesRes.error) console.error("[conciliacao.banco.correcoes]", correcoesRes.error.message);
-  const correcaoDaLinha = new Map(
-    ((correcoesRes.data ?? []) as Array<{ extrato_linha_id: string; de: { total: number }; para: { total: number }; motivo: string }>).map(
-      (c) => [c.extrato_linha_id, { de: Number(c.de.total), para: Number(c.para.total), motivo: c.motivo }],
-    ),
-  );
 
   // ---- Os lançamentos sem linha, agrupados como o banco os mostra ----
   const lancamentos = agruparComoNoBanco(semLinhaCrus);
   const remessasBaixadas = remessasJaBaixadas(lancamentos, semLinhaCrus, remessaDoDocumento);
 
   // ---- As linhas ----
-  const ligadosPorLinha = new Map<string, LinhaDoBanco["ligados"]>();
-  for (const l of ligadosRes.crus) {
-    if (!l.extrato_linha_id) continue;
-    const lista = ligadosPorLinha.get(l.extrato_linha_id) ?? [];
-    lista.push({ id: l.id, descricao: l.descricao, valor: assinado(l), origem: l.origem });
-    ligadosPorLinha.set(l.extrato_linha_id, lista);
-  }
-  const { caudaPorLinha, historico, previsoes, previsoesDesde } = await caudaSeparadaP;
-  const linhas: LinhaDoBanco[] = linhasCruas.map((l) => ({
-    id: l.id,
-    digital: l.digital,
-    data: l.data,
-    valor: Number(l.valor),
-    historico: l.historico,
-    tipo: l.tipo,
-    documento: l.documento,
-    ordem: l.ordem,
-    conciliada: l.conciliada,
-    ignorada: l.ignorada_em ? { em: l.ignorada_em, motivo: l.motivo_ignorada } : null,
-    resolvidaSozinha: l.resolvida_sozinha,
-    semAuto: l.sem_auto,
-    avaliada: l.avaliada_em !== null,
-    ligados: ligadosPorLinha.get(l.id) ?? [],
-    conciliadaComo: l.conciliada_como,
-    grupo: l.grupo,
-    datasTrocadas: l.desfazer?.datas ?? [],
-    correcao: correcaoDaLinha.get(l.id) ?? null,
-    regraId: l.desfazer?.regra_id ?? null,
-    transferenciaId: l.desfazer?.transferencia_id ?? null,
-    historicos: caudaPorLinha.get(l.id) ?? [],
-  }));
+  const { caudaPorLinha: caudaPorLinhaDaConta, historico, previsoes, previsoesDesde } = await caudaSeparadaP;
+  // Com um dia por vez, a cauda da conta veio sem a ligada: a das linhas carregadas veio à parte.
+  const caudaPorLinha = caudaLigada ? separarACauda(caudaLigada).caudaPorLinha : caudaPorLinhaDaConta;
+  const linhas = montarLinhasDoBanco(linhasCruas, ligadosRes.crus, correcaoDaLinha, caudaPorLinha);
 
   // O mútuo e as baixas como o Extrato as mostra (decisão 243): juntos.
   const pendentesDaConta = linhas.filter((l) => !l.conciliada && !l.ignorada).map((l) => l.id);
-  const [mutuo, extratoDosSemLinha, extratoDosLigados, acertosRes, centrosRes, [ppsPagas, nfsPagas], regionaisEscolhidasRes, rateiosTdRes] = await Promise.all([
+  const [mutuo, extratoDosSemLinha, extratoDosLigados, acertosRes, centrosRes, [ppsPagas, nfsPagas], regionaisEscolhidasRes, rateiosTdRes, resumoDosDias, linhasParaTroca] = await Promise.all([
     mutuoP,
     extratoDosSemLinhaP,
     ligadosRes.porLancamento,
@@ -1032,7 +1271,17 @@ export async function carregarBancoDaConciliacao(
     pagasDaPlanilhaP,
     regionaisEscolhidasP,
     rateiosTdP,
+    resumoP,
+    linhasParaTrocaP,
   ]);
+  // O dia cujas linhas resolvidas vieram: o pedido; sem pedido, o que a função
+  // escolheu (o das resolvidas que chegaram, ou o primeiro do resumo).
+  const diaCarregado =
+    periodo.modo === "periodo"
+      ? null
+      : periodo.modo === "todos"
+        ? "todos"
+        : (periodo.diaPedido ?? linhasCruas.find((l) => l.conciliada || l.ignorada_em)?.data ?? resumoDosDias?.[0]?.data ?? null);
   const extratoPorLancamento = { ...extratoDosSemLinha, ...extratoDosLigados };
   // Só o acerto das linhas ainda em aberto (a conciliada não guarda acerto).
   const abertas = new Set(pendentesDaConta);
@@ -1056,6 +1305,9 @@ export async function carregarBancoDaConciliacao(
     ultima,
     periodos,
     linhas,
+    resumoDosDias,
+    diaCarregado,
+    linhasParaTroca,
     lancamentos,
     remessas,
     regras,
@@ -1072,7 +1324,7 @@ export async function carregarBancoDaConciliacao(
       percentual: Number(r.percentual),
     })),
     empresaDoLancamento: Object.fromEntries(semLinhaCrus.map((l) => [l.id, l.empresa_id ?? null])),
-    empresaDaPlanilha: Object.fromEntries(caudaCrua.map((h) => [h.id, h.empresa_id ?? null])),
+    empresaDaPlanilha: Object.fromEntries([...caudaCrua, ...(caudaLigada ?? [])].map((h) => [h.id, h.empresa_id ?? null])),
     saldoSistemaNoFim: saldoNoFim === null ? null : r2(saldoNoFim),
     aRecuperar: await aRecuperarP,
     // Revisão de 23/11/2026 (D2): a linha da planilha de PP já paga sai antes do motor e da tabela;
@@ -1085,6 +1337,91 @@ export async function carregarBancoDaConciliacao(
       nome: r.nome,
       empresaId: r.empresa_id,
     })),
+    quemPorDocumento,
+  };
+}
+
+/**
+ * As linhas de um ou mais dias do período aberto, como a aba as mostra, para
+ * a barra de dias da Conciliação automática (um dia por vez, 10/12/2026): a
+ * abertura traz só o dia aberto, e a tela pede os outros quando a pessoa
+ * chega neles (`/api/financeiro/conciliacao/linhas-dos-dias`). "todos" são
+ * todos os dias em aberto, para o "Todos os dias".
+ *
+ * As linhas saem do mesmo jeito que em `carregarBancoDaConciliacao`
+ * (`montarLinhasDoBanco`, com os ligados, a correção e a planilha de cada
+ * uma): o dia pedido depois é igual ao que viria na abertura.
+ */
+export async function carregarLinhasDosDias(
+  supabase: Supabase,
+  args: { tenantId: string; contaId: string; dias: string[] | "todos" },
+): Promise<LinhasDosDias> {
+  const { tenantId, contaId } = args;
+  const vazio: LinhasDosDias = { linhas: [], extratoPorLancamento: {}, quemPorDocumento: {} };
+  const pedidos = args.dias === "todos" ? null : args.dias;
+  if (pedidos && !pedidos.length) return vazio;
+  const periodoP = Promise.all([
+    supabase.from("contas_bancarias").select("saldo_inicial_data").eq("tenant_id", tenantId).eq("id", contaId).maybeSingle<{ saldo_inicial_data: string | null }>(),
+    supabase
+      .from("conciliacao_fechamentos")
+      .select("ate")
+      .eq("tenant_id", tenantId)
+      .eq("conta_bancaria_id", contaId)
+      .eq("ativo", true)
+      .maybeSingle<{ ate: string }>(),
+  ]).then(([contaRes, fechadoRes]) => {
+    const inicioDaConta = contaRes.data?.saldo_inicial_data ?? null;
+    return { inicioDaConta, abertoDesde: inicioDoPeriodoAberto(inicioDaConta, fechadoRes.data?.ate ?? null) };
+  });
+  const pagina = (desde: string | null) => (de: number, ate: number) => {
+    const q = supabase.from("vw_extrato_linhas").select("*").eq("tenant_id", tenantId).eq("conta_bancaria_id", contaId);
+    return (pedidos ? q.in("data", pedidos) : q.gte("data", desde as string))
+      .order("data", { ascending: true })
+      .order("ordem", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate)
+      .returns<ExtratoLinhaComSituacao[]>();
+  };
+  // Os dias pedidos são lidos junto com o período aberto (um ou dois dias
+  // cabem numa página); todos os dias esperam por ele e vão de três em três.
+  const [{ inicioDaConta, abertoDesde }, dosDias] = await Promise.all([
+    periodoP,
+    pedidos
+      ? todasAsLinhas<ExtratoLinhaComSituacao>(pagina(null)).then(({ data, error }) => {
+          if (error) console.error("[conciliacao.banco.linhas_dos_dias]", error.message);
+          return data;
+        })
+      : null,
+  ]);
+  if (!abertoDesde) return vazio;
+  // Só os dias do período aberto: os de antes não são da barra de dias.
+  const cruas = dosDias ? dosDias.filter((l) => l.data >= abertoDesde) : await todasAsPaginas<ExtratoLinhaComSituacao>(pagina(abertoDesde), "linhas_dos_dias");
+  if (!cruas.length) return vazio;
+  const dias = pedidos;
+
+  const conciliadas = cruas.filter((l) => l.conciliada);
+  const [ligados, correcaoDaLinha, cauda, quemPorDocumento] = await Promise.all([
+    comoNoExtrato(supabase, tenantId, { coluna: "extrato_linha_id", ids: conciliadas.map((l) => l.id) }),
+    correcoesDasLinhas(supabase, tenantId, conciliadas),
+    dias
+      ? caudaDasLinhas(supabase, tenantId, contaId, inicioDaConta, conciliadas.map((l) => l.id))
+      : inicioDaConta
+        ? todasAsPaginas<CaudaCrua>(
+            (de, ate) =>
+              consultaDaCauda(supabase, tenantId, contaId, inicioDaConta)
+                .not("extrato_linha_id", "is", null)
+                .order("data", { ascending: true })
+                .order("id", { ascending: true })
+                .range(de, ate)
+                .returns<CaudaCrua[]>(),
+            "cauda_ligada",
+          )
+        : Promise.resolve([] as CaudaCrua[]),
+    quemDosDocumentos(supabase, tenantId, [...new Set(cruas.flatMap((l) => documentosDoTexto(l.historico ?? "")))]),
+  ]);
+  return {
+    linhas: montarLinhasDoBanco(cruas, ligados.crus, correcaoDaLinha, separarACauda(cauda).caudaPorLinha),
+    extratoPorLancamento: ligados.porLancamento,
     quemPorDocumento,
   };
 }

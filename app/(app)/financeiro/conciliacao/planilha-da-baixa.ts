@@ -19,7 +19,7 @@
  * Módulo puro: vale na tela e no teste.
  */
 
-import type { LinhaDoBanco } from "./banco-dados";
+import type { LinhaParaTroca } from "./banco-dados";
 
 export interface BaixaSemLinha {
   data: string;
@@ -57,13 +57,13 @@ export function numeroDaPP(texto: string | null | undefined): string | null {
 }
 
 /** As linhas do banco ligadas só à planilha que registram o pagamento desta baixa, da mais próxima à mais distante. */
-export function linhasDaPlanilhaDaBaixa(b: BaixaSemLinha, linhas: LinhaDoBanco[], janela = 3): LinhaDoBanco[] {
+export function linhasDaPlanilhaDaBaixa<L extends LinhaParaTroca>(b: BaixaSemLinha, linhas: L[], janela = 3): L[] {
   const pp = numeroDaPP(b.descricao);
   const nomesDaBaixa = nomesDoTexto(`${b.quem ?? ""} ${b.descricao}`);
   // A devolução é do mesmo favorecido quando a planilha dela tem o nome dele;
   // a devolução ainda sem planilha (sem nome) conta como possível volta.
-  const nomesDaLinha = (l: LinhaDoBanco) => nomesDoTexto(l.historicos.map((h) => h.fornecedor ?? "").join(" "));
-  const voltou = (l: LinhaDoBanco) =>
+  const nomesDaLinha = (l: LinhaParaTroca) => nomesDoTexto(l.historicos.map((h) => h.fornecedor ?? "").join(" "));
+  const voltou = (l: LinhaParaTroca) =>
     linhas.some(
       (d) =>
         centavos(d.valor) === -centavos(l.valor) &&
