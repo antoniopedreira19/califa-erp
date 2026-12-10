@@ -9881,3 +9881,12 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Aba Recorrências:** o código do título (AV-…) na tabela do pop-up da recorrência deixou de levar à página `/avulsa/[id]`. O clique troca o conteúdo do pop-up pelo título, com "‹ Voltar à recorrência" no topo. Ações iguais às da página (Editar, Baixar, Excluir, Cancelar baixa); a lista ao fundo se atualiza sem perder filtros, página e rolagem. Excluir volta à recorrência.
 - **A página `/avulsa/[id]` continua** para Conciliação e Fechamento de benefícios do RH. Página e pop-up usam `avulsa/[id]/corpo-do-titulo.tsx` (desenho) e `avulsa/[id]/carregar-titulo.ts` (carga); o pop-up chama `recorrencias/actions-titulo.ts`.
 - Os botões de `acoes-client.tsx` ganharam `onFechou` (Editar, Baixar, Cancelar baixa) e `onExcluido` (Excluir), opcionais: sem eles, a página se comporta como antes.
+
+## ⚠️ Nota de 2026-12-10 — baixa em lote de 192 PPs pelo planilhão até 09/12
+
+- **O que foi feito:** 192 parcelas de PP (R$ 784.542,41) foram baixadas por migration (`20261210900002_baixa_lote_pps_planilhao_ate_0912.sql`), não pela tela. Entraram só as linhas com Confiança "Seguro" da planilha de conciliação Sistema x Planilhão (export de 10/12/2026), conferidas contra o banco no mesmo dia.
+- **Como:** pela mesma função da tela (`baixar_parcela_pp`), em nome do Gustavo, na California Santander, com a data e o valor do planilhão, em Custo Operacional · Geral (provisório), por PIX. Uma trava pulava a linha que tivesse mudado desde a conferência (paga, com lançamento ou com valor diferente); nenhuma foi pulada.
+- **Para achar o lote depois:** a auditoria `pedido_compra.parcela_paga` leva `lote = planilhao_ate_20261209` e o ID da conciliação (`conciliacao_id`).
+- **Ensaio antes:** no Sandbox (`20261210900001_ensaio_sandbox_baixa_lote_planilhao.sql`), com uma linha de valor errado de propósito para provar a trava.
+- **Ficaram de fora, para conferência manual:** 10 já baixadas antes do lote; 3 com o valor do planilhão já lançado como baixa parcial (PP-01228, PP-01496, PP-01903); 2 com diferença de R$ 0,01 (PP-01132, PP-00236); 17 na remessa CNAB 44, ainda sem retorno. As linhas "Alta" e "Revisar" não foram tocadas.
+- **Para desfazer uma baixa:** o cancelamento normal na tela.
