@@ -529,7 +529,7 @@ Os 2,1 s que sobram no dia de 234 pendentes são o navegador criando as 482 linh
 | Abrir a lista de lançamentos (três linhas) | 0,30 · 1,73 · 1,49 s | 0,14 · 1,42 · 0,69 s |
 | "Lançar avulso" pela linha (case study 15; 482 linhas antes) | 2,0 s | 0,20 a 0,28 s |
 
-A lista de lançamentos de algumas linhas ainda leva mais de 1 s para abrir: é o custo de montar a própria lista (os lançamentos e as combinações que fecham a conta), não o redesenho das outras linhas.
+A lista de lançamentos de algumas linhas ainda levava mais de 1 s para abrir: era o custo de montar a própria lista, não o redesenho das outras linhas (resolvido no case study 17).
 
 **O que não muda:** quando os dados chegam depois de uma ação, todas as linhas redesenham uma vez (a página relida traz objetos novos); e voltar de "Conciliadas" para "Todas" monta de novo as linhas que tinham saído (1,1 s). Trocar o centro de custo ou a regional de um lançamento ainda redesenha essas células de todas as linhas (o contexto delas é um só).
 
@@ -538,6 +538,32 @@ A lista de lançamentos de algumas linhas ainda leva mais de 1 s para abrir: é 
 - Dado derivado remontado a cada desenho precisa manter a identidade quando o conteúdo é o mesmo, senão a memorização não pega.
 - O que muda em todas as linhas ao mesmo tempo (o "ocupado") vai por contexto até a folha que usa, e sai das props.
 - **A prova de que a memorização não deixou linha velha é comparar a tela com um redesenho forçado de tudo**, depois de cada gesto. `tsc`, testes e HTML inicial idêntico não pegam isso.
+
+### 17. Conciliação automática: a lista do "Adicionar lançamento" montava 1.200 dicas a cada abertura (dez/2026)
+
+**Sintoma:** na produção, a lista de lançamentos de algumas linhas levava mais de 1 s para abrir (1,4 a 1,7 s medidos), mesmo depois do case study 16. No servidor local, com 12 linhas do dia de 509: 0,4 a 0,7 s na maioria e de 1,2 a 5,3 s em quatro delas.
+
+**Diagnóstico** (com `React.Profiler` e um rastreador temporários em volta da lista): as contas da lista (filtro, ordem, combinações) custavam menos de 1 ms. O tempo estava em DESENHAR a lista: até 300 lançamentos (o limite), 5.500 elementos, e cada lançamento com 4 textos cortados com dica (`TxtPassivo`, um `Tooltip` do Radix cada). Eram **1.200 dicas montadas por abertura**, e cada uma se redesenha uma vez logo depois de montar (a âncora da dica avisa a posição num efeito): duas passadas, 170–290 ms + 80–190 ms. Os casos de vários segundos eram as mesmas duas passadas numa máquina com a memória apertada.
+
+**Fix (sem mudar a tela), em `dia-a-dia-tabela.tsx`:**
+- `TxtPassivo` só monta a dica quando o mouse chega no texto. Antes disso é o mesmo `<span>`, com o mesmo `data-state="closed"` que a dica fechada punha (o HTML sai idêntico).
+- As larguras das colunas da lista são medidas uma vez e valem para todas as listas da tabela (`largurasMedidas`). Antes cada lista media de novo a cada abertura e gravava um vetor novo, o que redesenhava a lista inteira.
+
+**Conferência:** HTML da tabela idêntico antes × depois em três telas com dados reais; no Sandbox, a dica continua aparecendo ao passar o mouse (o texto inteiro, por cima da lista), as colunas da lista continuam embaixo das da tabela na primeira e na segunda lista abertas, e o "um pop-up por vez" segue valendo. 1.495 testes.
+
+**Medição (dia de 509 linhas, servidor local, 12 linhas):**
+
+| | Antes | Depois |
+|---|---|---|
+| Desenho da lista de 300 lançamentos | 170–290 ms + 80–190 ms (duas passadas) | 35–85 ms (uma) |
+| Abrir a lista | 0,4 a 0,7 s; quatro de 1,2 a 5,3 s | 0,13 a 0,27 s; uma de 0,55 e uma de 1,3 s |
+
+**O que não entrou:** as outras células da tabela usam a `Dica` de `components/ui/dica.tsx` (compartilhada com o resto do sistema), que monta a dica em toda célula, de todas as linhas. É candidata ao mesmo tratamento, e deve pesar no redesenho da tabela inteira depois de cada ação; não foi medida nem mexida.
+
+**Aprendizado:**
+- **Dica (tooltip) por célula custa caro em lista longa:** cada `Tooltip` do Radix monta vários componentes e se redesenha uma vez depois de montar. Em lista de centenas de itens, monte a dica só quando o mouse chegar.
+- Estado gravado num efeito a cada abertura (`setX(novoVetor)`) redesenha tudo mesmo quando o valor é o mesmo: compare antes de gravar.
+- O que custa numa lista nem sempre é a conta: aqui a conta dava menos de 1 ms e o desenho, centenas.
 
 ---
 

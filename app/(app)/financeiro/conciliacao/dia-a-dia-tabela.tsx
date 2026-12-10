@@ -3577,6 +3577,9 @@ function AvisoQueFecha({ onFechar, avisar }: { onFechar: () => void; avisar: () 
 // Decisão 290: a busca em todas as colunas da lista do "Adicionar lançamento".
 /** Até quantos lançamentos a lista mostra (antes eram 40). */
 const LIMITE_DA_LISTA = 300;
+/** As larguras das colunas do lado do sistema, como a tabela as desenhou: a
+ *  lista do "Adicionar lançamento" põe cada campo embaixo do seu. */
+let largurasMedidas: number[] | null = null;
 /** O número com duas casas, à brasileira. Um formatador só: `toLocaleString`
  *  com opções monta um novo a cada chamada, e a tabela formata milhares de
  *  valores por desenho (10/12/2026). O texto que sai é o mesmo. */
@@ -3696,12 +3699,21 @@ function Adicionar({
       return new DOMRect(a.left, tr.top, b.right - a.left, tr.height);
     },
   });
-  const [larguras, setLarguras] = React.useState<number[]>(() => (emColunas() ? LARGURAS_DC.slice(5, 15) : [104, 114, 196, 118, 90, 46, 116, 40, 44]));
+  // As larguras medidas valem para todas as listas da tabela (10/12/2026, caso
+  // 17 de docs/PERFORMANCE.md). Antes cada lista guardava as suas e as media
+  // de novo a cada abertura: a lista inteira (até 300 lançamentos) era
+  // desenhada duas vezes, a segunda só para trocar a largura. Agora só
+  // redesenha se a medida mudou (a primeira abertura; a janela mudou de tamanho).
+  const [, redesenhar] = React.useReducer((n: number) => n + 1, 0);
   React.useLayoutEffect(() => {
     if (!aberto) return;
     const ws = colunasDoSistema().map((th) => th.offsetWidth);
-    if (ws.length === doSistema() && ws.every((w) => w > 0)) setLarguras(ws);
+    if (ws.length === doSistema() && ws.every((w) => w > 0) && !(largurasMedidas && mesmaLista(ws, largurasMedidas))) {
+      largurasMedidas = ws;
+      redesenhar();
+    }
   }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
+  const larguras = largurasMedidas ?? (emColunas() ? LARGURAS_DC.slice(5, 15) : [104, 114, 196, 118, 90, 46, 116, 40, 44]);
   const grade = { gridTemplateColumns: larguras.map((w) => `${w}px`).join(" ") };
   // O valor na lista: uma célula (com sinal) ou as duas da opção em colunas.
   const valorNaGrade = (v: number, cls?: string) =>
@@ -4504,7 +4516,19 @@ function TxtPassivo({
   /** A dica acima de um pop-up aberto (a lista de escolha). */
   acima?: boolean;
 }) {
+  // A dica só é montada quando o mouse chega no texto (10/12/2026, caso 17 de
+  // docs/PERFORMANCE.md). A lista do "Adicionar lançamento" tem até 300
+  // lançamentos com 4 textos destes cada: eram 1.200 dicas montadas (e cada
+  // uma redesenhada uma vez logo depois) a cada abertura da lista.
+  const [comDica, setComDica] = React.useState(false);
   if (!t) return <Traco />;
+  if (!comDica)
+    return (
+      // `data-state`: o mesmo atributo que a dica fechada põe no texto.
+      <span className={cn("block w-full truncate", className)} data-state="closed" onPointerEnter={() => setComDica(true)}>
+        {children ?? t}
+      </span>
+    );
   return (
     <Tooltip>
       <TooltipTrigger asChild>

@@ -9939,3 +9939,9 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Agora:** só a linha mexida redesenha (0,02 s para abrir uma linha, 0,06 s no filtro, no servidor local). O "ocupado" desliga os botões sem redesenhar as linhas. **Na tela, nada muda.**
 - **Para quem mexer em `dia-a-dia-tabela.tsx`:** as linhas (`LinhaDoBanco`, `LinhaSoNoSistema`, `LinhaConciliada`) são memorizadas. Não passe a elas função, objeto ou lista criados no desenho da tabela: operação nova entra em `OperacoesDaLinha` (`ops`); dado que muda a cada acerto e só interessa com uma lista aberta vai por `useAoVivo`. As linhas não leem `p.pending` (o tipo não deixa): o "ocupado" vem do `OcupadoCtx`. Ver `docs/PERFORMANCE.md`, case study 16.
 - **Continua igual:** quando os dados chegam depois de uma ação, todas as linhas redesenham uma vez.
+
+## ⚠️ Nota de 2026-12-10 — a lista do "Adicionar lançamento" abre mais rápido na Conciliação automática
+
+- **O que acontecia:** a lista desenha até 300 lançamentos, e cada um montava 4 dicas (o texto inteiro ao passar o mouse): 1.200 dicas por abertura, desenhadas duas vezes. Em algumas linhas a lista levava mais de 1 s para abrir.
+- **Agora:** a dica só é montada quando o mouse chega no texto, e a largura das colunas da lista é medida uma vez. A lista de 300 lançamentos desenha em 35–85 ms (antes 250–480 ms) no servidor local. **Na tela, nada muda:** a dica aparece como antes.
+- **Para quem mexer:** `TxtPassivo` (em `dia-a-dia-tabela.tsx`) é a dica preguiçosa; as outras células usam a `Dica` compartilhada, que não foi mexida. Ver `docs/PERFORMANCE.md`, case study 17.
