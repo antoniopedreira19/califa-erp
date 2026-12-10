@@ -558,6 +558,16 @@ A lista de lançamentos de algumas linhas ainda levava mais de 1 s para abrir: e
 | Desenho da lista de 300 lançamentos | 170–290 ms + 80–190 ms (duas passadas) | 35–85 ms (uma) |
 | Abrir a lista | 0,4 a 0,7 s; quatro de 1,2 a 5,3 s | 0,13 a 0,27 s; uma de 0,55 e uma de 1,3 s |
 
+**Na produção** (mesma conta e dia, 509 linhas, na máquina do Tiago; 11 listas de 300 lançamentos por rodada, duas rodadas de cada versão, o "antes" medido minutos antes de o deploy trocar a versão):
+
+| Abrir a lista de 300 lançamentos | Antes | Depois |
+|---|---|---|
+| Mediana (rodada 1 · rodada 2) | 1,30 s · 1,27 s | 0,44 s · 0,51 s |
+| Mais rápida · mais lenta | 0,28 s · 4,1 s | 0,26 s · 3,9 s |
+| Acima de 1 s | 18 de 22 | 4 de 22 |
+
+A lista de 105 lançamentos abria em 0,09 s e continua (0,08 a 0,09 s). Os casos de vários segundos continuam aparecendo (cerca de 1 em cada 10 aberturas), antes e depois. Ao medir, a aba passa para segundo plano assim que a primeira lista abre, nas duas versões; as rodadas são comparáveis entre si, mas o número absoluto com a aba na frente pode ser outro.
+
 **O que não entrou:** as outras células da tabela usam a `Dica` de `components/ui/dica.tsx` (compartilhada com o resto do sistema), que monta a dica em toda célula, de todas as linhas. É candidata ao mesmo tratamento, e deve pesar no redesenho da tabela inteira depois de cada ação; não foi medida nem mexida.
 
 **Aprendizado:**
