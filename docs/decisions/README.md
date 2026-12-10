@@ -309,6 +309,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 300 | [A planilha tradicional do serviço Mídia é a planilha mensal](300-midia-tradicional-e-mensal.md) | 2026-12-07 |
 | 301 | [A Conciliação automática mostra só a pendência real](301-automatica-so-pendencia-real.md) | 2026-12-08 |
 | 302 | [Conciliação flexível, primeira entrega: D/C, data, "já na linha", "juntos fecham a conta" e PP sem título](302-conciliacao-flexivel-primeira-entrega.md) | 2026-12-08 |
+| 305 | [O título da recorrência abre no pop-up da aba Recorrências](305-titulo-da-recorrencia-abre-no-pop-up.md) | 2026-12-10 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

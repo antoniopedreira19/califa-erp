@@ -45,6 +45,9 @@ interface EditarProps {
   regionais: Array<{ id: string; nome: string; ativo: boolean; empresa_id: string }>;
   rateioInicial?: RateioLinhaInput[];
   cartoes?: CartaoOption[];
+  /** Chamado quando o drawer fecha (salvou ou desistiu): o pop-up do título
+   *  na aba Recorrências recarrega o que mostra. */
+  onFechou?: () => void;
 }
 
 export function EditarAvulsaButton({
@@ -58,8 +61,13 @@ export function EditarAvulsaButton({
   regionais,
   rateioInicial,
   cartoes,
+  onFechou,
 }: EditarProps) {
   const [open, setOpen] = React.useState(false);
+  const mudar = (o: boolean) => {
+    setOpen(o);
+    if (!o) onFechou?.();
+  };
 
   return (
     <>
@@ -84,7 +92,7 @@ export function EditarAvulsaButton({
         rateioInicial={rateioInicial}
         cartoes={cartoes}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={mudar}
       />
     </>
   );
@@ -98,9 +106,12 @@ interface ExcluirProps {
   contaId: string;
   descricao: string;
   recorrenteId: string | null;
+  /** No lugar de voltar à tela anterior: o pop-up do título na aba
+   *  Recorrências volta aos detalhes da recorrência. */
+  onExcluido?: () => void;
 }
 
-export function ExcluirAvulsaButton({ contaId, descricao, recorrenteId }: ExcluirProps) {
+export function ExcluirAvulsaButton({ contaId, descricao, recorrenteId, onExcluido }: ExcluirProps) {
   const { irVoltar } = useVoltar("/financeiro/contas-a-pagar");
   const [open, setOpen] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
@@ -116,6 +127,10 @@ export function ExcluirAvulsaButton({ contaId, descricao, recorrenteId }: Exclui
         return;
       }
       setOpen(false);
+      if (onExcluido) {
+        onExcluido();
+        return;
+      }
       // Volta para onde a pessoa estava (decisão 108): a aba de Contas a
       // Pagar de onde abriu, ou a recorrência de onde abriu a ocorrência.
       irVoltar();
@@ -236,6 +251,8 @@ interface BaixarProps {
   descricao: string;
   valor: number;
   contas: ContaBancaria[];
+  /** Chamado quando o modal fecha (baixou ou desistiu). */
+  onFechou?: () => void;
 }
 
 export function BaixarAvulsaModalClient({
@@ -243,8 +260,13 @@ export function BaixarAvulsaModalClient({
   descricao,
   valor,
   contas,
+  onFechou,
 }: BaixarProps) {
   const [open, setOpen] = React.useState(false);
+  const mudar = (o: boolean) => {
+    setOpen(o);
+    if (!o) onFechou?.();
+  };
 
   return (
     <>
@@ -262,7 +284,7 @@ export function BaixarAvulsaModalClient({
         valor={valor}
         contas={contas}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={mudar}
       />
     </>
   );
@@ -279,6 +301,8 @@ interface CancelarBaixaProps {
   recorrenteId: string | null;
   /** Mais de uma baixa (decisão 125): cancela a mais recente. */
   variasBaixas?: boolean;
+  /** Chamado quando o modal fecha (cancelou a baixa ou desistiu). */
+  onFechou?: () => void;
 }
 
 export function CancelarBaixaAvulsaModalClient({
@@ -286,8 +310,13 @@ export function CancelarBaixaAvulsaModalClient({
   descricao,
   recorrenteId,
   variasBaixas = false,
+  onFechou,
 }: CancelarBaixaProps) {
   const [open, setOpen] = React.useState(false);
+  const mudar = (o: boolean) => {
+    setOpen(o);
+    if (!o) onFechou?.();
+  };
 
   return (
     <>
@@ -305,7 +334,7 @@ export function CancelarBaixaAvulsaModalClient({
         recorrenteId={recorrenteId}
         variasBaixas={variasBaixas}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={mudar}
       />
     </>
   );
