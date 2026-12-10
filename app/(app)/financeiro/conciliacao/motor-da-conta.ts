@@ -206,7 +206,9 @@ function aspas(s: string) {
   return `“${s}”`;
 }
 
-const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+// Um formatador só (10/12/2026): `toLocaleString` com opções monta um novo a cada número.
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const moeda = (v: number) => BRL.format(v);
 const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /** O texto da linha resolvida, pelo jeito como ela se conciliou

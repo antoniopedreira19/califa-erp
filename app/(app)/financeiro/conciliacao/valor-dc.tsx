@@ -64,7 +64,9 @@ export function letraDC(v: number, plano: NaturezasDoPlano, tipoId: string | nul
   };
 }
 
-const moeda = (v: number) => "R$ " + Math.abs(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Um formatador só (10/12/2026): `toLocaleString` com opções monta um novo a cada número.
+const DUAS_CASAS = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const moeda = (v: number) => "R$ " + DUAS_CASAS.format(Math.abs(v));
 const comSinal = (v: number) => (v < 0 ? "− " : "+ ") + moeda(v);
 
 function dica(v: number, dc: LetraDC): string {
