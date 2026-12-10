@@ -436,7 +436,18 @@ As medidas de antes e de depois foram em horas diferentes do mesmo dia: a difere
 | Motor, Santander | ~730 ms | ~120 ms |
 | Motor, Santander GoCrazy | 78.800 a 82.000 ms | ~120 ms |
 
-No navegador os números de antes eram cerca do dobro (12–15 s). Falta medir na produção depois do deploy.
+No navegador os números de antes eram cerca do dobro (12–15 s).
+
+**Na produção, depois do deploy (10/12, `dcfd1c38`, sessão logada, só leitura):**
+
+| | Antes | Depois |
+|---|---|---|
+| Trocar para o dia 08/12 da Santander (do clique até pintar) | 12,1 e 15,5 s | 2,1 s (duas medidas) |
+| Trocar para o dia 03/11 (270 conciliadas) | ~1,0 s | ~0,9 s |
+| Maior quadro travado ao abrir a Automática da Santander | ~650 ms | 157 ms |
+| Abrir a Automática da Santander GoCrazy | motor de ~80 s (medido em Node) | maior quadro de 103 ms |
+
+Os 2,1 s que sobram no dia de 234 pendentes são o navegador criando as 482 linhas da tabela (em Node o desenho leva 0,2 s). Baixar disso pede mostrar menos linhas de uma vez (paginar ou desenhar só o que está à vista), que muda a tela.
 
 **Aprendizado:**
 - **O filho de um `PopoverContent`/`DialogContent` fechado não aparece, mas o JSX dele é montado** a cada desenho de quem o escreve, com todos os `.map`, filtros e formatações. Numa linha de tabela, isso vezes o número de linhas. Monte só com o pop-up aberto (ou ponha o conteúdo num componente próprio).
