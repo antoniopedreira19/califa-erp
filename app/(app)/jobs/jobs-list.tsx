@@ -285,6 +285,8 @@ export function JobsList({
   const [statusFiltro, setStatusFiltro] = React.useState<string>("todos");
   const [produtoFiltro, setProdutoFiltro] = React.useState<string>("todos");
   const [regionalFiltro, setRegionalFiltro] = React.useState<string>("todas");
+  const [anoFiltro, setAnoFiltro] = React.useState<string>("todos");
+  const [trimestreFiltro, setTrimestreFiltro] = React.useState<string>("todos");
   const [busca, setBusca] = React.useState("");
   // Grupos nascem abertos, como no design. Guardamos os FECHADOS pra não
   // precisar semear o state com os ids dos projetos no mount.
@@ -316,6 +318,19 @@ export function JobsList({
     );
   }, [rows]);
 
+  /** Anos que aparecem na coluna Início — o Select só oferece ano com
+   *  job na tela, pelo mesmo motivo das marcas/regionais. Mais novo
+   *  primeiro, que é o recorte mais pedido. */
+  const anosOpcoes = React.useMemo(() => {
+    const set = new Set<number>();
+    for (const r of rows) {
+      if (!r.data_inicio_prevista) continue;
+      const ano = Number(r.data_inicio_prevista.slice(0, 4));
+      if (Number.isFinite(ano)) set.add(ano);
+    }
+    return Array.from(set).sort((a, b) => b - a);
+  }, [rows]);
+
   /** Os jobs que passam nos filtros de CIMA (chave, Selects, busca). Os
    *  filtros dos títulos vêm depois, sobre esta lista. */
   const doTopo = React.useMemo(() => {
@@ -333,13 +348,35 @@ export function JobsList({
         return false;
       if (empresaFiltro !== "todas" && r.empresa_id !== empresaFiltro)
         return false;
+      if (anoFiltro !== "todos" || trimestreFiltro !== "todos") {
+        // Job sem data de início não entra em recorte de período — mesma
+        // regra de marca/regional: sem valor, não bate em recorte explícito.
+        if (!r.data_inicio_prevista) return false;
+        const ano = r.data_inicio_prevista.slice(0, 4);
+        const mes = Number(r.data_inicio_prevista.slice(5, 7));
+        if (anoFiltro !== "todos" && ano !== anoFiltro) return false;
+        if (trimestreFiltro !== "todos") {
+          const tri = Math.ceil(mes / 3);
+          if (String(tri) !== trimestreFiltro) return false;
+        }
+      }
       if (q === "") return true;
       return (
         r.codigo.toLowerCase().includes(q) ||
         r.nome.toLowerCase().includes(q)
       );
     });
-  }, [rows, meus, statusFiltro, produtoFiltro, regionalFiltro, empresaFiltro, busca]);
+  }, [
+    rows,
+    meus,
+    statusFiltro,
+    produtoFiltro,
+    regionalFiltro,
+    empresaFiltro,
+    anoFiltro,
+    trimestreFiltro,
+    busca,
+  ]);
 
   const colunas = useFiltrosDeColuna(doTopo, COLUNAS, { guardarEm: "jobs" });
 
@@ -353,6 +390,8 @@ export function JobsList({
       produtoFiltro !== "todos" ||
       regionalFiltro !== "todas" ||
       empresaFiltro !== "todas" ||
+      anoFiltro !== "todos" ||
+      trimestreFiltro !== "todos" ||
       colunas.filtrando;
 
     // Sem ordem pelo título: projetos pelo job mais antigo do grupo, e os
@@ -400,6 +439,8 @@ export function JobsList({
     regionalFiltro,
     busca,
     empresaFiltro,
+    anoFiltro,
+    trimestreFiltro,
     fechadosIds,
   ]);
 
@@ -505,6 +546,51 @@ export function JobsList({
               </SelectContent>
             </Select>
           )}
+          {anosOpcoes.length > 0 && (
+            <Select value={anoFiltro} onValueChange={setAnoFiltro}>
+              <SelectTrigger
+                className={cn(
+                  "h-9 w-[140px] px-2.5 text-[13px]",
+                  anoFiltro !== "todos" && "border-california-red",
+                )}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent
+                side="bottom"
+                avoidCollisions={false}
+                className="w-[--radix-select-trigger-width]"
+              >
+                <SelectItem value="todos">Todos os anos</SelectItem>
+                {anosOpcoes.map((ano) => (
+                  <SelectItem key={ano} value={String(ano)}>
+                    {ano}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Select value={trimestreFiltro} onValueChange={setTrimestreFiltro}>
+            <SelectTrigger
+              className={cn(
+                "h-9 w-[170px] px-2.5 text-[13px]",
+                trimestreFiltro !== "todos" && "border-california-red",
+              )}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent
+              side="bottom"
+              avoidCollisions={false}
+              className="w-[--radix-select-trigger-width]"
+            >
+              <SelectItem value="todos">Todos os trimestres</SelectItem>
+              <SelectItem value="1">T1 · Jan–Mar</SelectItem>
+              <SelectItem value="2">T2 · Abr–Jun</SelectItem>
+              <SelectItem value="3">T3 · Jul–Set</SelectItem>
+              <SelectItem value="4">T4 · Out–Dez</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex items-center gap-2">
           <button
