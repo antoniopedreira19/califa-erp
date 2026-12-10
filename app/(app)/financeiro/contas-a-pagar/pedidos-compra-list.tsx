@@ -327,18 +327,16 @@ function ColunasDasPPs({
       <col className="w-[112px]" />
       {/* Valor: cabe R$ 1.387.138,56, a maior PP */}
       <col className="w-[144px]" />
-      {prestacoes ? (
+      {prestacoes && (
         <>
           {/* Comprovado e Saldo */}
           <col className="w-[132px]" />
           <col className="w-[124px]" />
         </>
-      ) : (
-        // Parcela
-        <col className="w-[92px]" />
       )}
-      {/* Fornecedor: divide o que sobra com o Job */}
-      <col />
+      {/* Fornecedor + Serviço (embaixo, em cinza): fixo mais largo para caber
+          a segunda linha; o Job segue flex e pega o que sobra. */}
+      <col className="w-[300px]" />
       {/* Prazo original */}
       {!prestacoes && <col className="w-[108px]" />}
       {/* Enviada por */}
@@ -511,7 +509,6 @@ function LinhaDaPrestacao({
       </td>
       <td className="px-4 py-2.5" />
       <td className="px-4 py-2.5" />
-      <td className="px-4 py-2.5" />
       <td className="px-4 py-2.5">
         <QuemEnviou envio={ultimoEnvioDaPrestacao(r.eventos)} />
       </td>
@@ -606,19 +603,22 @@ function colunasDoModo(prestacoes: boolean): ColunaFiltravel<PPRow>[] {
     },
     {
       chave: "fornecedor",
-      rotulo: "Fornecedor",
+      rotulo: "Forn. / Serviço",
       tipo: "texto",
-      celula: (r) =>
-        celulaTexto(
-          // A mesma conta da célula (decisão 164: o tipo da verba e o titular).
-          nomeContraparteBRPP({
-            verba_producao: r.verba_producao,
-            tipo_verba: r.tipo_verba,
-            verba_titular_nome: r.responsavel_nome,
-            fornecedor: r.fornecedor_nome ? { nome: r.fornecedor_nome } : null,
-            responsavel: r.responsavel_nome ? { nome: r.responsavel_nome } : null,
-          }),
-        ),
+      celula: (r) => {
+        const nome = nomeContraparteBRPP({
+          verba_producao: r.verba_producao,
+          tipo_verba: r.tipo_verba,
+          verba_titular_nome: r.responsavel_nome,
+          fornecedor: r.fornecedor_nome ? { nome: r.fornecedor_nome } : null,
+          responsavel: r.responsavel_nome ? { nome: r.responsavel_nome } : null,
+        });
+        // Busca e funil acham também pelo serviço, que agora mora na célula.
+        return {
+          ...celulaTexto(nome),
+          busca: [nome, r.servico].filter(Boolean).join(" "),
+        };
+      },
     },
     {
       chave: "job",
@@ -671,25 +671,17 @@ function colunasDoModo(prestacoes: boolean): ColunaFiltravel<PPRow>[] {
           celula: (r) => celulaValor(r.prestacao?.valor_gasto ?? 0, formatMoney),
         }
       : { chave: "prazo", rotulo: "Prazo original", tipo: "data", celula: (r) => celulaData(r.prazo_pagamento) },
-    prestacoes
-      ? {
-          chave: "saldo",
-          rotulo: "Saldo",
-          tipo: "valor",
-          faixa: true,
-          celula: (r) => celulaValor(r.prestacao?.valor_devolvido ?? 0, formatMoney),
-        }
-      : {
-          // O que a célula mostra: "1/N".
-          chave: "parcela",
-          rotulo: "Parcela",
-          // Lista dos valores ("1/3"), ordem de número: do menor para o maior.
-          tipo: "valor",
-          celula: (r) => {
-            const n = Math.max(r.parcelas.length, 1);
-            return { valor: `1/${n}`, rotulo: `1/${n}`, ordem: n };
+    ...(prestacoes
+      ? [
+          {
+            chave: "saldo",
+            rotulo: "Saldo",
+            tipo: "valor" as const,
+            faixa: true,
+            celula: (r: PPRow) => celulaValor(r.prestacao?.valor_devolvido ?? 0, formatMoney),
           },
-        },
+        ]
+      : []),
     {
       chave: "status",
       rotulo: "Status",
@@ -1094,10 +1086,10 @@ export function PedidosCompraList({
           O `relative` prende na caixa o rótulo `sr-only` do cabeçalho, que
           é absoluto: sem ele, a página inteira ganhava rolagem lateral. */}
       <div className="relative overflow-x-auto rounded-2xl border border-border bg-card shadow-soft">
-        <table className="w-full min-w-[1520px] table-fixed text-sm">
+        <table className="w-full min-w-[1540px] table-fixed text-[13px]">
           <ColunasDasPPs prestacoes={prestacoes} comCheckbox={emAvaliacao} />
           <thead>
-            <tr className="border-b border-border bg-muted/30 text-left text-xs uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b border-border bg-muted/30 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
               {emAvaliacao && (
                 <th className="px-2 py-3 text-center">
                   <CaixaDoCabecalhoPPs
@@ -1114,8 +1106,12 @@ export function PedidosCompraList({
                   Emissão saiu. No filtro de prestações (decisão 081), o
                   Comprovado e o Saldo ficam juntos, depois do Valor. */}
               <th className="px-4 py-3 font-semibold text-right">{colunas.titulo("valor")}</th>
-              <th className="px-4 py-3 font-semibold">{colunas.titulo(prestacoes ? "gasto" : "parcela")}</th>
-              {prestacoes && <th className="px-4 py-3 font-semibold">{colunas.titulo("saldo")}</th>}
+              {prestacoes && (
+                <>
+                  <th className="px-4 py-3 font-semibold">{colunas.titulo("gasto")}</th>
+                  <th className="px-4 py-3 font-semibold">{colunas.titulo("saldo")}</th>
+                </>
+              )}
               <th className="px-4 py-3 font-semibold">{colunas.titulo("fornecedor")}</th>
               {!prestacoes && <th className="px-4 py-3 font-semibold">{colunas.titulo("prazo")}</th>}
               {/* Decisão 136: qualquer GP envia, então o financeiro vê
@@ -1252,10 +1248,17 @@ export function PedidosCompraList({
                   ) : null}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums font-semibold">
-                  {formatMoney(r.valor)}
+                  <div>{formatMoney(r.valor)}</div>
+                  {/* Quando a PP é parcelada, o "1/N" aparece abaixo do valor
+                      em fonte menor; a coluna Parcela saiu. */}
+                  {r.parcelas.length > 1 && (
+                    <div className="mt-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                      1/{r.parcelas.length}
+                    </div>
+                  )}
                 </td>
                 {/* No filtro de prestações: o Comprovado e o Saldo, juntos. */}
-                {filtro === "prestacoes" ? (
+                {filtro === "prestacoes" && (
                   <>
                     <td className="whitespace-nowrap px-4 py-3">
                       <span className="font-mono text-xs font-semibold text-foreground">
@@ -1268,15 +1271,6 @@ export function PedidosCompraList({
                       </span>
                     </td>
                   </>
-                ) : (
-                  // Parcela: a PP parcelada aparece como "1/3" — quantas
-                  // vezes o financeiro vai pagar. Cada parcela vira uma linha
-                  // própria na aba "Títulos a Pagar".
-                  <td className="px-4 py-3">
-                    <span className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs font-semibold">
-                      1/{Math.max(r.parcelas.length, 1)}
-                    </span>
-                  </td>
                 )}
                 <td className="px-4 py-3">
                   <div className="flex min-w-0 items-start">
@@ -1310,6 +1304,16 @@ export function PedidosCompraList({
                     </Tooltip>
                   )}
                   </div>
+                  {/* Serviço prestado, em cinza, logo abaixo do fornecedor —
+                      uma linha; o resto abre no `title`/dossiê. */}
+                  {r.servico && (
+                    <div
+                      className="mt-0.5 min-w-0 truncate text-[12px] text-muted-foreground"
+                      title={r.servico}
+                    >
+                      {r.servico}
+                    </div>
+                  )}
                 </td>
                 {filtro !== "prestacoes" && (
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatDate(r.prazo_pagamento)}</td>
