@@ -77,13 +77,16 @@ import { combinacoesQueFecham, nomeCurto } from "./juntos-fecham";
 import { ROTULO_SEM_TITULO, type PPSemTitulo } from "./pp-sem-titulo-dados";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
 import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
-import { trocarPlanilhaPelaBaixa } from "./actions-conciliacao";
+// Sem a página montada junto na resposta (`releitura.ts`): o `p.rodar` relê no fim.
+import { trocarPlanilhaPelaBaixa } from "./actions-sem-releitura";
+import * as semReleitura from "./actions-sem-releitura";
 import { linhasDaPlanilhaDaBaixa } from "./planilha-da-baixa";
 import type { ValorARecuperar } from "./a-recuperar-dados";
 import { DialogoEncerrar, DialogoPagoAMais, DialogoPagoEmDobro, DialogoReclassificar } from "./pago-a-mais-dialogos";
 import { EditarDataPagamentoDialog } from "../contas-a-pagar/editar-data-pagamento-dialog";
 import { EditarPrevisaoDialog } from "../contas-a-receber/editar-previsao-dialog";
-import { naOrdemDoExtrato, saldosDoExtrato, type SaldoBase } from "@/lib/conciliacao/dia-a-dia";
+import { naOrdemDoExtrato, saldoNoFimDoDia, saldosDoExtrato, type SaldoBase } from "@/lib/conciliacao/dia-a-dia";
+import { linhasDaTroca } from "./linhas-por-dia";
 import { donosDaPlanilha as donosPelaRegra } from "@/lib/conciliacao/planilha-de-titulo";
 import { ehRetencao } from "@/lib/conciliacao/historico";
 import type { EntradaDaBaixaEmLote } from "@/lib/financeiro/baixa-em-lote";
@@ -232,8 +235,23 @@ const ACOES_DO_ACERTO: Record<string, (...args: never[]) => Promise<ResultadoDaC
   corrigirValorDoTituloEBaixar,
   abaterPagoAMaisPelaLinha,
 };
-function executarChamada(ch: Chamada): Promise<ResultadoDaChamada> {
-  const acao = ACOES_DO_ACERTO[ch.nome];
+/** As mesmas ações sem a página montada junto na resposta (10/12/2026,
+ *  `releitura.ts`): para o "Conciliar tudo", que relê a página uma vez no fim
+ *  e não uma vez por linha. */
+const ACOES_DO_ACERTO_SEM_RELER: Record<keyof typeof ACOES_DO_ACERTO, (...args: never[]) => Promise<ResultadoDaChamada>> = {
+  baixarEConciliar: semReleitura.baixarEConciliar,
+  conciliarMisto: semReleitura.conciliarMisto,
+  lancarPelaRegra: semReleitura.lancarPelaRegra,
+  registrarSaiuEVoltou: semReleitura.registrarSaiuEVoltou,
+  conciliarPeloHistorico: semReleitura.conciliarPeloHistorico,
+  corrigirBaixa: semReleitura.corrigirBaixa,
+  conciliarLinha: semReleitura.conciliarLinha,
+  corrigirValorDoTituloEBaixar: semReleitura.corrigirValorDoTituloEBaixar,
+  abaterPagoAMaisPelaLinha: semReleitura.abaterPagoAMaisPelaLinha,
+};
+/** `semReler`: quem chama relê a página no fim (`p.reler`), uma vez para todas as chamadas. */
+function executarChamada(ch: Chamada, semReler = false): Promise<ResultadoDaChamada> {
+  const acao = (semReler ? ACOES_DO_ACERTO_SEM_RELER : ACOES_DO_ACERTO)[ch.nome];
   if (!acao) return Promise.resolve({ ok: false, message: "Ação desconhecida." });
   return (acao as (...args: unknown[]) => Promise<ResultadoDaChamada>)(...ch.args);
 }
@@ -983,7 +1001,18 @@ export function TabelaDeComposicoes({
   const porId = React.useMemo(() => new Map(candidatos.map((c) => [c.id, c])), [candidatos]);
   const resultados = React.useMemo(() => linhasComMutuo(p.secoes, p.conciliacao.resultados), [p.secoes, p.conciliacao.resultados]);
   const nosGrupos = React.useMemo(() => new Set(p.secoes.grupos.flatMap((g) => g.linhas.map((r) => r.mov.id as string))), [p.secoes.grupos]);
-  const saldos = React.useMemo(() => saldosDoExtrato(p.banco.linhas, saldoBase), [p.banco.linhas, saldoBase]);
+  // Um dia por vez (10/12/2026): a tela tem as linhas do dia aberto, e o
+  // saldo delas parte do saldo do fim do dia (a base do fechamento, andada
+  // pela soma dos dias entre os dois). Em "Todos os dias" a tela tem todas
+  // as linhas, e o saldo anda por elas a partir da base, como sempre.
+  const resumoDosDias = p.banco.resumoDosDias;
+  const saldos = React.useMemo(
+    () =>
+      dia && resumoDosDias && saldoBase
+        ? saldosDoExtrato(p.banco.linhas.filter((l) => l.data === dia), { ate: dia, saldo: saldoNoFimDoDia(resumoDosDias, saldoBase, dia) })
+        : saldosDoExtrato(p.banco.linhas, saldoBase),
+    [p.banco.linhas, saldoBase, dia, resumoDosDias],
+  );
 
   // ---- O que a pessoa acertou: fica guardado no banco até a conciliação (decisão 262) ----
   // Dá para parar, recarregar a página ou outra pessoa do financeiro continuar.
@@ -1304,7 +1333,8 @@ export function TabelaDeComposicoes({
         try {
           const erroDoCentro = await aplicarCentrosDasBaixas(c);
           if (erroDoCentro) throw new Error(erroDoCentro);
-          const r = await executarChamada(ch);
+          // Sem a página junto: uma leitura só, no fim (antes era uma por linha).
+          const r = await executarChamada(ch, true);
           if (r?.ok) {
             resolvidas.add(c.r.mov.id);
             if (ch.tambem) resolvidas.add(ch.tambem);
@@ -1318,6 +1348,9 @@ export function TabelaDeComposicoes({
     setEdicoes((e) => Object.fromEntries(Object.entries(e).filter(([linha]) => !resolvidas.has(linha))));
     setAndamento(null);
     setResumo(false);
+    // A página é relida uma vez, com tudo o que foi conciliado (e com o que
+    // uma chamada que falhou no meio possa ter deixado feito).
+    if (fila.length) p.reler();
     const n = fila.filter((x) => resolvidas.has(x.c.r.mov.id)).length;
     const feitas = n === 1 ? "1 linha conciliada" : `${n} linhas conciliadas`;
     if (falhas.length) avisar(`${feitas}; ${falhas.length === 1 ? "1 não foi" : `${falhas.length} não foram`} (${ddmm(falhas[0].c.r.mov.data)}, ${moeda(Math.abs(falhas[0].c.r.mov.valor))}): ${falhas[0].msg}`);
@@ -4048,7 +4081,7 @@ function LinhaSoNoSistema({
   });
   // 08/12/2026: a linha do banco deste pagamento foi para a planilha (só a
   // previsão), e a baixa ficou sem linha. A troca passa a linha para a baixa.
-  const naPlanilha = c.k === "baixa" ? linhasDaPlanilhaDaBaixa({ data: c.data, valor: c.valor, descricao: c.descricao ?? "", quem: c.quem }, p.banco.linhas).slice(0, 3) : [];
+  const naPlanilha = c.k === "baixa" ? linhasDaPlanilhaDaBaixa({ data: c.data, valor: c.valor, descricao: c.descricao ?? "", quem: c.quem }, linhasDaTroca(p.banco)).slice(0, 3) : [];
   const trocas: AcaoDescrita[] =
     c.k === "baixa"
       ? naPlanilha.map((x) => ({

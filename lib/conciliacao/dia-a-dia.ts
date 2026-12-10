@@ -28,9 +28,10 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * descontando o que veio depois; para a frente, somando. As ignoradas
  * contam, porque também mexeram no saldo do banco.
  *
- * Vale para as linhas que a tela tem: todas as dos dias em aberto. Com um
- * buraco entre uma linha e o dia `ate` (linha que a tela não leu), o saldo
- * dela sairia errado; por isso a leitura da aba traz os dias abertos inteiros.
+ * Vale para as linhas que a tela tem, sem buraco entre elas e o dia `ate`:
+ * com uma linha que a tela não leu no meio, o saldo sairia errado. Com todos
+ * os dias em aberto carregados, a base é a do fechamento; com um dia só (um
+ * dia por vez, 10/12/2026), é o saldo do fim desse dia, por `saldoNoFimDoDia`.
  */
 export function saldosDoExtrato(
   linhas: Array<{ id: string; data: string; ordem: number; valor: number }>,
@@ -56,6 +57,49 @@ export function saldosDoExtrato(
   return saldos;
 }
 
+/**
+ * O cookie que diz ao servidor o dia aberto na barra de dias de uma conta
+ * (um dia por vez, 10/12/2026). A tela o grava a cada troca de dia e o apaga
+ * ao sair da aba; a releitura da página depois de cada ação o lê e já traz
+ * as linhas desse dia. É só uma dica: sem ele (ou com um dia que a tela não
+ * está mostrando), a página traz o primeiro dia em aberto e a tela pede o dela.
+ *
+ * Não vai no endereço: no Next 14, trocar o endereço (`replaceState`, que o
+ * roteador acompanha) com uma Server Action em curso descarta o resultado
+ * dela e força uma releitura inteira da página, e esta aba tem Server Action
+ * em curso quase sempre (o plano de contas ao abrir, o acerto de cada linha
+ * salvo enquanto a pessoa trabalha).
+ */
+export const cookieDoDia = (contaId: string) => `conc_dia_${contaId}`;
+/** Onde o cookie vale: a página da conciliação (é ela que a releitura pede). */
+export const CAMINHO_DO_COOKIE_DO_DIA = "/financeiro/conciliacao";
+/** O que o cookie pode dizer: um dia, ou todos os dias em aberto. */
+export const VALOR_DO_COOKIE_DO_DIA = /^(\d{4}-\d{2}-\d{2}|todos)$/;
+
+/** A soma das linhas do banco de um dia (do resumo dos dias: `conciliacao_resumo_dos_dias`). */
+export interface SomaDoDia {
+  data: string;
+  /** Com sinal, de todas as linhas do dia (a ignorada entra). */
+  soma: number;
+}
+
+/**
+ * O saldo do banco no fim de um dia, sem as linhas dos outros dias na mão
+ * (um dia por vez, 10/12/2026): parte do saldo conferido no fim do dia
+ * `base.ate` e anda pelos dias inteiros entre ele e o dia pedido, com a soma
+ * de cada um. É o mesmo saldo que `saldosDoExtrato` dá à última linha do dia
+ * quando tem todas as linhas.
+ */
+export function saldoNoFimDoDia(somas: SomaDoDia[], base: SaldoBase, dia: string): number {
+  let s = base.saldo;
+  if (dia <= base.ate) {
+    for (const d of somas) if (d.data > dia && d.data <= base.ate) s -= d.soma;
+  } else {
+    for (const d of somas) if (d.data > base.ate && d.data <= dia) s += d.soma;
+  }
+  return r2(s);
+}
+
 /** Um dia da conta na barra de dias. */
 export interface DiaDaConta {
   data: string;
@@ -76,8 +120,17 @@ export function diasDaConta(
   fechadaAte: string | null,
   /** O último dia completo do extrato (o que o fechamento aceita); nulo, sem extrato completo. */
   completoAte: string | null,
+  /** As linhas já resolvidas de cada dia que não vieram uma a uma nas entradas
+   *  (um dia por vez, 10/12/2026: do resumo dos dias). Contam como linha, sem pendência. */
+  resolvidasPorDia: Array<{ data: string; resolvidas: number }> = [],
 ): DiaDaConta[] {
   const por = new Map<string, { linhas: number; pendentes: number }>();
+  for (const r of resolvidasPorDia) {
+    if (r.resolvidas <= 0) continue;
+    const d = por.get(r.data) ?? { linhas: 0, pendentes: 0 };
+    d.linhas += r.resolvidas;
+    por.set(r.data, d);
+  }
   for (const e of entradas) {
     const d = por.get(e.data) ?? { linhas: 0, pendentes: 0 };
     if (e.linha) d.linhas++;

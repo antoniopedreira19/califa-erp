@@ -318,7 +318,7 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 
 ### 10. Conciliação automática: leituras em fila e volume que só cresce (dez/2026)
 
-**Sintoma:** a aba Conciliação automática (`/financeiro/conciliacao?aba=banco`) e cada clique de conciliar ficavam lentos. Medido na produção em 04/12, na California Santander: **4,8 s** até a aba ficar pronta, sendo ~3,3 s de servidor, **3,9 MB** de dados para o navegador e ~1,5 s de navegador travado (frames de 1.021 e 467 ms). Cada ação de conciliar refaz a página uma vez (o RPC em si leva ~0,1 s). Não é render duplo: o `router.refresh()` depois de uma action com `revalidatePath` não renderizou duas vezes no log de um clique real.
+**Sintoma:** a aba Conciliação automática (`/financeiro/conciliacao?aba=banco`) e cada clique de conciliar ficavam lentos. Medido na produção em 04/12, na California Santander: **4,8 s** até a aba ficar pronta, sendo ~3,3 s de servidor, **3,9 MB** de dados para o navegador e ~1,5 s de navegador travado (frames de 1.021 e 467 ms). Cada ação de conciliar refaz a página uma vez (o RPC em si leva ~0,1 s). Não é render duplo: o `router.refresh()` depois de uma action com `revalidatePath` não renderizou duas vezes no log de um clique real. ⚠️ **Correção de 10/12/2026:** isso vale para o "Conciliar" de uma linha, que não chama `router.refresh()`; as outras ações da aba montavam a página duas vezes, e o "Conciliar tudo", uma por linha (case study 12).
 
 **Diagnóstico:** ≈170 pedidos ao banco por abertura, em ondas que esperavam a anterior inteira (`carregarBancoDaConciliacao`: 4 rodadas), páginas lidas uma depois da outra (`todasAsPaginas`, `todasAsLinhas`), a leitura dos ligados e a "como no Extrato" pegando os mesmos lançamentos duas vezes, em série, e os títulos lendo as **935 PPs** aprovadas e pagas, com todos os detalhes (1,3–1,4 s), para usar **204**. O RLS das tabelas lidas já estava no formato `(select ...)`.
 
@@ -345,6 +345,71 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 
 **Aprendizado:** função de comparação "todos contra todos" com normalização dentro do laço é O(n×m) normalizações; com o volume da conciliação (milhares × centenas) passa de 1 s. Normalize uma vez, fora do laço; quando o laço é um `find` por chave, troque por `Map` do primeiro.
 
+### 11. Conciliação automática: um dia por vez (dez/2026)
+
+**Sintoma:** o volume do caso 10 continuou crescendo. Em 10/12, na California Santander, abrir a aba levava 6,6 a 12 s na produção, com **4,8 MB** de dados e ~107 pedidos ao banco de uma vez na máquina Small (2 núcleos). A aba carregava todas as linhas do extrato desde o início da conta (**2.422 linhas, 1,9 MB**, ~1.700 novas por mês) a cada abertura e a cada clique, para mostrar um dia. Nenhuma conta tem mês fechado, e fechar o mês foi descartado como solução (a empresa cresce).
+
+**Fix:** a página traz as pendentes de qualquer data, as linhas completas só do dia aberto e um resumo por dia dos outros.
+- Migration `20261210950001_conciliacao_linhas_por_dia.sql`, três funções só de leitura, SECURITY INVOKER: `conciliacao_resumo_dos_dias` (por dia: linhas, resolvidas, soma), `conciliacao_linhas_do_dia` (pendentes + o dia; sem dia, o primeiro do período aberto) e `conciliacao_linhas_para_troca` (as linhas de outros dias que o "Trocar pela baixa" procura, pelo valor das baixas sem linha).
+- `banco-dados.ts`: com `diasAbertos`, o modo `dia`; a planilha ligada (`historico_movimentos` com linha do banco) vem só das linhas carregadas. `carregarLinhasDosDias` + a rota `GET /api/financeiro/conciliacao/linhas-dos-dias` entregam um dia quando a pessoa chega nele. A aba Títulos e o selo do Extrato usam os caminhos de antes.
+- Tela (`dia-a-dia.tsx`, `usar-linhas-por-dia.ts`, `linhas-por-dia.ts`): a barra de dias e os meses saem do resumo; o saldo depois de cada linha parte do saldo do fim do dia (`saldoNoFimDoDia`: a base do fechamento andada pela soma dos dias); o dia vizinho é adiantado; "Todos os dias" carrega tudo só no clique. O motor não roda de novo quando um dia chega: a linha que chega é resolvida (`resultadoSemMotor`).
+
+**Conferência:** antiga × nova nos dados reais (só leitura), nas contas com extrato da produção (Santander, GoCrazy, BB) e do Sandbox: para **cada dia em aberto** (25 na Santander), as linhas, a ordem, o saldo depois de cada linha (com a base em três dias diferentes e sem saldo), o "N de M", os totais, a barra de dias, os meses com as faltas e a troca pela baixa; mais o resultado do motor e os campos que não deviam mudar. **Sem diferença.** No navegador, logado no Sandbox: trocar de dia, desfazer, conciliar de novo, "Todos os dias", recarregar e trocar de aba.
+
+**Medição (Santander, 10/12):**
+
+| | Antes | Depois |
+|---|---|---|
+| Dados do banco na aba (carregador, do Mac) | 3.078 KB, sendo 1.889 de linhas | 1.171 KB num dia comum (08/12), 1.370 no primeiro dia (03/11, 270 linhas) |
+| Resposta de dados da aba (RSC, servidor local) | 4,48 MB | 2,58 MB (dia comum) a 2,81 MB (03/11) |
+| HTML da abertura (servidor local) | 5,83 MB | 3,97 MB |
+| Tempo de servidor (RSC, servidor local) | ~4,0 s | ~3,5–3,7 s (dentro da variação) |
+| Maior quadro travado na abertura (servidor local) | ~1,4 s | ~1,4–1,6 s (igual) |
+| Trocar de dia | na hora (tudo na mão) | na hora no dia adiantado; no que não estava, um pedido (média de 471 ms nos 25 dias, direto no banco; 0,45–0,95 s na produção) |
+
+O ganho é o tamanho e o fim do crescimento (a resposta deixou de depender do mês); no servidor local, o tempo de servidor e o travamento da abertura não mudaram, porque não vêm das linhas (títulos e motor).
+
+**Na produção, depois do deploy (10/12, `54be715a`, mesmo método do caso 10, sessão logada, só leitura):**
+
+| | Antes (10/12 de manhã) | Depois |
+|---|---|---|
+| Resposta de dados da aba (RSC) | 4,8 MB em 2,8–3,9 s | 2,60 MB num dia comum (08/12) e 2,98 MB no maior dia (09/11, 371 linhas), em 2,4–2,9 s |
+| HTML da abertura | completo em 5,2 s | 3,4–4,0 MB (0,5 MB na rede), completo em 5,1–5,4 s |
+| Tela visível / quieta | ~6,6 s / 8,1 s | 4,4–5,9 s / 5,7–6,8 s |
+| Maior quadro travado na abertura | — | ~0,65 s (travado ao todo ~1,0 s) |
+| Um dia pedido à parte | — | 0,45–0,95 s (23 a 376 KB); o primeiro pedido depois do deploy, 1,1 s |
+
+As medidas de antes e de depois foram em horas diferentes do mesmo dia: a diferença de tempo de servidor (~0,5 s) pode ter carga do banco no meio. O tamanho não depende disso. Nenhuma releitura extra da página depois da abertura.
+
+**Aprendizado:**
+- **No Next 14, não troque o endereço (`history.replaceState`) com Server Action em curso.** O roteador acompanha o `replaceState` (vira `ACTION_RESTORE`), e a fila dele (`action-queue.js`) descarta a Server Action pendente e marca `needsRefresh`: sai uma releitura inteira da página. A primeira versão punha o dia aberto no endereço para a releitura depois de cada ação já trazer o dia; como a aba tem Server Action em curso quase sempre (o plano de contas ao abrir, o acerto de cada linha salvo enquanto a pessoa trabalha), cada abertura rendia uma segunda leitura de ~3 s. O dia aberto foi para um cookie da conta (`cookieDoDia`), gravado a cada troca de dia e apagado ao sair da aba; o endereço não muda.
+- `components/top-progress-bar.tsx` acende em qualquer `replaceState` para endereço diferente do atual, mesmo sem navegação.
+- **Dado adiantado não vai para o estado.** O dia vizinho guardado em `useState` redesenhava a tabela inteira ao chegar (quadro de ~280 ms no modo de desenvolvimento) sem mudar nada na tela. Fica num `ref`, e só o dia em que a pessoa está avisa a tela.
+- **A tabela não desmonta enquanto o dia carrega** (fica escondida): ela guarda o que a pessoa acertou e ainda não conciliou, e remontar perderia isso até a próxima releitura.
+- Compare o que a tela deriva (saldo de cada linha, barra, meses), não só os campos: é onde um dia a menos mudaria o resultado.
+
+### 12. Conciliação automática: uma leitura da página por gesto (dez/2026)
+
+**Sintoma:** cada ação da aba (desfazer, ignorar, ligar, lançar pela regra) e o "Conciliar tudo" pareciam mais lentos do que uma abertura. Nos registros do banco (edge logs, uma chamada de `condicoes_do_fechamento` por página montada):
+- **"Desfazer" e as outras ações do `executar`/`rodar`: a página inteira montada duas vezes, ao mesmo tempo**, a ~0,8 s uma da outra (as ~100 consultas em dobro nos 2 núcleos).
+- **"Conciliar tudo" de 7 linhas (produção, 09/12, 17h35): 7 páginas inteiras em 14 s**, uma por linha, com a conciliação seguinte disputando o banco com a página da anterior (`lancar_pela_regra` levou 1.075 ms no meio, contra 93 ms sozinha).
+
+**Diagnóstico:** no Next 14, a Server Action que chama `revalidatePath` (de qualquer caminho) devolve na própria resposta a página em que a pessoa está, montada de novo (`action-handler.js`: `skipFlight: !pathWasRevalidated`). As ações da conciliação revalidam; a tela ainda chamava `router.refresh()` depois (duas montagens); e os laços (o "Conciliar tudo", o "Conciliar os N", a remessa grande em partes de 20, o "Retirar este extrato") chamam uma ação por item (uma montagem por item). O caso 10 tinha descartado o "render duplo" olhando só o "Conciliar" de uma linha, que chama a ação sem `router.refresh()` e por isso monta uma vez.
+
+**Fix:** a ação grava sem montar a página, e a tela relê uma vez no fim do gesto.
+- `conciliacao/releitura.ts`: `semRevalidar(acao)` (um `AsyncLocalStorage`) e `aTelaRele()`; os três `revalidar()` das ações da conciliação não revalidam dentro dele.
+- `conciliacao/actions-sem-releitura.ts`: as mesmas ações, com os mesmos argumentos, embrulhadas em `semRevalidar`. A aba (`aba-banco.tsx`, `dia-a-dia.tsx`) e o "Conciliar tudo" da tabela chamam por ali; `PropsDaFila.reler` dá à tabela a releitura do fim.
+- As outras telas e o "Conciliar" de uma linha seguem como estavam (a ação revalida e a resposta traz a página: uma montagem).
+- `router.refresh()` também esvazia o cache de páginas do navegador (`refresh-reducer.js`: `prefetchCache = new Map()`), que era o outro papel do `revalidatePath`; as telas do financeiro são `force-dynamic`, sem cache no servidor.
+
+**Conferência (Sandbox, servidor local, e os registros do banco):** "Desfazer" e "Ignorar": 1 chamada da ação (resposta de 0 KB) + 1 releitura, contra 2 páginas antes; "Conciliar tudo" de 2 linhas: 2 chamadas + 1 releitura, contra 2 páginas. A tela termina com o mesmo estado (contagem do dia, linha conciliada, aviso). 1.488 testes, typecheck e lint limpos.
+
+**O que não entrou:** as ações de outros módulos abertas pelos diálogos da aba (a baixa real, cancelar baixa, avulso, mútuo) continuam trazendo a página na resposta, e a aba relê depois: duas montagens. E toda ação ainda relê a página inteira uma vez (~2,5 s na Santander); atualizar só o que mudou pede refazer como a aba guarda os dados.
+
+**Aprendizado:**
+- **`revalidatePath` numa Server Action monta a página atual na resposta.** Somado a um `router.refresh()`, são duas; num laço, uma por volta. Um gesto, uma leitura: ou a ação revalida e a tela não relê, ou a tela relê e a ação não revalida.
+- Para contar montagens de uma página nos registros do banco, escolha uma consulta que ela faz uma vez só (aqui, `condicoes_do_fechamento`) e conte depois de cada ação.
+
 ---
 
 ## Anti-padrões proibidos
@@ -355,6 +420,8 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 - ❌ Carregar cadastro que **cresce** (cidades, fornecedores, categorias de item) inteiro num `<Select>`. Traga as primeiras N no servidor e busque o resto por digitação — ver `lib/data/cidades.ts` + `CidadeCombobox`. Para fornecedores, `buscar_fornecedores` + `Combobox` com `buscar` (decisão 255); lista que precisa mesmo de tudo lê página a página com `lib/supabase/todas-as-linhas.ts` — o PostgREST corta em 1.000 sem erro. "São só 2 linhas hoje" é o argumento que deixa a query sem `limit` numa página `force-dynamic`.
 - ❌ Ler view pesada página a página (`range`) quando a ordem é por coluna calculada: cada página recalcula a view inteira ([case study 9](#9-fluxo-de-caixa-em-40-s-a-view-inteira-recalculada-a-cada-página-de-mil-nov2026)). Uma leitura só, por RPC que devolve JSON.
 - ❌ `useEffect` que dispara fetch no mount de client component sem loading state.
+- ❌ Server Action com `revalidatePath` chamada num laço, ou seguida de `router.refresh()`: cada chamada monta a página inteira na resposta ([case study 12](#12-conciliação-automática-uma-leitura-da-página-por-gesto-dez2026)). Um gesto, uma leitura.
+- ❌ `history.replaceState`/`pushState` (ou biblioteca que sincroniza a query string) numa tela com Server Action em curso: o roteador do Next 14 descarta a ação e relê a página inteira ([case study 11](#11-conciliação-automática-um-dia-por-vez-dez2026)). Estado que o servidor precisa na releitura vai em cookie.
 - ❌ `for (const x of items) { await supabase.from(...).insert(x); }`. Bulk sempre.
 - ❌ `console.log` de debug esquecido em produção.
 - ❌ `export const dynamic = "force-dynamic"` removido sem plano de compensação de prefetch.

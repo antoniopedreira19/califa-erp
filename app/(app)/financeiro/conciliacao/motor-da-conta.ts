@@ -339,6 +339,26 @@ export function pagamentosAgrupados(pendentes: MovimentoDaLinha[], lancamentos: 
   return saida;
 }
 
+/** A linha do banco como o motor a recebe. */
+export function movimentoDaLinha(l: LinhaDoBanco): MovimentoDaLinha {
+  return { id: l.id, ordem: l.ordem, data: l.data, valor: l.valor, historico: l.historico, tipo: l.tipo ?? undefined, linha: l };
+}
+
+/**
+ * O resultado de uma linha que o motor não olhou: a resolvida, com o que a
+ * coluna No sistema diz dela. Vale também para a linha que chega depois de o
+ * motor rodar (um dia por vez, 10/12/2026: os outros dias vêm quando a pessoa
+ * chega neles, e só trazem o que a página ainda não tinha).
+ */
+export function resultadoSemMotor(l: LinhaDoBanco, regras: ReadonlyMap<string, { centro: string }>): ResultadoDaLinha {
+  return { mov: movimentoDaLinha(l), estado: "sem_par", candidatos: [], resolvido: resolucaoDaLinha(l, regras) };
+}
+
+/** As regras da conta como `resolucaoDaLinha` as procura. */
+export function regrasPorId(regras: Array<{ id: string; centro: string }>): Map<string, { centro: string }> {
+  return new Map(regras.map((g) => [g.id, { centro: g.centro }]));
+}
+
 /** Roda o motor nas linhas do banco ainda sem solução. */
 export function conciliarConta(
   dados: Pick<DadosDaAbaBanco, "linhas" | "lancamentos" | "remessasBaixadas" | "remessas" | "regras" | "periodos"> &
@@ -351,15 +371,7 @@ export function conciliarConta(
 ): ConciliacaoDaConta {
   const titulos = titulosDoMotor(linhasDaPlanilha, contaId, documentoDaParte, hoje, custosFixos);
   const lotes = lotesDoMotor(dados.remessas, linhasDaPlanilha, titulos);
-  const movimentos: MovimentoDaLinha[] = dados.linhas.map((l) => ({
-    id: l.id,
-    ordem: l.ordem,
-    data: l.data,
-    valor: l.valor,
-    historico: l.historico,
-    tipo: l.tipo ?? undefined,
-    linha: l,
-  }));
+  const movimentos: MovimentoDaLinha[] = dados.linhas.map(movimentoDaLinha);
   const pendentes = movimentos.filter((m) => !m.linha.conciliada && !m.linha.ignorada);
 
   // A cauda do histórico (decisão 211, A6), antes dos títulos: a linha da
@@ -439,7 +451,7 @@ export function conciliarConta(
       });
     }
   }
-  const regras = new Map(dados.regras.map((g) => [g.id as string, { centro: g.centro }]));
+  const regras = regrasPorId(dados.regras);
   const resultados: ResultadoDaLinha[] = movimentos.map((m) => {
     const r = porId.get(m.id);
     return r ? { ...r, resolvido: null } : { mov: m, estado: "sem_par", candidatos: [], resolvido: resolucaoDaLinha(m.linha, regras) };

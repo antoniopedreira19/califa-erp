@@ -2,6 +2,8 @@ import { Receipt } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { cookieDoDia, VALOR_DO_COOKIE_DO_DIA } from "@/lib/conciliacao/dia-a-dia";
 import { PageHeader } from "@/components/ui/page-header";
 import type { ContaBancaria } from "@/lib/types";
 import {
@@ -127,6 +129,13 @@ export default async function ConciliacaoPage({
   // "Hoje" é o dia de Brasília (o servidor e o banco rodam em UTC).
   const hojeBr = hojeEmSaoPauloIso();
 
+  // Na Conciliação automática (um dia por vez, 10/12/2026): o dia aberto na
+  // barra de dias, que a tela deixa num cookie da conta, para a releitura
+  // depois de cada ação já trazer as linhas dele. Sem cookie (quem chega
+  // pela aba ou recarrega a página), o primeiro dia em aberto.
+  const cookieDaBarra = aba === "banco" ? cookies().get(cookieDoDia(contaId))?.value : undefined;
+  const diaDaBarra = cookieDaBarra && VALOR_DO_COOKIE_DO_DIA.test(cookieDaBarra) ? cookieDaBarra : null;
+
   // Default: o mês corrente, pelo dia de Brasília. O `toISOString` de antes
   // dava o dia em UTC e, à noite, podia pular para o mês seguinte.
   const dataDe = searchParams.de ?? `${hojeBr.slice(0, 8)}01`;
@@ -170,8 +179,10 @@ export default async function ConciliacaoPage({
           contaId,
           dataDe,
           dataAte,
-          // Na Automática, as resolvidas dos dias em aberto (decisão 254).
+          // Na Automática, as resolvidas dos dias em aberto (decisão 254):
+          // só as do dia aberto, com o resumo dos outros (10/12/2026).
           diasAbertos: aba === "banco",
+          dia: diaDaBarra,
         }),
     // O fechamento da conciliação (decisão 205): a faixa das três abas, o
     // cadeado do Extrato e, na Conciliação automática, as condições do botão

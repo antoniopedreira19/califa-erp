@@ -90,6 +90,9 @@ export interface PropsDaFila {
   saldosDosDias: FechamentoDaConta["saldosDosDias"];
   /** Roda uma ação do servidor com o aviso da aba e a releitura da página. */
   rodar: (acao: () => Promise<ResultadoDaAcao>, depois?: () => void) => void;
+  /** Relê a página, uma vez, no fim de um gesto que chamou as ações sem a
+   *  página junto (`actions-sem-releitura.ts`): o "Conciliar tudo" da tabela. */
+  reler: () => void;
   /** Um aviso de erro na tela (o que não chega a ir ao servidor). */
   avisar: (texto: string) => void;
   /** Um aviso verde do que deu certo fora de uma ação do servidor da aba. */

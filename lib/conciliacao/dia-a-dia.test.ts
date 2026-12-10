@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { avisoDoSaldo, diasDaConta, mesesDaConta, saldosDoExtrato } from "./dia-a-dia";
+import { avisoDoSaldo, diasDaConta, mesesDaConta, saldoNoFimDoDia, saldosDoExtrato } from "./dia-a-dia";
 
 const l = (id: string, data: string, ordem: number, valor: number) => ({ id, data, ordem, valor });
 
@@ -126,4 +126,58 @@ test("o dia em andamento não conta como falta do mês (08/12/2026)", () => {
 test("sem extrato completo, nenhum dia fecha", () => {
   const dias = diasDaConta([linha("2026-11-04", false)], null, null);
   assert.equal(dias[0].estado, "andamento");
+});
+
+// ---- Um dia por vez (10/12/2026): a tela não tem as linhas dos outros dias ----
+
+test("o saldo do fim de um dia, pela soma dos dias, é o da última linha dele com todas as linhas", () => {
+  const linhas = [
+    l("a", "2026-11-03", 0, -1000),
+    l("b", "2026-11-03", 1, 250.1),
+    l("c", "2026-11-04", 0, -300.33),
+    l("d", "2026-11-06", 0, 2000),
+    l("e", "2026-11-06", 1, -45.9),
+    l("f", "2026-11-09", 0, -700),
+  ];
+  const somas = ["2026-11-03", "2026-11-04", "2026-11-06", "2026-11-09"].map((data) => ({
+    data,
+    soma: linhas.filter((x) => x.data === data).reduce((s, x) => s + x.valor, 0),
+  }));
+  // A base no meio, no começo e no fim: o dia fica antes, nela e depois dela.
+  for (const ate of ["2026-11-04", "2026-11-03", "2026-11-09", "2026-11-05"]) {
+    const base = { ate, saldo: 10000 };
+    const todos = saldosDoExtrato(linhas, base);
+    for (const { data } of somas) {
+      const doDia = linhas.filter((x) => x.data === data);
+      const fim = saldoNoFimDoDia(somas, base, data);
+      assert.equal(fim, todos.get(doDia[doDia.length - 1].id), `fim de ${data}, base em ${ate}`);
+      // E cada linha do dia, só com as linhas dele, sai com o mesmo saldo.
+      const sozinho = saldosDoExtrato(doDia, { ate: data, saldo: fim });
+      for (const x of doDia) assert.equal(sozinho.get(x.id), todos.get(x.id), `linha ${x.id}, base em ${ate}`);
+    }
+  }
+});
+
+test("os dias da conta com as resolvidas pelo resumo saem iguais aos com todas as linhas", () => {
+  // 03/11: 3 resolvidas; 04/11: 1 resolvida e 2 pendentes; 05/11: só uma baixa sem linha; 06/11: 2 pendentes.
+  const todas = [
+    ...Array.from({ length: 3 }, () => ({ data: "2026-11-03", linha: true, pendente: false })),
+    { data: "2026-11-04", linha: true, pendente: false },
+    { data: "2026-11-04", linha: true, pendente: true },
+    { data: "2026-11-04", linha: true, pendente: true },
+    { data: "2026-11-05", linha: false, pendente: true },
+    { data: "2026-11-06", linha: true, pendente: true },
+    { data: "2026-11-06", linha: true, pendente: true },
+  ];
+  const resumo = [
+    { data: "2026-11-03", resolvidas: 3 },
+    { data: "2026-11-04", resolvidas: 1 },
+    { data: "2026-11-06", resolvidas: 0 },
+  ];
+  const soPendentes = todas.filter((e) => e.pendente);
+  for (const [fechada, completo] of [[null, "2026-11-05"], ["2026-11-03", "2026-11-06"], [null, null]] as const) {
+    assert.deepEqual(diasDaConta(soPendentes, fechada, completo, resumo), diasDaConta(todas, fechada, completo));
+  }
+  // O dia sem pendência continua na barra, com ✓ (pronto), só pelo resumo.
+  assert.deepEqual(diasDaConta([], null, "2026-11-05", resumo)[0], { data: "2026-11-03", linhas: 3, pendentes: 0, estado: "pronto" });
 });

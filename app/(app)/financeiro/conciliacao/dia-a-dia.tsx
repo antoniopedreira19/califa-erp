@@ -19,16 +19,19 @@
  */
 
 import * as React from "react";
-import { AlertTriangle, CheckCheck, ChevronLeft, ChevronRight, Lock, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCheck, ChevronLeft, ChevronRight, Loader2, Lock, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { avisoDoSaldo, diasDaConta, mesesDaConta, type DiaDaConta, type MesDaConta, type SaldoDoDia } from "@/lib/conciliacao/dia-a-dia";
+import { avisoDoSaldo, CAMINHO_DO_COOKIE_DO_DIA, cookieDoDia, diasDaConta, mesesDaConta, type DiaDaConta, type MesDaConta, type SaldoDoDia } from "@/lib/conciliacao/dia-a-dia";
 import { maiuscula, nomeDoMes } from "@/lib/conciliacao/fechamento";
 import { InfoDica, LinhaDeAvisos, LinhaDoArquivo, linhasComMutuo, type PropsDaFila } from "./fila-da-conta";
 import { itensDoSistema, TabelaDeComposicoes, type AcoesDoDia } from "./dia-a-dia-tabela";
-import { conciliarMisto, mudarDataDaBaixa, mudarDataDaPrevisao, previaDeRetirarExtrato, retirarExtrato, type PreviaDaRetirada } from "./actions-dia-a-dia";
-import { fecharConciliacao } from "./actions-fechamento";
+import { previaDeRetirarExtrato, type PreviaDaRetirada } from "./actions-dia-a-dia";
+// Sem a página montada junto na resposta: o `rodar` da aba relê no fim (`releitura.ts`).
+import { conciliarMisto, fecharConciliacao, mudarDataDaBaixa, mudarDataDaPrevisao, retirarExtrato } from "./actions-sem-releitura";
+import { bancoComOsDias, conciliacaoComOsDias } from "./linhas-por-dia";
+import { useLinhasPorDia } from "./usar-linhas-por-dia";
 import { FechadosNaLinha, SeloReaberto } from "./fechamento";
 import { repactuarDataPagamento } from "../contas-a-pagar/actions-titulos";
 import { repactuarPrevisaoRecebimento } from "../contas-a-receber/actions";
@@ -54,31 +57,37 @@ const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const diaDaSemana = (iso: string) => SEMANA[new Date(iso + "T12:00:00Z").getUTCDay()];
 const comSinal = (v: number) => (Math.round(v * 100) === 0 ? moeda(0) : `${v < 0 ? "− " : "+ "}${moeda(Math.abs(v))}`);
 
-export function ConciliacaoDiaADia(p: PropsDaFila) {
-  const { pending, rodar } = p;
-  const conta = p.banco.conta.id;
-  const resultados = React.useMemo(() => linhasComMutuo(p.secoes, p.conciliacao.resultados), [p.secoes, p.conciliacao.resultados]);
-  const doSistema = React.useMemo(() => itensDoSistema(p), [p.conciliacao, p.banco, p.contexto]); // eslint-disable-line react-hooks/exhaustive-deps
+export function ConciliacaoDiaADia(daPagina: PropsDaFila) {
+  const { pending, rodar } = daPagina;
+  const conta = daPagina.banco.conta.id;
+  // O que o sistema tem e ainda não está conciliado sai da leitura da página
+  // (as pendentes vêm todas com ela): não muda quando outro dia chega.
+  const doSistema = React.useMemo(() => itensDoSistema(daPagina), [daPagina.conciliacao, daPagina.banco, daPagina.contexto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Os dias ----
   // O último dia completo do extrato (o que o fechamento aceita): o que vem
   // depois dele está em andamento.
-  const completoAte = p.condicoes?.ate ?? null;
+  const completoAte = daPagina.condicoes?.ate ?? null;
   // O que vem antes do início da conta é histórico (decisão 211): não entra na
   // barra de dias nem nos meses (08/12/2026; antes, agosto a outubro da
   // Santander apareciam com as baixas antigas, que o fechamento não conta).
-  const inicio = p.banco.conta.inicio;
+  const inicio = daPagina.banco.conta.inicio;
+  // Um dia por vez (10/12/2026): a página traz as pendentes de qualquer data
+  // e as resolvidas só do dia aberto; as dos outros dias entram na barra pelo
+  // resumo (quantas são em cada dia). Sem o resumo, as linhas vieram todas.
+  const resumo = daPagina.banco.resumoDosDias;
   const dias = React.useMemo(() => {
+    const daLeitura = daPagina.conciliacao.resultados;
     const entradas = [
-      ...resultados.map((r) => ({ data: r.mov.data, linha: true, pendente: !r.resolvido })),
+      ...(resumo ? daLeitura.filter((r) => !r.resolvido) : daLeitura).map((r) => ({ data: r.mov.data, linha: true, pendente: !r.resolvido })),
       // A baixa e a linha da planilha já realizadas que o banco não mostra
       // travam o dia; o título em aberto e a previsão, não.
       ...doSistema
         .filter((c) => !c.daLinha && (c.k === "baixa" || (c.k === "planilha" && !c.previsao)))
         .map((c) => ({ data: c.data, linha: false, pendente: true })),
     ].filter((e) => !inicio || e.data >= inicio);
-    return diasDaConta(entradas, p.fechadaAte, completoAte);
-  }, [resultados, doSistema, p.fechadaAte, completoAte, inicio]);
+    return diasDaConta(entradas, daPagina.fechadaAte, completoAte, (resumo ?? []).filter((d) => !inicio || d.data >= inicio));
+  }, [daPagina.conciliacao.resultados, resumo, doSistema, daPagina.fechadaAte, completoAte, inicio]);
   // O dia fechado sai da barra (decisão 262): sem dia aberto, "Todos os dias".
   const diasAbertos = React.useMemo(() => dias.filter((d) => d.estado !== "fechado"), [dias]);
   const primeiroAberto = diasAbertos[0]?.data ?? null;
@@ -89,6 +98,37 @@ export function ConciliacaoDiaADia(p: PropsDaFila) {
     if (dia && !diasAbertos.some((d) => d.data === dia)) setDia(primeiroAberto);
   }, [diasAbertos, dia, primeiroAberto]);
   const atual = dias.find((d) => d.data === dia) ?? null;
+
+  // ---- As linhas do dia aberto (um dia por vez, 10/12/2026) ----
+  // O dia que não veio com a página é pedido agora, e os vizinhos adiantados.
+  const posicao = diasAbertos.findIndex((d) => d.data === dia);
+  const vizinhos = React.useMemo(
+    () => (posicao < 0 ? [] : [diasAbertos[posicao + 1]?.data, diasAbertos[posicao - 1]?.data].filter((d): d is string => !!d)),
+    [diasAbertos, posicao],
+  );
+  const { carregados, carregando, erro: erroDoDia, tentarDeNovo } = useLinhasPorDia(daPagina.banco, dia, vizinhos);
+  const banco = React.useMemo(() => bancoComOsDias(daPagina.banco, carregados), [daPagina.banco, carregados]);
+  const conciliacao = React.useMemo(() => conciliacaoComOsDias(daPagina.conciliacao, daPagina.banco, carregados), [daPagina.conciliacao, daPagina.banco, carregados]);
+  const p: PropsDaFila = { ...daPagina, banco, conciliacao };
+  const resultados = React.useMemo(() => linhasComMutuo(p.secoes, conciliacao.resultados), [p.secoes, conciliacao.resultados]);
+  // O dia aberto fica num cookie da conta (`cookieDoDia`): a releitura da
+  // página depois de cada ação já traz as linhas dele. Sai junto com a aba
+  // (troca de aba ou de conta, recarregar, fechar): quem chega de novo começa
+  // no primeiro dia em aberto, como sempre.
+  React.useEffect(() => {
+    if (!resumo) return;
+    const cookie = (valor: string, vida: string) => {
+      document.cookie = `${cookieDoDia(conta)}=${valor}; path=${CAMINHO_DO_COOKIE_DO_DIA}; SameSite=Lax${vida}`;
+    };
+    cookie(dia ?? "todos", "");
+    const apagar = () => cookie("", "; max-age=0");
+    window.addEventListener("pagehide", apagar);
+    return () => {
+      window.removeEventListener("pagehide", apagar);
+      apagar();
+    };
+  }, [dia, conta, resumo]);
+  const semODia = carregando || erroDoDia;
 
   // ---- O resumo do dia ----
   const linhasDoDia = resultados.filter((r) => !dia || r.mov.data === dia);
@@ -172,20 +212,26 @@ export function ConciliacaoDiaADia(p: PropsDaFila) {
           <span className="text-[11px] uppercase tracking-wider text-muted-foreground">{dia ? "Dia" : "Período"}</span>
           <span className="text-base font-semibold">{dia ? `${diaDaSemana(dia)}, ${ddmm(dia)}` : "Todos os dias em aberto"}</span>
         </div>
-        <QuadroDosTotais totais={totais} />
-        <div className="flex min-w-[190px] flex-col gap-1.5">
-          <span className="text-xs font-semibold">
-            <span className="font-mono">{resolvidas}</span> de <span className="font-mono">{linhasDoDia.length}</span> linhas conciliadas
-          </span>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${linhasDoDia.length ? Math.round((resolvidas / linhasDoDia.length) * 100) : 0}%` }} />
-          </div>
-        </div>
+        {semODia ? (
+          <AguardandoODia dia={dia} erro={erroDoDia} onTentar={tentarDeNovo} />
+        ) : (
+          <>
+            <QuadroDosTotais totais={totais} />
+            <div className="flex min-w-[190px] flex-col gap-1.5">
+              <span className="text-xs font-semibold">
+                <span className="font-mono">{resolvidas}</span> de <span className="font-mono">{linhasDoDia.length}</span> linhas conciliadas
+              </span>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${linhasDoDia.length ? Math.round((resolvidas / linhasDoDia.length) * 100) : 0}%` }} />
+              </div>
+            </div>
+          </>
+        )}
         {pending && <span className="ml-auto text-xs font-semibold text-muted-foreground">Trabalhando…</span>}
       </div>
 
       {/* Tudo conciliado, mas o saldo do dia não bate: dito na hora (o mês não fecharia). */}
-      {dia && atual?.estado === "pronto" && avisoDoSaldo(p.saldosDosDias, dia) && (
+      {!semODia && dia && atual?.estado === "pronto" && avisoDoSaldo(p.saldosDosDias, dia) && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlertTriangle className="h-5 w-5 text-amber-700" />
           <span className="flex-1">
@@ -194,7 +240,7 @@ export function ConciliacaoDiaADia(p: PropsDaFila) {
         </div>
       )}
 
-      {dia && atual?.estado === "pronto" && !avisoDoSaldo(p.saldosDosDias, dia) && (
+      {!semODia && dia && atual?.estado === "pronto" && !avisoDoSaldo(p.saldosDosDias, dia) && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <CheckCheck className="h-5 w-5 text-emerald-700" />
           <span className="flex-1">
@@ -203,7 +249,11 @@ export function ConciliacaoDiaADia(p: PropsDaFila) {
         </div>
       )}
 
-      <TabelaDeComposicoes p={p} dia={dia} itensDoSistema={doSistema} saldoBase={p.condicoes?.ate && typeof p.condicoes.saldo_banco === "number" ? { ate: p.condicoes.ate, saldo: p.condicoes.saldo_banco } : null} servidor={servidor} avisar={p.avisar} avisarOk={p.avisarOk} />
+      {/* A tabela continua montada enquanto o dia chega (ela guarda o que a
+          pessoa acertou e ainda não conciliou): só não aparece pela metade. */}
+      <div className={cn("space-y-4", semODia && "hidden")}>
+        <TabelaDeComposicoes p={p} dia={dia} itensDoSistema={doSistema} saldoBase={p.condicoes?.ate && typeof p.condicoes.saldo_banco === "number" ? { ate: p.condicoes.ate, saldo: p.condicoes.saldo_banco } : null} servidor={servidor} avisar={p.avisar} avisarOk={p.avisarOk} />
+      </div>
 
       {retirando && (
         <RetirarOExtrato
@@ -233,6 +283,28 @@ export function ConciliacaoDiaADia(p: PropsDaFila) {
 // Peças
 // ---------------------------------------------------------------------------
 
+
+/** O dia aberto ainda não veio do servidor (um dia por vez, 10/12/2026): o
+ *  aviso curto no lugar dos totais, ou a falha com o "Tentar de novo". */
+function AguardandoODia({ dia, erro, onTentar }: { dia: string | null; erro: boolean; onTentar: () => void }) {
+  const quais = dia ? `as linhas de ${ddmm(dia)}` : "as linhas de todos os dias em aberto";
+  if (erro)
+    return (
+      <span role="alert" className="inline-flex flex-1 flex-wrap items-center gap-2 text-sm text-red-900">
+        <AlertTriangle className="h-4 w-4 text-california-red" />
+        Não foi possível carregar {quais}.
+        <button type="button" onClick={onTentar} className="inline-flex h-8 items-center rounded-lg border border-border bg-white px-3 text-xs font-semibold text-foreground hover:bg-muted">
+          Tentar de novo
+        </button>
+      </span>
+    );
+  return (
+    <span role="status" className="inline-flex flex-1 items-center gap-2 text-sm text-muted-foreground">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      Carregando {quais}…
+    </span>
+  );
+}
 
 /** A linha dos meses (decisão 262): os meses fechados e o "Reabrir" do último,
  *  e cada mês em aberto com o que falta nele e o botão de fechar. */
