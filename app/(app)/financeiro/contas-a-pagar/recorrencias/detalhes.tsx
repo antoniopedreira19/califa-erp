@@ -4,7 +4,6 @@
 // pendência de documento e os títulos (gerados e previstos), cada um com o
 // status (o mesmo selo da lista) e o documento.
 import * as React from "react";
-import Link from "next/link";
 import { AlertTriangle, ChevronLeft, ChevronRight, Pause, Pencil, Play, Repeat, Square, Trash2, Upload } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formaPagamentoLabel } from "@/lib/types";
@@ -178,11 +177,14 @@ export function CabecalhoDosDetalhes({
 
 export function CorpoDosDetalhes({
   rec,
+  onAbrirTitulo,
   onAnexar,
   onLancar,
   onMudou,
 }: {
   rec: Recorrencia;
+  /** O título abre no próprio pop-up (10/12/2026), no lugar da página. */
+  onAbrirTitulo: (t: TituloDaRecorrencia) => void;
   onAnexar: (t: TituloDaRecorrencia) => void;
   onLancar: (t: TituloDaRecorrencia) => void;
   onMudou: () => void;
@@ -254,9 +256,9 @@ export function CorpoDosDetalhes({
                   <td className="px-3 py-2 font-mono text-xs">
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <Link prefetch={false} href={`/financeiro/contas-a-pagar/avulsa/${t.id}`} className="hover:text-california-red hover:underline">
+                        <button type="button" onClick={() => onAbrirTitulo(t)} className="hover:text-california-red hover:underline">
                           {t.codigo}
-                        </Link>
+                        </button>
                       </TooltipTrigger>
                       <TooltipContent>Abrir o título (baixa, anexos e histórico)</TooltipContent>
                     </Tooltip>

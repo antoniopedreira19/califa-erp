@@ -9875,3 +9875,9 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Ordem da barra:** Títulos a Pagar → Pedidos de Produção (PPs) → Pedidos de Desembolsos → Recorrências → People → Cartão. Antes, Títulos era a 5ª.
 - **Aba padrão não mudou:** sem `?tab=` na URL, a tela já abria em Títulos a Pagar desde 17/08/2026 (`contas-pagar-tabs.tsx`). O `?tab=` continua mandando (links diretos, F5, "← Voltar").
 - Só a ordem dos botões mudou: dados, contadores e consultas ficaram iguais.
+
+## ⚠️ Nota de 2026-12-10 — o título da recorrência abre no pop-up (decisão 305)
+
+- **Aba Recorrências:** o código do título (AV-…) na tabela do pop-up da recorrência deixou de levar à página `/avulsa/[id]`. O clique troca o conteúdo do pop-up pelo título, com "‹ Voltar à recorrência" no topo. Ações iguais às da página (Editar, Baixar, Excluir, Cancelar baixa); a lista ao fundo se atualiza sem perder filtros, página e rolagem. Excluir volta à recorrência.
+- **A página `/avulsa/[id]` continua** para Conciliação e Fechamento de benefícios do RH. Página e pop-up usam `avulsa/[id]/corpo-do-titulo.tsx` (desenho) e `avulsa/[id]/carregar-titulo.ts` (carga); o pop-up chama `recorrencias/actions-titulo.ts`.
+- Os botões de `acoes-client.tsx` ganharam `onFechou` (Editar, Baixar, Cancelar baixa) e `onExcluido` (Excluir), opcionais: sem eles, a página se comporta como antes.
