@@ -1060,7 +1060,7 @@ export function GerarPPDrawer({
   // A PP gerada não vai ao Comitê (o pedido nasce da PP a emitir): a
   // edição que passaria por ele fica barrada.
   const bloqueioLimite = editandoGerada && vaiAoComite
-    ? "Esta edição leva a PP acima do orçado do item sem a aprovação do Comitê (ou acima do valor que ele aprovou). Para solicitar a aprovação, cancele a PP e refaça-a como PP a emitir."
+    ? "Esta edição leva a PP acima do orçado do item sem passar por Aprovações (ou acima do valor aprovado). Para solicitar a aprovação, cancele a PP e refaça-a como PP a emitir."
     : null;
   const [pedindoComite, setPedindoComite] = React.useState(false);
 
@@ -2701,8 +2701,8 @@ export function GerarPPDrawer({
                 (travaDoCadastro ? `${travaDoCadastro} “Salvar” guarda a PP a emitir enquanto isso.` : null) ??
                 (vaiAoComite
                   ? pedidoNoComite?.status === "aprovado"
-                    ? "A PP ficou mais cara que o valor aprovado pelo Comitê: “Solicitar aprovação” salva a PP a emitir e a envia de novo."
-                    : "O realizado do item com esta PP passa do orçado: “Solicitar aprovação” salva a PP a emitir e a envia ao Comitê. Aprovada, ela fica liberada para gerar."
+                    ? "A PP ficou mais cara que o valor aprovado: “Solicitar aprovação” salva a PP a emitir e a envia de novo."
+                    : "O realizado do item com esta PP passa do orçado: “Solicitar aprovação” salva a PP a emitir e a envia para Aprovações. Aprovada, ela fica liberada para gerar."
                   : "“Salvar” guarda a PP a emitir para editar depois; “Gerar PP” salva e mostra a revisão antes de gerar. O envio ao financeiro é no painel do item.")}
             </p>
           </div>
@@ -2713,7 +2713,7 @@ export function GerarPPDrawer({
         <SolicitarAprovacaoDialog
           aberto={pedindoComite}
           titulo="Solicitar a aprovação da PP?"
-          descricao="O realizado do item com esta PP passa do orçado. A PP fica guardada; aprovada pelo Comitê, ela fica liberada para gerar."
+          descricao="O realizado do item com esta PP passa do orçado. A PP fica guardada; aprovada em Aprovações, ela fica liberada para gerar."
           linhas={linhasDoMotivoDaPP({
             item: itemDescricao,
             linhaVermelha,

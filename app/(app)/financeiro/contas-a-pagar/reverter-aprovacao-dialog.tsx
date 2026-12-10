@@ -17,7 +17,7 @@ import { reverterAprovacao, type DestinoDaReversao, type OrigemDaReversao } from
 const TEXTO: Record<OrigemDaReversao, { avaliacao: string; rejeitar: string; titulo: string }> = {
   pp: {
     avaliacao: "A PP volta para “Em avaliação” na aba Pedidos de Produção, para aprovar de novo ou rejeitar.",
-    rejeitar: "A PP volta para a produção como rejeitada, que cancela ou refaz. Se o reenvio piorar, passa pelo Comitê de novo, como hoje.",
+    rejeitar: "A PP volta para a produção como rejeitada, que cancela ou refaz. Se o reenvio piorar, passa por Aprovações de novo, como hoje.",
     titulo: "As parcelas saem de Títulos a Pagar.",
   },
   desembolso: {

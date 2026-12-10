@@ -625,7 +625,7 @@ export function FluxoAbertura({
           {etapa === "rascunho" && devolvidaPeloComite && pedidoDoComite && (
             <>
               <span className="text-xs text-muted-foreground">
-                <strong className="text-california-red">Devolvida pelo Comitê</strong> ·{" "}
+                <strong className="text-california-red">Devolvida por Aprovações</strong> ·{" "}
                 {pedidoDoComite.decididoPor}, {formatDataAsHoraBr(pedidoDoComite.decididoEm)}
               </span>
               <span className="text-xs text-muted-foreground">
@@ -658,7 +658,7 @@ export function FluxoAbertura({
               ) : vaiAoComite ? (
                 <span className="flex items-start gap-1.5 text-xs font-medium text-california-red">
                   <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
-                  Esta versão vai ao Comitê: {comite?.motivos.join(" e ")}.
+                  Esta versão vai para Aprovações: {comite?.motivos.join(" e ")}.
                 </span>
               ) : (
                 <span className="text-xs text-muted-foreground">
@@ -676,7 +676,7 @@ export function FluxoAbertura({
               <span className="text-xs text-muted-foreground">
                 <strong className="text-emerald-700">
                   Versão {versaoLabel} aprovada
-                  {pedidoDoComite?.status === "aprovado" && " pelo Comitê"}
+                  {pedidoDoComite?.status === "aprovado" && " por Aprovações"}
                 </strong>{" "}
                 {pedidoDoComite?.status === "aprovado" &&
                   `· ${pedidoDoComite.decididoPor}, ${formatDataAsHoraBr(pedidoDoComite.decididoEm)} `}
@@ -823,7 +823,7 @@ export function FluxoAbertura({
       <SolicitarAprovacaoDialog
         aberto={modal === "comite"}
         titulo={`Solicitar a aprovação da versão ${versaoLabel}?`}
-        descricao="Só o Comitê aprova esta versão. Enquanto ele decide, a versão fica travada."
+        descricao="Esta versão só é aprovada em Aprovações. Enquanto decidem, a versão fica travada."
         linhas={linhasDoMotivoDaVersao({
           pegaResultado: comite?.pegaResultado === true,
           resultadoGeral,
@@ -840,10 +840,10 @@ export function FluxoAbertura({
       <ConfirmDialog
         open={modal === "cancelar_comite"}
         onOpenChange={(o) => !o && setModal(null)}
-        title="Cancelar o envio ao Comitê?"
+        title="Cancelar o envio para aprovação?"
         description={
           <>
-            A versão sai da caixa do Comitê e volta a ser editável. Para aprovar, será preciso
+            A versão sai da caixa de Aprovações e volta a ser editável. Para aprovar, será preciso
             solicitar a aprovação de novo.
             {erroGeral && <span className="mt-3 block text-xs text-california-red">{erroGeral}</span>}
           </>

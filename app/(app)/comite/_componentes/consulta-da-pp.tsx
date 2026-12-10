@@ -124,10 +124,10 @@ export function ConsultaDaPP({
           }}
         >
           <DialogHeader className="border-b border-border px-6 pb-4 pt-6">
-            <DialogTitle>PP para o Comitê · {item.nome}</DialogTitle>
+            <DialogTitle>PP em Aprovações · {item.nome}</DialogTitle>
             <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
               <Lock className="h-3 w-3" />
-              Apenas leitura — enviada ao Comitê por {enviadoPor} em {formatDataAsHoraBr(enviadoEm)}
+              Apenas leitura — enviada por {enviadoPor} em {formatDataAsHoraBr(enviadoEm)}
             </p>
           </DialogHeader>
 

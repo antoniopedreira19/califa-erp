@@ -543,20 +543,20 @@ export function ModuloComite({
     <div className="space-y-6">
       <div className="mb-6 space-y-4">
         <div className="min-w-0 flex-1">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-california-red">Comitê</p>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-california-red">Aprovações</p>
           <div className="flex items-center gap-3">
             <div className="shrink-0 rounded-lg bg-california-red/10 p-2">
               <Gavel className="h-5 w-5 text-california-red" />
             </div>
-            <h1 className="text-3xl font-bold tracking-tight">Comitê de Aprovações</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Aprovações</h1>
           </div>
           <p className="mt-2 max-w-2xl text-pretty text-sm text-muted-foreground">
-            Aberturas de job e PPs que precisam da aprovação do Comitê, e as regras que decidem o que vem para cá.
+            Aberturas de job e PPs que precisam de aprovação, e as regras que decidem o que vem para cá.
           </p>
         </div>
       </div>
 
-      <div role="tablist" aria-label="Seções do Comitê" className="flex items-center gap-1 border-b border-border">
+      <div role="tablist" aria-label="Seções de Aprovações" className="flex items-center gap-1 border-b border-border">
         <AbaLink aba="jobs" ativa={aba === "jobs"} contador={pend(jobs)}>
           Aberturas de job
         </AbaLink>

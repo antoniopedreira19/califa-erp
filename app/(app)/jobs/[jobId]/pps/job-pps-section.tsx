@@ -230,7 +230,7 @@ interface LinhaPP {
 
 const CHIPS: Array<{ key: Filtro; label: string }> = [
   { key: "todas", label: "Todas" },
-  { key: "comite", label: "Comitê" },
+  { key: "comite", label: "Aprovações" },
   { key: "gerada", label: "Gerada" },
   // Decisão 242 (revisão de 15/11/2026): a Gerada que o produtor deixou
   // pronta — documentos conferidos no pop-up do envio, falta só o GP
@@ -406,9 +406,9 @@ function linhaDaPPNoComite(c: PPNoComite): PedidoCompraNaLista {
 }
 
 const ROTULO_DO_COMITE: Record<PedidoDoComite["status"], string> = {
-  pendente: "Em avaliação no Comitê",
-  devolvido: "Devolvida pelo Comitê",
-  aprovado: "Aprovada pelo Comitê",
+  pendente: "Em Aprovações",
+  devolvido: "Devolvida por Aprovações",
+  aprovado: "Aprovada por Aprovações",
   cancelado: "Envio cancelado",
 };
 
@@ -947,7 +947,7 @@ export function JobPPsSection({
     const res = await solicitarAprovacaoDaPP(pedindoComite.aEmitir.id, motivo);
     if (!res.ok) return res.message;
     setPedindoComite(null);
-    setToast("Aprovação da PP solicitada ao Comitê.");
+    setToast("Aprovação da PP solicitada.");
     router.refresh();
     return null;
   }
@@ -2144,7 +2144,7 @@ export function JobPPsSection({
       <SolicitarAprovacaoDialog
         aberto={pedindoComite !== null}
         titulo="Solicitar a aprovação da PP?"
-        descricao="O realizado do item com esta PP passa do orçado. Aprovada pelo Comitê, ela fica liberada para gerar."
+        descricao="O realizado do item com esta PP passa do orçado. Aprovada em Aprovações, ela fica liberada para gerar."
         linhas={(() => {
           if (!pedindoComite) return [];
           const it = edicaoDaPP?.itens[pedindoComite.aEmitir.item_realizado_id];

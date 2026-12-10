@@ -274,13 +274,13 @@ export function Configuracoes({
         />
         <Regra
           titulo="PPs em linhas vermelhas"
-          descricao="A linha criada pela errata nasce com orçado zero, então toda PP nela passa do orçado. Ligada, a PP vem sempre para o Comitê; desligada, quem gera a PP segue sem o Comitê."
+          descricao="A linha criada pela errata nasce com orçado zero, então toda PP nela passa do orçado. Ligada, a PP vem sempre para Aprovações; desligada, quem gera a PP segue sem passar por Aprovações."
           ligada={c.linhasVermelhas}
           onLigar={(v) => set("linhasVermelhas", v)}
         />
         <Regra
           titulo="Tolerância para excesso pequeno"
-          descricao="Abaixo dos dois limites, quem gera a PP segue sem o Comitê."
+          descricao="Abaixo dos dois limites, quem gera a PP segue sem passar por Aprovações."
           ligada={c.toleranciaLigada}
           onLigar={(v) => set("toleranciaLigada", v)}
         >
@@ -323,7 +323,7 @@ export function Configuracoes({
                 onChange={setNovoMembro}
                 placeholder="Escolha um usuário"
                 buscaPlaceholder="Buscar usuário"
-                ariaLabel="Usuário para o Comitê"
+                ariaLabel="Usuário para Aprovações"
                 className="h-9"
               />
             </div>
@@ -361,7 +361,7 @@ export function Configuracoes({
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      aria-label={`Tirar ${m.nome} do Comitê`}
+                      aria-label={`Tirar ${m.nome} de Aprovações`}
                       disabled={listaDeMembros.length === 1 && salvo.membros.length > 0}
                       onClick={() => set("membros", c.membros.filter((x) => x !== m.id))}
                       className="inline-flex items-center justify-center rounded-lg border border-border bg-white p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
@@ -371,8 +371,8 @@ export function Configuracoes({
                   </TooltipTrigger>
                   <TooltipContent>
                     {listaDeMembros.length === 1 && salvo.membros.length > 0
-                      ? "O Comitê precisa de ao menos um membro"
-                      : "Tirar do Comitê"}
+                      ? "Aprovações precisa de ao menos um membro"
+                      : "Tirar de Aprovações"}
                   </TooltipContent>
                 </Tooltip>
               </li>
@@ -382,7 +382,7 @@ export function Configuracoes({
         <div className="border-t border-border/70" />
         <Regra
           titulo="O administrador também aprova direto na tela"
-          descricao="Como hoje: o administrador aprova a versão ou gera a PP sem passar pelo Comitê. Desligada, tudo passa por aqui."
+          descricao="Como hoje: o administrador aprova a versão ou gera a PP sem passar por Aprovações. Desligada, tudo passa por aqui."
           ligada={c.adminDireto}
           onLigar={(v) => set("adminDireto", v)}
         />
@@ -408,7 +408,7 @@ export function Configuracoes({
           ) : ultimaAlteracao ? (
             `Última alteração: ${ultimaAlteracao.por ?? "—"}, ${formatDataAsHoraBr(ultimaAlteracao.em)}.`
           ) : (
-            "Regras padrão: as mesmas de antes do Comitê."
+            "Regras padrão: as mesmas de antes de Aprovações."
           )}
         </p>
         <div className="flex items-center gap-2">

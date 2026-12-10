@@ -455,7 +455,7 @@ export function PainelPPsItem({
         setErro(res.message);
         return;
       }
-      onMensagem?.("Envio ao Comitê cancelado.");
+      onMensagem?.("Envio para aprovação cancelado.");
       router.refresh();
     });
   }
@@ -464,7 +464,7 @@ export function PainelPPsItem({
     const res = await solicitarAprovacaoDaPP(pedindoComite.id, motivo);
     if (!res.ok) return res.message;
     setPedindoComite(null);
-    onMensagem?.("Aprovação da PP solicitada ao Comitê.");
+    onMensagem?.("Aprovação da PP solicitada.");
     router.refresh();
     return null;
   }
@@ -1537,7 +1537,7 @@ export function PainelPPsItem({
         <SolicitarAprovacaoDialog
           aberto={pedindoComite !== null}
           titulo="Solicitar a aprovação da PP?"
-          descricao="O realizado do item com esta PP passa do orçado. Aprovada pelo Comitê, ela fica liberada para gerar."
+          descricao="O realizado do item com esta PP passa do orçado. Aprovada em Aprovações, ela fica liberada para gerar."
           linhas={
             pedindoComite
               ? linhasDoMotivoDaPP({

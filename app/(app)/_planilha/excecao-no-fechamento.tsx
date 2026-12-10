@@ -161,7 +161,7 @@ export function ExcecaoDialog({
           <DialogDescription className="text-[13.5px] leading-relaxed">
             Vale só para esta versão. O padrão do sistema não muda, e o financeiro é avisado na
             abertura do job.
-            {vaiAoComite && " Com a exceção, a aprovação da versão passa pelo Comitê de Aprovações."}
+            {vaiAoComite && " Com a exceção, a aprovação da versão passa por Aprovações."}
           </DialogDescription>
         </DialogHeader>
 

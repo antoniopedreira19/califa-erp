@@ -60,7 +60,7 @@ const links: NavLink[] = [
   },
   {
     href: "/comite",
-    label: "Comitê de Aprovações",
+    label: "Aprovações",
     icon: Gavel,
     soDoComite: true,
   },

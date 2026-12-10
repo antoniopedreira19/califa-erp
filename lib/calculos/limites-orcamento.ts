@@ -159,7 +159,7 @@ export function bloqueioGeracaoPPPeloComite(args: {
   if (aprovaDiretoSemComite(args.papel, args.regras)) return null;
   if (!ppPassaDoOrcadoNoComite(args.regras, args.realizadoComAPP, args.orcado, args.linhaVermelha)) return null;
   if (ppCobertaPeloComite(args.valorAprovado, args.valor)) return null;
-  return "Esta PP precisa da aprovação do Comitê de Aprovações: o realizado acumulado do item ultrapassa o orçado. Salve a PP a emitir e solicite a aprovação.";
+  return "Esta PP precisa passar por Aprovações: o realizado acumulado do item ultrapassa o orçado. Salve a PP a emitir e solicite a aprovação.";
 }
 
 /**

@@ -188,7 +188,7 @@ export function BarraDeDecisaoDoComite({
           {pendente ? (
             <span className="flex items-start gap-1.5 truncate text-xs font-medium text-california-red">
               <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
-              Veio para o Comitê porque {motivoDaRegra}.
+              Veio para Aprovações porque {motivoDaRegra}.
             </span>
           ) : (
             <span className="truncate text-xs text-muted-foreground">

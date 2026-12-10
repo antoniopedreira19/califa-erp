@@ -95,7 +95,7 @@ test("PP que leva o acumulado acima do orçado vai ao Comitê, sem duplicar a ge
     assert.equal(pp({ papel, realizadoComAPP: realizado }) === null, papel === "administrador");
   }
   assert.equal(pp({ realizadoComAPP: 100 }), null);
-  assert.match(pp({})!, /Comitê de Aprovações/);
+  assert.match(pp({})!, /Aprovações/);
   assert.ok(pp({ papel: "administrador", regras: com({ adminDireto: false }) }));
   assert.equal(pp({ regras: com({ ppLigado: false }) }), null);
 });

@@ -810,7 +810,7 @@ export default async function OrcamentoDetailPage({
     versaoAguardandoComite(comiteDaVersao) || Boolean(comiteDaVersao?.outraVersaoPendente);
   const podeCriarVersaoAgora = podeCriarVersao && !comiteTravaVersoes;
   const motivoBloqueioAgora = comiteTravaVersoes
-    ? "Há uma versão aguardando aprovação do Comitê."
+    ? "Há uma versão aguardando aprovação."
     : motivoBloqueio;
 
   if (ppsRes.error) console.error("[versao.pps_do_job]", (ppsRes.error as any).message);
@@ -1721,7 +1721,7 @@ function VersaoSelecionada({
               arquivado
                 ? "Orçamento arquivado não pode ser editado."
                 : aguardandoComite
-                  ? "A versão está aguardando aprovação do Comitê."
+                  ? "A versão está aguardando aprovação."
                   : "Versão aprovada não pode ser editada."
             }
             internacional={
@@ -2016,7 +2016,7 @@ function VersaoSelecionada({
               <span className="font-mono font-semibold text-foreground">{formatCurrency(valorDoJob, versao.moeda)}</span>
             </>
           }
-          motivoDaRegra={comite?.motivos.join(" e ") || "a versão esbarrou numa regra do Comitê"}
+          motivoDaRegra={comite?.motivos.join(" e ") || "a versão esbarrou numa regra de Aprovações"}
           linhas={linhasDoMotivoDaVersao({
             pegaResultado: comite?.pegaResultado === true,
             resultadoGeral,

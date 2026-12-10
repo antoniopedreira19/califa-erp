@@ -120,7 +120,7 @@ export async function aprovarPedidoDoComite(pedidoId: string, comentario = ""): 
   const tenantId = session.activeTenant.id;
   if (!(await podeDecidir(supabase, tenantId))) {
     await negar(session, "comite.aprovar", pedidoId);
-    return { ok: false, message: "Só um membro do Comitê de Aprovações decide este pedido." };
+    return { ok: false, message: "Só um membro de Aprovações decide este pedido." };
   }
   const pedido = await carregarPedido(supabase, tenantId, pedidoId);
   if (!pedido) return { ok: false, message: "Pedido não encontrado." };
@@ -176,7 +176,7 @@ export async function devolverPedidoDoComite(pedidoId: string, comentario: strin
   if (texto.length > 2000) return { ok: false, message: "O motivo passou de 2.000 caracteres." };
   if (!(await podeDecidir(supabase, tenantId))) {
     await negar(session, "comite.devolver", pedidoId);
-    return { ok: false, message: "Só um membro do Comitê de Aprovações decide este pedido." };
+    return { ok: false, message: "Só um membro de Aprovações decide este pedido." };
   }
   const pedido = await carregarPedido(supabase, tenantId, pedidoId);
   if (!pedido) return { ok: false, message: "Pedido não encontrado." };
@@ -216,7 +216,7 @@ export async function salvarRegrasDoComite(regras: RegrasDoComite): Promise<Resu
   const tenantId = session.activeTenant.id;
   if (!(await podeDecidir(supabase, tenantId))) {
     await negar(session, "comite.regras", null);
-    return { ok: false, message: "Só os membros do Comitê alteram as regras." };
+    return { ok: false, message: "Só os membros de Aprovações alteram as regras." };
   }
   if (!numeroValido(regras.resultadoMinimo, 0, 100)) {
     return { ok: false, message: "O resultado mínimo precisa ficar entre 0% e 100%." };
@@ -265,7 +265,7 @@ export async function adicionarMembroDoComite(userId: string): Promise<Result> {
   const tenantId = session.activeTenant.id;
   if (!(await podeDecidir(supabase, tenantId))) {
     await negar(session, "comite.membros", null);
-    return { ok: false, message: "Só os membros do Comitê alteram a lista de membros." };
+    return { ok: false, message: "Só os membros de Aprovações alteram a lista de membros." };
   }
   // Só quem é do tenant, ativo e não freelancer (a mesma régua de
   // `is_comite_membro`). A lista vem da RPC: a RLS de `tenant_members` só
@@ -301,14 +301,14 @@ export async function removerMembroDoComite(userId: string): Promise<Result> {
   const tenantId = session.activeTenant.id;
   if (!(await podeDecidir(supabase, tenantId))) {
     await negar(session, "comite.membros", null);
-    return { ok: false, message: "Só os membros do Comitê alteram a lista de membros." };
+    return { ok: false, message: "Só os membros de Aprovações alteram a lista de membros." };
   }
   const { count } = await supabase
     .from("comite_membros")
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantId);
   if ((count ?? 0) <= 1) {
-    return { ok: false, message: "O Comitê precisa de ao menos um membro." };
+    return { ok: false, message: "Aprovações precisa de ao menos um membro." };
   }
   const { error } = await supabase
     .from("comite_membros")

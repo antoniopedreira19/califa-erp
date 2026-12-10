@@ -2026,7 +2026,7 @@ export async function aprovarVersaoPeloComite(
       entidadeId: pedidoId,
       metadata: { acao_tentada: "comite.aprovar", motivo: "fora_do_comite" },
     });
-    return { ok: false, message: "Só um membro do Comitê de Aprovações decide este pedido." };
+    return { ok: false, message: "Só um membro de Aprovações decide este pedido." };
   }
   const { data: pedido } = await supabase
     .from("comite_pedidos")
@@ -2102,7 +2102,7 @@ export async function solicitarAprovacaoDaVersao(
   const { data: situacao } = await supabase.rpc("comite_situacao_da_versao", { p_versao_id: versaoId });
   const s = situacao as { regra?: boolean; direto?: boolean; coberta?: boolean } | null;
   if (!s?.regra || s.direto || s.coberta) {
-    return { ok: false, message: "Esta versão não precisa do Comitê. Recarregue a página e aprove direto." };
+    return { ok: false, message: "Esta versão não precisa passar por Aprovações. Recarregue a página e aprove direto." };
   }
 
   const conferencia = await aprovarVersaoInterna(session, versaoId, "conferir");
@@ -2126,7 +2126,7 @@ export async function solicitarAprovacaoDaVersao(
     return {
       ok: false,
       message: error?.code === "23505"
-        ? "Já há uma versão deste orçamento aguardando o Comitê."
+        ? "Já há uma versão deste orçamento em Aprovações."
         : "Não foi possível solicitar a aprovação.",
     };
   }
@@ -2363,7 +2363,7 @@ async function aprovarVersaoInterna(
     if ((pendenteRes.count ?? 0) > 0) {
       return {
         ok: false,
-        message: "Há uma versão deste orçamento aguardando aprovação do Comitê. Cancele o envio para aprovar outra.",
+        message: "Há uma versão deste orçamento aguardando aprovação. Cancele o envio para aprovar outra.",
       };
     }
     const s = situacaoRes.data as {
@@ -2394,7 +2394,7 @@ async function aprovarVersaoInterna(
       });
       return {
         ok: false,
-        message: `Esta versão precisa da aprovação do Comitê de Aprovações: ${motivos.join(" e ")}. Solicite a aprovação.`,
+        message: `Esta versão precisa passar por Aprovações: ${motivos.join(" e ")}. Solicite a aprovação.`,
       };
     }
   }
@@ -2456,7 +2456,7 @@ async function aprovarVersaoInterna(
     // conferência acima e este UPDATE.
     return {
       ok: false,
-      message: /save|Comitê de Aprovações/i.test(errUpdVer.message)
+      message: /save|Aprovações/i.test(errUpdVer.message)
         ? errUpdVer.message
         : "Não foi possível aprovar a versão.",
     };

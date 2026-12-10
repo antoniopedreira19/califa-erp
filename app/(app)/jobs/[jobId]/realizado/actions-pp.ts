@@ -4152,7 +4152,7 @@ export async function salvarPPAEmitir(
 
   // Aguardando o Comitê (decisão 223): ele decide sobre a PP que viu.
   if (await ppAguardandoComite(supabase, tenantId, id)) {
-    return { ok: false, message: "A PP está aguardando aprovação do Comitê. Cancele o envio para editar." };
+    return { ok: false, message: "A PP está aguardando aprovação. Cancele o envio para editar." };
   }
 
   const comSave = await barrarPPEmLinhaComSave(supabase, tenantId, item);
@@ -4396,7 +4396,7 @@ export async function excluirPPAEmitir(id: string): Promise<Result> {
   if (linha.pp_id) return { ok: false, message: "Esta PP a emitir já virou PP. Recarregue a página." };
   if (linha.excluida_em) return { ok: true };
   if (await ppAguardandoComite(supabase, tenantId, id)) {
-    return { ok: false, message: "A PP está aguardando aprovação do Comitê. Cancele o envio antes de excluir." };
+    return { ok: false, message: "A PP está aguardando aprovação. Cancele o envio antes de excluir." };
   }
 
   const gate = await checarGatesRealizado(linha.item_realizado_id);
@@ -4473,7 +4473,7 @@ export async function solicitarAprovacaoDaPP(aEmitirId: string, motivo: string):
     valorAprovado,
   });
   if (!precisa) {
-    return { ok: false, message: "Esta PP não precisa do Comitê. Recarregue a página e gere a PP." };
+    return { ok: false, message: "Esta PP não precisa passar por Aprovações. Recarregue a página e gere a PP." };
   }
 
   const { data: pedido, error } = await supabase
@@ -4496,7 +4496,7 @@ export async function solicitarAprovacaoDaPP(aEmitirId: string, motivo: string):
     return {
       ok: false,
       message: error?.code === "23505"
-        ? "Esta PP já está aguardando o Comitê."
+        ? "Esta PP já está em Aprovações."
         : "Não foi possível solicitar a aprovação.",
     };
   }
@@ -4606,7 +4606,7 @@ export async function gerarPPDaPPAEmitir(id: string): Promise<Result<{ codigo: s
   if (!linha) return { ok: false, message: "PP a emitir não encontrada." };
   if (linha.excluida_em) return { ok: false, message: "Esta PP a emitir foi excluída. Recarregue a página." };
   if (!linha.pp_id && (await ppAguardandoComite(supabase, tenantId, id))) {
-    return { ok: false, message: "A PP está aguardando aprovação do Comitê." };
+    return { ok: false, message: "A PP está aguardando aprovação." };
   }
   if (linha.pp_id) {
     const { data: pp } = await supabase
@@ -5486,7 +5486,7 @@ async function editarPPGeradaImpl(
     valor,
     valorAprovado,
   })
-    ? "Esta edição leva a PP acima do orçado do item sem a aprovação do Comitê de Aprovações (ou acima do valor que ele aprovou). Para solicitar a aprovação, cancele a PP e refaça-a como PP a emitir."
+    ? "Esta edição leva a PP acima do orçado do item sem passar por Aprovações (ou acima do valor aprovado). Para solicitar a aprovação, cancele a PP e refaça-a como PP a emitir."
     : null;
   if (bloqueioOrcado) {
     await logAuditEvent({
