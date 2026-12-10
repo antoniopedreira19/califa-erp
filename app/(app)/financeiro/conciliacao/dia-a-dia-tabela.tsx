@@ -967,7 +967,14 @@ function CelulaDoSaldo({ id, rowSpan, apagada }: { id: string; rowSpan?: number;
 
 type Filtro = "todas" | "conferir" | "sem" | "pronto" | "conciliadas" | "confirmar" | "escolher" | "ajustar" | "lancar" | "pendentes" | "completar" | "aconciliar";
 
-export function TabelaDeComposicoes({
+/**
+ * Memorizada (10/12/2026, caso 15 de docs/PERFORMANCE.md): só redesenha
+ * quando o que ela recebe muda (os dados, o dia, o "ocupado" adiado), e não a
+ * cada desenho de quem a contém.
+ */
+export const TabelaDeComposicoes = React.memo(TabelaDeComposicoesSemMemo);
+
+function TabelaDeComposicoesSemMemo({
   totais = null,
   p,
   dia,

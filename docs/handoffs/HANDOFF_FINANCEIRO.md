@@ -9925,3 +9925,10 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Como:** `lib/releitura.ts` (o `revalidarCaminho`, um `revalidatePath` que respeita a tela que relê sozinha) passou a ser usado por oito módulos de ações: `contas-a-pagar/actions-titulos.ts` e `actions-avulsas.ts`, `contas-a-receber/actions.ts`, `actions-recebimento-avulso.ts` e `actions-recebimento-antes-nf.ts`, `actions-baixa-registrada.ts`, `fiscal/impostos/actions.ts` e `mutuos/actions.ts`. **Para as outras telas, essas ações revalidam como sempre.** Só a Conciliação automática avisa que relê sozinha: pelas ações de `conciliacao/actions-sem-releitura.ts` e pelo cookie `conc_sem_releitura`, gravado enquanto um diálogo de outro módulo está aberto na aba.
 - **Conferido no Sandbox:** "Lançar avulso" pela linha (1 ação + 1 releitura, antes 3 páginas). Os outros diálogos usam o mesmo mecanismo e não foram exercitados no navegador. Ficou no Sandbox o título de teste AV-00021 (Conta Teste, 17/10, R$ 100,40, em aberto).
 - Ver `docs/PERFORMANCE.md`, case study 14.
+
+## ⚠️ Nota de 2026-12-10 — abrir diálogo e mostrar aviso não redesenham mais a tabela da Conciliação automática
+
+- **O que acontecia:** qualquer mudança na aba (abrir ou fechar um diálogo, um aviso aparecer ou sumir) redesenhava a tabela inteira do dia. No dia de 234 pendentes, 2 s de tela travada por vez.
+- **Agora:** a tabela só redesenha quando um dado dela muda. No dia de 482 linhas, o diálogo abre em 0,19 s (servidor local). **Na tela, nada muda.**
+- **Junto:** a aba não começa outra ação enquanto uma está em curso, mesmo que o clique chegue antes de os botões desligarem.
+- **Ainda redesenham todas as linhas:** o "Trabalhando…" de cada ação e as mudanças da própria tabela (escolher lançamento, abrir linha, filtrar). Ver `docs/PERFORMANCE.md`, case study 15.

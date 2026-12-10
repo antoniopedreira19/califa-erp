@@ -474,6 +474,25 @@ Os 2,1 s que sobram no dia de 234 pendentes são o navegador criando as 482 linh
 - Ação chamada por dentro de componente compartilhado não se embrulha por quem o usa: o sinal tem de ir no pedido. Cookie com `path` da página e vida curta, gravado só enquanto o diálogo está aberto, e conferido com o `referer`, para um cookie esquecido não calar a revalidação de outra tela.
 - Diálogo que relê por conta própria + tela que relê quando ele fecha = duas leituras. Um dos dois.
 
+### 15. Conciliação automática: a tabela redesenhava inteira a cada mudança da aba (dez/2026)
+
+**Sintoma:** no dia de 234 linhas pendentes (482 linhas na tabela), abrir um diálogo pela linha levava **2,0 s** na produção, com um quadro travado de 1.983 ms; no dia de 63 linhas, 0,4 s. O mesmo valia para fechar o diálogo e para cada aviso que aparecia ou sumia (o aviso some sozinho 7 s depois de cada ação: mais uma travada).
+
+**Diagnóstico:** a `AbaBanco` guarda o estado dos diálogos e dos avisos, e qualquer mudança nela redesenhava a `ConciliacaoDiaADia` e a `TabelaDeComposicoes` inteiras. Nada da tabela tinha mudado, mas o que a aba passava nascia novo a cada desenho: o `contexto`, as `acoes`, os `avisos`, o botão de importar e várias funções.
+
+**Fix (sem mudar a tela):**
+- `aba-banco.tsx`: o que vai para a tela do dia tem identidade estável. `contexto` e `avisos` em `useMemo`; as ações e as funções por `useFuncaoEstavel`/`useAcoesEstaveis` (a mesma função a vida toda, que chama sempre a versão mais nova).
+- `dia-a-dia.tsx` e `dia-a-dia-tabela.tsx`: `ConciliacaoDiaADia` e `TabelaDeComposicoes` em `React.memo`; as props que a tela monta para a tabela (`p`, `saldoBase`) em `useMemo`.
+- `aba-banco.tsx`: `executar`, `rodar` e `emSerie` não começam outra ação com a aba ocupada (antes só os botões desligados seguravam isso).
+
+**Conferência:** HTML da tabela idêntico antes × depois em três telas com dados reais; no Sandbox, desfazer e conciliar com o "Trabalhando…" e os botões desligados no clique, um segundo clique durante a ação ignorado, e o estado final certo. No dia de 482 linhas, pelo servidor local (modo de desenvolvimento, mais lento que a produção): o diálogo abre em **0,19 s** e fecha em 0,3 s, sem quadro travado. 1.495 testes.
+
+**O que não entrou:** o "ocupado" (cada ação liga e desliga os botões de todas as linhas) e as mudanças da própria tabela (escolher um lançamento, abrir uma linha, filtrar) ainda redesenham todas as linhas: ~2 s no dia cheio. Resolver pede que cada linha só redesenhe quando ela mudar, o que é mexer na estrutura da tabela.
+
+**Aprendizado:**
+- `React.memo` só vale com props estáveis: objeto, função ou JSX criado no desenho do pai derruba a memorização em silêncio. Para função chamada por gesto, uma referência fixa que chama a versão mais nova.
+- **`useDeferredValue` não serve para adiar o "ocupado" de um `useTransition` com ação assíncrona:** o React segura as atualizações adiadas até a ação terminar, e os botões nunca chegavam a aparecer desligados. Testado e descartado.
+
 ---
 
 ## Anti-padrões proibidos
