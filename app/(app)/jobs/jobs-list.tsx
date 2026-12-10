@@ -550,7 +550,7 @@ export function JobsList({
             <Select value={anoFiltro} onValueChange={setAnoFiltro}>
               <SelectTrigger
                 className={cn(
-                  "h-9 w-[110px] px-2.5 text-[13px]",
+                  "h-9 w-[160px] whitespace-nowrap px-2.5 text-[13px]",
                   anoFiltro !== "todos" && "border-california-red",
                 )}
               >
@@ -561,7 +561,7 @@ export function JobsList({
                 avoidCollisions={false}
                 className="w-[--radix-select-trigger-width]"
               >
-                <SelectItem value="todos">Todos</SelectItem>
+                <SelectItem value="todos">Todos os anos</SelectItem>
                 {anosOpcoes.map((ano) => (
                   <SelectItem key={ano} value={String(ano)}>
                     {ano}
@@ -573,7 +573,7 @@ export function JobsList({
           <Select value={trimestreFiltro} onValueChange={setTrimestreFiltro}>
             <SelectTrigger
               className={cn(
-                "h-9 w-[100px] px-2.5 text-[13px]",
+                "h-9 w-[200px] whitespace-nowrap px-2.5 text-[13px]",
                 trimestreFiltro !== "todos" && "border-california-red",
               )}
             >
@@ -584,7 +584,7 @@ export function JobsList({
               avoidCollisions={false}
               className="w-[--radix-select-trigger-width]"
             >
-              <SelectItem value="todos">Todos</SelectItem>
+              <SelectItem value="todos">Todos os trimestres</SelectItem>
               <SelectItem value="1">T1</SelectItem>
               <SelectItem value="2">T2</SelectItem>
               <SelectItem value="3">T3</SelectItem>
