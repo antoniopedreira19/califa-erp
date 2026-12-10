@@ -9,7 +9,9 @@ import { useChatPPs } from "./chat/chat-pps-provider";
 import type { TabKey } from "./contas-pagar-tab-url";
 
 /**
- * Cinco abas (25/08/2026, simplificação).
+ * Cinco abas (25/08/2026, simplificação). Ordem na barra desde
+ * 10/12/2026: Títulos a Pagar primeiro, depois PPs, Desembolsos,
+ * Recorrências, People e Cartão.
  *
  * - PPs: pedidos de produção (aprovação/rejeição).
  * - Pedidos de Desembolsos: desembolsos diretos (aprovação/rejeição/cancelamento).
@@ -118,6 +120,15 @@ export function ContasPagarTabs({
         aria-label="Seções de contas a pagar"
         className="flex items-center gap-1 border-b border-border"
       >
+        {/* Títulos a Pagar vem primeiro: é a aba que abre por padrão e a
+            rotina diária do financeiro (10/12/2026). */}
+        <TabButton
+          active={tab === "titulos"}
+          onClick={() => setTab("titulos")}
+          count={titulosAPagarCount}
+        >
+          Títulos a Pagar
+        </TabButton>
         <TabButton
           active={tab === "pps"}
           onClick={() => setTab("pps")}
@@ -146,13 +157,6 @@ export function ContasPagarTabs({
           count={folhasPendentesCount}
         >
           People
-        </TabButton>
-        <TabButton
-          active={tab === "titulos"}
-          onClick={() => setTab("titulos")}
-          count={titulosAPagarCount}
-        >
-          Títulos a Pagar
         </TabButton>
         <TabButton
           active={tab === "cartao"}
