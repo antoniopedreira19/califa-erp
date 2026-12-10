@@ -487,11 +487,45 @@ Os 2,1 s que sobram no dia de 234 pendentes são o navegador criando as 482 linh
 
 **Conferência:** HTML da tabela idêntico antes × depois em três telas com dados reais; no Sandbox, desfazer e conciliar com o "Trabalhando…" e os botões desligados no clique, um segundo clique durante a ação ignorado, e o estado final certo. No dia de 482 linhas, pelo servidor local (modo de desenvolvimento, mais lento que a produção): o diálogo abre em **0,19 s** e fecha em 0,3 s, sem quadro travado. 1.495 testes.
 
-**O que não entrou:** o "ocupado" (cada ação liga e desliga os botões de todas as linhas) e as mudanças da própria tabela (escolher um lançamento, abrir uma linha, filtrar) ainda redesenham todas as linhas: ~2 s no dia cheio. Resolver pede que cada linha só redesenhe quando ela mudar, o que é mexer na estrutura da tabela.
+**O que não entrou:** o "ocupado" (cada ação liga e desliga os botões de todas as linhas) e as mudanças da própria tabela (escolher um lançamento, abrir uma linha, filtrar) ainda redesenhavam todas as linhas (resolvido no case study 16; medido, eram 0,5 a 0,9 s por gesto no servidor local, e não os ~2 s estimados aqui).
 
 **Aprendizado:**
 - `React.memo` só vale com props estáveis: objeto, função ou JSX criado no desenho do pai derruba a memorização em silêncio. Para função chamada por gesto, uma referência fixa que chama a versão mais nova.
 - **`useDeferredValue` não serve para adiar o "ocupado" de um `useTransition` com ação assíncrona:** o React segura as atualizações adiadas até a ação terminar, e os botões nunca chegavam a aparecer desligados. Testado e descartado.
+
+### 16. Conciliação automática: cada linha só redesenha quando ela muda (dez/2026)
+
+**Sintoma:** no dia de 234 linhas pendentes e 261 só no sistema (495 a 505 linhas na tabela), todo gesto DENTRO da tabela redesenhava todas as linhas: abrir ou fechar uma linha, **0,5 a 0,9 s**; trocar o filtro, 0,6 a 0,95 s; escolher um lançamento, o mesmo, duas vezes (a escolha e o "Acertos salvos às…"). Cada ação redesenhava tudo duas vezes (ao ligar o "ocupado" e quando os dados chegavam). E abrir a lista de lançamentos de uma linha redesenhava o campo "Adicionar lançamento" de TODAS as linhas (470 desenhos, 0,57 s). Medido no servidor local.
+
+**Diagnóstico:** as três linhas (`LinhaDoBanco`, `LinhaSoNoSistema`, `LinhaConciliada`) recebiam, a cada desenho da tabela, coisas novas sem nada ter mudado nelas: uma dúzia de funções criadas no `.map`, a composição (`Comp`) remontada a cada acerto de qualquer linha, o mapa do que está em outra linha, a lista das pendentes e o `p` com o "ocupado" dentro. E o "um pop-up por vez" avisava todos os campos, abertos ou não.
+
+**Fix (sem mudar a tela), tudo em `dia-a-dia-tabela.tsx`:**
+- As três linhas em `React.memo`.
+- **Operações:** as linhas recebem UM objeto (`ops`, o mesmo a vida toda); cada operação recebe a composição da linha e chama a função de agora da tabela (guardada num `ref` a cada desenho). Função velha não serve: `escolher` precisa ver o que está em outra linha AGORA.
+- **Composição:** a `Comp` que sai igual à do desenho anterior continua sendo o mesmo objeto (`mesmaComp`, campo a campo; campo novo cai na comparação por referência, que no pior caso redesenha à toa).
+- **"Ocupado":** sai do `p` das linhas (`PropsDaLinha = Omit<PropsDaFila, "pending">`, e o TypeScript acusa quem tentar ler) e chega aos botões por contexto (`OcupadoCtx`): só `AcaoDaLinha`, `Menu` e `BotaoDesfazer` redesenham.
+- **O que só interessa com a lista aberta** (o que está em outra linha; as pendentes do "Associar"): a linha lê quando abre e é avisada se mudar com a lista aberta (`useAoVivo`/`useLido`, sobre `useSyncExternalStore`).
+- **Um pop-up por vez:** só o pop-up aberto escuta os outros.
+
+**Conferência:** HTML da tabela idêntico antes × depois em três telas com dados reais. No navegador, com um gatilho temporário que força o redesenho de todas as linhas: depois de cada gesto, a tela memorizada saiu **igual** à redesenhada por inteiro (Sandbox: escolher, mover um lançamento de uma linha para outra, abrir e fechar, retirar, associar, desfazer o acerto, os filtros, desfazer e conciliar; dia de 502 linhas, só leitura: abrir e fechar, os filtros). Contadores temporários: em cada gesto só a linha mexida redesenhou; no clique de uma ação, nenhuma (os botões desligam pelo contexto); quando os dados chegam, todas, uma vez. 1.495 testes.
+
+**Medição (dia de 495 a 505 linhas, servidor local):**
+
+| Gesto | Antes | Depois |
+|---|---|---|
+| Abrir ou fechar uma linha | 0,5 a 0,9 s | 0,02 s |
+| Filtro "Pendentes" | 0,88 s | 0,06 s |
+| Filtro "Todas", vindo de "Pendentes" | 0,6 a 0,95 s | 0,06 s |
+| Abrir a lista de lançamentos (a primeira vez) | 0,57 s, 470 campos redesenhados | 0,28 s, 4 |
+| Redesenhar todas as linhas (referência, na mesma sessão) | — | 0,5 a 1,3 s |
+
+**O que não muda:** quando os dados chegam depois de uma ação, todas as linhas redesenham uma vez (a página relida traz objetos novos); e voltar de "Conciliadas" para "Todas" monta de novo as linhas que tinham saído (1,1 s). Trocar o centro de custo ou a regional de um lançamento ainda redesenha essas células de todas as linhas (o contexto delas é um só).
+
+**Aprendizado:**
+- `React.memo` numa linha de lista só vale se NADA do que ela recebe nasce no `.map` do pai: função, objeto derivado, mapa "de todas as linhas". Um objeto de operações estável, que recebe a linha de volta, resolve as funções sem deixar função velha na mão da linha.
+- Dado derivado remontado a cada desenho precisa manter a identidade quando o conteúdo é o mesmo, senão a memorização não pega.
+- O que muda em todas as linhas ao mesmo tempo (o "ocupado") vai por contexto até a folha que usa, e sai das props.
+- **A prova de que a memorização não deixou linha velha é comparar a tela com um redesenho forçado de tudo**, depois de cada gesto. `tsc`, testes e HTML inicial idêntico não pegam isso.
 
 ---
 

@@ -9932,3 +9932,10 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Agora:** a tabela só redesenha quando um dado dela muda. No dia de 482 linhas, o diálogo abre em 0,19 s (servidor local). **Na tela, nada muda.**
 - **Junto:** a aba não começa outra ação enquanto uma está em curso, mesmo que o clique chegue antes de os botões desligarem.
 - **Ainda redesenham todas as linhas:** o "Trabalhando…" de cada ação e as mudanças da própria tabela (escolher lançamento, abrir linha, filtrar). Ver `docs/PERFORMANCE.md`, case study 15.
+
+## ⚠️ Nota de 2026-12-10 — na Conciliação automática, cada linha só redesenha quando ela muda
+
+- **O que acontecia:** todo gesto dentro da tabela (abrir uma linha, escolher um lançamento, trocar o filtro) redesenhava todas as linhas do dia: de 0,5 a 0,9 s por gesto no dia de ~500 linhas. Cada ação redesenhava tudo duas vezes.
+- **Agora:** só a linha mexida redesenha (0,02 s para abrir uma linha, 0,06 s no filtro, no servidor local). O "ocupado" desliga os botões sem redesenhar as linhas. **Na tela, nada muda.**
+- **Para quem mexer em `dia-a-dia-tabela.tsx`:** as linhas (`LinhaDoBanco`, `LinhaSoNoSistema`, `LinhaConciliada`) são memorizadas. Não passe a elas função, objeto ou lista criados no desenho da tabela: operação nova entra em `OperacoesDaLinha` (`ops`); dado que muda a cada acerto e só interessa com uma lista aberta vai por `useAoVivo`. As linhas não leem `p.pending` (o tipo não deixa): o "ocupado" vem do `OcupadoCtx`. Ver `docs/PERFORMANCE.md`, case study 16.
+- **Continua igual:** quando os dados chegam depois de uma ação, todas as linhas redesenham uma vez.
