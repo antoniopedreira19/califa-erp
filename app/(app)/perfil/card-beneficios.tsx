@@ -11,7 +11,6 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import { CardBase } from "./card-base";
 import type {
   BeneficioModoCusteio,
   BeneficioTipo,
@@ -77,7 +76,7 @@ export interface BeneficiosResumo {
 }
 
 // ---------------------------------------------------------------------------
-// CardBeneficios
+// CardBeneficios — layout grande, mesmo padrão de CardMinhasFerias
 // ---------------------------------------------------------------------------
 
 export function CardBeneficios({
@@ -97,7 +96,8 @@ export function CardBeneficios({
 }) {
   const [openSolicitar, setOpenSolicitar] = React.useState(false);
 
-  const temVinculos = resumo !== null && resumo.vinculos.length > 0;
+  const vinculos = resumo?.vinculos ?? [];
+  const temVinculos = vinculos.length > 0;
 
   const pendentes = solicitacoes.filter((s) => s.status === "pendente");
 
@@ -110,89 +110,134 @@ export function CardBeneficios({
       new Date(s.resolvido_em) >= trintaDiasAtras,
   );
 
-  const botaoSolicitar = (
-    <button
-      type="button"
-      onClick={() => setOpenSolicitar(true)}
-      className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-sm font-medium text-white shadow-soft transition-colors hover:bg-california-red/90"
-    >
-      <Plus className="h-4 w-4" />
-      Solicitar benefício
-    </button>
+  // Status principal (equivalente ao SelogStatus do card de férias).
+  const statusPrincipal: {
+    label: string;
+    tom: "ruim" | "atencao" | "bom" | "neutro";
+  } = temVinculos
+    ? { label: "Com benefícios", tom: "bom" }
+    : pendentes.length > 0
+      ? { label: "Solicitação em análise", tom: "atencao" }
+      : { label: "Sem benefícios ativos", tom: "neutro" };
+
+  const vinculosOrdenados = [...vinculos].sort((a, b) =>
+    compararPlanosParaChip(
+      { tipo: a.beneficio_tipo, nome: a.beneficio_nome },
+      { tipo: b.beneficio_tipo, nome: b.beneficio_nome },
+    ),
   );
 
   return (
     <>
-      <CardBase titulo="Benefícios" icon={HeartPulse} acao={botaoSolicitar}>
-        <div className="space-y-4">
-          {/* Corpo principal: vinculos ou empty state */}
-          {temVinculos ? (
-            <div className="space-y-3">
-              {/* Lista de planos (ordem canônica: dental primeiro) */}
-              <ul className="space-y-2">
-                {[...resumo.vinculos]
-                  .sort((a, b) =>
-                    compararPlanosParaChip(
-                      { tipo: a.beneficio_tipo, nome: a.beneficio_nome },
-                      { tipo: b.beneficio_tipo, nome: b.beneficio_nome },
-                    ),
-                  )
-                  .map((v, i) => (
-                    <LinhaVinculo key={i} vinculo={v} />
-                  ))}
-              </ul>
+      <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
+        {/* Header: ícone + título + botão Solicitar */}
+        <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-california-red/10 p-2">
+              <HeartPulse className="h-4 w-4 text-california-red" />
+            </div>
+            <h2 className="text-lg font-semibold">Benefícios</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpenSolicitar(true)}
+            className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-sm font-medium text-white shadow-soft transition-colors hover:bg-california-red/90"
+          >
+            <Plus className="h-4 w-4" />
+            Solicitar
+          </button>
+        </div>
 
-              {/* Dependentes */}
-              {resumo.qtde_dependentes_total > 0 && (
-                <div className="flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+        {/* Hero: nº de planos ativos + status + breakdown do mês */}
+        <div className="rounded-xl bg-muted/40 p-5 mb-6">
+          <div className="flex items-baseline justify-between gap-4 flex-wrap">
+            <div>
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">
+                Planos ativos
+              </p>
+              <p className="mt-1 text-4xl font-bold tracking-tight">
+                {vinculos.length}{" "}
+                <span className="text-lg font-medium text-muted-foreground">
+                  {vinculos.length === 1 ? "plano" : "planos"}
+                </span>
+              </p>
+              {resumo && resumo.qtde_dependentes_total > 0 && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Users className="h-3.5 w-3.5" />
-                  <span>
-                    {resumo.qtde_dependentes_total === 1
-                      ? "1 dependente incluído"
-                      : `${resumo.qtde_dependentes_total} dependentes incluídos`}
-                  </span>
-                </div>
-              )}
-
-              {/* Breakdown da competência atual */}
-              <div className="space-y-1.5 rounded-md bg-muted/40 p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Neste mês ({`${MESES_CURTOS[resumo.competencia_mes - 1]}/${resumo.competencia_ano}`})
+                  {resumo.qtde_dependentes_total === 1
+                    ? "1 dependente incluído"
+                    : `${resumo.qtde_dependentes_total} dependentes incluídos`}
                 </p>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">California cobre</span>
-                  <span className="tabular-nums font-semibold text-emerald-700">
+              )}
+            </div>
+            <div className="text-right">
+              <SelogStatus tom={statusPrincipal.tom}>
+                {statusPrincipal.label}
+              </SelogStatus>
+            </div>
+          </div>
+
+          {/* Breakdown da competência — só aparece quando há vínculos */}
+          {resumo && temVinculos && (
+            <div className="mt-5 border-t border-border/60 pt-4">
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Neste mês (
+                {`${MESES_CURTOS[resumo.competencia_mes - 1]}/${resumo.competencia_ano}`}
+                )
+              </p>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-3 sm:block">
+                  <span className="text-xs text-muted-foreground">
+                    California cobre
+                  </span>
+                  <span className="tabular-nums text-sm font-semibold text-emerald-700 sm:mt-0.5 sm:block">
                     {formatarBrl(Number(resumo.valor_empresa_mes))}
                   </span>
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Desconto na sua folha</span>
-                  <span className="tabular-nums font-semibold text-amber-700">
+                <div className="flex items-center justify-between gap-3 sm:block sm:text-right">
+                  <span className="text-xs text-muted-foreground">
+                    Desconto na sua folha
+                  </span>
+                  <span className="tabular-nums text-sm font-semibold text-amber-700 sm:mt-0.5 sm:block">
                     {formatarBrl(Number(resumo.valor_desconto_folha_mes))}
                   </span>
                 </div>
               </div>
             </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Você ainda não tem benefícios ativos.
-            </p>
-          )}
-
-          {/* Seção: Solicitações em análise */}
-          {pendentes.length > 0 && (
-            <SectionSolicitacoes
-              titulo="Solicitações em análise"
-              itens={pendentes}
-            />
-          )}
-
-          {/* Seção: Resolvidas recentemente */}
-          {resolvidas.length > 0 && (
-            <SectionResolvidas itens={resolvidas} />
           )}
         </div>
-      </CardBase>
+
+        {/* Planos contratados — mesma cara que "Períodos em aberto" das férias */}
+        <div>
+          <p className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            {vinculosOrdenados.length <= 1
+              ? "Plano contratado"
+              : "Planos contratados"}
+          </p>
+          {vinculosOrdenados.length === 0 ? (
+            <p className="rounded-lg border border-border bg-muted/30 p-4 text-sm text-muted-foreground text-center">
+              Você ainda não tem benefícios ativos.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {vinculosOrdenados.map((v, i) => (
+                <LinhaVinculo key={i} vinculo={v} />
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Solicitações em análise */}
+        {pendentes.length > 0 && (
+          <SectionSolicitacoes
+            titulo="Solicitações em análise"
+            itens={pendentes}
+          />
+        )}
+
+        {/* Resolvidas recentemente */}
+        {resolvidas.length > 0 && <SectionResolvidas itens={resolvidas} />}
+      </div>
 
       {openSolicitar && (
         <SolicitarBeneficioModal
@@ -216,18 +261,27 @@ function LinhaVinculo({ vinculo }: { vinculo: VinculoResumo }) {
   const Icon = vinculo.beneficio_tipo === "saude" ? HeartPulse : Smile;
   const cores = coresBeneficio(vinculo.beneficio_tipo);
   return (
-    <li className="flex items-start gap-2 text-sm">
-      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${cores.icon}`} />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium leading-tight text-foreground">
-          {vinculo.beneficio_nome}
-        </p>
-        <p className="text-[11px] text-muted-foreground">
-          {MODO_LABEL[vinculo.modo_custeio]}
-          {vinculo.qtde_dependentes_no_plano > 0 && (
-            <> · {vinculo.qtde_dependentes_no_plano} dep.</>
-          )}
-        </p>
+    <li className="rounded-lg border border-border bg-background p-3">
+      <div className="flex items-start gap-3">
+        <div className={`rounded-md ${cores.bgSuave} p-2`}>
+          <Icon className={`h-4 w-4 ${cores.icon}`} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium leading-tight text-foreground">
+            {vinculo.beneficio_nome}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {MODO_LABEL[vinculo.modo_custeio]}
+            {vinculo.qtde_dependentes_no_plano > 0 && (
+              <>
+                {" · "}
+                {vinculo.qtde_dependentes_no_plano === 1
+                  ? "1 dependente"
+                  : `${vinculo.qtde_dependentes_no_plano} dependentes`}
+              </>
+            )}
+          </p>
+        </div>
       </div>
     </li>
   );
@@ -254,23 +308,23 @@ function SectionSolicitacoes({
   }
 
   return (
-    <div className="border-t border-border pt-4">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="mt-6">
+      <p className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {titulo}
       </p>
       <ul className="space-y-2">
         {itens.map((sol) => (
           <li
             key={sol.id}
-            className="flex items-start justify-between gap-2 rounded-md bg-amber-50 px-3 py-2"
+            className="flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3"
           >
-            <div className="flex items-start gap-2 min-w-0">
-              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+            <div className="flex min-w-0 items-start gap-2">
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <div className="min-w-0">
-                <p className="text-xs font-medium text-foreground leading-tight">
+                <p className="text-sm font-medium leading-tight text-foreground">
                   {sol.beneficio_nome}
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Pedido em {formatarData(sol.created_at)}
                 </p>
               </div>
@@ -279,7 +333,7 @@ function SectionSolicitacoes({
               type="button"
               disabled={loading === sol.id}
               onClick={() => handleCancelar(sol.id)}
-              className="shrink-0 text-[11px] font-medium text-destructive hover:underline disabled:opacity-50"
+              className="shrink-0 text-xs font-medium text-destructive hover:underline disabled:opacity-50"
             >
               Cancelar
             </button>
@@ -296,28 +350,28 @@ function SectionResolvidas({
   itens: SolicitacaoBeneficioLista[];
 }) {
   return (
-    <div className="border-t border-border pt-4">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="mt-6">
+      <p className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         Resolvidas recentemente
       </p>
       <ul className="space-y-2">
         {itens.map((sol) => (
           <li
             key={sol.id}
-            className="flex items-start gap-2 rounded-md bg-muted/30 px-3 py-2"
+            className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3"
           >
             {sol.status === "aprovada" ? (
-              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
             ) : (
-              <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
+              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
             )}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <p className="text-xs font-medium text-foreground leading-tight">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium leading-tight text-foreground">
                   {sol.beneficio_nome}
                 </p>
                 <span
-                  className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                     sol.status === "aprovada"
                       ? "bg-emerald-100 text-emerald-800"
                       : "bg-red-100 text-red-800"
@@ -327,7 +381,7 @@ function SectionResolvidas({
                 </span>
               </div>
               {sol.status === "recusada" && sol.motivo_recusa && (
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   {sol.motivo_recusa}
                 </p>
               )}
@@ -336,5 +390,27 @@ function SectionResolvidas({
         ))}
       </ul>
     </div>
+  );
+}
+
+function SelogStatus({
+  tom,
+  children,
+}: {
+  tom: "ruim" | "atencao" | "bom" | "neutro";
+  children: React.ReactNode;
+}) {
+  const cores: Record<typeof tom, string> = {
+    ruim: "bg-red-100 text-red-800",
+    atencao: "bg-amber-100 text-amber-900",
+    bom: "bg-emerald-100 text-emerald-800",
+    neutro: "bg-muted text-muted-foreground",
+  };
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${cores[tom]}`}
+    >
+      {children}
+    </span>
   );
 }

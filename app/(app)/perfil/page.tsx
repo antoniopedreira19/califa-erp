@@ -285,21 +285,6 @@ export default async function PerfilPage() {
               tipoContratacao={colab.tipo_contratacao}
             />
           )}
-        </div>
-
-        {/* Coluna lateral (direita, 320px fixo em desktop) */}
-        <div className="space-y-5">
-          <CardAcessoUsuario
-            role={roleReal}
-            statusMembership={statusMembership}
-            lastSignIn={acesso?.last_sign_in_at ?? null}
-          />
-          {souLider && (
-            <CardMinhaEquipe
-              liderados={nLiderados}
-              aguardandoVoce={nAguardando}
-            />
-          )}
           <CardBeneficios
             resumo={resumoBeneficios}
             solicitacoes={solicitacoesBeneficios}
@@ -315,6 +300,21 @@ export default async function PerfilPage() {
             colaboradorNome={colab.nome}
             colaboradorId={colab.id}
           />
+        </div>
+
+        {/* Coluna lateral (direita, 320px fixo em desktop) */}
+        <div className="space-y-5">
+          <CardAcessoUsuario
+            role={roleReal}
+            statusMembership={statusMembership}
+            lastSignIn={acesso?.last_sign_in_at ?? null}
+          />
+          {souLider && (
+            <CardMinhaEquipe
+              liderados={nLiderados}
+              aguardandoVoce={nAguardando}
+            />
+          )}
           {colab.tipo_contratacao !== "socio" && (
             <CardDocumentos
               colaboradorId={colab.id}
