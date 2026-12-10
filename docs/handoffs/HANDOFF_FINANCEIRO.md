@@ -9902,3 +9902,10 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - Arquivos: `conciliacao/banco-dados.ts`, `linhas-por-dia.ts` (novo), `usar-linhas-por-dia.ts` (novo), `dia-a-dia.tsx`, `dia-a-dia-tabela.tsx`, `motor-da-conta.ts`, `planilha-da-baixa.ts`, `page.tsx`, `app/api/financeiro/conciliacao/linhas-dos-dias/route.ts` (novo), `lib/conciliacao/dia-a-dia.ts`. Ver `docs/PERFORMANCE.md`, case study 11.
 - **Na produção, depois do deploy (10/12):** a resposta de dados da aba na California Santander foi de 4,8 MB para 2,6 MB num dia comum (3,0 MB no maior dia, 371 linhas); um dia que não veio adiantado chega em 0,45 a 0,95 s.
 - **Não entraram aqui:** os próximos passos da lentidão (previsões da planilha, baixas a pagar e fornecedores, conciliar sem refazer a página).
+
+## ⚠️ Nota de 2026-12-10 — a Conciliação automática relê a página uma vez por gesto
+
+- **O que mudou:** desfazer, ignorar, ligar à baixa, lançar pela regra, o PIX que voltou, conciliar em conjunto, mudar data, fechar o mês, importar e retirar extrato montavam a página inteira duas vezes (a ação devolvia a página e a tela pedia a releitura). O "Conciliar tudo o que foi acertado" e o "Conciliar os N" montavam uma página por linha (7 linhas, 7 páginas em 14 s, visto na produção em 09/12). Agora a ação só grava, e a tela relê uma vez no fim.
+- **Na tela, nada muda:** os mesmos avisos, a mesma contagem do dia, o mesmo estado depois da ação. Conferido no Sandbox (desfazer, ignorar, conciliar tudo) e nos registros do banco (uma página por gesto).
+- **Como:** `conciliacao/releitura.ts` e `conciliacao/actions-sem-releitura.ts` (as mesmas ações, sem o `revalidatePath`). Quem chama por ali **relê a página no fim** (`router.refresh()`); sem isso a tela fica com o dado velho. As outras telas e o "Conciliar" de uma linha não mudaram.
+- **Não entrou:** as ações de outros módulos abertas pelos diálogos da aba (baixa real, cancelar baixa, avulso, mútuo) ainda montam a página duas vezes; e cada gesto ainda relê a página inteira uma vez. Ver `docs/PERFORMANCE.md`, case study 12.

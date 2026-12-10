@@ -10,6 +10,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { aTelaRele } from "./releitura";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -36,6 +37,8 @@ async function gate() {
 }
 
 function revalidar() {
+  // A Conciliação automática relê a página sozinha, uma vez por gesto (`releitura.ts`).
+  if (aTelaRele()) return;
   revalidatePath("/financeiro/conciliacao");
 }
 

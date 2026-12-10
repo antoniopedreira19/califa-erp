@@ -70,6 +70,9 @@ import {
   type ResultadoDaLinha,
   type SecoesDoBanco,
 } from "./motor-da-conta";
+// Uma leitura da página por gesto (10/12/2026, `releitura.ts`): as ações da
+// aba vêm sem a página montada junto na resposta, e toda chamada aqui termina
+// num `router.refresh()` (em `executar`, `rodar`, `emSerie` e nos diálogos).
 import {
   baixarEConciliar,
   baixarPelaLinha,
@@ -87,9 +90,8 @@ import {
   lancarPelaRegra,
   ligarItensALinha,
   registrarSaiuEVoltou,
-  type LinhaReconhecida,
-  type ResultadoDaImportacao,
-} from "./actions-conciliacao";
+} from "./actions-sem-releitura";
+import type { LinhaReconhecida, ResultadoDaImportacao } from "./actions-conciliacao";
 import type { AcoesDoBanco, ContextoDasCelulas } from "./banco-tabela";
 import { CancelarBaixaDialog, CorrigirBaixaDialog, ProcurarTituloDialog, RegraDialog } from "./banco-dialogos";
 import { AgruparLancamentosDialog, type SelecaoDoAgrupamento } from "./agrupar-lancamentos";
@@ -300,6 +302,9 @@ export function AbaBanco({
         const res = await acao();
         if (!res.ok) {
           setAviso({ tom: "erro", texto: res.message });
+          // A ação em partes (retirar o extrato) pode ter feito uma parte antes
+          // de falhar, e a resposta dela não traz mais a página (`releitura.ts`).
+          router.refresh();
           return;
         }
         if (res.mensagem) setAviso({ tom: "ok", texto: res.mensagem });
@@ -309,6 +314,10 @@ export function AbaBanco({
     },
     [router],
   );
+
+  /** A releitura da página no fim de um gesto que chamou as ações por conta
+   *  própria (o "Conciliar tudo" da tabela): uma vez, depois de todas. */
+  const reler = React.useCallback(() => startTransition(() => router.refresh()), [router]);
 
   /** Na trava do fechamento, o que tem data até lá não muda (protótipo:
    *  `bloqueado`). O banco recusa de qualquer jeito; aqui avisa antes. */
@@ -783,6 +792,7 @@ export function AbaBanco({
         condicoes={fechamento.condicoes}
         saldosDosDias={fechamento.saldosDosDias}
         rodar={rodar}
+        reler={reler}
         avisar={(texto) => setAviso({ tom: "erro", texto })}
         avisarOk={(texto) => setAviso({ tom: "ok", texto })}
         pending={pending}

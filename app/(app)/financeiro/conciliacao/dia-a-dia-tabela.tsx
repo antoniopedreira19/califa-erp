@@ -77,7 +77,9 @@ import { combinacoesQueFecham, nomeCurto } from "./juntos-fecham";
 import { ROTULO_SEM_TITULO, type PPSemTitulo } from "./pp-sem-titulo-dados";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
 import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
-import { trocarPlanilhaPelaBaixa } from "./actions-conciliacao";
+// Sem a página montada junto na resposta (`releitura.ts`): o `p.rodar` relê no fim.
+import { trocarPlanilhaPelaBaixa } from "./actions-sem-releitura";
+import * as semReleitura from "./actions-sem-releitura";
 import { linhasDaPlanilhaDaBaixa } from "./planilha-da-baixa";
 import type { ValorARecuperar } from "./a-recuperar-dados";
 import { DialogoEncerrar, DialogoPagoAMais, DialogoPagoEmDobro, DialogoReclassificar } from "./pago-a-mais-dialogos";
@@ -233,8 +235,23 @@ const ACOES_DO_ACERTO: Record<string, (...args: never[]) => Promise<ResultadoDaC
   corrigirValorDoTituloEBaixar,
   abaterPagoAMaisPelaLinha,
 };
-function executarChamada(ch: Chamada): Promise<ResultadoDaChamada> {
-  const acao = ACOES_DO_ACERTO[ch.nome];
+/** As mesmas ações sem a página montada junto na resposta (10/12/2026,
+ *  `releitura.ts`): para o "Conciliar tudo", que relê a página uma vez no fim
+ *  e não uma vez por linha. */
+const ACOES_DO_ACERTO_SEM_RELER: Record<keyof typeof ACOES_DO_ACERTO, (...args: never[]) => Promise<ResultadoDaChamada>> = {
+  baixarEConciliar: semReleitura.baixarEConciliar,
+  conciliarMisto: semReleitura.conciliarMisto,
+  lancarPelaRegra: semReleitura.lancarPelaRegra,
+  registrarSaiuEVoltou: semReleitura.registrarSaiuEVoltou,
+  conciliarPeloHistorico: semReleitura.conciliarPeloHistorico,
+  corrigirBaixa: semReleitura.corrigirBaixa,
+  conciliarLinha: semReleitura.conciliarLinha,
+  corrigirValorDoTituloEBaixar: semReleitura.corrigirValorDoTituloEBaixar,
+  abaterPagoAMaisPelaLinha: semReleitura.abaterPagoAMaisPelaLinha,
+};
+/** `semReler`: quem chama relê a página no fim (`p.reler`), uma vez para todas as chamadas. */
+function executarChamada(ch: Chamada, semReler = false): Promise<ResultadoDaChamada> {
+  const acao = (semReler ? ACOES_DO_ACERTO_SEM_RELER : ACOES_DO_ACERTO)[ch.nome];
   if (!acao) return Promise.resolve({ ok: false, message: "Ação desconhecida." });
   return (acao as (...args: unknown[]) => Promise<ResultadoDaChamada>)(...ch.args);
 }
@@ -1316,7 +1333,8 @@ export function TabelaDeComposicoes({
         try {
           const erroDoCentro = await aplicarCentrosDasBaixas(c);
           if (erroDoCentro) throw new Error(erroDoCentro);
-          const r = await executarChamada(ch);
+          // Sem a página junto: uma leitura só, no fim (antes era uma por linha).
+          const r = await executarChamada(ch, true);
           if (r?.ok) {
             resolvidas.add(c.r.mov.id);
             if (ch.tambem) resolvidas.add(ch.tambem);
@@ -1330,6 +1348,9 @@ export function TabelaDeComposicoes({
     setEdicoes((e) => Object.fromEntries(Object.entries(e).filter(([linha]) => !resolvidas.has(linha))));
     setAndamento(null);
     setResumo(false);
+    // A página é relida uma vez, com tudo o que foi conciliado (e com o que
+    // uma chamada que falhou no meio possa ter deixado feito).
+    if (fila.length) p.reler();
     const n = fila.filter((x) => resolvidas.has(x.c.r.mov.id)).length;
     const feitas = n === 1 ? "1 linha conciliada" : `${n} linhas conciliadas`;
     if (falhas.length) avisar(`${feitas}; ${falhas.length === 1 ? "1 não foi" : `${falhas.length} não foram`} (${ddmm(falhas[0].c.r.mov.data)}, ${moeda(Math.abs(falhas[0].c.r.mov.valor))}): ${falhas[0].msg}`);

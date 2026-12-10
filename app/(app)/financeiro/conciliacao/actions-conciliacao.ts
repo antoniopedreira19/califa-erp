@@ -21,6 +21,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { aTelaRele } from "./releitura";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -233,7 +234,7 @@ export async function importarExtrato(contaId: string, arquivo: ArquivoParaImpor
     return { ok: false, motivo: "erro", message: rpcErr.message };
   }
   const r = data as { movimentos: number; novos: number };
-  revalidatePath("/financeiro/conciliacao");
+  if (!aTelaRele()) revalidatePath("/financeiro/conciliacao");
   return { ok: true, movimentos: r.movimentos, novos: r.novos, reconhecidas };
 }
 
@@ -321,6 +322,8 @@ async function gate() {
 }
 
 function revalidar() {
+  // A Conciliação automática relê a página sozinha, uma vez por gesto (`releitura.ts`).
+  if (aTelaRele()) return;
   revalidatePath("/financeiro/conciliacao");
   revalidatePath("/financeiro/contas-a-pagar");
   revalidatePath("/financeiro/contas-a-receber");

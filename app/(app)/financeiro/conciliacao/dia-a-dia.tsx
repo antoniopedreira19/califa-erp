@@ -27,8 +27,9 @@ import { avisoDoSaldo, CAMINHO_DO_COOKIE_DO_DIA, cookieDoDia, diasDaConta, meses
 import { maiuscula, nomeDoMes } from "@/lib/conciliacao/fechamento";
 import { InfoDica, LinhaDeAvisos, LinhaDoArquivo, linhasComMutuo, type PropsDaFila } from "./fila-da-conta";
 import { itensDoSistema, TabelaDeComposicoes, type AcoesDoDia } from "./dia-a-dia-tabela";
-import { conciliarMisto, mudarDataDaBaixa, mudarDataDaPrevisao, previaDeRetirarExtrato, retirarExtrato, type PreviaDaRetirada } from "./actions-dia-a-dia";
-import { fecharConciliacao } from "./actions-fechamento";
+import { previaDeRetirarExtrato, type PreviaDaRetirada } from "./actions-dia-a-dia";
+// Sem a página montada junto na resposta: o `rodar` da aba relê no fim (`releitura.ts`).
+import { conciliarMisto, fecharConciliacao, mudarDataDaBaixa, mudarDataDaPrevisao, retirarExtrato } from "./actions-sem-releitura";
 import { bancoComOsDias, conciliacaoComOsDias } from "./linhas-por-dia";
 import { useLinhasPorDia } from "./usar-linhas-por-dia";
 import { FechadosNaLinha, SeloReaberto } from "./fechamento";

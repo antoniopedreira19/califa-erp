@@ -318,7 +318,7 @@ Regra operacional nova: **scripts `do $f$` de auditoria que impersonam usuários
 
 ### 10. Conciliação automática: leituras em fila e volume que só cresce (dez/2026)
 
-**Sintoma:** a aba Conciliação automática (`/financeiro/conciliacao?aba=banco`) e cada clique de conciliar ficavam lentos. Medido na produção em 04/12, na California Santander: **4,8 s** até a aba ficar pronta, sendo ~3,3 s de servidor, **3,9 MB** de dados para o navegador e ~1,5 s de navegador travado (frames de 1.021 e 467 ms). Cada ação de conciliar refaz a página uma vez (o RPC em si leva ~0,1 s). Não é render duplo: o `router.refresh()` depois de uma action com `revalidatePath` não renderizou duas vezes no log de um clique real.
+**Sintoma:** a aba Conciliação automática (`/financeiro/conciliacao?aba=banco`) e cada clique de conciliar ficavam lentos. Medido na produção em 04/12, na California Santander: **4,8 s** até a aba ficar pronta, sendo ~3,3 s de servidor, **3,9 MB** de dados para o navegador e ~1,5 s de navegador travado (frames de 1.021 e 467 ms). Cada ação de conciliar refaz a página uma vez (o RPC em si leva ~0,1 s). Não é render duplo: o `router.refresh()` depois de uma action com `revalidatePath` não renderizou duas vezes no log de um clique real. ⚠️ **Correção de 10/12/2026:** isso vale para o "Conciliar" de uma linha, que não chama `router.refresh()`; as outras ações da aba montavam a página duas vezes, e o "Conciliar tudo", uma por linha (case study 12).
 
 **Diagnóstico:** ≈170 pedidos ao banco por abertura, em ondas que esperavam a anterior inteira (`carregarBancoDaConciliacao`: 4 rodadas), páginas lidas uma depois da outra (`todasAsPaginas`, `todasAsLinhas`), a leitura dos ligados e a "como no Extrato" pegando os mesmos lançamentos duas vezes, em série, e os títulos lendo as **935 PPs** aprovadas e pagas, com todos os detalhes (1,3–1,4 s), para usar **204**. O RLS das tabelas lidas já estava no formato `(select ...)`.
 
@@ -388,6 +388,28 @@ As medidas de antes e de depois foram em horas diferentes do mesmo dia: a difere
 - **A tabela não desmonta enquanto o dia carrega** (fica escondida): ela guarda o que a pessoa acertou e ainda não conciliou, e remontar perderia isso até a próxima releitura.
 - Compare o que a tela deriva (saldo de cada linha, barra, meses), não só os campos: é onde um dia a menos mudaria o resultado.
 
+### 12. Conciliação automática: uma leitura da página por gesto (dez/2026)
+
+**Sintoma:** cada ação da aba (desfazer, ignorar, ligar, lançar pela regra) e o "Conciliar tudo" pareciam mais lentos do que uma abertura. Nos registros do banco (edge logs, uma chamada de `condicoes_do_fechamento` por página montada):
+- **"Desfazer" e as outras ações do `executar`/`rodar`: a página inteira montada duas vezes, ao mesmo tempo**, a ~0,8 s uma da outra (as ~100 consultas em dobro nos 2 núcleos).
+- **"Conciliar tudo" de 7 linhas (produção, 09/12, 17h35): 7 páginas inteiras em 14 s**, uma por linha, com a conciliação seguinte disputando o banco com a página da anterior (`lancar_pela_regra` levou 1.075 ms no meio, contra 93 ms sozinha).
+
+**Diagnóstico:** no Next 14, a Server Action que chama `revalidatePath` (de qualquer caminho) devolve na própria resposta a página em que a pessoa está, montada de novo (`action-handler.js`: `skipFlight: !pathWasRevalidated`). As ações da conciliação revalidam; a tela ainda chamava `router.refresh()` depois (duas montagens); e os laços (o "Conciliar tudo", o "Conciliar os N", a remessa grande em partes de 20, o "Retirar este extrato") chamam uma ação por item (uma montagem por item). O caso 10 tinha descartado o "render duplo" olhando só o "Conciliar" de uma linha, que chama a ação sem `router.refresh()` e por isso monta uma vez.
+
+**Fix:** a ação grava sem montar a página, e a tela relê uma vez no fim do gesto.
+- `conciliacao/releitura.ts`: `semRevalidar(acao)` (um `AsyncLocalStorage`) e `aTelaRele()`; os três `revalidar()` das ações da conciliação não revalidam dentro dele.
+- `conciliacao/actions-sem-releitura.ts`: as mesmas ações, com os mesmos argumentos, embrulhadas em `semRevalidar`. A aba (`aba-banco.tsx`, `dia-a-dia.tsx`) e o "Conciliar tudo" da tabela chamam por ali; `PropsDaFila.reler` dá à tabela a releitura do fim.
+- As outras telas e o "Conciliar" de uma linha seguem como estavam (a ação revalida e a resposta traz a página: uma montagem).
+- `router.refresh()` também esvazia o cache de páginas do navegador (`refresh-reducer.js`: `prefetchCache = new Map()`), que era o outro papel do `revalidatePath`; as telas do financeiro são `force-dynamic`, sem cache no servidor.
+
+**Conferência (Sandbox, servidor local, e os registros do banco):** "Desfazer" e "Ignorar": 1 chamada da ação (resposta de 0 KB) + 1 releitura, contra 2 páginas antes; "Conciliar tudo" de 2 linhas: 2 chamadas + 1 releitura, contra 2 páginas. A tela termina com o mesmo estado (contagem do dia, linha conciliada, aviso). 1.488 testes, typecheck e lint limpos.
+
+**O que não entrou:** as ações de outros módulos abertas pelos diálogos da aba (a baixa real, cancelar baixa, avulso, mútuo) continuam trazendo a página na resposta, e a aba relê depois: duas montagens. E toda ação ainda relê a página inteira uma vez (~2,5 s na Santander); atualizar só o que mudou pede refazer como a aba guarda os dados.
+
+**Aprendizado:**
+- **`revalidatePath` numa Server Action monta a página atual na resposta.** Somado a um `router.refresh()`, são duas; num laço, uma por volta. Um gesto, uma leitura: ou a ação revalida e a tela não relê, ou a tela relê e a ação não revalida.
+- Para contar montagens de uma página nos registros do banco, escolha uma consulta que ela faz uma vez só (aqui, `condicoes_do_fechamento`) e conte depois de cada ação.
+
 ---
 
 ## Anti-padrões proibidos
@@ -398,6 +420,7 @@ As medidas de antes e de depois foram em horas diferentes do mesmo dia: a difere
 - ❌ Carregar cadastro que **cresce** (cidades, fornecedores, categorias de item) inteiro num `<Select>`. Traga as primeiras N no servidor e busque o resto por digitação — ver `lib/data/cidades.ts` + `CidadeCombobox`. Para fornecedores, `buscar_fornecedores` + `Combobox` com `buscar` (decisão 255); lista que precisa mesmo de tudo lê página a página com `lib/supabase/todas-as-linhas.ts` — o PostgREST corta em 1.000 sem erro. "São só 2 linhas hoje" é o argumento que deixa a query sem `limit` numa página `force-dynamic`.
 - ❌ Ler view pesada página a página (`range`) quando a ordem é por coluna calculada: cada página recalcula a view inteira ([case study 9](#9-fluxo-de-caixa-em-40-s-a-view-inteira-recalculada-a-cada-página-de-mil-nov2026)). Uma leitura só, por RPC que devolve JSON.
 - ❌ `useEffect` que dispara fetch no mount de client component sem loading state.
+- ❌ Server Action com `revalidatePath` chamada num laço, ou seguida de `router.refresh()`: cada chamada monta a página inteira na resposta ([case study 12](#12-conciliação-automática-uma-leitura-da-página-por-gesto-dez2026)). Um gesto, uma leitura.
 - ❌ `history.replaceState`/`pushState` (ou biblioteca que sincroniza a query string) numa tela com Server Action em curso: o roteador do Next 14 descarta a ação e relê a página inteira ([case study 11](#11-conciliação-automática-um-dia-por-vez-dez2026)). Estado que o servidor precisa na releitura vai em cookie.
 - ❌ `for (const x of items) { await supabase.from(...).insert(x); }`. Bulk sempre.
 - ❌ `console.log` de debug esquecido em produção.
