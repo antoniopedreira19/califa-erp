@@ -519,6 +519,18 @@ Os 2,1 s que sobram no dia de 234 pendentes são o navegador criando as 482 linh
 | Abrir a lista de lançamentos (a primeira vez) | 0,57 s, 470 campos redesenhados | 0,28 s, 4 |
 | Redesenhar todas as linhas (referência, na mesma sessão) | — | 0,5 a 1,3 s |
 
+**Na produção** (mesma conta e dia, 507 linhas, na máquina do Tiago; o "antes" foi medido minutos antes de o deploy trocar a versão):
+
+| Gesto | Antes | Depois |
+|---|---|---|
+| Abrir ou fechar uma linha | 0,7 a 0,9 s | 0,07 a 0,09 s |
+| Filtro "Pendentes" | 4,3 s na primeira vez; 0,24 s na segunda | 0,28 a 0,30 s |
+| Filtro "Todas" | 1,2 a 1,4 s | 0,3 a 0,6 s |
+| Abrir a lista de lançamentos (três linhas) | 0,30 · 1,73 · 1,49 s | 0,14 · 1,42 · 0,69 s |
+| "Lançar avulso" pela linha (case study 15; 482 linhas antes) | 2,0 s | 0,20 a 0,28 s |
+
+A lista de lançamentos de algumas linhas ainda leva mais de 1 s para abrir: é o custo de montar a própria lista (os lançamentos e as combinações que fecham a conta), não o redesenho das outras linhas.
+
 **O que não muda:** quando os dados chegam depois de uma ação, todas as linhas redesenham uma vez (a página relida traz objetos novos); e voltar de "Conciliadas" para "Todas" monta de novo as linhas que tinham saído (1,1 s). Trocar o centro de custo ou a regional de um lançamento ainda redesenha essas células de todas as linhas (o contexto delas é um só).
 
 **Aprendizado:**
