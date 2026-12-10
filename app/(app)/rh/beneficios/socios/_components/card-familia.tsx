@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { SociosFamiliaComBeneficiarios, SociosParentesco } from "@/lib/types";
+import { BotaoAdicionarDependente } from "./botao-adicionar-dependente";
 
 const PARENTESCO_LABEL: Record<SociosParentesco, string> = {
   titular: "Titular",
@@ -45,6 +46,10 @@ export function CardFamilia({ familia }: { familia: SociosFamiliaComBeneficiario
             {badgeLabel}
           </span>
         </div>
+        <BotaoAdicionarDependente
+          familiaId={familia.id}
+          titularLabel={familia.titular_label}
+        />
       </CardHeader>
       <CardContent className="p-0">
         <div className="relative overflow-x-auto">

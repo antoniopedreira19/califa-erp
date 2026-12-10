@@ -550,6 +550,8 @@ export type AuditAction =
   | "beneficio.faixa.removida"
   | "beneficio.fechamento.aplicado"
   | "beneficio.fechamento.desaplicado"
+  // Beneficiários de sócios (fluxo paralelo, fora da folha/DRE)
+  | "socios_beneficiario.criado"
   // Solicitações de benefício (fase 2, 2026-12-08)
   | "beneficio_solicitacao.criada"
   | "beneficio_solicitacao.aprovada"
