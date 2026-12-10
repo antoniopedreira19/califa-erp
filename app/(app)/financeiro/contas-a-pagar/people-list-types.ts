@@ -29,6 +29,10 @@ export type FolhaLinhaFinanceiro = {
    *  Hoje só CLT férias (origem=contabilidade) usa esse caminho — o recibo
    *  não entra em colaboradores_nf_anexos. Null quando não há. */
   folha_anexo_url: string | null;
+  /** Id da rescisão associada. Só preenche quando `escopo_tipo === 'rescisao'`
+   *  — usado pelo drawer pra oferecer o download do distrato (termo de
+   *  quitação) ao financeiro na mesma tela de aprovação. */
+  rescisao_id: string | null;
   /**
    * O colaborador inteiro como o financeiro enxerga (decisão 132): nome,
    * contratação, documentos e pagamento. Obrigatório de propósito — um

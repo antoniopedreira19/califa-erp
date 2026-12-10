@@ -20,7 +20,9 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   FileText,
+  Loader2,
   Paperclip,
   Trash2,
   X,
@@ -48,6 +50,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { baixarNfColaborador } from "@/lib/nf/anexos-actions";
+import { baixarTermoQuitacao } from "@/lib/rescisao/termo-quitacao-actions";
 import { janelaDaNf } from "@/lib/folha/janela-pagamento";
 import type { Empresa } from "@/lib/types";
 import { folhaLinhaStatusLabel, tipoContratacaoLabel } from "@/lib/types";
@@ -690,6 +693,14 @@ export function RevisarFolhaDrawer({
                 </p>
               </div>
 
+              {linha.escopo_tipo === "rescisao" && linha.rescisao_id && (
+                <BaixarDistrato
+                  rescisaoId={linha.rescisao_id}
+                  colaboradorNome={linha.colaborador.nome}
+                  onErro={setError}
+                />
+              )}
+
               {modoReprova && podeAgir && (
                 <form onSubmit={handleReprovar} className="space-y-2">
                   <Label htmlFor="motivo">Motivo da pendência</Label>
@@ -772,5 +783,69 @@ export function RevisarFolhaDrawer({
         </div>
       </FullscreenContent>
     </Dialog>
+  );
+}
+
+/** Bloco de download do distrato (termo de quitação) da rescisão. Fica
+ *  abaixo de "Alocação da folha" — o financeiro precisa do distrato em
+ *  mãos pra conferir antes de aprovar o pagamento da rescisão. A trava
+ *  no banco (fn_valida_pagamento_rescisao) já garante que o distrato
+ *  existe antes da rescisão virar `enviada_financeiro`. */
+function BaixarDistrato({
+  rescisaoId,
+  colaboradorNome,
+  onErro,
+}: {
+  rescisaoId: string;
+  colaboradorNome: string;
+  onErro: (msg: string) => void;
+}) {
+  const [baixando, startBaixar] = React.useTransition();
+
+  function handleBaixar() {
+    startBaixar(async () => {
+      const r = await baixarTermoQuitacao({ rescisaoId });
+      if (!r.ok) {
+        onErro(r.message);
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = r.url;
+      a.download = r.arquivo_nome || `distrato-${colaboradorNome}.pdf`;
+      a.target = "_blank";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+  }
+
+  return (
+    <div className="space-y-2">
+      <Label>Distrato (termo de quitação)</Label>
+      <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
+        <div className="rounded-md bg-california-red/10 p-2">
+          <FileText className="h-4 w-4 text-california-red" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium">PDF anexado pelo RH</p>
+          <p className="text-xs text-muted-foreground">
+            Confira antes de aprovar o pagamento da rescisão.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleBaixar}
+          disabled={baixando}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
+        >
+          {baixando ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Download className="h-3.5 w-3.5" />
+          )}
+          Baixar distrato
+        </button>
+      </div>
+    </div>
   );
 }

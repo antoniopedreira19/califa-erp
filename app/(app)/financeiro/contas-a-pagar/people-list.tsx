@@ -341,6 +341,8 @@ function toFolhaLinha(
         }
       : null,
     folha_anexo_url: item.folha_anexo_url ?? null,
+    rescisao_id:
+      item.escopo_tipo === "rescisao" ? (item.escopo_id ?? null) : null,
     colaborador: fallbackColab,
     alocacoes,
   };
