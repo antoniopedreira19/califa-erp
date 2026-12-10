@@ -49,17 +49,28 @@ export function CardMinhasFerias({
     );
   }
 
-  // Só o PRIMEIRO período incompleto (menor numero) é liberado pra
-  // solicitação antecipada — o colaborador agenda o próximo aquisitivo,
-  // não todos os futuros. Server replica a trava.
-  const primeiroIncompletoId = periodos
-    .filter((p) => p.status === "incompleto")
-    .sort((a, b) => a.numero - b.numero)[0]?.id;
+  // Regra da solicitação antecipada: o próximo `incompleto` só entra na
+  // lista se NÃO houver período `apto`/`em_alerta`/`vencido` ainda com
+  // saldo pra gastar. O colaborador usa primeiro o direito já adquirido;
+  // só quando esgota é que agenda antecipado. Evita hero inflado (ex:
+  // em_alerta 30d + incompleto 30d = 60 "disponíveis" quando na prática
+  // o colaborador não vai agendar os dois ao mesmo tempo).
+  const temAtivoComSaldo = periodos.some((p) => {
+    if (
+      p.status !== "apto" &&
+      p.status !== "em_alerta" &&
+      p.status !== "vencido"
+    )
+      return false;
+    return p.dias_direito - (diasOcupadosPorPeriodo.get(p.id) ?? 0) > 0;
+  });
 
-  // Períodos "ativos pra ação" exibidos no card do /perfil: apto,
-  // em_alerta, vencido e o próximo incompleto. Passados regularizados
-  // ficam escondidos; incompletos distantes também — colaborador não
-  // agenda férias de daqui a 3 anos.
+  const primeiroIncompletoId = temAtivoComSaldo
+    ? null
+    : periodos
+        .filter((p) => p.status === "incompleto")
+        .sort((a, b) => a.numero - b.numero)[0]?.id ?? null;
+
   const periodoHabilitado = (p: ColaboradorFeriasPeriodo): boolean =>
     p.status === "apto" ||
     p.status === "em_alerta" ||
@@ -68,9 +79,6 @@ export function CardMinhasFerias({
 
   const periodosAtivos = periodos.filter(periodoHabilitado);
 
-  // Saldo exibido no hero = dias que o colaborador ainda pode solicitar.
-  // Inclui vencido (art. 137 CLT: direito persiste) e o próximo
-  // incompleto (solicitação antecipada, gozo após o fim do aquisitivo).
   const periodosComSaldo = periodos.filter(periodoHabilitado).map((p) => ({
     ...p,
     saldo: Math.max(

@@ -116,11 +116,62 @@ export async function solicitarFerias(input: unknown): Promise<ActionResult> {
     }
 
     // Período ainda em curso (12 meses não completos): aceita a solicitação
-    // antecipada DESDE QUE (a) seja o PRÓXIMO período incompleto (não um
-    // futuro distante) e (b) o gozo comece pelo menos 1 dia após o fim
-    // do aquisitivo. A regra vale pra usufruto/combinado — abono_avulso
+    // antecipada DESDE QUE (a) o colaborador NÃO tenha nenhum período
+    // apto/em_alerta/vencido com saldo pra gastar (usa primeiro o direito
+    // já adquirido), (b) seja o PRÓXIMO período incompleto (não um futuro
+    // distante) e (c) o gozo comece pelo menos 1 dia após o fim do
+    // aquisitivo. A regra (c) vale pra usufruto/combinado — abono_avulso
     // usa hoje só pra marcar competência da folha e não implica gozo.
     if (periodo.status === "incompleto") {
+      const { data: ativos } = await supabase
+        .from("colaboradores_ferias_periodos")
+        .select("id, dias_direito, status")
+        .eq("colaborador_id", colab.id)
+        .in("status", ["apto", "em_alerta", "vencido"]);
+
+      if (ativos && ativos.length > 0) {
+        const idsAtivos = ativos.map(
+          (a) => (a as { id: string }).id,
+        );
+        const { data: ocupacoes } = await supabase
+          .from("colaboradores_ferias_lancamentos")
+          .select("periodo_id, dias")
+          .in("periodo_id", idsAtivos)
+          .in("status", [
+            "pendente_aprovacao",
+            "aguardando_gestor",
+            "aprovado",
+            "concluido",
+          ]);
+
+        const ocupadoPorPeriodo = new Map<string, number>();
+        for (const o of ocupacoes ?? []) {
+          const row = o as { periodo_id: string; dias: number };
+          ocupadoPorPeriodo.set(
+            row.periodo_id,
+            (ocupadoPorPeriodo.get(row.periodo_id) ?? 0) + (row.dias ?? 0),
+          );
+        }
+
+        const temAtivoComSaldo = ativos.some((a) => {
+          const row = a as { id: string; dias_direito: number };
+          return (
+            row.dias_direito - (ocupadoPorPeriodo.get(row.id) ?? 0) > 0
+          );
+        });
+
+        if (temAtivoComSaldo) {
+          return {
+            ok: false,
+            message:
+              "Você ainda tem período aquisitivo com saldo pra usar. Solicite primeiro desse — a antecipação do próximo período só libera quando o atual acabar.",
+            fieldErrors: {
+              periodo_id: ["Use o período atual primeiro."],
+            },
+          };
+        }
+      }
+
       const { data: outrosIncompletos } = await supabase
         .from("colaboradores_ferias_periodos")
         .select("id, numero")

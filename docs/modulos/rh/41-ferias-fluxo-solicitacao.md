@@ -91,7 +91,7 @@ Colaborador tem parte CLT (folha pela contabilidade) e parte PJ (NF direto pra C
 
 ### 5.4 Solicitação antecipada (período em curso)
 
-Desde 2026-12-09, o colaborador pode solicitar férias do **próximo** aquisitivo ainda `incompleto` (12 meses não completos), **desde que a `data_inicio` do gozo seja ≥ `aquisitivo_fim + 1 dia`**. Períodos incompletos mais distantes (2º, 3º adiante) continuam bloqueados — abrem conforme o anterior encerra. A validação roda no server (`solicitarFerias` em `app/(app)/perfil/actions.ts`); o form do `/perfil` empurra a data mínima no calendário pra bloquear a tentativa antes. Abono avulso (PJ) ignora a trava de data — não implica gozo. Ver §F17 em `25-ferias.md` pra racional completo.
+Desde 2026-12-09, o colaborador pode solicitar férias do **próximo** aquisitivo ainda `incompleto` (12 meses não completos), **mas só quando não tem nenhum período `apto`/`em_alerta`/`vencido` com saldo pra gastar**. Operacionalmente: "use primeiro o direito já adquirido, só pede antecipado quando esgotar". A `data_inicio` do gozo precisa ser ≥ `aquisitivo_fim + 1 dia`. Períodos incompletos mais distantes (2º, 3º adiante) continuam bloqueados — abrem conforme o anterior encerra. A validação roda no server (`solicitarFerias` em `app/(app)/perfil/actions.ts`); o form do `/perfil` empurra a data mínima no calendário. Abono avulso (PJ) ignora a trava de data — não implica gozo. Ver §F17 em `25-ferias.md` pra racional completo.
 
 ### 5.5 Sócio
 

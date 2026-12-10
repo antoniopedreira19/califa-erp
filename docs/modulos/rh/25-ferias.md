@@ -16,21 +16,28 @@
 
 ## F17. Solicitação antecipada (período em curso)
 
-Desde 2026-12-09, o colaborador **pode solicitar férias do próximo período aquisitivo ainda em curso** (`status = 'incompleto'`), desde que a `data_inicio` do gozo seja **igual ou posterior a `aquisitivo_fim + 1 dia`** (ou seja, o primeiro dia após completar os 12 meses do período).
+Desde 2026-12-09, o colaborador **pode solicitar férias do próximo período aquisitivo ainda em curso** (`status = 'incompleto'`), desde que a `data_inicio` do gozo seja **igual ou posterior a `aquisitivo_fim + 1 dia`** (ou seja, o primeiro dia após completar os 12 meses do período) **e desde que não exista outro período `apto`/`em_alerta`/`vencido` com saldo pra gastar antes**.
 
 ### Regra
 
 | Situação | Comportamento |
 |---|---|
-| Período `apto` / `em_alerta` / `vencido` | Antecedência mínima de 5 dias (CLT). Sem outras travas. |
-| **Próximo** período `incompleto` (menor `numero`), tipo = `usufruto` ou `abono_combinado` | `data_inicio >= aquisitivo_fim + 1 dia`. Server bloqueia se violar. |
-| Próximo período `incompleto`, tipo = `abono_avulso` (PJ) | Sem a trava de data — abono avulso não implica gozo, a `data_inicio` entra só pra marcar competência da folha. |
+| Período `apto` / `em_alerta` / `vencido` **com saldo > 0** | Antecedência mínima de 5 dias (CLT). Sem outras travas. |
+| **Próximo** período `incompleto` (menor `numero`), **sem nenhum período ativo com saldo**, tipo = `usufruto`/`abono_combinado` | `data_inicio >= aquisitivo_fim + 1 dia`. Server bloqueia se violar. |
+| Próximo período `incompleto`, **sem nenhum período ativo com saldo**, tipo = `abono_avulso` (PJ) | Sem a trava de data — abono avulso não implica gozo, a `data_inicio` entra só pra marcar competência da folha. |
+| Período `incompleto`, mas colaborador ainda tem `apto`/`em_alerta`/`vencido` com saldo | **Bloqueado.** Precisa esgotar o período atual antes de pedir antecipado. UI nem mostra; server rejeita com mensagem explícita. |
 | Períodos `incompleto` **mais distantes** (2º, 3º incompleto em diante) | Bloqueado. Server e UI só liberam um incompleto por vez; os seguintes abrem conforme o anterior encerra. |
 | Período `regularizado` / `nao_habilitado` / `pago_rescisao` | Continua bloqueado — não entra no fluxo de solicitação. |
 
-### Por que só o próximo
+### Por que "só quando não sobrou nada"
 
-Trigger `fn_gerar_ferias_periodos` cria períodos até admissão + 2 anos, então é comum um colaborador ter 3-4 períodos `incompleto` listados ao mesmo tempo. Liberar todos inflaria o saldo disponível (ex: 120 dias) e permitiria agendar férias de daqui a 3 anos, que não faz sentido operacional — líder não consegue planejar equipe pra tão longe, e a probabilidade do vínculo mudar antes é alta. Só o próximo incompleto é o que o colaborador pode planejar com alguma confiança.
+A trigger `fn_gerar_ferias_periodos` cria períodos até admissão + 2 anos, então um colaborador no 3º ano tipicamente tem: 1 período `em_alerta` + 3 períodos `incompleto` listados. Se todos entrassem no saldo, o hero mostraria 120 dias e o colaborador podia agendar algo pra 2029 — que não faz sentido operacional. Pior: ele agendaria o futuro **antes** de usar o direito que já tem vencendo, criando risco de perder dias do período atual (dobra ou regularização forçada).
+
+A regra operacional é "use primeiro o que você já tem direito, só pede antecipado quando esgotar". Casos cobertos:
+
+- **Colaborador recém-admitido** (só tem `incompleto`): vê 30 dias, agenda pra começar após o aquisitivo fechar. ✅
+- **Colaborador com período ativo** (em_alerta + incompleto no futuro): vê só os 30 do em_alerta, o incompleto fica invisível até esgotar o ativo. ✅
+- **Colaborador que pediu as 30 do em_alerta** (vira regularizado ou com saldo=0): o `incompleto` próximo aparece automaticamente no próximo render.
 
 ### Por que
 
