@@ -4,19 +4,20 @@ import * as React from "react";
 import { Search, Sheet } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Badge } from "@/components/ui/badge";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { MultiSelectRegionais } from "@/components/ui/multi-select-regionais";
 import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type {
   PPStatus,
@@ -744,6 +745,7 @@ function entraNoChip(
   return filtro === "todas" || r.status === filtro;
 }
 
+
 export function PedidosCompraList({
   rows,
   tenantId,
@@ -848,7 +850,8 @@ export function PedidosCompraList({
         r.codigo.toLowerCase().includes(q) ||
         r.fornecedor_nome.toLowerCase().includes(q) ||
         r.job_codigo.toLowerCase().includes(q) ||
-        r.job_nome.toLowerCase().includes(q)
+        r.job_nome.toLowerCase().includes(q) ||
+        r.servico.toLowerCase().includes(q)
       );
     });
   }, [rowsPorRegional, filtro, busca]);
@@ -1018,57 +1021,50 @@ export function PedidosCompraList({
 
   return (
     <div className="space-y-4">
-      {/* Cabeçalho no padrão de Recorrências: chips + busca numa linha só.
-          Sem botão de criação — PP nasce em Compras, não aqui. */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          {STATUS_FILTROS.map((f) => {
-            const ativo = filtro === f.key;
-            const count = contagens[f.key];
-            return (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => setFiltro(f.key)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
-                  ativo
-                    ? "border-california-red bg-california-red text-white"
-                    : "border-border bg-white text-muted-foreground hover:border-california-red/50",
-                )}
-              >
-                {f.label}
-                <span
-                  className={cn(
-                    "tabular-nums",
-                    ativo ? "text-white/85" : "text-muted-foreground/70",
-                  )}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-          <div className="ml-auto flex items-center gap-2">
-            <MultiSelectRegionais
-              regionais={regionaisOrdenadas}
-              selecionadas={regionaisFiltro}
-              onSelectionChange={setRegionaisFiltro}
-              contagens={contagemPorRegional}
-              legenda={LEGENDA_DAS_CONTAGENS[filtro]}
-            />
-            <div className="relative w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar..."
-                className="h-9 w-full rounded-lg border border-border bg-white pl-9 pr-3 text-sm focus:border-california-red focus:outline-none"
-              />
-            </div>
-          </div>
+      {/* Busca à esquerda e, logo em seguida, os dois filtros (regional e
+          status) lado a lado. Sem botão de criação — PP nasce em Compras,
+          não aqui. */}
+      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+        <div className="relative w-full md:w-80">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="text"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar por código, fornecedor, job ou serviço..."
+            className="h-9 w-full rounded-lg border border-border bg-white pl-9 pr-3 text-sm focus:border-california-red focus:outline-none"
+          />
         </div>
+        <MultiSelectRegionais
+          regionais={regionaisOrdenadas}
+          selecionadas={regionaisFiltro}
+          onSelectionChange={setRegionaisFiltro}
+          contagens={contagemPorRegional}
+          legenda={LEGENDA_DAS_CONTAGENS[filtro]}
+        />
+        <Select value={filtro} onValueChange={(v) => setFiltro(v as FiltroStatus)}>
+          <SelectTrigger className="h-9 w-full md:w-52 text-sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {/* "Todas" em cima, divisor, depois a ordem da esteira. */}
+            <SelectItem value="todas">
+              <span className="flex items-center gap-2">
+                Todas
+                <span className="tabular-nums text-muted-foreground">{contagens.todas}</span>
+              </span>
+            </SelectItem>
+            <SelectSeparator />
+            {STATUS_FILTROS.filter((f) => f.key !== "todas").map((f) => (
+              <SelectItem key={f.key} value={f.key}>
+                <span className="flex items-center gap-2">
+                  {f.label}
+                  <span className="tabular-nums text-muted-foreground">{contagens[f.key]}</span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {barraAtiva && (
