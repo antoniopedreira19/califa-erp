@@ -116,23 +116,43 @@ export async function solicitarFerias(input: unknown): Promise<ActionResult> {
     }
 
     // Período ainda em curso (12 meses não completos): aceita a solicitação
-    // antecipada DESDE QUE o gozo comece pelo menos 1 dia após o fim do
-    // aquisitivo. A regra vale pra usufruto/combinado — abono_avulso usa
-    // hoje só pra marcar competência da folha e não implica gozo.
-    if (periodo.status === "incompleto" && dados.tipo !== "abono_avulso") {
-      const inicioGozo = new Date(dados.data_inicio + "T00:00:00");
-      const fimAquisitivo = new Date(periodo.aquisitivo_fim + "T00:00:00");
-      const primeiroDiaValido = new Date(fimAquisitivo);
-      primeiroDiaValido.setDate(fimAquisitivo.getDate() + 1);
-      if (inicioGozo < primeiroDiaValido) {
-        const dataMin = primeiroDiaValido.toLocaleDateString("pt-BR");
+    // antecipada DESDE QUE (a) seja o PRÓXIMO período incompleto (não um
+    // futuro distante) e (b) o gozo comece pelo menos 1 dia após o fim
+    // do aquisitivo. A regra vale pra usufruto/combinado — abono_avulso
+    // usa hoje só pra marcar competência da folha e não implica gozo.
+    if (periodo.status === "incompleto") {
+      const { data: outrosIncompletos } = await supabase
+        .from("colaboradores_ferias_periodos")
+        .select("id, numero")
+        .eq("colaborador_id", colab.id)
+        .eq("status", "incompleto")
+        .order("numero", { ascending: true })
+        .limit(1);
+      const primeiroIncompletoId = outrosIncompletos?.[0]?.id ?? null;
+      if (primeiroIncompletoId && primeiroIncompletoId !== periodo.id) {
         return {
           ok: false,
-          message: `Período aquisitivo em curso: as férias só podem começar a partir de ${dataMin} (um dia após completar os 12 meses do período).`,
-          fieldErrors: {
-            data_inicio: [`Início deve ser igual ou posterior a ${dataMin}.`],
-          },
+          message:
+            "Só é possível solicitar antecipado do próximo período aquisitivo. Períodos futuros mais distantes abrem conforme o anterior encerra.",
+          fieldErrors: { periodo_id: ["Período muito distante."] },
         };
+      }
+
+      if (dados.tipo !== "abono_avulso") {
+        const inicioGozo = new Date(dados.data_inicio + "T00:00:00");
+        const fimAquisitivo = new Date(periodo.aquisitivo_fim + "T00:00:00");
+        const primeiroDiaValido = new Date(fimAquisitivo);
+        primeiroDiaValido.setDate(fimAquisitivo.getDate() + 1);
+        if (inicioGozo < primeiroDiaValido) {
+          const dataMin = primeiroDiaValido.toLocaleDateString("pt-BR");
+          return {
+            ok: false,
+            message: `Período aquisitivo em curso: as férias só podem começar a partir de ${dataMin} (um dia após completar os 12 meses do período).`,
+            fieldErrors: {
+              data_inicio: [`Início deve ser igual ou posterior a ${dataMin}.`],
+            },
+          };
+        }
       }
     }
 

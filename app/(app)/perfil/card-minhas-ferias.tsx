@@ -49,38 +49,35 @@ export function CardMinhasFerias({
     );
   }
 
+  // Só o PRIMEIRO período incompleto (menor numero) é liberado pra
+  // solicitação antecipada — o colaborador agenda o próximo aquisitivo,
+  // não todos os futuros. Server replica a trava.
+  const primeiroIncompletoId = periodos
+    .filter((p) => p.status === "incompleto")
+    .sort((a, b) => a.numero - b.numero)[0]?.id;
+
   // Períodos "ativos pra ação" exibidos no card do /perfil: apto,
-  // em_alerta, vencido e incompleto. Passados regularizados ficam
-  // escondidos. Incompleto entra porque o colaborador pode solicitar
-  // antecipado desde que o gozo comece após o fim do aquisitivo
-  // (ver validação em perfil/actions.ts).
-  const periodosAtivos = periodos.filter(
-    (p) =>
-      p.status === "apto" ||
-      p.status === "em_alerta" ||
-      p.status === "vencido" ||
-      p.status === "incompleto",
-  );
+  // em_alerta, vencido e o próximo incompleto. Passados regularizados
+  // ficam escondidos; incompletos distantes também — colaborador não
+  // agenda férias de daqui a 3 anos.
+  const periodoHabilitado = (p: ColaboradorFeriasPeriodo): boolean =>
+    p.status === "apto" ||
+    p.status === "em_alerta" ||
+    p.status === "vencido" ||
+    (p.status === "incompleto" && p.id === primeiroIncompletoId);
+
+  const periodosAtivos = periodos.filter(periodoHabilitado);
 
   // Saldo exibido no hero = dias que o colaborador ainda pode solicitar.
-  // Inclui vencido (art. 137 CLT: direito persiste) e incompleto
-  // (solicitação antecipada permitida, gozo após o fim do aquisitivo).
-  // Server valida a data mínima em ambos os casos.
-  const periodosComSaldo = periodos
-    .filter(
-      (p) =>
-        p.status === "apto" ||
-        p.status === "em_alerta" ||
-        p.status === "vencido" ||
-        p.status === "incompleto",
-    )
-    .map((p) => ({
-      ...p,
-      saldo: Math.max(
-        p.dias_direito - (diasOcupadosPorPeriodo.get(p.id) ?? 0),
-        0,
-      ),
-    }));
+  // Inclui vencido (art. 137 CLT: direito persiste) e o próximo
+  // incompleto (solicitação antecipada, gozo após o fim do aquisitivo).
+  const periodosComSaldo = periodos.filter(periodoHabilitado).map((p) => ({
+    ...p,
+    saldo: Math.max(
+      p.dias_direito - (diasOcupadosPorPeriodo.get(p.id) ?? 0),
+      0,
+    ),
+  }));
 
   const saldoDisponivel = periodosComSaldo.reduce((a, p) => a + p.saldo, 0);
 
@@ -109,7 +106,7 @@ export function CardMinhasFerias({
   const temVencido = periodos.some((p) => p.status === "vencido");
   const temAlerta = periodos.some((p) => p.status === "em_alerta");
   const temApto = periodos.some((p) => p.status === "apto");
-  const temIncompleto = periodos.some((p) => p.status === "incompleto");
+  const temIncompleto = !!primeiroIncompletoId;
 
   const statusPrincipal: {
     label: string;

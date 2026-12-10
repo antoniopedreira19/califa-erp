@@ -16,16 +16,21 @@
 
 ## F17. Solicitação antecipada (período em curso)
 
-Desde 2026-12-09, o colaborador **pode solicitar férias de um período aquisitivo ainda em curso** (`status = 'incompleto'`), desde que a `data_inicio` do gozo seja **igual ou posterior a `aquisitivo_fim + 1 dia`** (ou seja, o primeiro dia após completar os 12 meses do período).
+Desde 2026-12-09, o colaborador **pode solicitar férias do próximo período aquisitivo ainda em curso** (`status = 'incompleto'`), desde que a `data_inicio` do gozo seja **igual ou posterior a `aquisitivo_fim + 1 dia`** (ou seja, o primeiro dia após completar os 12 meses do período).
 
 ### Regra
 
 | Situação | Comportamento |
 |---|---|
 | Período `apto` / `em_alerta` / `vencido` | Antecedência mínima de 5 dias (CLT). Sem outras travas. |
-| Período `incompleto`, tipo = `usufruto` ou `abono_combinado` | `data_inicio >= aquisitivo_fim + 1 dia`. Server bloqueia se violar. |
-| Período `incompleto`, tipo = `abono_avulso` (PJ) | Sem a trava — abono avulso não implica gozo, a `data_inicio` entra só pra marcar competência da folha. |
+| **Próximo** período `incompleto` (menor `numero`), tipo = `usufruto` ou `abono_combinado` | `data_inicio >= aquisitivo_fim + 1 dia`. Server bloqueia se violar. |
+| Próximo período `incompleto`, tipo = `abono_avulso` (PJ) | Sem a trava de data — abono avulso não implica gozo, a `data_inicio` entra só pra marcar competência da folha. |
+| Períodos `incompleto` **mais distantes** (2º, 3º incompleto em diante) | Bloqueado. Server e UI só liberam um incompleto por vez; os seguintes abrem conforme o anterior encerra. |
 | Período `regularizado` / `nao_habilitado` / `pago_rescisao` | Continua bloqueado — não entra no fluxo de solicitação. |
+
+### Por que só o próximo
+
+Trigger `fn_gerar_ferias_periodos` cria períodos até admissão + 2 anos, então é comum um colaborador ter 3-4 períodos `incompleto` listados ao mesmo tempo. Liberar todos inflaria o saldo disponível (ex: 120 dias) e permitiria agendar férias de daqui a 3 anos, que não faz sentido operacional — líder não consegue planejar equipe pra tão longe, e a probabilidade do vínculo mudar antes é alta. Só o próximo incompleto é o que o colaborador pode planejar com alguma confiança.
 
 ### Por que
 
