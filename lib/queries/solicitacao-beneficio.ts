@@ -3,6 +3,7 @@ import type {
   SolicitacaoBeneficioStatus,
   SolicitacaoBeneficioLista,
   SolicitacaoBeneficioCompleta,
+  SolicitacaoBeneficioTipo,
   BeneficioTipo,
   BeneficioModoCusteio,
   DpsPessoa,
@@ -17,6 +18,8 @@ import type {
 type SolicitacaoRow = {
   id: string;
   colaborador_id: string;
+  tipo: SolicitacaoBeneficioTipo;
+  colaborador_beneficio_id: string | null;
   status: SolicitacaoBeneficioStatus;
   motivo_recusa: string | null;
   created_at: string;
@@ -48,7 +51,7 @@ export async function listarSolicitacoesDoColaborador(
   let query = supabase
     .from("solicitacao_beneficio")
     .select(
-      `id, colaborador_id, status, motivo_recusa, created_at, resolvido_em,
+      `id, colaborador_id, tipo, colaborador_beneficio_id, status, motivo_recusa, created_at, resolvido_em,
        colaborador:colaboradores ( nome ),
        beneficio:beneficios ( nome, tipo )`,
     )
@@ -96,6 +99,8 @@ export async function listarSolicitacoesDoColaborador(
     colaborador_nome: r.colaborador?.nome ?? "—",
     beneficio_nome: r.beneficio?.nome ?? "—",
     beneficio_tipo: (r.beneficio?.tipo ?? "saude") as BeneficioTipo,
+    tipo: r.tipo,
+    colaborador_beneficio_id: r.colaborador_beneficio_id,
     status: r.status,
     motivo_recusa: r.motivo_recusa,
     qtde_dependentes: contagemPorId.get(r.id) ?? 0,
@@ -117,7 +122,7 @@ export async function listarSolicitacoesDoTenant(
   let query = supabase
     .from("solicitacao_beneficio")
     .select(
-      `id, colaborador_id, status, motivo_recusa, created_at, resolvido_em,
+      `id, colaborador_id, tipo, colaborador_beneficio_id, status, motivo_recusa, created_at, resolvido_em,
        colaborador:colaboradores ( nome ),
        beneficio:beneficios ( nome, tipo )`,
     )
@@ -158,6 +163,8 @@ export async function listarSolicitacoesDoTenant(
     colaborador_nome: r.colaborador?.nome ?? "—",
     beneficio_nome: r.beneficio?.nome ?? "—",
     beneficio_tipo: (r.beneficio?.tipo ?? "saude") as BeneficioTipo,
+    tipo: r.tipo,
+    colaborador_beneficio_id: r.colaborador_beneficio_id,
     status: r.status,
     motivo_recusa: r.motivo_recusa,
     qtde_dependentes: contagemPorId.get(r.id) ?? 0,
@@ -207,8 +214,8 @@ export async function carregarSolicitacaoCompleta(
       supabase
         .from("solicitacao_beneficio")
         .select(
-          `id, tenant_id, colaborador_id, beneficio_id, status,
-           motivo_recusa, modo_custeio_aprovado, data_inicio_aprovado,
+          `id, tenant_id, colaborador_id, beneficio_id, tipo, colaborador_beneficio_id,
+           status, motivo_recusa, modo_custeio_aprovado, data_inicio_aprovado,
            observacao_colaborador, observacao_rh,
            created_by, resolvido_por, resolvido_em, created_at, updated_at,
            colaborador:colaboradores ( nome ),
@@ -240,6 +247,8 @@ export async function carregarSolicitacaoCompleta(
     tenant_id: string;
     colaborador_id: string;
     beneficio_id: string;
+    tipo: SolicitacaoBeneficioTipo;
+    colaborador_beneficio_id: string | null;
     status: SolicitacaoBeneficioStatus;
     motivo_recusa: string | null;
     modo_custeio_aprovado: BeneficioModoCusteio | null;
@@ -371,6 +380,8 @@ export async function carregarSolicitacaoCompleta(
     tenant_id: s.tenant_id,
     colaborador_id: s.colaborador_id,
     beneficio_id: s.beneficio_id,
+    tipo: s.tipo,
+    colaborador_beneficio_id: s.colaborador_beneficio_id,
     status: s.status,
     motivo_recusa: s.motivo_recusa,
     modo_custeio_aprovado: s.modo_custeio_aprovado,

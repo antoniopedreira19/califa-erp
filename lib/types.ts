@@ -7626,12 +7626,24 @@ export type SolicitacaoBeneficioStatus =
   | "recusada"
   | "cancelada";
 
+/**
+ * Diferencia os dois fluxos de solicitação:
+ * - `novo_vinculo`: pedido de um plano em que o colab ainda não é titular.
+ *   Aprovação cria `colaborador_beneficio` novo via RPC.
+ * - `adicionar_dependente`: colab já tem o plano, só quer incluir dep.
+ *   Aprovação não cria vínculo — só insere linhas em
+ *   `colaborador_beneficio_dependente` do vínculo-alvo.
+ */
+export type SolicitacaoBeneficioTipo = "novo_vinculo" | "adicionar_dependente";
+
 /** Espelha a tabela `solicitacao_beneficio` — cabeçalho da solicitação. */
 export interface SolicitacaoBeneficio {
   id: string;
   tenant_id: string;
   colaborador_id: string;
   beneficio_id: string;
+  tipo: SolicitacaoBeneficioTipo;
+  colaborador_beneficio_id: string | null;
   status: SolicitacaoBeneficioStatus;
   motivo_recusa: string | null;
   modo_custeio_aprovado: BeneficioModoCusteio | null;
@@ -7694,6 +7706,8 @@ export interface SolicitacaoBeneficioLista {
   colaborador_nome: string;
   beneficio_nome: string;
   beneficio_tipo: BeneficioTipo;
+  tipo: SolicitacaoBeneficioTipo;
+  colaborador_beneficio_id: string | null;
   status: SolicitacaoBeneficioStatus;
   motivo_recusa: string | null;
   qtde_dependentes: number;
