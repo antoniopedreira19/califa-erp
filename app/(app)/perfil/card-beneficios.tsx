@@ -60,8 +60,12 @@ const MESES_CURTOS = [
 // ---------------------------------------------------------------------------
 
 export interface VinculoResumo {
+  id: string;
+  beneficio_id: string;
   beneficio_nome: string;
+  beneficio_operadora: string;
   beneficio_tipo: BeneficioTipo;
+  exige_dps: boolean;
   modo_custeio: BeneficioModoCusteio;
   qtde_dependentes_no_plano: number;
 }

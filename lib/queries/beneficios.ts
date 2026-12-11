@@ -145,7 +145,9 @@ export interface VinculoDoColaborador {
   id: string;
   beneficio_id: string;
   beneficio_nome: string;
+  beneficio_operadora: string;
   beneficio_tipo: BeneficioTipo;
+  exige_dps: boolean;
   modo_custeio: BeneficioModoCusteio;
   data_inicio: string;
   data_fim: string | null;
@@ -171,7 +173,7 @@ export async function listarVinculosDoColaborador(args: {
       `id, modo_custeio, data_inicio, data_fim, observacao,
        valor_colaborador_override, override_motivo,
        desconto_titular_em, desconto_deps_em,
-       beneficio:beneficios ( id, nome, tipo )`,
+       beneficio:beneficios ( id, nome, operadora, tipo, exige_dps )`,
     )
     .eq("tenant_id", args.tenantId)
     .eq("colaborador_id", args.colaboradorId)
@@ -189,13 +191,21 @@ export async function listarVinculosDoColaborador(args: {
     override_motivo: string | null;
     desconto_titular_em: FolhaDescontoLado;
     desconto_deps_em: FolhaDescontoLado;
-    beneficio: { id: string; nome: string; tipo: BeneficioTipo } | null;
+    beneficio: {
+      id: string;
+      nome: string;
+      operadora: string;
+      tipo: BeneficioTipo;
+      exige_dps: boolean;
+    } | null;
   };
   return (data as unknown as Row[] | null ?? []).map((r) => ({
     id: r.id,
     beneficio_id: r.beneficio?.id ?? "",
     beneficio_nome: r.beneficio?.nome ?? "—",
+    beneficio_operadora: r.beneficio?.operadora ?? "—",
     beneficio_tipo: (r.beneficio?.tipo ?? "saude") as BeneficioTipo,
+    exige_dps: r.beneficio?.exige_dps ?? false,
     modo_custeio: r.modo_custeio,
     data_inicio: r.data_inicio,
     data_fim: r.data_fim,
@@ -437,8 +447,12 @@ export async function resumoBeneficiosDoColaborador(args: {
 
   return {
     vinculos: vinculosAtivos.map((v) => ({
+      id: v.id,
+      beneficio_id: v.beneficio_id,
       beneficio_nome: v.beneficio_nome,
+      beneficio_operadora: v.beneficio_operadora,
       beneficio_tipo: v.beneficio_tipo,
+      exige_dps: v.exige_dps,
       modo_custeio: v.modo_custeio,
       qtde_dependentes_no_plano: depsPorVinculo.get(v.id) ?? 0,
     })),
