@@ -47,6 +47,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn, formatCurrency } from "@/lib/utils";
+import { chaveDoAnexo } from "@/lib/chave-do-anexo";
 import {
   DOCUMENTO_TIPOS,
   DOCUMENTO_TIPOS_FISCAIS,
@@ -1271,16 +1272,14 @@ export function ResumoDasNfs({ valores, valorPP }: { valores: number[]; valorPP:
 
 const BUCKET = "pedidos-compra" as const;
 
-function nomeSeguro(name: string): string {
-  return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
-}
-
 /**
  * A falha do envio ao bucket, em português e com o que fazer (04/12/2026).
  * "Failed to fetch" (Chrome; "Load failed" no Safari, "NetworkError…" no
  * Firefox) é o navegador dizendo que o arquivo nem chegou ao Supabase: ele
  * não conseguiu ler o arquivo (pasta da nuvem só online, aberto direto do
- * WhatsApp ou do e-mail, alterado depois de escolhido) ou a conexão caiu.
+ * WhatsApp ou do e-mail, alterado depois de escolhido), a conexão caiu ou
+ * uma extensão barrou o endereço (o bloqueador de anúncios barrava o nome
+ * com "PUBLICIDADE" até 11/12/2026: ver `lib/chave-do-anexo.ts`).
  * Uma cópia salva no computador resolve o primeiro caso. O motivo técnico
  * segue no console.
  */
@@ -1592,7 +1591,7 @@ export function useAnexosEmEdicao(
         continue;
       }
       soma += file.size;
-      novos.push({ ...base, path: `${prefixo}${id}-${nomeSeguro(file.name)}`, status: "uploading" });
+      novos.push({ ...base, path: chaveDoAnexo(prefixo, id, file), status: "uploading" });
     }
     setAviso(null);
     setAnexos((prev) => [...prev, ...novos]);
