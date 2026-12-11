@@ -92,6 +92,18 @@ const solicitarBeneficioSchema = z.object({
   dps: z.array(dpsPessoaSchema).optional(),
 });
 
+// Fluxo "adicionar dependente em plano existente" — colab já é titular ativo
+// do vínculo-alvo. Não aceita array vazio: o motivo do fluxo é incluir ao menos
+// 1 dep. Titular não entra em DPS (já declarou quando entrou no plano).
+const solicitarAdicaoDependenteSchema = z.object({
+  colaborador_beneficio_id: z.string().uuid("Vínculo inválido."),
+  observacao: z.string().optional(),
+  dependentes: z
+    .array(z.union([dependenteExistenteSchema, dependenteNovoSchema]))
+    .min(1, "Inclua pelo menos um dependente."),
+  dps: z.array(dpsPessoaSchema).optional(),
+});
+
 const recusarSchema = z.object({
   motivo: z.string().min(3, "Motivo deve ter pelo menos 3 caracteres."),
 });
@@ -338,6 +350,359 @@ export async function solicitarBeneficio(
     metadata: {
       solicitacao_id: solicitacaoId,
       beneficio_id: dados.beneficio_id,
+      qtde_dependentes: dados.dependentes.length,
+      exige_dps: exigeDps,
+      dps_completa: dpsFoiEnviada,
+    },
+  });
+
+  revalidatePath("/perfil");
+  revalidatePath("/rh/beneficios");
+
+  return { ok: true, id: solicitacaoId };
+}
+
+// ---------------------------------------------------------------------------
+// solicitarAdicaoDependente — fluxo "adicionar dep em plano existente"
+// ---------------------------------------------------------------------------
+
+export type SolicitarAdicaoDependentePayload = {
+  colaborador_beneficio_id: string;
+  observacao?: string;
+  dependentes: Array<
+    | { dependente_id: string }
+    | {
+        nome: string;
+        cpf: string;
+        data_nascimento: string;
+        parentesco: string;
+        observacao?: string;
+      }
+  >;
+  dps?: DpsPessoaPayload[];
+};
+
+export async function solicitarAdicaoDependente(
+  payload: SolicitarAdicaoDependentePayload,
+): Promise<ActionResult> {
+  const session = await requireSession();
+  const tenantId = session.activeTenant.id;
+  const supabase = createClient();
+
+  // Resolve colaborador_id do usuário logado
+  const { data: colab } = await supabase
+    .from("colaboradores")
+    .select("id")
+    .eq("user_id", session.profile.id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+
+  if (!colab) {
+    return {
+      ok: false,
+      message: "Usuário logado não é colaborador deste tenant.",
+    };
+  }
+
+  const colaboradorId = colab.id;
+
+  const parsed = solicitarAdicaoDependenteSchema.safeParse(payload);
+  if (!parsed.success) {
+    const flat = parsed.error.flatten();
+    const primeiro =
+      flat.formErrors[0] ??
+      Object.values(flat.fieldErrors).flat()[0] ??
+      "Dados inválidos.";
+    return { ok: false, message: primeiro };
+  }
+
+  const dados = parsed.data;
+
+  // Carrega o vínculo-alvo: deve existir, pertencer ao colab, estar ativo
+  const { data: vinculo, error: errVinculo } = await supabase
+    .from("colaborador_beneficio")
+    .select("id, tenant_id, colaborador_id, beneficio_id, data_fim")
+    .eq("id", dados.colaborador_beneficio_id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+
+  if (errVinculo) {
+    return { ok: false, message: "Falha ao verificar o plano: " + errVinculo.message };
+  }
+  if (!vinculo) {
+    return { ok: false, message: "Plano não encontrado neste tenant." };
+  }
+  if (vinculo.colaborador_id !== colaboradorId) {
+    return { ok: false, message: "Você não é titular deste plano." };
+  }
+  if (vinculo.data_fim !== null) {
+    return { ok: false, message: "Este plano foi encerrado — não aceita novas inclusões." };
+  }
+
+  // Carrega o benefício (pra saber se exige DPS)
+  const { data: beneficioRow, error: errBeneficio } = await supabase
+    .from("beneficios")
+    .select("exige_dps")
+    .eq("id", vinculo.beneficio_id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+
+  if (errBeneficio) {
+    return { ok: false, message: "Falha ao verificar o benefício: " + errBeneficio.message };
+  }
+
+  const exigeDps = (beneficioRow as { exige_dps: boolean } | null)?.exige_dps ?? false;
+
+  // Impede 2 solicitações pendentes do mesmo colab no mesmo vínculo
+  const { data: pendenteExistente } = await supabase
+    .from("solicitacao_beneficio")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("colaborador_id", colaboradorId)
+    .eq("colaborador_beneficio_id", dados.colaborador_beneficio_id)
+    .eq("status", "pendente")
+    .maybeSingle();
+
+  if (pendenteExistente) {
+    return {
+      ok: false,
+      message:
+        "Já existe uma solicitação pendente para este plano. Cancele a anterior antes de criar outra.",
+    };
+  }
+
+  // Validações de DPS quando o benefício exige. Titular NÃO entra na DPS
+  // nesse fluxo — só os deps que vão entrar agora.
+  if (exigeDps) {
+    const dpsList = dados.dps;
+
+    if (!dpsList || dpsList.length !== dados.dependentes.length) {
+      return {
+        ok: false,
+        message:
+          "DPS incompleta. Preencha dados de saúde de todos os dependentes antes de enviar.",
+      };
+    }
+
+    // Não pode haver titular — regra do fluxo
+    const titulares = dpsList.filter((p) => p.pessoa_tipo === "titular");
+    if (titulares.length !== 0) {
+      return { ok: false, message: "DPS inconsistente — titular não entra neste fluxo." };
+    }
+
+    // sbd_index válido e sem duplicatas, exatamente como solicitarBeneficio
+    const indicesUsados = new Set<number>();
+    for (const dep of dpsList) {
+      if (
+        dep.sbd_index === null ||
+        dep.sbd_index < 0 ||
+        dep.sbd_index >= dados.dependentes.length ||
+        indicesUsados.has(dep.sbd_index)
+      ) {
+        return { ok: false, message: "DPS incompleta ou inconsistente." };
+      }
+      indicesUsados.add(dep.sbd_index);
+    }
+
+    // Cada 'S' tem detalhe não-vazio
+    for (const p of dpsList) {
+      for (const [qKey, resposta] of Object.entries(p.respostas)) {
+        if (resposta === "S" && !p.detalhes[qKey as keyof typeof p.detalhes]) {
+          return {
+            ok: false,
+            message: "Preencha o detalhe das perguntas respondidas SIM.",
+          };
+        }
+      }
+    }
+
+    // Coerência de respondeu_tudo_nao
+    for (const p of dpsList) {
+      const algumSim = Object.values(p.respostas).some((r) => r === "S");
+      if (p.respondeu_tudo_nao && algumSim) {
+        return { ok: false, message: "DPS incompleta ou inconsistente." };
+      }
+      if (!p.respondeu_tudo_nao && !algumSim) {
+        return { ok: false, message: "DPS incompleta ou inconsistente." };
+      }
+    }
+  }
+
+  // Validação de deps novos: CPF duplicado no tenant
+  for (const dep of dados.dependentes) {
+    if ("dependente_id" in dep) continue;
+
+    const { data: existente } = await supabase
+      .from("dependentes")
+      .select("id, colaborador_id")
+      .eq("tenant_id", tenantId)
+      .eq("cpf", dep.cpf)
+      .maybeSingle();
+
+    if (existente) {
+      if (existente.colaborador_id === colaboradorId) {
+        return {
+          ok: false,
+          message:
+            "Você já tem um dependente cadastrado com este CPF. Selecione-o na lista em vez de criar um novo.",
+        };
+      }
+      return {
+        ok: false,
+        message:
+          "Este CPF já está cadastrado como dependente de outro colaborador. Fale com o RH.",
+      };
+    }
+  }
+
+  // Validação de deps existentes: pertencem ao colab + não estão no vínculo
+  const depsExistenteIds = dados.dependentes
+    .filter((d): d is { dependente_id: string } => "dependente_id" in d)
+    .map((d) => d.dependente_id);
+
+  if (depsExistenteIds.length > 0) {
+    const { data: depsCarregados } = await supabase
+      .from("dependentes")
+      .select("id, colaborador_id")
+      .in("id", depsExistenteIds)
+      .eq("tenant_id", tenantId);
+
+    const mapaDeps = new Map(
+      ((depsCarregados ?? []) as Array<{ id: string; colaborador_id: string }>).map(
+        (d) => [d.id, d.colaborador_id],
+      ),
+    );
+    for (const depId of depsExistenteIds) {
+      const dono = mapaDeps.get(depId);
+      if (!dono || dono !== colaboradorId) {
+        return {
+          ok: false,
+          message: "Um dos dependentes selecionados não pertence a você.",
+        };
+      }
+    }
+
+    // Já está no vínculo-alvo?
+    const { data: jaNoVinculo } = await supabase
+      .from("colaborador_beneficio_dependente")
+      .select("dependente_id")
+      .eq("colaborador_beneficio_id", dados.colaborador_beneficio_id)
+      .in("dependente_id", depsExistenteIds)
+      .is("data_fim", null);
+
+    if (jaNoVinculo && jaNoVinculo.length > 0) {
+      return {
+        ok: false,
+        message:
+          "Um ou mais dependentes selecionados já estão incluídos neste plano.",
+      };
+    }
+  }
+
+  // INSERT da solicitação com tipo='adicionar_dependente'
+  const { data: solicitacao, error: errSol } = await supabase
+    .from("solicitacao_beneficio")
+    .insert({
+      tenant_id: tenantId,
+      colaborador_id: colaboradorId,
+      beneficio_id: vinculo.beneficio_id,
+      tipo: "adicionar_dependente",
+      colaborador_beneficio_id: dados.colaborador_beneficio_id,
+      observacao_colaborador: dados.observacao ?? null,
+      created_by: session.profile.id,
+      status: "pendente",
+    })
+    .select("id")
+    .single();
+
+  if (errSol || !solicitacao) {
+    console.error("[beneficio.adicionar_dep.solicitar]", errSol?.message);
+    return {
+      ok: false,
+      message: "Falha ao criar solicitação: " + (errSol?.message ?? ""),
+    };
+  }
+
+  const solicitacaoId = solicitacao.id as string;
+
+  // INSERT dos dependentes (mesmo padrão do solicitarBeneficio)
+  const linhasDeps = dados.dependentes.map((dep) => {
+    if ("dependente_id" in dep) {
+      return {
+        solicitacao_id: solicitacaoId,
+        dependente_id: dep.dependente_id,
+        nome: null as string | null,
+        cpf: null as string | null,
+        data_nascimento: null as string | null,
+        parentesco: null as string | null,
+        observacao: null as string | null,
+      };
+    }
+    return {
+      solicitacao_id: solicitacaoId,
+      dependente_id: null as string | null,
+      nome: dep.nome,
+      cpf: dep.cpf,
+      data_nascimento: dep.data_nascimento,
+      parentesco: dep.parentesco,
+      observacao: dep.observacao ?? null,
+    };
+  });
+
+  const { data: sbdInserted, error: errDeps } = await supabase
+    .from("solicitacao_beneficio_dependente")
+    .insert(linhasDeps)
+    .select("id");
+
+  if (errDeps) {
+    console.error("[beneficio.adicionar_dep.deps]", errDeps.message);
+    return {
+      ok: false,
+      message: "Falha ao registrar dependentes: " + errDeps.message,
+    };
+  }
+
+  const sbdIds: string[] = ((sbdInserted ?? []) as Array<{ id: string }>).map(
+    (r) => r.id,
+  );
+
+  // INSERT DPS quando exige — só deps, sem titular
+  if (exigeDps && dados.dps) {
+    const dpsRows = dados.dps.map((p) => ({
+      solicitacao_id: solicitacaoId,
+      pessoa_tipo: p.pessoa_tipo,
+      sbd_id: p.sbd_index === null ? null : sbdIds[p.sbd_index],
+      altura_cm: p.altura_cm,
+      peso_kg: p.peso_kg,
+      respondeu_tudo_nao: p.respondeu_tudo_nao,
+      respostas: p.respostas,
+      detalhes: p.detalhes,
+      veracidade_aceita: true as const,
+      declarada_em: new Date().toISOString(),
+    }));
+
+    const { error: errDps } = await supabase
+      .from("solicitacao_beneficio_dps_pessoa")
+      .insert(dpsRows);
+
+    if (errDps) {
+      console.error("[beneficio.adicionar_dep.dps]", errDps.message);
+      return { ok: false, message: `Erro ao salvar DPS: ${errDps.message}` };
+    }
+  }
+
+  const dpsFoiEnviada = exigeDps && Boolean(dados.dps && dados.dps.length > 0);
+
+  await logAuditEvent({
+    acao: "beneficio_solicitacao.criada",
+    tenantId,
+    entidadeTipo: "solicitacao_beneficio",
+    entidadeId: solicitacaoId,
+    metadata: {
+      tipo: "adicionar_dependente",
+      solicitacao_id: solicitacaoId,
+      colaborador_beneficio_id: dados.colaborador_beneficio_id,
+      beneficio_id: vinculo.beneficio_id,
       qtde_dependentes: dados.dependentes.length,
       exige_dps: exigeDps,
       dps_completa: dpsFoiEnviada,
