@@ -375,16 +375,14 @@ export async function carregarPedidoEmDecisao(
   };
 }
 
-/** A PP a emitir aguardando o Comitê não se edita, não se gera e não se exclui. */
+/** A PP a emitir aguardando o Comitê não se edita, não se gera e não se exclui.
+ *  Usa RPC `security definer` porque quem está excluindo pode não ser membro
+ *  do Comitê nem o próprio enviador — e, sem isso, a policy RLS esconde o
+ *  pedido pendente e a trava passa em branco (incidente dez/2026, URB-1002). */
 export async function ppAguardandoComite(supabase: Supabase, tenantId: string, aEmitirId: string): Promise<boolean> {
-  const { count } = await supabase
-    .from("comite_pedidos")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId)
-    .eq("tipo", "pp")
-    .eq("pp_a_emitir_id", aEmitirId)
-    .eq("status", "pendente");
-  return (count ?? 0) > 0;
+  const { data } = await supabase
+    .rpc("pp_a_emitir_tem_comite_pendente", { p_tenant_id: tenantId, p_pp_a_emitir_id: aEmitirId });
+  return data === true;
 }
 
 /* ---- Escopo por projetos (decisão 306) ------------------------------------ */
