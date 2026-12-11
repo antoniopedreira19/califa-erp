@@ -653,6 +653,8 @@ export type AuditAction =
   | "comite.regras_alteradas"
   | "comite.membro_adicionado"
   | "comite.membro_removido"
+  // Decisão 306: escopo por projetos do membro do Comitê (11/12/2026).
+  | "comite.membro.escopo_alterado"
   | "acao_negada";
 
 export interface AuditPayload {

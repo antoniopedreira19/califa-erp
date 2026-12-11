@@ -12,6 +12,8 @@ import { pode } from "@/lib/permissoes";
 import { listActiveMembers } from "@/lib/data/members";
 import { aprovarVersaoPeloComite } from "@/app/(app)/orcamentos/[projetoId]/[orcId]/versoes/actions";
 import type { RegrasDoComite } from "@/lib/calculos/limites-orcamento";
+import { carregarEscopoDoMembro } from "@/lib/data/comite";
+import type { EscopoComite } from "@/lib/types";
 
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -259,13 +261,24 @@ export async function salvarRegrasDoComite(regras: RegrasDoComite): Promise<Resu
   return { ok: true };
 }
 
-export async function adicionarMembroDoComite(userId: string): Promise<Result> {
+export async function adicionarMembroDoComite(
+  userId: string,
+  escopo: EscopoComite = "todos",
+  projetoIds: string[] = [],
+): Promise<Result> {
   const session = await requireSession();
   const supabase = createClient();
   const tenantId = session.activeTenant.id;
   if (!(await podeDecidir(supabase, tenantId))) {
     await negar(session, "comite.membros", null);
     return { ok: false, message: "Só os membros de Aprovações alteram a lista de membros." };
+  }
+  // Validação de coerência de escopo
+  if (escopo === "todos" && projetoIds.length > 0) {
+    return { ok: false, message: "Escopo 'todos' não aceita lista de projetos." };
+  }
+  if (escopo === "projetos" && projetoIds.length === 0) {
+    return { ok: false, message: "Escolha ao menos um projeto." };
   }
   // Só quem é do tenant, ativo e não freelancer (a mesma régua de
   // `is_comite_membro`). A lista vem da RPC: a RLS de `tenant_members` só
@@ -277,18 +290,92 @@ export async function adicionarMembroDoComite(userId: string): Promise<Result> {
   if (!ativos.some((m) => m.id === userId) || perfil.data?.role === "freelancer") {
     return { ok: false, message: "Escolha um usuário ativo do sistema." };
   }
-  const { error } = await supabase
+  const { data: novoMembro, error } = await supabase
     .from("comite_membros")
-    .insert({ tenant_id: tenantId, user_id: userId, adicionado_por: session.profile.id });
-  if (error && error.code !== "23505") {
+    .insert({ tenant_id: tenantId, user_id: userId, adicionado_por: session.profile.id, escopo })
+    .select("id")
+    .single<{ id: string }>();
+  if (error) {
+    if (error.code === "23505") {
+      // Já é membro — retorna ok silenciosamente (comportamento anterior)
+      await logAuditEvent({
+        acao: "comite.membro_adicionado",
+        tenantId,
+        entidadeTipo: "comite_membro",
+        entidadeId: userId,
+        metadata: { escopo, projetos_count: projetoIds.length },
+      });
+      revalidatePath("/comite");
+      revalidatePath("/", "layout");
+      return { ok: true };
+    }
     console.error("[comite.membro.adicionar]", error.message);
     return { ok: false, message: "Não foi possível adicionar o membro." };
+  }
+  if (escopo === "projetos" && novoMembro) {
+    const membroId = novoMembro.id;
+    const { error: projError } = await supabase
+      .from("comite_membros_projetos")
+      .insert(projetoIds.map((id) => ({ membro_id: membroId, projeto_id: id, tenant_id: tenantId })));
+    if (projError) {
+      console.error("[comite.membro.adicionar.projetos]", projError.message);
+      return { ok: false, message: "Não foi possível adicionar o membro." };
+    }
   }
   await logAuditEvent({
     acao: "comite.membro_adicionado",
     tenantId,
     entidadeTipo: "comite_membro",
     entidadeId: userId,
+    metadata: { escopo, projetos_count: projetoIds.length },
+  });
+  revalidatePath("/comite");
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function editarEscopoMembroComite(
+  membroId: string,
+  escopo: EscopoComite,
+  projetoIds: string[],
+): Promise<Result> {
+  const session = await requireSession();
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  if (!(await podeDecidir(supabase, tenantId))) {
+    await negar(session, "comite.membros", null);
+    return { ok: false, message: "Só os membros de Aprovações alteram a lista de membros." };
+  }
+  // Validação de coerência de escopo
+  if (escopo === "todos" && projetoIds.length > 0) {
+    return { ok: false, message: "Escopo 'todos' não aceita lista de projetos." };
+  }
+  if (escopo === "projetos" && projetoIds.length === 0) {
+    return { ok: false, message: "Escolha ao menos um projeto." };
+  }
+  // Carrega estado anterior para audit
+  const antes = await carregarEscopoDoMembro(supabase, membroId);
+  const { error } = await supabase.rpc("editar_escopo_membro_comite", {
+    p_membro_id: membroId,
+    p_escopo: escopo,
+    p_projeto_ids: projetoIds,
+  });
+  if (error) {
+    if (error.code === "40001") {
+      return { ok: false, message: "Conflito — tente de novo em instantes." };
+    }
+    console.error("[comite.membro.escopo]", error.message);
+    return { ok: false, message: "Não foi possível alterar o escopo do membro." };
+  }
+  await logAuditEvent({
+    acao: "comite.membro.escopo_alterado",
+    tenantId,
+    entidadeTipo: "comite_membro",
+    entidadeId: membroId,
+    metadata: {
+      antes: { escopo: antes.escopo, projetoIds: antes.projetoIds },
+      depois: { escopo, projetoIds },
+    },
   });
   revalidatePath("/comite");
   revalidatePath("/", "layout");
