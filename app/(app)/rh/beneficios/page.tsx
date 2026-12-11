@@ -19,6 +19,7 @@ import { TabelaColaboradores } from "./_components/tabela-colaboradores";
 import { TabCatalogo } from "./_components/tab-catalogo";
 import { TabFechamentos } from "./_components/tab-fechamentos";
 import { BotaoAdicionarBeneficiario } from "./_components/botao-adicionar-beneficiario";
+import { BotaoExportarXlsxQuadro } from "./_components/botao-exportar-xlsx-quadro";
 import { NavBeneficios } from "./_components/nav-beneficios";
 
 export const dynamic = "force-dynamic";
@@ -145,12 +146,15 @@ export default async function BeneficiosPage({
         icon={ShieldPlus}
         topActions={
           tab === "quadro" ? (
-            <BotaoAdicionarBeneficiario
-              colaboradores={colaboradoresParaPicker}
-              catalogo={catalogoCompleto.filter((b) => b.ativo)}
-              ano={ano}
-              mes={mes}
-            />
+            <div className="flex items-center gap-2">
+              <BotaoExportarXlsxQuadro ano={ano} mes={mes} />
+              <BotaoAdicionarBeneficiario
+                colaboradores={colaboradoresParaPicker}
+                catalogo={catalogoCompleto.filter((b) => b.ativo)}
+                ano={ano}
+                mes={mes}
+              />
+            </div>
           ) : undefined
         }
       />

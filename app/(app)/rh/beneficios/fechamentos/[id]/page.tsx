@@ -9,6 +9,7 @@ import { CabecalhoFechamento } from "./_components/cabecalho-fechamento";
 import { KpisFechamento } from "./_components/kpis-fechamento";
 import { CardsPorOperadora } from "./_components/cards-por-operadora";
 import { TabelaLinhasFechamento } from "./_components/tabela-linhas-fechamento";
+import { BotaoExportarXlsxFechamento } from "./_components/botao-exportar-xlsx";
 
 export const dynamic = "force-dynamic";
 
@@ -67,9 +68,16 @@ export default async function FechamentoDetalhePage({
       <CardsPorOperadora operadoras={detalhe.por_operadora} />
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Vínculos no fechamento ({detalhe.linhas.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Vínculos no fechamento ({detalhe.linhas.length})
+          </h2>
+          <BotaoExportarXlsxFechamento
+            linhas={detalhe.linhas}
+            ano={detalhe.cabecalho.ano}
+            mes={detalhe.cabecalho.mes}
+          />
+        </div>
         <TabelaLinhasFechamento linhas={detalhe.linhas} />
       </section>
 
