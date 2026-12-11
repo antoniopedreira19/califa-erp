@@ -122,7 +122,6 @@ export function DialogAdicionarMembro({
   }
 
   const itensCombobox = usuariosDisponiveis.map((u) => ({ value: u.id, label: u.nome }));
-  const usuarioEscolhido = userId ? usuariosDisponiveis.find((u) => u.id === userId) : null;
 
   // Mensagem do rodapé: resumo do que vai acontecer ao salvar.
   const resumoRodape =
@@ -193,22 +192,6 @@ export function DialogAdicionarMembro({
           {/* Usuário escolhido: mostra o editor (ou estados de loading/erro) */}
           {userId && (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {/* Faixa de identificação do usuário escolhido */}
-              {usuarioEscolhido && (
-                <div className="mb-4 flex flex-none items-center gap-2.5 rounded-lg bg-muted/40 px-3 py-2">
-                  <span className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-california-red text-xs font-semibold text-white">
-                    {usuarioEscolhido.nome
-                      .split(" ")
-                      .map((p) => p[0])
-                      .filter(Boolean)
-                      .slice(0, 2)
-                      .join("")
-                      .toUpperCase()}
-                  </span>
-                  <span className="truncate text-sm font-medium">{usuarioEscolhido.nome}</span>
-                </div>
-              )}
-
               {estado === "carregando" && (
                 <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/60 bg-muted/20 p-6">
                   <p className="text-sm text-muted-foreground">Carregando projetos…</p>

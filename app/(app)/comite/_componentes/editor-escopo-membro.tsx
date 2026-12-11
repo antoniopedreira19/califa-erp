@@ -4,9 +4,10 @@
 // Sem chamadas ao banco, sem router — apenas props e onChange. O pai decide o
 // que fazer com os valores emitidos (adicionar ou editar).
 import * as React from "react";
-import { Check, FolderOpen, Globe, Search, Users } from "lucide-react";
+import { FolderOpen, Search, Users } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import type { EscopoComite } from "@/lib/types";
 import type { ProjetoDoEscopo } from "@/app/(app)/comite/tipos";
@@ -44,56 +45,6 @@ function useDebounce(value: string, ms: number): string {
     return () => clearTimeout(id);
   }, [value, ms]);
   return debounced;
-}
-
-/** Tile clicável para a escolha de escopo — substitui o radio raso. */
-function TileEscopo({
-  icon: Icon,
-  titulo,
-  descricao,
-  ativo,
-  onClick,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  titulo: string;
-  descricao: string;
-  ativo: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={ativo}
-      className={cn(
-        "group relative flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-all",
-        "focus:outline-none focus-visible:ring-2 focus-visible:ring-california-red/40",
-        ativo
-          ? "border-california-red bg-california-red/5 shadow-sm"
-          : "border-border bg-white hover:border-border/60 hover:bg-muted/40",
-      )}
-    >
-      <div className="flex w-full items-center justify-between">
-        <div
-          className={cn(
-            "rounded-lg p-1.5 transition-colors",
-            ativo ? "bg-california-red/10 text-california-red" : "bg-muted text-muted-foreground",
-          )}
-        >
-          <Icon className="h-4 w-4" />
-        </div>
-        {ativo && (
-          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-california-red text-white">
-            <Check className="h-3 w-3" />
-          </div>
-        )}
-      </div>
-      <p className={cn("text-sm font-semibold leading-tight", ativo ? "text-foreground" : "text-foreground/90")}>
-        {titulo}
-      </p>
-      <p className="text-[11.5px] leading-snug text-muted-foreground">{descricao}</p>
-    </button>
-  );
 }
 
 function LinhaComCheckbox({
@@ -174,60 +125,32 @@ export function EditorEscopoMembro({ escopo, projetoIds, daEquipe, outros, onCha
     onChange("projetos", projetoIds.filter((id) => !daEquipeIds.has(id)));
   }
 
-  const totalEscopo = escopo === "projetos" && projetoIds.length > 0
-    ? `${projetoIds.length} escolhido${projetoIds.length > 1 ? "s" : ""}`
-    : "Escolha uma lista de projetos.";
-
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
-      {/* Escopo como tiles clicáveis */}
-      <div className="flex-none">
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Onde decide
-        </p>
-        <div
-          role="radiogroup"
-          aria-label="Escopo de decisão do membro"
-          className="grid grid-cols-2 gap-2"
-        >
-          <TileEscopo
-            icon={Globe}
-            titulo="Em todos os projetos"
-            descricao="Vê e decide pedidos de qualquer projeto do tenant."
-            ativo={escopo === "todos"}
-            onClick={() => trocarEscopo("todos")}
-          />
-          <TileEscopo
-            icon={FolderOpen}
-            titulo="Em projetos específicos"
-            descricao={totalEscopo}
-            ativo={escopo === "projetos"}
-            onClick={() => trocarEscopo("projetos")}
-          />
+      {/* Radio compacto — ocupa pouca altura pra sobrar espaço pras listas */}
+      <RadioGroup
+        value={escopo}
+        onValueChange={(v) => trocarEscopo(v as EscopoComite)}
+        aria-label="Escopo de decisão do membro"
+        className="flex flex-none items-center gap-5"
+      >
+        <div className="flex items-center gap-2">
+          <RadioGroupItem value="todos" id="escopo-todos" />
+          <Label htmlFor="escopo-todos" className="cursor-pointer text-sm font-medium">
+            Em todos os projetos
+          </Label>
         </div>
-      </div>
-
-      {/* Painel de resumo quando 'todos' */}
-      {escopo === "todos" && (
-        <div className="flex-none rounded-xl border border-border/60 bg-muted/30 p-4">
-          <div className="flex items-start gap-3">
-            <div className="flex-none rounded-lg bg-california-red/10 p-2">
-              <Globe className="h-4 w-4 text-california-red" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold">Sem restrição de projeto</p>
-              <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
-                Este membro verá a caixa inteira do Comitê e poderá decidir qualquer pedido,
-                de qualquer projeto do tenant.
-              </p>
-            </div>
-          </div>
+        <div className="flex items-center gap-2">
+          <RadioGroupItem value="projetos" id="escopo-projetos" />
+          <Label htmlFor="escopo-projetos" className="cursor-pointer text-sm font-medium">
+            Em projetos específicos
+          </Label>
         </div>
-      )}
+      </RadioGroup>
 
       {/* Seções de projetos — só visíveis quando escopo === 'projetos' */}
       {escopo === "projetos" && (
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden border-t border-border/60 pt-4">
           {/* Da Equipe dele */}
           <div className="flex min-h-0 flex-none flex-col">
             <div className="mb-2 flex flex-none items-center justify-between gap-2">
