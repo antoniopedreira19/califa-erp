@@ -7465,11 +7465,19 @@ export type RhFeriasFluxoRow = {
 };
 
 // ---------------------------------------------------------------------------
-// Comitê de Aprovações (decisão 223)
+// Comitê de Aprovações (decisão 223 + 306)
 // ---------------------------------------------------------------------------
 
 export type ComitePedidoTipo = "versao" | "pp";
 export type ComitePedidoStatus = "pendente" | "aprovado" | "devolvido" | "cancelado";
+
+/**
+ * Escopo de visibilidade de um membro do Comitê (decisão 306).
+ * - 'todos': vê e decide todos os pedidos do tenant.
+ * - 'projetos': vê e decide apenas pedidos dos projetos listados em
+ *   `comite_membros_projetos`.
+ */
+export type EscopoComite = "todos" | "projetos";
 
 /** `public.comite_config`. Sem linha, valem os padrões (`REGRAS_PADRAO_DO_COMITE`). */
 export interface ComiteConfigRow {
@@ -7489,16 +7497,39 @@ export interface ComiteConfigRow {
   updated_at: string;
 }
 
+/** `public.comite_membros` (decisão 306: campo `escopo` adicionado). */
+export interface ComiteMembroRow {
+  id: string;
+  tenant_id: string;
+  user_id: string;
+  adicionado_por: string | null;
+  escopo: EscopoComite;
+  created_at: string;
+}
+
+/**
+ * `public.comite_membros_projetos` — lista de projetos autorizados
+ * para membros com escopo='projetos' (decisão 306).
+ */
+export interface ComiteMembroProjetoRow {
+  membro_id: string;
+  projeto_id: string;
+  tenant_id: string;
+  created_at: string;
+}
+
 /**
  * `public.comite_pedidos`. O `snapshot` é preenchido pelo banco: versão
  * `{ itens_acima, resultado_geral }`; PP `{ valor, orcado, planejado,
  * ja_em_pps, realizado, excesso, linha_vermelha }` (`numeric` chega como
  * número no jsonb).
+ * Decisão 306: `projeto_id` denormalizado, preenchido por trigger no INSERT.
  */
 export interface ComitePedidoRow {
   id: string;
   tenant_id: string;
   tipo: ComitePedidoTipo;
+  projeto_id: string;
   orcamento_id: string | null;
   versao_orcamento_id: string | null;
   job_id: string | null;
