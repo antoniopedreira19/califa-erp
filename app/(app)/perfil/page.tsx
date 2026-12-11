@@ -296,6 +296,7 @@ export default async function PerfilPage() {
               data_nascimento: d.data_nascimento,
               ativo: d.ativo,
               data_fim: d.data_fim,
+              planos_incluidos_ids: d.planos_incluidos.map((p) => p.vinculo_id),
             }))}
             colaboradorNome={colab.nome}
             colaboradorId={colab.id}

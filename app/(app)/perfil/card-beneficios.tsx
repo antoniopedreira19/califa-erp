@@ -8,6 +8,7 @@ import {
   HeartPulse,
   Plus,
   Smile,
+  UserPlus,
   Users,
   XCircle,
 } from "lucide-react";
@@ -23,6 +24,10 @@ import {
   type BeneficioDisponivel,
   type DependenteExistente,
 } from "./solicitar-beneficio-modal";
+import {
+  AdicionarDependenteModal,
+  type VinculoAlvo,
+} from "./adicionar-dependente-modal";
 
 // ---------------------------------------------------------------------------
 // Helpers de formatação
@@ -99,6 +104,8 @@ export function CardBeneficios({
   colaboradorId: string;
 }) {
   const [openSolicitar, setOpenSolicitar] = React.useState(false);
+  const [vinculoParaAddDep, setVinculoParaAddDep] =
+    React.useState<VinculoAlvo | null>(null);
 
   const vinculos = resumo?.vinculos ?? [];
   const temVinculos = vinculos.length > 0;
@@ -225,7 +232,20 @@ export function CardBeneficios({
           ) : (
             <ul className="space-y-3">
               {vinculosOrdenados.map((v, i) => (
-                <LinhaVinculo key={i} vinculo={v} />
+                <LinhaVinculo
+                  key={i}
+                  vinculo={v}
+                  onAdicionarDep={() =>
+                    setVinculoParaAddDep({
+                      id: v.id,
+                      beneficio_id: v.beneficio_id,
+                      beneficio_nome: v.beneficio_nome,
+                      beneficio_operadora: v.beneficio_operadora,
+                      beneficio_tipo: v.beneficio_tipo,
+                      exige_dps: v.exige_dps,
+                    })
+                  }
+                />
               ))}
             </ul>
           )}
@@ -253,6 +273,18 @@ export function CardBeneficios({
           colaboradorId={colaboradorId}
         />
       )}
+
+      {vinculoParaAddDep && (
+        <AdicionarDependenteModal
+          open
+          onClose={() => setVinculoParaAddDep(null)}
+          vinculo={vinculoParaAddDep}
+          dependentesExistentes={dependentesExistentes.filter(
+            (d) => !(d.planos_incluidos_ids ?? []).includes(vinculoParaAddDep.id),
+          )}
+          colaboradorId={colaboradorId}
+        />
+      )}
     </>
   );
 }
@@ -261,7 +293,13 @@ export function CardBeneficios({
 // Sub-componentes internos
 // ---------------------------------------------------------------------------
 
-function LinhaVinculo({ vinculo }: { vinculo: VinculoResumo }) {
+function LinhaVinculo({
+  vinculo,
+  onAdicionarDep,
+}: {
+  vinculo: VinculoResumo;
+  onAdicionarDep: () => void;
+}) {
   const Icon = vinculo.beneficio_tipo === "saude" ? HeartPulse : Smile;
   const cores = coresBeneficio(vinculo.beneficio_tipo);
   return (
@@ -286,6 +324,15 @@ function LinhaVinculo({ vinculo }: { vinculo: VinculoResumo }) {
             )}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={onAdicionarDep}
+          aria-label={`Adicionar dependente em ${vinculo.beneficio_nome}`}
+          className="shrink-0 inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-california-red/40 hover:text-california-red"
+        >
+          <UserPlus className="h-3.5 w-3.5" />
+          Dep
+        </button>
       </div>
     </li>
   );

@@ -23,6 +23,13 @@ export type DependenteExistente = {
   data_nascimento: string | null;
   ativo: boolean;
   data_fim: string | null;
+  /**
+   * Ids de `colaborador_beneficio` em que o dep já está incluído ativo.
+   * Usado pelo modal "adicionar dependente" pra filtrar da lista os deps
+   * que já estão no vínculo-alvo. Opcional por backwards-compat; quando
+   * omitido, o modal trata como "não está em nenhum plano".
+   */
+  planos_incluidos_ids?: string[];
 };
 
 export type DependenteNovoForm = {
