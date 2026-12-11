@@ -347,7 +347,7 @@ export async function editarEscopoMembroComite(
   if (escopo === "projetos" && projetoIds.length === 0) {
     return { ok: false, message: "Escolha ao menos um projeto." };
   }
-  // Carrega estado anterior para audit
+  // Carrega estado anterior para audit; pode ser null se a leitura falhar.
   const antes = await carregarEscopoDoMembro(supabase, membroId);
   const { error } = await supabase.rpc("editar_escopo_membro_comite", {
     p_membro_id: membroId,
@@ -361,13 +361,16 @@ export async function editarEscopoMembroComite(
     console.error("[comite.membro.escopo]", error.message);
     return { ok: false, message: "Não foi possível alterar o escopo do membro." };
   }
+  // Se `antes` for null, registra explicitamente que a leitura falhou — sem
+  // inventar um default que poluiria o campo `antes` do audit (decisão 306).
   await logAuditEvent({
     acao: "comite.membro.escopo_alterado",
     tenantId,
     entidadeTipo: "comite_membro",
     entidadeId: membroId,
     metadata: {
-      antes: { escopo: antes.escopo, projetoIds: antes.projetoIds },
+      antes: antes !== null ? { escopo: antes.escopo, projetoIds: antes.projetoIds } : null,
+      antes_erro: antes === null,
       depois: { escopo, projetoIds },
     },
   });
@@ -466,6 +469,11 @@ export async function carregarEstadoParaEditor(membroId: string): Promise<Estado
     carregarEscopoDoMembro(supabase, membroId),
     carregarProjetosParaEscopo(supabase, membro.user_id, membro.tenant_id),
   ]);
+  // null = falha de leitura no banco; retorna erro explícito para a UI em vez de
+  // abrir o editor com estado fabricado (decisão 306).
+  if (escopoRes === null) {
+    return { ok: false, message: "Erro ao carregar estado do membro." };
+  }
   return {
     ok: true,
     escopo: escopoRes.escopo,

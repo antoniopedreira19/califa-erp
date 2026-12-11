@@ -434,13 +434,16 @@ export async function carregarProjetosParaEscopo(
 /**
  * Lê o escopo do membro e, quando for `'projetos'`, os ids dos projetos
  * autorizados em `comite_membros_projetos`.
+ *
+ * Retorna `null` em qualquer erro de leitura (membro não encontrado ou falha
+ * de DB), para que o chamador não polua o campo `antes` do audit com um
+ * default fabricado. Escopo `'projetos'` sem filhos é estado válido e retorna
+ * `{ escopo: 'projetos', projetoIds: [] }`; falha ao ler os filhos retorna null.
  */
 export async function carregarEscopoDoMembro(
   supabase: Supabase,
   membroId: string,
-): Promise<{ escopo: EscopoComite; projetoIds: string[] }> {
-  const padrao: { escopo: EscopoComite; projetoIds: string[] } = { escopo: "todos", projetoIds: [] };
-
+): Promise<{ escopo: EscopoComite; projetoIds: string[] } | null> {
   const { data: membro, error: membroErr } = await supabase
     .from("comite_membros")
     .select("escopo")
@@ -448,10 +451,10 @@ export async function carregarEscopoDoMembro(
     .maybeSingle<{ escopo: EscopoComite }>();
 
   if (membroErr) {
-    console.error("[comite.escopo.membro] comite_membros:", membroErr.message);
-    return padrao;
+    console.error("[comite.escopo.membro]", membroErr.message);
+    return null;
   }
-  if (!membro) return padrao;
+  if (!membro) return null;
 
   if (membro.escopo !== "projetos") {
     return { escopo: membro.escopo, projetoIds: [] };
@@ -463,8 +466,9 @@ export async function carregarEscopoDoMembro(
     .eq("membro_id", membroId);
 
   if (vinculosErr) {
-    console.error("[comite.escopo.membro] comite_membros_projetos:", vinculosErr.message);
-    return { escopo: "projetos", projetoIds: [] };
+    // Membro sabidamente 'projetos' mas falha nos filhos — não minta sobre a lista vazia.
+    console.error("[comite.escopo.projetos]", vinculosErr.message);
+    return null;
   }
 
   const projetoIds = (vinculos ?? []).map((v: { projeto_id: string }) => v.projeto_id);

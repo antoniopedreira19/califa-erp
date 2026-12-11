@@ -39,25 +39,37 @@ export function DialogEditarEscopo({ membroId, membroNome, aberto, onFechar }: D
   const [erroMsg, setErroMsg] = React.useState<string | null>(null);
   const [dados, setDados] = React.useState<DadosDoEditor | null>(null);
 
-  // Carrega ao abrir o diálogo
+  // Carrega ao abrir o diálogo (cancel-flag anti-stale: mesma lógica de dialog-adicionar-membro)
   React.useEffect(() => {
     if (!aberto) return;
+    let cancelado = false;
     setEstado("carregando");
     setErroMsg(null);
-    carregarEstadoParaEditor(membroId).then((res) => {
-      if (!res.ok) {
-        setErroMsg(res.message);
+    carregarEstadoParaEditor(membroId)
+      .then((res) => {
+        if (cancelado) return;
+        if (!res.ok) {
+          setErroMsg(res.message);
+          setEstado("erro");
+          return;
+        }
+        setDados({
+          escopo: res.escopo,
+          projetoIds: res.projetoIds,
+          daEquipe: res.daEquipe,
+          outros: res.outros,
+        });
+        setEstado("idle");
+      })
+      .catch((err) => {
+        if (cancelado) return;
+        console.error("[dialog-editar-escopo]", err);
+        setErroMsg("Erro ao carregar dados.");
         setEstado("erro");
-        return;
-      }
-      setDados({
-        escopo: res.escopo,
-        projetoIds: res.projetoIds,
-        daEquipe: res.daEquipe,
-        outros: res.outros,
       });
-      setEstado("idle");
-    });
+    return () => {
+      cancelado = true;
+    };
   }, [aberto, membroId]);
 
   // Reseta ao fechar
