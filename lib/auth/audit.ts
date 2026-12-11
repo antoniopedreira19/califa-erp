@@ -466,6 +466,9 @@ export type AuditAction =
   | "rescisao.termo_quitacao_anexado"
   | "rescisao.termo_quitacao_removido"
   | "rescisao.termo_quitacao_baixado"
+  | "rescisao.guia_encargos_anexada"
+  | "rescisao.guia_encargos_removida"
+  | "rescisao.guia_encargos_baixada"
   | "rescisao.distrato_gerado"
   // Folha mensal (subsistema RH, 2026-09-18)
   | "folha.gerada"

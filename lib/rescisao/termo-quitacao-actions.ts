@@ -10,28 +10,76 @@ import { createClient } from "@/lib/supabase/server";
 // O termo de quitação da rescisão reusa o bucket de NF de colaborador —
 // a policy do bucket já libera leitura/escrita pra qualquer membro do
 // tenant, com `is_tenant_member` casando no primeiro segmento do path.
-// Path segue o padrão `<tenant>/<colab>/rescisao-termo/<rescisao_id>.pdf`.
+// Path: `<tenant>/<colab>/rescisao-termo/<rescisao_id>[-p2].pdf` — sem
+// sufixo pra página 1 (compat com arquivos anteriores à separação).
 const BUCKET = "colaboradores-nf";
 const MAX_BYTES = 10 * 1024 * 1024;
+
+type Pagina = 1 | 2;
 
 type ActionResult<T = Record<string, unknown>> =
   | ({ ok: true } & T)
   | { ok: false; message: string };
 
+type CamposTermo = {
+  path: "termo_quitacao_path" | "termo_quitacao_pagina2_path";
+  nome: "termo_quitacao_nome" | "termo_quitacao_pagina2_nome";
+  tamanho:
+    | "termo_quitacao_tamanho_bytes"
+    | "termo_quitacao_pagina2_tamanho_bytes";
+  uploadedAt:
+    | "termo_quitacao_uploaded_at"
+    | "termo_quitacao_pagina2_uploaded_at";
+  uploadedBy:
+    | "termo_quitacao_uploaded_by"
+    | "termo_quitacao_pagina2_uploaded_by";
+};
+
+function camposPorPagina(pagina: Pagina): CamposTermo {
+  if (pagina === 2) {
+    return {
+      path: "termo_quitacao_pagina2_path",
+      nome: "termo_quitacao_pagina2_nome",
+      tamanho: "termo_quitacao_pagina2_tamanho_bytes",
+      uploadedAt: "termo_quitacao_pagina2_uploaded_at",
+      uploadedBy: "termo_quitacao_pagina2_uploaded_by",
+    };
+  }
+  return {
+    path: "termo_quitacao_path",
+    nome: "termo_quitacao_nome",
+    tamanho: "termo_quitacao_tamanho_bytes",
+    uploadedAt: "termo_quitacao_uploaded_at",
+    uploadedBy: "termo_quitacao_uploaded_by",
+  };
+}
+
 function pathDoTermo(
   tenantId: string,
   colaboradorId: string,
   rescisaoId: string,
+  pagina: Pagina,
 ): string {
-  return `${tenantId}/${colaboradorId}/rescisao-termo/${rescisaoId}.pdf`;
+  const sufixo = pagina === 2 ? "-p2" : "";
+  return `${tenantId}/${colaboradorId}/rescisao-termo/${rescisaoId}${sufixo}.pdf`;
 }
 
-async function carregarRescisao(rescisaoId: string, tenantId: string) {
+function parsePagina(raw: unknown): Pagina {
+  if (raw === "2" || raw === 2) return 2;
+  return 1;
+}
+
+async function carregarRescisao(
+  rescisaoId: string,
+  tenantId: string,
+  pagina: Pagina,
+) {
   const supabase = createClient();
+  const campos = camposPorPagina(pagina);
   const { data } = await supabase
     .from("rescisoes")
     .select(
-      "id, colaborador_id, tenant_id, termo_quitacao_path, termo_quitacao_nome",
+      `id, colaborador_id, tenant_id, ${campos.path}, ${campos.nome}`,
     )
     .eq("id", rescisaoId)
     .eq("tenant_id", tenantId)
@@ -40,8 +88,9 @@ async function carregarRescisao(rescisaoId: string, tenantId: string) {
 }
 
 /**
- * Anexa (ou substitui) o termo de quitação de uma rescisão.
- * Permissão: admin + rh (mesma alçada que edita a rescisão).
+ * Anexa (ou substitui) uma página do termo de quitação da rescisão.
+ * Pra PJ/MEI/Híbrido/Sócio, só a página 1 é usada (slot do distrato).
+ * Pra CLT/estágio, as duas páginas do termo de quitação são exigidas.
  */
 export async function anexarTermoQuitacao(
   formData: FormData,
@@ -54,6 +103,7 @@ export async function anexarTermoQuitacao(
 
   const rescisaoId = formData.get("rescisaoId");
   const file = formData.get("file");
+  const pagina = parsePagina(formData.get("pagina"));
 
   if (typeof rescisaoId !== "string" || !rescisaoId) {
     return { ok: false, message: "Rescisão inválida." };
@@ -71,22 +121,29 @@ export async function anexarTermoQuitacao(
     };
   }
 
-  const resc = await carregarRescisao(rescisaoId, session.activeTenant.id);
+  const resc = await carregarRescisao(
+    rescisaoId,
+    session.activeTenant.id,
+    pagina,
+  );
   if (!resc) {
     return { ok: false, message: "Rescisão não encontrada." };
   }
 
   const supabase = createClient();
+  const campos = camposPorPagina(pagina);
   const buffer = Buffer.from(await file.arrayBuffer());
   const arquivoHash = createHash("sha256").update(buffer).digest("hex");
   const path = pathDoTermo(
     session.activeTenant.id,
     resc.colaborador_id as string,
     resc.id as string,
+    pagina,
   );
 
-  // Remove arquivo antigo se o path mudou (defesa contra mudança de esquema).
-  const pathAntigo = resc.termo_quitacao_path as string | null;
+  const pathAntigo = (resc as Record<string, unknown>)[campos.path] as
+    | string
+    | null;
   if (pathAntigo && pathAntigo !== path) {
     await supabase.storage.from(BUCKET).remove([pathAntigo]);
   }
@@ -105,11 +162,11 @@ export async function anexarTermoQuitacao(
   const { error: updError } = await supabase
     .from("rescisoes")
     .update({
-      termo_quitacao_path: path,
-      termo_quitacao_nome: file.name,
-      termo_quitacao_tamanho_bytes: file.size,
-      termo_quitacao_uploaded_at: nowIso,
-      termo_quitacao_uploaded_by: session.profile.id,
+      [campos.path]: path,
+      [campos.nome]: file.name,
+      [campos.tamanho]: file.size,
+      [campos.uploadedAt]: nowIso,
+      [campos.uploadedBy]: session.profile.id,
       updated_by: session.profile.id,
     })
     .eq("id", resc.id);
@@ -129,6 +186,7 @@ export async function anexarTermoQuitacao(
     entidadeId: resc.id as string,
     metadata: {
       colaborador_id: resc.colaborador_id,
+      pagina,
       arquivo_hash: arquivoHash,
       arquivo_nome: file.name,
       substituiu_anterior: !!pathAntigo,
@@ -141,11 +199,9 @@ export async function anexarTermoQuitacao(
   return { ok: true, rescisaoId: resc.id as string };
 }
 
-/**
- * Remove o termo de quitação. Permissão: admin + rh.
- */
 export async function removerTermoQuitacao(input: {
   rescisaoId: string;
+  pagina?: Pagina;
 }): Promise<ActionResult> {
   const session = await requireSession();
 
@@ -153,25 +209,34 @@ export async function removerTermoQuitacao(input: {
     return { ok: false, message: "Sem permissão para remover o termo." };
   }
 
-  const resc = await carregarRescisao(input.rescisaoId, session.activeTenant.id);
+  const pagina = parsePagina(input.pagina);
+  const resc = await carregarRescisao(
+    input.rescisaoId,
+    session.activeTenant.id,
+    pagina,
+  );
   if (!resc) {
     return { ok: false, message: "Rescisão não encontrada." };
   }
-  if (!resc.termo_quitacao_path) {
+  const campos = camposPorPagina(pagina);
+  const pathAtual = (resc as Record<string, unknown>)[campos.path] as
+    | string
+    | null;
+  if (!pathAtual) {
     return { ok: false, message: "Nenhum termo anexado." };
   }
 
   const supabase = createClient();
-  await supabase.storage.from(BUCKET).remove([resc.termo_quitacao_path as string]);
+  await supabase.storage.from(BUCKET).remove([pathAtual]);
 
   const { error: updError } = await supabase
     .from("rescisoes")
     .update({
-      termo_quitacao_path: null,
-      termo_quitacao_nome: null,
-      termo_quitacao_tamanho_bytes: null,
-      termo_quitacao_uploaded_at: null,
-      termo_quitacao_uploaded_by: null,
+      [campos.path]: null,
+      [campos.nome]: null,
+      [campos.tamanho]: null,
+      [campos.uploadedAt]: null,
+      [campos.uploadedBy]: null,
       updated_by: session.profile.id,
     })
     .eq("id", resc.id);
@@ -185,7 +250,7 @@ export async function removerTermoQuitacao(input: {
     tenantId: session.activeTenant.id,
     entidadeTipo: "rescisao",
     entidadeId: resc.id as string,
-    metadata: { colaborador_id: resc.colaborador_id },
+    metadata: { colaborador_id: resc.colaborador_id, pagina },
   });
 
   revalidatePath(`/rh/colaboradores/${resc.colaborador_id}`);
@@ -195,11 +260,12 @@ export async function removerTermoQuitacao(input: {
 }
 
 /**
- * Signed URL de 10 min pra baixar o termo. Permissão: `rh.nf.ver`
- * (admin, rh, financeiro) — espelha a regra de baixar NF.
+ * Signed URL de 10 min pra baixar uma página do termo. Permissão:
+ * `rh.nf.ver` (admin, rh, financeiro).
  */
 export async function baixarTermoQuitacao(input: {
   rescisaoId: string;
+  pagina?: Pagina;
 }): Promise<ActionResult<{ url: string; arquivo_nome: string }>> {
   const session = await requireSession();
 
@@ -207,15 +273,27 @@ export async function baixarTermoQuitacao(input: {
     return { ok: false, message: "Sem permissão para baixar o termo." };
   }
 
-  const resc = await carregarRescisao(input.rescisaoId, session.activeTenant.id);
-  if (!resc || !resc.termo_quitacao_path) {
+  const pagina = parsePagina(input.pagina);
+  const resc = await carregarRescisao(
+    input.rescisaoId,
+    session.activeTenant.id,
+    pagina,
+  );
+  const campos = camposPorPagina(pagina);
+  const pathAtual = resc
+    ? ((resc as Record<string, unknown>)[campos.path] as string | null)
+    : null;
+  const nome = resc
+    ? ((resc as Record<string, unknown>)[campos.nome] as string | null)
+    : null;
+  if (!resc || !pathAtual) {
     return { ok: false, message: "Termo não encontrado." };
   }
 
   const supabase = createClient();
   const { data, error } = await supabase.storage
     .from(BUCKET)
-    .createSignedUrl(resc.termo_quitacao_path as string, 60 * 10);
+    .createSignedUrl(pathAtual, 60 * 10);
   if (error || !data) {
     return { ok: false, message: `Falha ao gerar link: ${error?.message}` };
   }
@@ -225,12 +303,12 @@ export async function baixarTermoQuitacao(input: {
     tenantId: session.activeTenant.id,
     entidadeTipo: "rescisao",
     entidadeId: resc.id as string,
-    metadata: { colaborador_id: resc.colaborador_id },
+    metadata: { colaborador_id: resc.colaborador_id, pagina },
   });
 
   return {
     ok: true,
     url: data.signedUrl,
-    arquivo_nome: (resc.termo_quitacao_nome as string) ?? "termo-quitacao.pdf",
+    arquivo_nome: nome ?? `termo-quitacao${pagina === 2 ? "-p2" : ""}.pdf`,
   };
 }

@@ -31,6 +31,11 @@ import {
   baixarTermoQuitacao,
 } from "@/lib/rescisao/termo-quitacao-actions";
 import {
+  anexarGuiaEncargos,
+  removerGuiaEncargos,
+  baixarGuiaEncargos,
+} from "@/lib/rescisao/guia-encargos-actions";
+import {
   anexarNfPorEscopoForm,
   baixarNfColaborador,
   removerNfColaborador,
@@ -56,6 +61,8 @@ export type Rescisao = {
   enviada_em: string | null;
   paga_em: string | null;
   distrato: AnexoInfo;
+  distrato_pagina2: AnexoInfo;
+  guia_encargos: AnexoInfo;
   nf: (AnexoInfo & { id: string }) | null;
   colaborador: {
     id: string;
@@ -85,20 +92,19 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   );
 
   const podeEditar = rescisao.status === "rascunho";
-  // Anexar distrato/NF é permitido enquanto a rescisão não foi paga nem
-  // cancelada. Depois que o pagamento sai, o estado fica congelado.
+  // Anexar distrato/NF/termo é permitido enquanto a rescisão não foi
+  // paga nem cancelada.
   const podeAnexar =
     rescisao.status === "rascunho" ||
     rescisao.status === "enviada_financeiro";
-  // CLT e estágio não exigem distrato nem NF — o encerramento corre
-  // pela contabilidade e não há RPA pra emitir nota. Pros demais tipos
-  // (PJ, MEI, híbrido, sócio) o financeiro precisa dos dois pra pagar.
+  // Dois fluxos de documentação pra rescisão:
+  //  - PJ/MEI/Híbrido/Sócio: distrato (1 PDF) + NF do colaborador
+  //  - CLT/estágio: termo de quitação em duas páginas (2 PDFs); sem NF
   const tipo = rescisao.colaborador.tipo_contratacao;
-  const exigeDocumentos = tipo !== "clt" && tipo !== "estagio";
-  // Gerar distrato (download do .docx preenchido) fica disponível
-  // sempre que RH precise de uma cópia — status não trava.
+  const fluxoTermoDuasPaginas = tipo === "clt" || tipo === "estagio";
+  // Gerar distrato (download do .docx preenchido) é só do fluxo PJ.
   const podeGerarDistrato =
-    exigeDocumentos &&
+    !fluxoTermoDuasPaginas &&
     rescisao.status !== "cancelada" &&
     rescisao.salario_vigente != null;
   const temSnapshot = rescisao.salario_vigente != null;
@@ -108,11 +114,13 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
     (Number.isFinite(ajusteNum) ? ajusteNum : 0);
 
   const temDistrato = !!rescisao.distrato;
+  const temDistratoP2 = !!rescisao.distrato_pagina2;
+  const temGuia = !!rescisao.guia_encargos;
   const temNf = !!rescisao.nf;
-  const prontoPraEnviar =
-    temSnapshot &&
-    liquidoCalc > 0 &&
-    (!exigeDocumentos || (temDistrato && temNf));
+  const documentosOk = fluxoTermoDuasPaginas
+    ? temDistrato && temDistratoP2 && temGuia
+    : temDistrato && temNf;
+  const prontoPraEnviar = temSnapshot && liquidoCalc > 0 && documentosOk;
 
   function salvarAjuste() {
     setErro(null);
@@ -172,13 +180,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const busy = salvando || recalculando || enviando;
 
   return (
-    <div
-      className={
-        exigeDocumentos
-          ? "grid gap-6 lg:grid-cols-[1.4fr_1fr]"
-          : "max-w-3xl"
-      }
-    >
+    <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
       {/* COLUNA ESQUERDA — breakdown + ajuste + botões */}
       <div className="space-y-5">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
@@ -366,8 +368,10 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                 disabled={busy || !prontoPraEnviar}
                 className="gap-1.5 bg-california-red hover:bg-california-red/90"
                 title={
-                  !prontoPraEnviar && exigeDocumentos
-                    ? "Anexe distrato e NF antes de enviar"
+                  !prontoPraEnviar
+                    ? fluxoTermoDuasPaginas
+                      ? "Anexe as duas páginas do termo e a guia dos encargos antes de enviar"
+                      : "Anexe distrato e NF antes de enviar"
                     : undefined
                 }
               >
@@ -382,10 +386,11 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
           </div>
         )}
 
-        {podeEditar && exigeDocumentos && (!temDistrato || !temNf) && (
+        {podeEditar && !documentosOk && (
           <p className="text-xs text-muted-foreground">
-            O botão &ldquo;Enviar ao financeiro&rdquo; só libera com distrato e NF
-            anexados — o financeiro precisa dos dois pra aprovar o pagamento.
+            {fluxoTermoDuasPaginas
+              ? "O botão “Enviar ao financeiro” só libera com as duas páginas do termo de quitação e a guia dos encargos anexadas."
+              : "O botão “Enviar ao financeiro” só libera com distrato e NF anexados — o financeiro precisa dos dois pra aprovar o pagamento."}
           </p>
         )}
 
@@ -424,80 +429,150 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
         )}
       </div>
 
-      {/* COLUNA DIREITA — anexos (só pros tipos que exigem distrato + NF) */}
-      {exigeDocumentos && (
+      {/* COLUNA DIREITA — anexos. Fluxo depende do tipo de contratação:
+            - CLT/estágio: termo de quitação em duas páginas
+            - PJ/MEI/Híbrido/Sócio: distrato + NF */}
       <div className="space-y-5">
-        <CardAnexo
-          titulo="Distrato assinado"
-          icone={<FileText className="h-4 w-4 text-california-red" />}
-          descricao="Termo de encerramento assinado pelas duas partes. Gere o modelo preenchido e anexe aqui depois da assinatura."
-          anexo={rescisao.distrato}
-          podeEditar={podeAnexar}
-          onUpload={async (file) => {
-            const fd = new FormData();
-            fd.set("rescisaoId", rescisao.id);
-            fd.set("file", file);
-            return anexarTermoQuitacao(fd);
-          }}
-          onDownload={async () => {
-            const r = await baixarTermoQuitacao({ rescisaoId: rescisao.id });
-            if (!r.ok) return r;
-            return { ok: true, url: r.url, nome: r.arquivo_nome };
-          }}
-          onRemover={async () =>
-            removerTermoQuitacao({ rescisaoId: rescisao.id })
-          }
-          acaoExtra={
-            podeGerarDistrato ? (
-              <a
-                href={`/api/rescisao/${rescisao.id}/distrato`}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Gerar distrato (.docx)
-              </a>
-            ) : null
-          }
-        />
+        {fluxoTermoDuasPaginas ? (
+          <>
+            <CardAnexo
+              titulo="Termo de quitação · página 1"
+              icone={<FileText className="h-4 w-4 text-california-red" />}
+              descricao="Primeira página do termo de quitação assinado pelas duas partes."
+              anexo={rescisao.distrato}
+              podeEditar={podeAnexar}
+              onUpload={async (file) => {
+                const fd = new FormData();
+                fd.set("rescisaoId", rescisao.id);
+                fd.set("pagina", "1");
+                fd.set("file", file);
+                return anexarTermoQuitacao(fd);
+              }}
+              onDownload={async () => {
+                const r = await baixarTermoQuitacao({
+                  rescisaoId: rescisao.id,
+                  pagina: 1,
+                });
+                if (!r.ok) return r;
+                return { ok: true, url: r.url, nome: r.arquivo_nome };
+              }}
+              onRemover={async () =>
+                removerTermoQuitacao({ rescisaoId: rescisao.id, pagina: 1 })
+              }
+            />
 
-        <CardAnexo
-          titulo="Nota fiscal"
-          icone={<Receipt className="h-4 w-4 text-california-red" />}
-          descricao={
-            rescisao.colaborador.tipo_contratacao === "pj" ||
-            rescisao.colaborador.tipo_contratacao === "mei" ||
-            rescisao.colaborador.tipo_contratacao === "clt_recibo"
-              ? "NF emitida pelo colaborador referente ao total líquido da rescisão."
-              : "Este tipo de contratação não emite NF."
-          }
-          anexo={rescisao.nf}
-          podeEditar={
-            podeAnexar &&
-            (rescisao.colaborador.tipo_contratacao === "pj" ||
-              rescisao.colaborador.tipo_contratacao === "mei" ||
-              rescisao.colaborador.tipo_contratacao === "clt_recibo")
-          }
-          onUpload={async (file) => {
-            const fd = new FormData();
-            fd.set("escopoTipo", "rescisao");
-            fd.set("escopoId", rescisao.id);
-            fd.set("file", file);
-            return anexarNfPorEscopoForm(fd);
-          }}
-          onDownload={async () => {
-            if (!rescisao.nf) return { ok: false, message: "Sem NF anexada." };
-            const r = await baixarNfColaborador(rescisao.nf.id);
-            if (!r.ok) return r;
-            return { ok: true, url: r.url, nome: r.arquivo_nome };
-          }}
-          onRemover={
-            rescisao.nf
-              ? async () => removerNfColaborador(rescisao.nf!.id)
-              : undefined
-          }
-        />
+            <CardAnexo
+              titulo="Termo de quitação · página 2"
+              icone={<FileText className="h-4 w-4 text-california-red" />}
+              descricao="Segunda página do termo de quitação assinado pelas duas partes."
+              anexo={rescisao.distrato_pagina2}
+              podeEditar={podeAnexar}
+              onUpload={async (file) => {
+                const fd = new FormData();
+                fd.set("rescisaoId", rescisao.id);
+                fd.set("pagina", "2");
+                fd.set("file", file);
+                return anexarTermoQuitacao(fd);
+              }}
+              onDownload={async () => {
+                const r = await baixarTermoQuitacao({
+                  rescisaoId: rescisao.id,
+                  pagina: 2,
+                });
+                if (!r.ok) return r;
+                return { ok: true, url: r.url, nome: r.arquivo_nome };
+              }}
+              onRemover={async () =>
+                removerTermoQuitacao({ rescisaoId: rescisao.id, pagina: 2 })
+              }
+            />
+
+            <CardAnexo
+              titulo="Guia dos encargos (FGTS)"
+              icone={<Receipt className="h-4 w-4 text-california-red" />}
+              descricao="Guia de recolhimento dos encargos emitida pelo escritório."
+              anexo={rescisao.guia_encargos}
+              podeEditar={podeAnexar}
+              onUpload={async (file) => {
+                const fd = new FormData();
+                fd.set("rescisaoId", rescisao.id);
+                fd.set("file", file);
+                return anexarGuiaEncargos(fd);
+              }}
+              onDownload={async () => {
+                const r = await baixarGuiaEncargos({ rescisaoId: rescisao.id });
+                if (!r.ok) return r;
+                return { ok: true, url: r.url, nome: r.arquivo_nome };
+              }}
+              onRemover={async () =>
+                removerGuiaEncargos({ rescisaoId: rescisao.id })
+              }
+            />
+          </>
+        ) : (
+          <>
+            <CardAnexo
+              titulo="Distrato assinado"
+              icone={<FileText className="h-4 w-4 text-california-red" />}
+              descricao="Termo de encerramento assinado pelas duas partes. Gere o modelo preenchido e anexe aqui depois da assinatura."
+              anexo={rescisao.distrato}
+              podeEditar={podeAnexar}
+              onUpload={async (file) => {
+                const fd = new FormData();
+                fd.set("rescisaoId", rescisao.id);
+                fd.set("file", file);
+                return anexarTermoQuitacao(fd);
+              }}
+              onDownload={async () => {
+                const r = await baixarTermoQuitacao({ rescisaoId: rescisao.id });
+                if (!r.ok) return r;
+                return { ok: true, url: r.url, nome: r.arquivo_nome };
+              }}
+              onRemover={async () =>
+                removerTermoQuitacao({ rescisaoId: rescisao.id })
+              }
+              acaoExtra={
+                podeGerarDistrato ? (
+                  <a
+                    href={`/api/rescisao/${rescisao.id}/distrato`}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Gerar distrato (.docx)
+                  </a>
+                ) : null
+              }
+            />
+
+            <CardAnexo
+              titulo="Nota fiscal"
+              icone={<Receipt className="h-4 w-4 text-california-red" />}
+              descricao="NF emitida pelo colaborador referente ao total líquido da rescisão."
+              anexo={rescisao.nf}
+              podeEditar={podeAnexar}
+              onUpload={async (file) => {
+                const fd = new FormData();
+                fd.set("escopoTipo", "rescisao");
+                fd.set("escopoId", rescisao.id);
+                fd.set("file", file);
+                return anexarNfPorEscopoForm(fd);
+              }}
+              onDownload={async () => {
+                if (!rescisao.nf)
+                  return { ok: false, message: "Sem NF anexada." };
+                const r = await baixarNfColaborador(rescisao.nf.id);
+                if (!r.ok) return r;
+                return { ok: true, url: r.url, nome: r.arquivo_nome };
+              }}
+              onRemover={
+                rescisao.nf
+                  ? async () => removerNfColaborador(rescisao.nf!.id)
+                  : undefined
+              }
+            />
+          </>
+        )}
       </div>
-      )}
     </div>
   );
 }

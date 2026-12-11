@@ -30,6 +30,14 @@ type RescisaoRow = {
   termo_quitacao_nome: string | null;
   termo_quitacao_tamanho_bytes: number | null;
   termo_quitacao_uploaded_at: string | null;
+  termo_quitacao_pagina2_path: string | null;
+  termo_quitacao_pagina2_nome: string | null;
+  termo_quitacao_pagina2_tamanho_bytes: number | null;
+  termo_quitacao_pagina2_uploaded_at: string | null;
+  guia_encargos_path: string | null;
+  guia_encargos_nome: string | null;
+  guia_encargos_tamanho_bytes: number | null;
+  guia_encargos_uploaded_at: string | null;
   colaborador: {
     id: string;
     nome: string;
@@ -81,6 +89,14 @@ export default async function RescisaoPage({
       termo_quitacao_nome,
       termo_quitacao_tamanho_bytes,
       termo_quitacao_uploaded_at,
+      termo_quitacao_pagina2_path,
+      termo_quitacao_pagina2_nome,
+      termo_quitacao_pagina2_tamanho_bytes,
+      termo_quitacao_pagina2_uploaded_at,
+      guia_encargos_path,
+      guia_encargos_nome,
+      guia_encargos_tamanho_bytes,
+      guia_encargos_uploaded_at,
       colaborador:colaboradores!colaborador_id(
         id, nome, cpf, tipo_contratacao, data_admissao
       )
@@ -145,6 +161,20 @@ export default async function RescisaoPage({
           nome: rescRaw.termo_quitacao_nome ?? "distrato.pdf",
           tamanho_bytes: rescRaw.termo_quitacao_tamanho_bytes ?? 0,
           uploaded_at: rescRaw.termo_quitacao_uploaded_at,
+        }
+      : null,
+    distrato_pagina2: rescRaw.termo_quitacao_pagina2_path
+      ? {
+          nome: rescRaw.termo_quitacao_pagina2_nome ?? "termo-quitacao-p2.pdf",
+          tamanho_bytes: rescRaw.termo_quitacao_pagina2_tamanho_bytes ?? 0,
+          uploaded_at: rescRaw.termo_quitacao_pagina2_uploaded_at,
+        }
+      : null,
+    guia_encargos: rescRaw.guia_encargos_path
+      ? {
+          nome: rescRaw.guia_encargos_nome ?? "guia-encargos.pdf",
+          tamanho_bytes: rescRaw.guia_encargos_tamanho_bytes ?? 0,
+          uploaded_at: rescRaw.guia_encargos_uploaded_at,
         }
       : null,
     nf: nfRow
