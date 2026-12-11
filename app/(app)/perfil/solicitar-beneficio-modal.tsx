@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -19,13 +18,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DatePicker } from "@/components/ui/date-picker";
 import { solicitarBeneficio } from "@/app/(app)/rh/beneficios/solicitacoes/actions";
 import type { BeneficioTipo, DpsPessoaPayload } from "@/lib/types";
-import { formatCpf, onlyDigits, isValidCpf } from "@/lib/utils";
+import { onlyDigits, isValidCpf } from "@/lib/utils";
 import { useRascunhoDps } from "./_dps/use-rascunho-dps";
-import { PainelDps, type PessoaDps } from "./_dps/painel-dps";
+import { type PessoaDps } from "./_dps/painel-dps";
 import { validarDpsPessoa } from "./_dps/accordion-pessoa-dps";
+import {
+  PassoDependentes,
+  type DependenteExistente,
+  type DependenteNovoForm,
+  gerarKey,
+} from "./_passos-solicitacao/passo-dependentes";
+import { PassoDps } from "./_passos-solicitacao/passo-dps";
+
+export type { DependenteExistente } from "./_passos-solicitacao/passo-dependentes";
 
 // ---------------------------------------------------------------------------
 // Tipos
@@ -39,23 +46,6 @@ export type BeneficioDisponivel = {
   exige_dps?: boolean;
 };
 
-export type DependenteExistente = {
-  id: string;
-  nome: string;
-  parentesco: string | null;
-  data_nascimento: string | null;
-  ativo: boolean;
-  data_fim: string | null;
-};
-
-type DependenteNovoForm = {
-  _key: string; // chave local única
-  nome: string;
-  cpf: string; // formatado com máscara
-  data_nascimento: string; // "YYYY-MM-DD"
-  parentesco: string;
-};
-
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -66,53 +56,13 @@ type Props = {
 };
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Helpers locais
 // ---------------------------------------------------------------------------
-
-const PARENTESCOS = [
-  { value: "conjuge", label: "Cônjuge" },
-  { value: "filho_a", label: "Filho(a)" },
-  { value: "pai_mae", label: "Pai/Mãe" },
-  { value: "outro", label: "Outro" },
-];
-
-function calcularIdade(dataNasc: string | null): string {
-  if (!dataNasc) return "—";
-  const nasc = new Date(dataNasc + "T00:00:00");
-  const hoje = new Date();
-  let idade = hoje.getFullYear() - nasc.getFullYear();
-  const m = hoje.getMonth() - nasc.getMonth();
-  if (m < 0 || (m === 0 && hoje.getDate() < nasc.getDate())) {
-    idade--;
-  }
-  return `${idade} anos`;
-}
-
-function formatarParentesco(parentesco: string | null): string {
-  if (!parentesco) return "—";
-  const mapa: Record<string, string> = {
-    conjuge: "Cônjuge",
-    filho: "Filho",
-    filha: "Filha",
-    filho_a: "Filho(a)",
-    pai: "Pai",
-    mae: "Mãe",
-    pai_mae: "Pai/Mãe",
-    irmao: "Irmão",
-    irma: "Irmã",
-    outro: "Outro",
-  };
-  return mapa[parentesco] ?? parentesco;
-}
 
 const TIPO_LABEL: Record<BeneficioTipo, string> = {
   saude: "Saúde",
   dental: "Odontológico",
 };
-
-function gerarKey(): string {
-  return Math.random().toString(36).slice(2, 9);
-}
 
 // ---------------------------------------------------------------------------
 // Componente principal
@@ -482,7 +432,7 @@ export function SolicitarBeneficioModal({
                 onObservacaoChange={setObservacao}
               />
             ) : step === 2 ? (
-              <Passo2
+              <PassoDependentes
                 dependentesExistentes={dependentesExistentes}
                 incluirDependentes={incluirDependentes}
                 onIncluirChange={setIncluirDependentes}
@@ -494,7 +444,7 @@ export function SolicitarBeneficioModal({
                 onAtualizarNovo={atualizarNovo}
               />
             ) : (
-              <Passo3
+              <PassoDps
                 pessoasDps={pessoasDps}
                 dpsState={dpsState}
                 onDpsChange={setDpsState}
@@ -626,36 +576,6 @@ function StepChip({
 }
 
 // ---------------------------------------------------------------------------
-// Passo 3 — Declaração de Saúde (DPS)
-// ---------------------------------------------------------------------------
-
-function Passo3({
-  pessoasDps,
-  dpsState,
-  onDpsChange,
-}: {
-  pessoasDps: PessoaDps[];
-  dpsState: Record<string, DpsPessoaPayload>;
-  onDpsChange: (next: Record<string, DpsPessoaPayload>) => void;
-}) {
-  return (
-    <div className="space-y-4">
-      <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
-        <p className="text-xs text-amber-800">
-          Este plano exige uma Declaração Pessoal de Saúde para cada pessoa que
-          vai entrar no plano. Preencha os dados abaixo antes de enviar.
-        </p>
-      </div>
-      <PainelDps
-        pessoas={pessoasDps}
-        valores={dpsState}
-        onChange={onDpsChange}
-      />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Passo 1 — Escolha do plano
 // ---------------------------------------------------------------------------
 
@@ -727,272 +647,6 @@ function Passo1({
         <p className="mt-1 text-right text-[11px] text-muted-foreground">
           {observacao.length}/500
         </p>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Passo 2 — Quem entra no plano
-// ---------------------------------------------------------------------------
-
-function Passo2({
-  dependentesExistentes,
-  incluirDependentes,
-  onIncluirChange,
-  dependentesExistentesSelecionados,
-  onToggleDependenteExistente,
-  dependentesNovos,
-  onAdicionarNovo,
-  onRemoverNovo,
-  onAtualizarNovo,
-}: {
-  dependentesExistentes: DependenteExistente[];
-  incluirDependentes: boolean;
-  onIncluirChange: (v: boolean) => void;
-  dependentesExistentesSelecionados: Set<string>;
-  onToggleDependenteExistente: (id: string) => void;
-  dependentesNovos: DependenteNovoForm[];
-  onAdicionarNovo: () => void;
-  onRemoverNovo: (key: string) => void;
-  onAtualizarNovo: (key: string, campo: Partial<Omit<DependenteNovoForm, "_key">>) => void;
-}) {
-  return (
-    <div className="space-y-5">
-      {/* Radio group */}
-      <div>
-        <p className="mb-2 text-sm font-medium text-foreground">
-          Quem entrará no plano?
-        </p>
-        <div className="space-y-2">
-          <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-4 py-3 hover:bg-muted/30 transition-colors">
-            <input
-              type="radio"
-              name="incluir_dependentes"
-              checked={!incluirDependentes}
-              onChange={() => onIncluirChange(false)}
-              className="accent-california-red"
-            />
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                Só eu (titular)
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Apenas você será incluído no plano.
-              </p>
-            </div>
-          </label>
-          <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-4 py-3 hover:bg-muted/30 transition-colors">
-            <input
-              type="radio"
-              name="incluir_dependentes"
-              checked={incluirDependentes}
-              onChange={() => onIncluirChange(true)}
-              className="accent-california-red"
-            />
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                Incluir dependentes
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Adicionar cônjuge, filhos ou outros dependentes ao plano.
-              </p>
-            </div>
-          </label>
-        </div>
-      </div>
-
-      {/* Seção de dependentes */}
-      {incluirDependentes && (
-        <div className="space-y-4">
-          {/* Dependentes existentes */}
-          {dependentesExistentes.length > 0 && (
-            <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Dependentes cadastrados
-              </p>
-              <div className="space-y-2 rounded-md border border-border bg-background p-3">
-                {dependentesExistentes.map((dep) => {
-                  const inativo = !dep.ativo || dep.data_fim !== null;
-                  const marcado = dependentesExistentesSelecionados.has(dep.id);
-                  return (
-                    <label
-                      key={dep.id}
-                      className="flex cursor-pointer items-start gap-3 rounded px-2 py-1.5 hover:bg-muted/30 transition-colors"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={marcado}
-                        onChange={() => onToggleDependenteExistente(dep.id)}
-                        className="mt-0.5 h-4 w-4 accent-california-red shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-foreground">
-                            {dep.nome}
-                          </span>
-                          {inativo && (
-                            <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                              Inativo — será reincluído
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                          {formatarParentesco(dep.parentesco)} ·{" "}
-                          {calcularIdade(dep.data_nascimento)}
-                        </p>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Dependentes novos */}
-          {dependentesNovos.length > 0 && (
-            <div className="space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Novos dependentes
-              </p>
-              {dependentesNovos.map((dep) => (
-                <FormNovoDependente
-                  key={dep._key}
-                  dep={dep}
-                  onAtualizar={(campo) => onAtualizarNovo(dep._key, campo)}
-                  onRemover={() => onRemoverNovo(dep._key)}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Botão adicionar novo */}
-          <button
-            type="button"
-            onClick={onAdicionarNovo}
-            className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground hover:border-california-red/40 hover:text-california-red transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-            Cadastrar novo dependente
-          </button>
-
-          {/* Aviso de validação inline */}
-          {incluirDependentes &&
-            !dependentesExistentesSelecionados.size &&
-            !dependentesNovos.length && (
-              <p className="text-xs text-destructive">
-                Selecione ou cadastre pelo menos um dependente, ou escolha
-                &quot;Só eu (titular)&quot;.
-              </p>
-            )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Mini-form de dependente novo
-// ---------------------------------------------------------------------------
-
-function FormNovoDependente({
-  dep,
-  onAtualizar,
-  onRemover,
-}: {
-  dep: DependenteNovoForm;
-  onAtualizar: (campo: Partial<Omit<DependenteNovoForm, "_key">>) => void;
-  onRemover: () => void;
-}) {
-  return (
-    <div className="rounded-md border border-border bg-muted/10 p-3 space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-muted-foreground">
-          Novo dependente
-        </p>
-        <button
-          type="button"
-          onClick={onRemover}
-          aria-label="Remover dependente"
-          className="rounded p-1 text-muted-foreground hover:text-destructive hover:bg-muted transition-colors"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        {/* Nome */}
-        <div className="sm:col-span-2">
-          <label className="mb-1 block text-xs font-medium text-foreground">
-            Nome completo <span className="text-destructive">*</span>
-          </label>
-          <input
-            type="text"
-            value={dep.nome}
-            onChange={(e) => onAtualizar({ nome: e.target.value })}
-            maxLength={200}
-            placeholder="Nome do dependente"
-            className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-california-red/20"
-          />
-        </div>
-
-        {/* CPF */}
-        <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">
-            CPF <span className="text-destructive">*</span>
-          </label>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={dep.cpf}
-            onChange={(e) => onAtualizar({ cpf: formatCpf(e.target.value) })}
-            placeholder="000.000.000-00"
-            className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-california-red/20"
-          />
-        </div>
-
-        {/* Parentesco */}
-        <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">
-            Parentesco <span className="text-destructive">*</span>
-          </label>
-          <Select
-            value={dep.parentesco}
-            onValueChange={(v) => onAtualizar({ parentesco: v })}
-          >
-            <SelectTrigger className="h-9">
-              <SelectValue placeholder="Parentesco" />
-            </SelectTrigger>
-            <SelectContent>
-              {PARENTESCOS.map((p) => (
-                <SelectItem key={p.value} value={p.value}>
-                  {p.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Data de nascimento */}
-        <div className="sm:col-span-2">
-          <label className="mb-1 block text-xs font-medium text-foreground">
-            Data de nascimento <span className="text-destructive">*</span>
-          </label>
-          <DatePicker
-            name={`data_nasc_${dep._key}`}
-            value={dep.data_nascimento}
-            placeholder="dd/mm/aaaa"
-            comSeletorAnoMes
-            fromYear={1920}
-            toYear={new Date().getFullYear()}
-            dateDisabled={(d) => d > new Date()}
-            onDateChange={(d) =>
-              onAtualizar({
-                data_nascimento: d ? d.toISOString().slice(0, 10) : "",
-              })
-            }
-          />
-        </div>
       </div>
     </div>
   );
