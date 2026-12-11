@@ -12,6 +12,11 @@ administrador" passa a ser "o Comitê" (o administrador continua aprovando
 direto enquanto a regra dele estiver ligada).
 **Migrations:** `20261027970001_comite_de_aprovacoes.sql` e
 `20261027970002_comite_valor_do_job_no_retrato.sql`.
+> ⚠️ **Regra nova pela [306](306-escopo-por-projetos-no-membro-do-comite.md)
+> (2026-12-11):** membro pode ter escopo restrito a projetos específicos. O
+> comportamento de todos os membros atuais continua equivalente ao de hoje
+> (escopo `'todos'`), por default.
+
 > ⚠️ **Regra nova pela [225](225-excecao-no-fechamento-pelo-gp-e-comite.md)
 > (28/10/2026):** "Exceção no fechamento do internacional", ligada por
 > padrão, a última da seção Abertura de job.
@@ -44,6 +49,12 @@ implementação). O serviço Interno (decisão 105) continua fora.
 - Freelancer não entra como membro.
 - O módulo fica na barra lateral entre Jobs e Desembolsos, só para quem
   decide.
+
+Desde a [decisão 306](306-escopo-por-projetos-no-membro-do-comite.md), um
+membro pode ter escopo `'todos'` (como antes) ou `'projetos'` (restrito a
+uma lista). A trava do acesso sai da função `pode_decidir_no_comite(tenant_id,
+pedido_id)`, que cruza o escopo do membro com o `projeto_id` denormalizado do
+pedido.
 
 ## O caminho
 

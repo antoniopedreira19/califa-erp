@@ -310,6 +310,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 301 | [A Conciliação automática mostra só a pendência real](301-automatica-so-pendencia-real.md) | 2026-12-08 |
 | 302 | [Conciliação flexível, primeira entrega: D/C, data, "já na linha", "juntos fecham a conta" e PP sem título](302-conciliacao-flexivel-primeira-entrega.md) | 2026-12-08 |
 | 305 | [O título da recorrência abre no pop-up da aba Recorrências](305-titulo-da-recorrencia-abre-no-pop-up.md) | 2026-12-10 |
+| 306 | [Escopo por projetos no membro do Comitê de Aprovações](306-escopo-por-projetos-no-membro-do-comite.md) | 2026-12-11 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a
