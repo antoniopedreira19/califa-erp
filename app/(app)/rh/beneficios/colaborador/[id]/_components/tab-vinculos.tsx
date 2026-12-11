@@ -19,11 +19,11 @@ import { regimeDescontoLabelCurto } from "@/lib/types";
 import { coresBeneficio } from "@/lib/beneficios/cores";
 import {
   editarVinculo,
-  encerrarVinculo,
   excluirVinculo,
   mudarModoCusteio,
 } from "@/lib/actions/beneficios/vinculos";
 import { ModalValorCustom } from "./modal-valor-custom";
+import { ModalEncerrarVinculo } from "./modal-encerrar-vinculo";
 
 const formatarBrl = (n: number) =>
   n.toLocaleString("pt-BR", {
@@ -140,6 +140,7 @@ function LinhaVinculo({
   const [mostrarMudar, setMostrarMudar] = useState(false);
   const [mostrarEditar, setMostrarEditar] = useState(false);
   const [mostrarValorCustom, setMostrarValorCustom] = useState(false);
+  const [mostrarEncerrar, setMostrarEncerrar] = useState(false);
   const valorPadraoColaborador = breakdown
     ? Number(breakdown.valor_desconto_padrao)
     : null;
@@ -159,24 +160,6 @@ function LinhaVinculo({
   const [observacao, setObservacao] = useState(vinculo.observacao ?? "");
   const Icon = vinculo.beneficio_tipo === "saude" ? HeartPulse : Smile;
   const cores = coresBeneficio(vinculo.beneficio_tipo);
-
-  function encerrar() {
-    if (!confirm(`Encerrar vínculo com ${vinculo.beneficio_nome} na data de hoje?`)) {
-      return;
-    }
-    start(async () => {
-      const hoje = new Date().toISOString().slice(0, 10);
-      const res = await encerrarVinculo({
-        vinculoId: vinculo.id,
-        dataFim: hoje,
-      });
-      if (!res.ok) {
-        alert(res.message);
-        return;
-      }
-      router.refresh();
-    });
-  }
 
   function excluir() {
     if (
@@ -330,7 +313,7 @@ function LinhaVinculo({
               </button>
               <button
                 type="button"
-                onClick={encerrar}
+                onClick={() => setMostrarEncerrar(true)}
                 disabled={pending}
                 className="font-medium text-red-600 hover:underline"
               >
@@ -463,6 +446,15 @@ function LinhaVinculo({
           motivoAtual={vinculo.override_motivo}
           open={mostrarValorCustom}
           onClose={() => setMostrarValorCustom(false)}
+        />
+      )}
+      {mostrarEncerrar && (
+        <ModalEncerrarVinculo
+          vinculoId={vinculo.id}
+          beneficioNome={vinculo.beneficio_nome}
+          dataInicio={vinculo.data_inicio}
+          open={mostrarEncerrar}
+          onClose={() => setMostrarEncerrar(false)}
         />
       )}
     </div>
