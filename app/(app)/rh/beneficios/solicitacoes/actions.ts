@@ -716,13 +716,16 @@ export async function solicitarAdicaoDependente(
 }
 
 // ---------------------------------------------------------------------------
-// aprovarSolicitacaoBeneficio
+// aprovarSolicitacaoBeneficio — ramifica por `tipo` da solicitação:
+//   - novo_vinculo:          chama RPC (comportamento original).
+//   - adicionar_dependente:  roda inteira em TS, insere direto em
+//                            `dependentes` + `colaborador_beneficio_dependente`.
 // ---------------------------------------------------------------------------
 
 export async function aprovarSolicitacaoBeneficio(
   id: string,
-  modoCusteio: BeneficioModoCusteio,
-  dataInicio: string,
+  modoCusteio: BeneficioModoCusteio | null,
+  dataInicio: string | null,
   observacaoRh?: string,
 ): Promise<ActionResult> {
   const session = await requireSession();
@@ -730,41 +733,225 @@ export async function aprovarSolicitacaoBeneficio(
   if (bloqueio) return bloqueio;
 
   const supabase = createClient();
+  const tenantId = session.activeTenant.id;
 
-  const { data, error } = await supabase.rpc(
-    "aprovar_solicitacao_beneficio",
-    {
-      p_solicitacao_id: id,
-      p_modo_custeio: modoCusteio,
-      p_data_inicio: dataInicio,
-      p_observacao_rh: observacaoRh ?? null,
-    },
-  );
+  // Lê a solicitação pra decidir o ramo
+  const { data: sol, error: errSol } = await supabase
+    .from("solicitacao_beneficio")
+    .select("id, tipo, colaborador_beneficio_id, beneficio_id, colaborador_id, tenant_id, status")
+    .eq("id", id)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
 
-  if (error) {
-    return { ok: false, message: error.message };
+  if (errSol) {
+    return { ok: false, message: "Falha ao carregar solicitação: " + errSol.message };
+  }
+  if (!sol) {
+    return { ok: false, message: "Solicitação não encontrada." };
+  }
+  if (sol.status !== "pendente") {
+    return { ok: false, message: "Solicitação já foi resolvida." };
   }
 
-  const resultado = data as { ok?: boolean; vinculo_id?: string } | null;
-  const vinculoId = resultado?.vinculo_id ?? null;
+  // -------------------------------------------------------------------------
+  // Ramo A — novo_vinculo: comportamento atual, chama RPC
+  // -------------------------------------------------------------------------
+  if (sol.tipo === "novo_vinculo") {
+    if (!modoCusteio || !dataInicio) {
+      return {
+        ok: false,
+        message: "Modo de custeio e data de início são obrigatórios para aprovar plano novo.",
+      };
+    }
 
-  await logAuditEvent({
-    acao: "beneficio_solicitacao.aprovada",
-    tenantId: session.activeTenant.id,
-    entidadeTipo: "solicitacao_beneficio",
-    entidadeId: id,
-    metadata: {
-      solicitacao_id: id,
-      vinculo_id: vinculoId,
-      modo_custeio: modoCusteio,
-      data_inicio: dataInicio,
-    },
-  });
+    const { data, error } = await supabase.rpc(
+      "aprovar_solicitacao_beneficio",
+      {
+        p_solicitacao_id: id,
+        p_modo_custeio: modoCusteio,
+        p_data_inicio: dataInicio,
+        p_observacao_rh: observacaoRh ?? null,
+      },
+    );
 
-  revalidatePath("/perfil");
-  revalidatePath("/rh/beneficios");
+    if (error) {
+      return { ok: false, message: error.message };
+    }
 
-  return { ok: true, id };
+    const resultado = data as { ok?: boolean; vinculo_id?: string } | null;
+    const vinculoId = resultado?.vinculo_id ?? null;
+
+    await logAuditEvent({
+      acao: "beneficio_solicitacao.aprovada",
+      tenantId,
+      entidadeTipo: "solicitacao_beneficio",
+      entidadeId: id,
+      metadata: {
+        tipo: "novo_vinculo",
+        solicitacao_id: id,
+        vinculo_id: vinculoId,
+        modo_custeio: modoCusteio,
+        data_inicio: dataInicio,
+      },
+    });
+
+    revalidatePath("/perfil");
+    revalidatePath("/rh/beneficios");
+    return { ok: true, id };
+  }
+
+  // -------------------------------------------------------------------------
+  // Ramo B — adicionar_dependente: INSERT em TS
+  // -------------------------------------------------------------------------
+  if (sol.tipo === "adicionar_dependente") {
+    if (!sol.colaborador_beneficio_id) {
+      return { ok: false, message: "Solicitação inconsistente: vínculo não definido." };
+    }
+
+    // Verifica que o vínculo-alvo ainda está ativo
+    const { data: vinculo } = await supabase
+      .from("colaborador_beneficio")
+      .select("id, data_fim")
+      .eq("id", sol.colaborador_beneficio_id)
+      .maybeSingle();
+
+    if (!vinculo || vinculo.data_fim !== null) {
+      return {
+        ok: false,
+        message: "Vínculo foi encerrado após a criação da solicitação. Recuse e peça nova solicitação.",
+      };
+    }
+
+    // Carrega os deps da solicitação
+    const { data: sbdList, error: errSbd } = await supabase
+      .from("solicitacao_beneficio_dependente")
+      .select("id, dependente_id, nome, cpf, data_nascimento, parentesco")
+      .eq("solicitacao_id", id);
+
+    if (errSbd) {
+      return { ok: false, message: "Falha ao carregar dependentes: " + errSbd.message };
+    }
+
+    const linhasSbd = (sbdList ?? []) as Array<{
+      id: string;
+      dependente_id: string | null;
+      nome: string | null;
+      cpf: string | null;
+      data_nascimento: string | null;
+      parentesco: string | null;
+    }>;
+
+    // Resolve dep_id pra cada linha SBD. Pra deps novos, checa se já existe
+    // um `dependentes` row com mesmo CPF no colaborador (idempotência: se a
+    // aprovação rodou antes e falhou no 2º INSERT, reusa o que foi criado).
+    const depIds: string[] = [];
+    const hoje = new Date().toISOString().slice(0, 10);
+
+    for (const sbd of linhasSbd) {
+      if (sbd.dependente_id) {
+        depIds.push(sbd.dependente_id);
+        continue;
+      }
+
+      // Dep novo — tenta achar por CPF (idempotência)
+      const { data: existente } = await supabase
+        .from("dependentes")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq("colaborador_id", sol.colaborador_id)
+        .eq("cpf", sbd.cpf ?? "")
+        .maybeSingle();
+
+      if (existente) {
+        depIds.push(existente.id);
+        continue;
+      }
+
+      // Cria novo dependente
+      const { data: criado, error: errCriar } = await supabase
+        .from("dependentes")
+        .insert({
+          tenant_id: tenantId,
+          colaborador_id: sol.colaborador_id,
+          nome: sbd.nome,
+          cpf: sbd.cpf,
+          data_nascimento: sbd.data_nascimento,
+          parentesco: sbd.parentesco,
+          ativo: true,
+          data_inicio: hoje,
+        })
+        .select("id")
+        .single();
+
+      if (errCriar || !criado) {
+        return {
+          ok: false,
+          message: "Falha ao criar dependente: " + (errCriar?.message ?? ""),
+        };
+      }
+      depIds.push(criado.id);
+    }
+
+    // INSERT em colaborador_beneficio_dependente pra cada dep.
+    // UNIQUE `uniq_cbd_ativo` protege contra duplicata. Se já existe linha
+    // ativa (aprovação rodou antes), ignora o erro de UNIQUE e segue.
+    for (const depId of depIds) {
+      const { error: errLink } = await supabase
+        .from("colaborador_beneficio_dependente")
+        .insert({
+          tenant_id: tenantId,
+          colaborador_beneficio_id: sol.colaborador_beneficio_id,
+          dependente_id: depId,
+          data_inicio: hoje,
+        });
+
+      if (errLink) {
+        // code 23505 = unique_violation — aceitável em reaprovação
+        const eUniq = (errLink as { code?: string }).code === "23505";
+        if (!eUniq) {
+          return {
+            ok: false,
+            message: "Falha ao incluir dependente no plano: " + errLink.message,
+          };
+        }
+      }
+    }
+
+    // Marca a solicitação como aprovada
+    const { error: errUpd } = await supabase
+      .from("solicitacao_beneficio")
+      .update({
+        status: "aprovada",
+        resolvido_em: new Date().toISOString(),
+        resolvido_por: session.profile.id,
+        observacao_rh: observacaoRh ?? null,
+      })
+      .eq("id", id);
+
+    if (errUpd) {
+      return { ok: false, message: "Falha ao finalizar aprovação: " + errUpd.message };
+    }
+
+    await logAuditEvent({
+      acao: "beneficio_solicitacao.aprovada",
+      tenantId,
+      entidadeTipo: "solicitacao_beneficio",
+      entidadeId: id,
+      metadata: {
+        tipo: "adicionar_dependente",
+        solicitacao_id: id,
+        vinculo_id: sol.colaborador_beneficio_id,
+        qtde_deps: depIds.length,
+      },
+    });
+
+    revalidatePath("/perfil");
+    revalidatePath("/rh/beneficios");
+    return { ok: true, id };
+  }
+
+  // Tipo desconhecido — defensive
+  return { ok: false, message: `Tipo de solicitação não reconhecido: ${sol.tipo}` };
 }
 
 // ---------------------------------------------------------------------------
