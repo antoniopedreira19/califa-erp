@@ -7,14 +7,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Info, Plus, Trash2 } from "lucide-react";
-import { Combobox } from "@/components/ui/combobox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn, initials } from "@/lib/utils";
 import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import { REGRAS_PADRAO_DO_COMITE, type RegrasDoComite } from "@/lib/calculos/limites-orcamento";
 import { roleLabel, type AppRole } from "@/lib/types";
-import { adicionarMembroDoComite, removerMembroDoComite, salvarRegrasDoComite } from "./actions";
+import { removerMembroDoComite, salvarRegrasDoComite } from "./actions";
 import { DialogEditarEscopo } from "./_componentes/dialog-editar-escopo";
+import { DialogAdicionarMembro } from "./_componentes/dialog-adicionar-membro";
 import type { MembroDoComite, UsuarioParaComite } from "./tipos";
 
 function Chave({ ligada, onChange, rotulo }: { ligada: boolean; onChange: (v: boolean) => void; rotulo: string }) {
@@ -166,10 +166,10 @@ export function Configuracoes({
   const salvo = React.useMemo(() => rascunhoDe(regras, membros.map((m) => m.userId)), [regras, membros]);
   const [c, setC] = React.useState<Rascunho>(salvo);
   React.useEffect(() => setC(salvo), [salvo]);
-  const [novoMembro, setNovoMembro] = React.useState<string | null>(null);
   const [erro, setErro] = React.useState<string | null>(null);
   const [salvando, startTransition] = React.useTransition();
   const [dialogEscopo, setDialogEscopo] = React.useState<{ membroId: string; nome: string } | null>(null);
+  const [dialogAdicionar, setDialogAdicionar] = React.useState(false);
   const mudou = JSON.stringify(c) !== JSON.stringify(salvo);
   const set = <K extends keyof Rascunho>(k: K, v: Rascunho[K]) => setC((a) => ({ ...a, [k]: v }));
 
@@ -198,17 +198,10 @@ export function Configuracoes({
       adminDireto: c.adminDireto,
       excecaoLigada: c.excecaoLigada,
     };
-    const entram = c.membros.filter((id) => !salvo.membros.includes(id));
     const saem = salvo.membros.filter((id) => !c.membros.includes(id));
     startTransition(async () => {
       const res = await salvarRegrasDoComite(r);
       if (!res.ok) return setErro(res.message);
-      // Primeiro quem entra: tirar o último antes de entrar o novo
-      // esbarraria no "ao menos um membro".
-      for (const id of entram) {
-        const m = await adicionarMembroDoComite(id);
-        if (!m.ok) return setErro(m.message);
-      }
       for (const id of saem) {
         const m = await removerMembroDoComite(id);
         if (!m.ok) return setErro(m.message);
@@ -319,32 +312,14 @@ export function Configuracoes({
               {souAdministrador ? "" : " O administrador também decide."}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="w-72">
-              <Combobox
-                items={foraDoComite.map((u) => ({ value: u.id, label: u.nome }))}
-                value={novoMembro}
-                onChange={setNovoMembro}
-                placeholder="Escolha um usuário"
-                buscaPlaceholder="Buscar usuário"
-                ariaLabel="Usuário para Aprovações"
-                className="h-9"
-              />
-            </div>
-            <button
-              type="button"
-              disabled={!novoMembro}
-              onClick={() => {
-                if (!novoMembro) return;
-                set("membros", [...c.membros, novoMembro].sort());
-                setNovoMembro(null);
-              }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-white px-3 text-sm font-semibold hover:bg-accent disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              Adicionar
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setDialogAdicionar(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-white px-3 text-sm font-semibold hover:bg-accent"
+          >
+            <Plus className="h-4 w-4" />
+            Adicionar
+          </button>
         </header>
         {listaDeMembros.length === 0 ? (
           <p className="px-5 py-4 text-sm text-muted-foreground">
@@ -480,6 +455,13 @@ export function Configuracoes({
           onFechar={() => setDialogEscopo(null)}
         />
       )}
+
+      {/* Diálogo de adição de membro com escopo (decisão 306) */}
+      <DialogAdicionarMembro
+        usuariosDisponiveis={foraDoComite}
+        aberto={dialogAdicionar}
+        onFechar={() => setDialogAdicionar(false)}
+      />
     </div>
   );
 }

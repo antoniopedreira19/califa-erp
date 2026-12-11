@@ -424,6 +424,26 @@ type EstadoParaEditor =
   | { ok: false; message: string };
 
 /**
+ * Projetos disponíveis para o editor de escopo ao **adicionar** um membro novo
+ * (ainda sem linha em `comite_membros`). Checa `podeDecidir` antes.
+ */
+export async function carregarProjetosParaEscopoDoUsuario(
+  userId: string,
+): Promise<
+  | { ok: true; daEquipe: ProjetoDoEscopo[]; outros: ProjetoDoEscopo[] }
+  | { ok: false; message: string }
+> {
+  const session = await requireSession();
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  if (!(await podeDecidir(supabase, tenantId))) {
+    return { ok: false, message: "Acesso negado." };
+  }
+  const { daEquipe, outros } = await carregarProjetosParaEscopo(supabase, userId, tenantId);
+  return { ok: true as const, daEquipe, outros };
+}
+
+/**
  * Lê o estado atual do escopo do membro e os projetos disponíveis para o
  * editor de escopo (`DialogEditarEscopo`). Checa `podeDecidir` antes.
  */
