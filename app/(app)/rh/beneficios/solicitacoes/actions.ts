@@ -617,6 +617,17 @@ export async function solicitarAdicaoDependente(
 
   if (errSol || !solicitacao) {
     console.error("[beneficio.adicionar_dep.solicitar]", errSol?.message);
+    // 23505 = unique_violation. Caso típico: 2 sessions simultâneas
+    // passaram pelo check `pendenteExistente` e tentaram INSERT; o índice
+    // único parcial `idx_sb_pendente_unica_por_vinculo` barra a 2ª.
+    const eUniq = (errSol as { code?: string } | null)?.code === "23505";
+    if (eUniq) {
+      return {
+        ok: false,
+        message:
+          "Já existe uma solicitação pendente para este plano. Cancele a anterior antes de criar outra.",
+      };
+    }
     return {
       ok: false,
       message: "Falha ao criar solicitação: " + (errSol?.message ?? ""),
@@ -853,18 +864,30 @@ export async function aprovarSolicitacaoBeneficio(
         continue;
       }
 
-      // Dep novo — tenta achar por CPF (idempotência)
+      // Dep novo — procura por CPF no tenant inteiro.
+      // Dois cenários justificam olhar fora do colab:
+      // 1. Reaprovação após falha parcial: o dep já foi criado pra este colab
+      //    numa tentativa anterior — reusa o id (idempotência).
+      // 2. CPF já pertence a OUTRO colab: UNIQUE `uniq_dep_cpf_tenant` vai
+      //    estourar no INSERT. Melhor pegar aqui com mensagem clara.
       const { data: existente } = await supabase
         .from("dependentes")
-        .select("id")
+        .select("id, colaborador_id")
         .eq("tenant_id", tenantId)
-        .eq("colaborador_id", sol.colaborador_id)
         .eq("cpf", sbd.cpf ?? "")
         .maybeSingle();
 
       if (existente) {
-        depIds.push(existente.id);
-        continue;
+        if (existente.colaborador_id === sol.colaborador_id) {
+          // Idempotência — reusa o já criado
+          depIds.push(existente.id);
+          continue;
+        }
+        return {
+          ok: false,
+          message:
+            "Este CPF já está cadastrado como dependente de outro colaborador. Recuse esta solicitação.",
+        };
       }
 
       // Cria novo dependente
