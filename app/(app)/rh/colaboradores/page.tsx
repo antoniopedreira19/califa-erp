@@ -91,7 +91,7 @@ export default async function ColaboradoresPage() {
     supabase
       .from("colaboradores")
       .select(
-        "id, nome, tipo_contratacao, funcao, status, data_admissao, data_encerramento, cpf, cnpj, email, telefone, nivel_id, data_nascimento, area, banco_codigo, agencia, conta, conta_dv, tipo_conta, pix_chave, user_id, perfil_completado_em, localizacao, genero_identidade, possui_filhos, nivel:niveis(id, codigo)",
+        "id, nome, tipo_contratacao, funcao, status, data_admissao, data_encerramento, cpf, cnpj, email, telefone, nivel_id, data_nascimento, area, banco_codigo, agencia, conta, conta_dv, tipo_conta, pix_chave, tamanho_camiseta, user_id, perfil_completado_em, localizacao, genero_identidade, possui_filhos, nivel:niveis(id, codigo)",
       )
       .eq("tenant_id", session.activeTenant.id)
       .order("nome", { ascending: true }),
@@ -324,6 +324,7 @@ export default async function ColaboradoresPage() {
         conta_dv: c.conta_dv ?? null,
         tipo_conta: c.tipo_conta ?? null,
         pix_chave: c.pix_chave ?? null,
+        tamanho_camiseta: c.tamanho_camiseta ?? null,
       };
     },
   );

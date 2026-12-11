@@ -4,7 +4,9 @@ import {
   localizacaoLabel,
   generoIdentidadeLabel,
   tipoContaBancariaLabel,
+  tamanhoCamisetaLabel,
   type TipoContaBancaria,
+  type TamanhoCamiseta,
 } from "@/lib/types";
 import type { ColaboradorRow } from "./colaboradores-list";
 
@@ -40,7 +42,8 @@ export type ColunaExportavel =
   | "agencia"
   | "conta"
   | "tipo_conta"
-  | "pix_chave";
+  | "pix_chave"
+  | "tamanho_camiseta";
 
 export const COLUNAS_EXPORT: {
   key: ColunaExportavel;
@@ -72,6 +75,7 @@ export const COLUNAS_EXPORT: {
   { key: "conta",             label: "Conta",             width: 14 },
   { key: "tipo_conta",        label: "Tipo de conta",     width: 16 },
   { key: "pix_chave",         label: "Chave PIX",         width: 28 },
+  { key: "tamanho_camiseta",  label: "Tamanho de camiseta", width: 18 },
 ];
 
 /** Pré-selecionadas: as mesmas colunas da tabela principal (Nome → Alocação). */
@@ -145,6 +149,10 @@ function valorCelula(
         ? tipoContaBancariaLabel(c.tipo_conta as TipoContaBancaria)
         : "";
     case "pix_chave":         return c.pix_chave ?? "";
+    case "tamanho_camiseta":
+      return c.tamanho_camiseta
+        ? tamanhoCamisetaLabel(c.tamanho_camiseta as TamanhoCamiseta)
+        : "";
   }
 }
 

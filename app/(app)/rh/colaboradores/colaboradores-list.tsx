@@ -95,6 +95,7 @@ export type ColaboradorRow = {
   conta_dv: string | null;
   tipo_conta: string | null;
   pix_chave: string | null;
+  tamanho_camiseta: string | null;
 };
 
 export type EmpresaOpcao = { id: string; nome: string };
