@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 
 export type StatusAgregado = "rascunho" | "enviada" | "concluida";
 
@@ -26,6 +27,7 @@ export function FolhasList({
   competencias: CompetenciaResumo[];
 }) {
   const router = useRouter();
+  const [totaisOcultos, setTotaisOcultos] = React.useState(true);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
@@ -39,7 +41,22 @@ export function FolhasList({
               Colaboradores
             </th>
             <th className="px-4 py-3 text-right font-medium text-muted-foreground w-40">
-              Total
+              <div className="inline-flex items-center gap-1.5">
+                <span>Total</span>
+                <button
+                  type="button"
+                  onClick={() => setTotaisOcultos((v) => !v)}
+                  className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                  aria-label={totaisOcultos ? "Mostrar totais" : "Esconder totais"}
+                  title={totaisOcultos ? "Mostrar totais" : "Esconder totais"}
+                >
+                  {totaisOcultos ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
             </th>
             <th className="px-4 py-3 text-left font-medium text-muted-foreground w-36">
               Status
@@ -68,7 +85,7 @@ export function FolhasList({
                   {c.colaboradores}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums font-semibold">
-                  {brl.format(c.totalValor)}
+                  {totaisOcultos ? "R$ ●●●●●●" : brl.format(c.totalValor)}
                 </td>
                 <td className="px-4 py-3">
                   <BadgeStatusAgregado status={c.statusAgregado} />

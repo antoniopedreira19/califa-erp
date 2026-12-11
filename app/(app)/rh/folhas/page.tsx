@@ -13,6 +13,7 @@ import {
 } from "./folhas-list";
 import { NovaFolhaModal } from "./nova-folha-modal";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
+import { KpiCard } from "./_components/kpi-card";
 
 export const dynamic = "force-dynamic";
 
@@ -178,6 +179,7 @@ export default async function FolhasPage() {
               )
             }
             destaque
+            ocultavel={!!folhaAtual}
           />
           <KpiCard
             icone={<CalendarClock className="h-4 w-4" />}
@@ -189,6 +191,7 @@ export default async function FolhasPage() {
                 competência(s)
               </span>
             }
+            ocultavel
           />
           <KpiCard
             icone={<PlayCircle className="h-4 w-4" />}
@@ -239,45 +242,3 @@ export default async function FolhasPage() {
   );
 }
 
-function KpiCard({
-  icone,
-  rotulo,
-  valorPrincipal,
-  rodape,
-  destaque,
-  tom,
-}: {
-  icone: React.ReactNode;
-  rotulo: string;
-  valorPrincipal: string;
-  rodape: React.ReactNode;
-  destaque?: boolean;
-  tom?: "vermelho";
-}) {
-  const corValor =
-    tom === "vermelho" && valorPrincipal !== "0"
-      ? "text-california-red"
-      : "text-foreground";
-  return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-soft flex flex-col justify-between min-h-[128px]">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-california-red/10 text-california-red">
-          {icone}
-        </span>
-        <span className="text-xs font-semibold uppercase tracking-wide">
-          {rotulo}
-        </span>
-      </div>
-      <div className="mt-3">
-        <p
-          className={`font-bold tabular-nums leading-none ${
-            destaque ? "text-3xl" : "text-2xl"
-          } ${corValor}`}
-        >
-          {valorPrincipal}
-        </p>
-        <div className="mt-2">{rodape}</div>
-      </div>
-    </div>
-  );
-}
