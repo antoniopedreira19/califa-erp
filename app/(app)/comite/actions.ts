@@ -297,14 +297,7 @@ export async function adicionarMembroDoComite(
     .single<{ id: string }>();
   if (error) {
     if (error.code === "23505") {
-      // Já é membro — retorna ok silenciosamente (comportamento anterior)
-      await logAuditEvent({
-        acao: "comite.membro_adicionado",
-        tenantId,
-        entidadeTipo: "comite_membro",
-        entidadeId: userId,
-        metadata: { escopo, projetos_count: projetoIds.length },
-      });
+      // Já é membro — sem mudança de estado, não audita
       revalidatePath("/comite");
       revalidatePath("/", "layout");
       return { ok: true };
