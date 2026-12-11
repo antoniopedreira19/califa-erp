@@ -2,6 +2,13 @@
 // monta a partir de `comite_pedidos`. Os números vêm do retrato que o banco
 // gravou no envio e na decisão (`snapshot`).
 
+/** Projeto listado no seletor de escopo do membro do Comitê (decisão 306). */
+export interface ProjetoDoEscopo {
+  id: string;
+  nome: string;
+  codigo: string;
+}
+
 interface BaseDoCaso {
   id: string;
   situacao: "pendente" | "aprovado" | "devolvido";

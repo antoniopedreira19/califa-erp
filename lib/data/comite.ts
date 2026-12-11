@@ -8,7 +8,8 @@ import {
   motivosDaVersaoNoComite,
   type RegrasDoComite,
 } from "@/lib/calculos/limites-orcamento";
-import type { ComiteConfigRow, ComitePedidoStatus } from "@/lib/types";
+import type { ComiteConfigRow, ComitePedidoStatus, EscopoComite } from "@/lib/types";
+import type { ProjetoDoEscopo } from "@/app/(app)/comite/tipos";
 
 type Supabase = ReturnType<typeof createClient>;
 
@@ -384,4 +385,90 @@ export async function ppAguardandoComite(supabase: Supabase, tenantId: string, a
     .eq("pp_a_emitir_id", aEmitirId)
     .eq("status", "pendente");
   return (count ?? 0) > 0;
+}
+
+/* ---- Escopo por projetos (decisão 306) ------------------------------------ */
+
+/**
+ * Retorna os projetos do tenant divididos em dois grupos para o seletor de
+ * escopo do membro: `daEquipe` (projetos em que o usuário é criador, GP ou
+ * produtor de orçamento, via `equipe_do_usuario`) e `outros` (demais).
+ * Ambos ordenados por nome (pt-BR).
+ */
+export async function carregarProjetosParaEscopo(
+  supabase: Supabase,
+  userId: string,
+  tenantId: string,
+): Promise<{ daEquipe: ProjetoDoEscopo[]; outros: ProjetoDoEscopo[] }> {
+  const vazio = { daEquipe: [], outros: [] };
+
+  const [equipeRes, projetosRes] = await Promise.all([
+    supabase.rpc("equipe_do_usuario", { p_user_id: userId, p_tenant_id: tenantId }),
+    supabase
+      .from("projetos")
+      .select("id, nome, codigo")
+      .eq("tenant_id", tenantId)
+      .order("nome"),
+  ]);
+
+  if (equipeRes.error) {
+    console.error("[comite.projetos.escopo] equipe_do_usuario:", equipeRes.error.message);
+    return vazio;
+  }
+  if (projetosRes.error) {
+    console.error("[comite.projetos.escopo] projetos:", projetosRes.error.message);
+    return vazio;
+  }
+
+  const equipeIds = new Set<string>((equipeRes.data ?? []) as string[]);
+  const todos = (projetosRes.data ?? []) as ProjetoDoEscopo[];
+
+  const daEquipe = todos
+    .filter((p) => equipeIds.has(p.id))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const outros = todos
+    .filter((p) => !equipeIds.has(p.id))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  return { daEquipe, outros };
+}
+
+/**
+ * Lê o escopo do membro e, quando for `'projetos'`, os ids dos projetos
+ * autorizados em `comite_membros_projetos`.
+ */
+export async function carregarEscopoDoMembro(
+  supabase: Supabase,
+  membroId: string,
+): Promise<{ escopo: EscopoComite; projetoIds: string[] }> {
+  const padrao: { escopo: EscopoComite; projetoIds: string[] } = { escopo: "todos", projetoIds: [] };
+
+  const { data: membro, error: membroErr } = await supabase
+    .from("comite_membros")
+    .select("escopo")
+    .eq("id", membroId)
+    .maybeSingle<{ escopo: EscopoComite }>();
+
+  if (membroErr) {
+    console.error("[comite.escopo.membro] comite_membros:", membroErr.message);
+    return padrao;
+  }
+  if (!membro) return padrao;
+
+  if (membro.escopo !== "projetos") {
+    return { escopo: membro.escopo, projetoIds: [] };
+  }
+
+  const { data: vinculos, error: vinculosErr } = await supabase
+    .from("comite_membros_projetos")
+    .select("projeto_id")
+    .eq("membro_id", membroId);
+
+  if (vinculosErr) {
+    console.error("[comite.escopo.membro] comite_membros_projetos:", vinculosErr.message);
+    return { escopo: "projetos", projetoIds: [] };
+  }
+
+  const projetoIds = (vinculos ?? []).map((v: { projeto_id: string }) => v.projeto_id);
+  return { escopo: "projetos", projetoIds };
 }
