@@ -28,13 +28,11 @@ import { maiuscula, nomeDoMes } from "@/lib/conciliacao/fechamento";
 import { InfoDica, LinhaDeAvisos, LinhaDoArquivo, linhasComMutuo, type PropsDaFila } from "./fila-da-conta";
 import { itensDoSistema, TabelaDeComposicoes, type AcoesDoDia } from "./dia-a-dia-tabela";
 import { previaDeRetirarExtrato, type PreviaDaRetirada } from "./actions-dia-a-dia";
-// Sem a página montada junto na resposta: o `rodar` da aba relê no fim (`releitura.ts`).
-import { conciliarMisto, fecharConciliacao, mudarDataDaBaixa, mudarDataDaPrevisao, retirarExtrato } from "./actions-sem-releitura";
+// Sem a página montada junto na resposta: o `rodar` da aba relê no fim (`lib/releitura.ts`).
+import { conciliarMisto, fecharConciliacao, mudarDataDaBaixa, mudarDataDaPrevisao, repactuarDataPagamento, repactuarPrevisaoRecebimento, retirarExtrato } from "./actions-sem-releitura";
 import { bancoComOsDias, conciliacaoComOsDias } from "./linhas-por-dia";
 import { useLinhasPorDia } from "./usar-linhas-por-dia";
 import { FechadosNaLinha, SeloReaberto } from "./fechamento";
-import { repactuarDataPagamento } from "../contas-a-pagar/actions-titulos";
-import { repactuarPrevisaoRecebimento } from "../contas-a-receber/actions";
 
 /** Os créditos e os débitos de um lado (banco ou sistema) — decisão 262. */
 export interface CreditosEDebitos {
@@ -57,7 +55,26 @@ const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const diaDaSemana = (iso: string) => SEMANA[new Date(iso + "T12:00:00Z").getUTCDay()];
 const comSinal = (v: number) => (Math.round(v * 100) === 0 ? moeda(0) : `${v < 0 ? "− " : "+ "}${moeda(Math.abs(v))}`);
 
-export function ConciliacaoDiaADia(daPagina: PropsDaFila) {
+/**
+ * Memorizada (10/12/2026, caso 15 de docs/PERFORMANCE.md): a aba redesenha a
+ * cada diálogo que abre e a cada aviso que aparece, e a tabela do dia ia
+ * junto, inteira (2 s no dia de 234 linhas pendentes). O que a aba passa tem
+ * identidade estável (`aba-banco.tsx`), então aqui só redesenha quando um
+ * dado da tela muda.
+ */
+export const ConciliacaoDiaADia = React.memo(ConciliacaoDiaADiaSemMemo);
+
+/** O mesmo objeto enquanto nenhum campo mudar. */
+function useMesmoObjeto<T extends object>(o: T): T {
+  const guardado = React.useRef(o);
+  const a = guardado.current as Record<string, unknown>;
+  const b = o as Record<string, unknown>;
+  const chaves = Object.keys(b);
+  if (Object.keys(a).length !== chaves.length || chaves.some((k) => a[k] !== b[k])) guardado.current = o;
+  return guardado.current;
+}
+
+function ConciliacaoDiaADiaSemMemo(daPagina: PropsDaFila) {
   const { pending, rodar } = daPagina;
   const conta = daPagina.banco.conta.id;
   // O que o sistema tem e ainda não está conciliado sai da leitura da página
@@ -109,7 +126,15 @@ export function ConciliacaoDiaADia(daPagina: PropsDaFila) {
   const { carregados, carregando, erro: erroDoDia, tentarDeNovo } = useLinhasPorDia(daPagina.banco, dia, vizinhos);
   const banco = React.useMemo(() => bancoComOsDias(daPagina.banco, carregados), [daPagina.banco, carregados]);
   const conciliacao = React.useMemo(() => conciliacaoComOsDias(daPagina.conciliacao, daPagina.banco, carregados), [daPagina.conciliacao, daPagina.banco, carregados]);
-  const p: PropsDaFila = { ...daPagina, banco, conciliacao };
+  // As props com identidade estável: a tabela (memorizada) só redesenha
+  // quando um campo muda de verdade. O "ocupado" vai junto, na hora: os botões
+  // das linhas desligam no clique, como sempre.
+  const estaveis = useMesmoObjeto(daPagina);
+  const p: PropsDaFila = React.useMemo(() => ({ ...estaveis, banco, conciliacao }), [estaveis, banco, conciliacao]);
+  const saldoBase = React.useMemo(
+    () => (p.condicoes?.ate && typeof p.condicoes.saldo_banco === "number" ? { ate: p.condicoes.ate, saldo: p.condicoes.saldo_banco } : null),
+    [p.condicoes],
+  );
   const resultados = React.useMemo(() => linhasComMutuo(p.secoes, conciliacao.resultados), [p.secoes, conciliacao.resultados]);
   // O dia aberto fica num cookie da conta (`cookieDoDia`): a releitura da
   // página depois de cada ação já traz as linhas dele. Sai junto com a aba
@@ -252,7 +277,7 @@ export function ConciliacaoDiaADia(daPagina: PropsDaFila) {
       {/* A tabela continua montada enquanto o dia chega (ela guarda o que a
           pessoa acertou e ainda não conciliou): só não aparece pela metade. */}
       <div className={cn("space-y-4", semODia && "hidden")}>
-        <TabelaDeComposicoes p={p} dia={dia} itensDoSistema={doSistema} saldoBase={p.condicoes?.ate && typeof p.condicoes.saldo_banco === "number" ? { ate: p.condicoes.ate, saldo: p.condicoes.saldo_banco } : null} servidor={servidor} avisar={p.avisar} avisarOk={p.avisarOk} />
+        <TabelaDeComposicoes p={p} dia={dia} itensDoSistema={doSistema} saldoBase={saldoBase} servidor={servidor} avisar={p.avisar} avisarOk={p.avisarOk} />
       </div>
 
       {retirando && (

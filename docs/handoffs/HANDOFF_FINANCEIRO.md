@@ -9917,3 +9917,31 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **Na tela, nada muda:** o HTML da tabela saiu idêntico, antes × depois, em quatro telas com dados reais, e a saída do motor também (as mesmas sugestões, os mesmos textos, o mesmo "há N combinações possíveis").
 - **Arquivos:** `conciliacao/dia-a-dia-tabela.tsx`, `valor-dc.tsx`, `planilha-da-baixa.ts`, `motor-da-conta.ts`, `lib/conciliacao/motor.ts`, `lib/conciliacao/combinacoes.ts` (novo), `lib/conciliacao/custo-fixo.ts` e `lib/format.ts` (o `formatBRL` de todo o sistema passou a usar um formatador só; o texto que sai é o mesmo). Ver `docs/PERFORMANCE.md`, case study 13.
 - **Na produção, depois do deploy (10/12):** trocar para o dia 08/12 da Santander foi de 12–15 s para 2,1 s; a Automática da GoCrazy abre sem travar (maior quadro de 0,1 s). Os 2,1 s que sobram são o navegador criando as 482 linhas do dia; menos que isso pede mostrar menos linhas de uma vez.
+
+## ⚠️ Nota de 2026-12-10 — os diálogos da Conciliação automática também releem a página uma vez só
+
+- **O que mudou:** os diálogos que a aba abre com ações de outros módulos montavam a página duas ou três vezes: "Lançar avulso" pela linha (três), a baixa real pelo diálogo, cancelar a baixa, o recebimento avulso, o mútuo, o IOF, a baixa do imposto e mudar a data do título (duas). Agora, uma.
+- **Na tela, nada muda:** os mesmos avisos e o mesmo estado depois de cada ação.
+- **Como:** `lib/releitura.ts` (o `revalidarCaminho`, um `revalidatePath` que respeita a tela que relê sozinha) passou a ser usado por oito módulos de ações: `contas-a-pagar/actions-titulos.ts` e `actions-avulsas.ts`, `contas-a-receber/actions.ts`, `actions-recebimento-avulso.ts` e `actions-recebimento-antes-nf.ts`, `actions-baixa-registrada.ts`, `fiscal/impostos/actions.ts` e `mutuos/actions.ts`. **Para as outras telas, essas ações revalidam como sempre.** Só a Conciliação automática avisa que relê sozinha: pelas ações de `conciliacao/actions-sem-releitura.ts` e pelo cookie `conc_sem_releitura`, gravado enquanto um diálogo de outro módulo está aberto na aba.
+- **Conferido no Sandbox:** "Lançar avulso" pela linha (1 ação + 1 releitura, antes 3 páginas). Os outros diálogos usam o mesmo mecanismo e não foram exercitados no navegador. Ficou no Sandbox o título de teste AV-00021 (Conta Teste, 17/10, R$ 100,40, em aberto).
+- Ver `docs/PERFORMANCE.md`, case study 14.
+
+## ⚠️ Nota de 2026-12-10 — abrir diálogo e mostrar aviso não redesenham mais a tabela da Conciliação automática
+
+- **O que acontecia:** qualquer mudança na aba (abrir ou fechar um diálogo, um aviso aparecer ou sumir) redesenhava a tabela inteira do dia. No dia de 234 pendentes, 2 s de tela travada por vez.
+- **Agora:** a tabela só redesenha quando um dado dela muda. No dia de 482 linhas, o diálogo abre em 0,19 s (servidor local). **Na tela, nada muda.**
+- **Junto:** a aba não começa outra ação enquanto uma está em curso, mesmo que o clique chegue antes de os botões desligarem.
+- **Ainda redesenham todas as linhas:** o "Trabalhando…" de cada ação e as mudanças da própria tabela (escolher lançamento, abrir linha, filtrar). Ver `docs/PERFORMANCE.md`, case study 15.
+
+## ⚠️ Nota de 2026-12-10 — na Conciliação automática, cada linha só redesenha quando ela muda
+
+- **O que acontecia:** todo gesto dentro da tabela (abrir uma linha, escolher um lançamento, trocar o filtro) redesenhava todas as linhas do dia: de 0,5 a 0,9 s por gesto no dia de ~500 linhas. Cada ação redesenhava tudo duas vezes.
+- **Agora:** só a linha mexida redesenha (0,02 s para abrir uma linha, 0,06 s no filtro, no servidor local). O "ocupado" desliga os botões sem redesenhar as linhas. **Na tela, nada muda.**
+- **Para quem mexer em `dia-a-dia-tabela.tsx`:** as linhas (`LinhaDoBanco`, `LinhaSoNoSistema`, `LinhaConciliada`) são memorizadas. Não passe a elas função, objeto ou lista criados no desenho da tabela: operação nova entra em `OperacoesDaLinha` (`ops`); dado que muda a cada acerto e só interessa com uma lista aberta vai por `useAoVivo`. As linhas não leem `p.pending` (o tipo não deixa): o "ocupado" vem do `OcupadoCtx`. Ver `docs/PERFORMANCE.md`, case study 16.
+- **Continua igual:** quando os dados chegam depois de uma ação, todas as linhas redesenham uma vez.
+
+## ⚠️ Nota de 2026-12-10 — a lista do "Adicionar lançamento" abre mais rápido na Conciliação automática
+
+- **O que acontecia:** a lista desenha até 300 lançamentos, e cada um montava 4 dicas (o texto inteiro ao passar o mouse): 1.200 dicas por abertura, desenhadas duas vezes. Em algumas linhas a lista levava mais de 1 s para abrir.
+- **Agora:** a dica só é montada quando o mouse chega no texto, e a largura das colunas da lista é medida uma vez. A lista de 300 lançamentos desenha em 35–85 ms (antes 250–480 ms) no servidor local. **Na tela, nada muda:** a dica aparece como antes.
+- **Para quem mexer:** `TxtPassivo` (em `dia-a-dia-tabela.tsx`) é a dica preguiçosa; as outras células usam a `Dica` compartilhada, que não foi mexida. Ver `docs/PERFORMANCE.md`, case study 17.

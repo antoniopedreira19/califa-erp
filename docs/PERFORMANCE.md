@@ -397,14 +397,14 @@ As medidas de antes e de depois foram em horas diferentes do mesmo dia: a difere
 **Diagnóstico:** no Next 14, a Server Action que chama `revalidatePath` (de qualquer caminho) devolve na própria resposta a página em que a pessoa está, montada de novo (`action-handler.js`: `skipFlight: !pathWasRevalidated`). As ações da conciliação revalidam; a tela ainda chamava `router.refresh()` depois (duas montagens); e os laços (o "Conciliar tudo", o "Conciliar os N", a remessa grande em partes de 20, o "Retirar este extrato") chamam uma ação por item (uma montagem por item). O caso 10 tinha descartado o "render duplo" olhando só o "Conciliar" de uma linha, que chama a ação sem `router.refresh()` e por isso monta uma vez.
 
 **Fix:** a ação grava sem montar a página, e a tela relê uma vez no fim do gesto.
-- `conciliacao/releitura.ts`: `semRevalidar(acao)` (um `AsyncLocalStorage`) e `aTelaRele()`; os três `revalidar()` das ações da conciliação não revalidam dentro dele.
+- `lib/releitura.ts` (nasceu em `conciliacao/releitura.ts`): `semRevalidar(acao)` (um `AsyncLocalStorage`) e `aTelaRele()`; os três `revalidar()` das ações da conciliação não revalidam dentro dele.
 - `conciliacao/actions-sem-releitura.ts`: as mesmas ações, com os mesmos argumentos, embrulhadas em `semRevalidar`. A aba (`aba-banco.tsx`, `dia-a-dia.tsx`) e o "Conciliar tudo" da tabela chamam por ali; `PropsDaFila.reler` dá à tabela a releitura do fim.
 - As outras telas e o "Conciliar" de uma linha seguem como estavam (a ação revalida e a resposta traz a página: uma montagem).
 - `router.refresh()` também esvazia o cache de páginas do navegador (`refresh-reducer.js`: `prefetchCache = new Map()`), que era o outro papel do `revalidatePath`; as telas do financeiro são `force-dynamic`, sem cache no servidor.
 
 **Conferência (Sandbox, servidor local, e os registros do banco):** "Desfazer" e "Ignorar": 1 chamada da ação (resposta de 0 KB) + 1 releitura, contra 2 páginas antes; "Conciliar tudo" de 2 linhas: 2 chamadas + 1 releitura, contra 2 páginas. A tela termina com o mesmo estado (contagem do dia, linha conciliada, aviso). 1.488 testes, typecheck e lint limpos.
 
-**O que não entrou:** as ações de outros módulos abertas pelos diálogos da aba (a baixa real, cancelar baixa, avulso, mútuo) continuam trazendo a página na resposta, e a aba relê depois: duas montagens. E toda ação ainda relê a página inteira uma vez (~2,5 s na Santander); atualizar só o que mudou pede refazer como a aba guarda os dados.
+**O que não entrou:** as ações de outros módulos abertas pelos diálogos da aba (a baixa real, cancelar baixa, avulso, mútuo) continuavam trazendo a página na resposta, e a aba relia depois: duas montagens (resolvido no case study 14). E toda ação ainda relê a página inteira uma vez (~2,5 s na Santander); atualizar só o que mudou pede refazer como a aba guarda os dados.
 
 **Aprendizado:**
 - **`revalidatePath` numa Server Action monta a página atual na resposta.** Somado a um `router.refresh()`, são duas; num laço, uma por volta. Um gesto, uma leitura: ou a ação revalida e a tela não relê, ou a tela relê e a ação não revalida.
@@ -454,6 +454,126 @@ Os 2,1 s que sobram no dia de 234 pendentes são o navegador criando as 482 linh
 - **`Intl.NumberFormat` e `toLocaleString` com opções: crie o formatador uma vez.** Num laço de milhares, a criação é o custo.
 - **Busca de combinações cresce com n⁶.** "De 2 a 6 de até N" parece pequeno até um fornecedor ter 80 títulos no mesmo dia.
 - Trocar de dia e reler a página são desenho de tela: meça o navegador (`long-animation-frame`, do clique a dois `requestAnimationFrame`) antes de culpar o servidor.
+
+### 14. Conciliação automática: os diálogos de outros módulos também releem uma vez só (dez/2026)
+
+**Sintoma:** depois do caso 12, sobraram os diálogos que a aba abre e que chamam ações de outros módulos. O "Lançar avulso" pela linha do banco montava a página **três vezes** (a resposta da ação com a página, a releitura do próprio formulário e a da aba); a baixa real pelo diálogo, cancelar a baixa, o recebimento avulso, o mútuo, o IOF, a baixa do imposto e mudar a data do título, **duas**.
+
+**Diagnóstico:** essas ações são de módulos de outras telas (`contas-a-pagar`, `contas-a-receber`, `fiscal/impostos`, `mutuos`, `actions-baixa-registrada`) e chamam o `revalidatePath` direto. Umas a aba chama ela mesma (dá para embrulhar, como no caso 12); outras são chamadas por dentro de diálogos compartilhados (`ContaAvulsaDrawer`, `RecebimentoAvulsoDialog`, `BaixaImpostoDialog`, o formulário do mútuo), e a aba não tem como trocar a ação que eles importam.
+
+**Fix:**
+- `lib/releitura.ts` (saiu de `conciliacao/releitura.ts`): além do `semRevalidar`, o `revalidarCaminho`, um `revalidatePath` que não revalida quando a tela que chamou avisou que relê sozinha. Oito módulos de ações passaram a importá-lo no lugar do `revalidatePath` (uma linha em cada); para as outras telas, nada muda.
+- Dois jeitos de avisar, só a Conciliação automática os usa:
+  1. `semRevalidar`, para as ações que a aba chama direto (a baixa do título a pagar e a receber, do recebimento avulso e da transferência, cancelar a baixa, mudar a data do título), por `actions-sem-releitura.ts`.
+  2. O cookie `conc_sem_releitura`, que a aba grava enquanto um diálogo de outro módulo está aberto nela e apaga quando ele fecha (e ao montar e ao sair). O servidor só o aceita com o pedido vindo da própria aba (`referer` com `aba=banco`).
+- `aba-banco.tsx`: saíram duas releituras repetidas (o formulário do avulso já relê depois de criar e de salvar).
+
+**Conferência (Sandbox, servidor local):** "Lançar avulso" pela linha: o cookie aparece com o formulário aberto e some ao fechar; criar = 1 ação com resposta de 0 KB + 1 releitura (antes, 3 páginas); o título entra na linha, com o aviso de sempre. A regra do `revalidarCaminho` (pula dentro do `semRevalidar`, revalida fora) tem teste. Os outros diálogos (baixa real, cancelar baixa, mútuo, IOF, imposto, editar avulso, mudar data) usam o mesmo mecanismo e **não foram exercitados no navegador**. 1.495 testes, typecheck e lint limpos.
+
+**Aprendizado:**
+- Ação chamada por dentro de componente compartilhado não se embrulha por quem o usa: o sinal tem de ir no pedido. Cookie com `path` da página e vida curta, gravado só enquanto o diálogo está aberto, e conferido com o `referer`, para um cookie esquecido não calar a revalidação de outra tela.
+- Diálogo que relê por conta própria + tela que relê quando ele fecha = duas leituras. Um dos dois.
+
+### 15. Conciliação automática: a tabela redesenhava inteira a cada mudança da aba (dez/2026)
+
+**Sintoma:** no dia de 234 linhas pendentes (482 linhas na tabela), abrir um diálogo pela linha levava **2,0 s** na produção, com um quadro travado de 1.983 ms; no dia de 63 linhas, 0,4 s. O mesmo valia para fechar o diálogo e para cada aviso que aparecia ou sumia (o aviso some sozinho 7 s depois de cada ação: mais uma travada).
+
+**Diagnóstico:** a `AbaBanco` guarda o estado dos diálogos e dos avisos, e qualquer mudança nela redesenhava a `ConciliacaoDiaADia` e a `TabelaDeComposicoes` inteiras. Nada da tabela tinha mudado, mas o que a aba passava nascia novo a cada desenho: o `contexto`, as `acoes`, os `avisos`, o botão de importar e várias funções.
+
+**Fix (sem mudar a tela):**
+- `aba-banco.tsx`: o que vai para a tela do dia tem identidade estável. `contexto` e `avisos` em `useMemo`; as ações e as funções por `useFuncaoEstavel`/`useAcoesEstaveis` (a mesma função a vida toda, que chama sempre a versão mais nova).
+- `dia-a-dia.tsx` e `dia-a-dia-tabela.tsx`: `ConciliacaoDiaADia` e `TabelaDeComposicoes` em `React.memo`; as props que a tela monta para a tabela (`p`, `saldoBase`) em `useMemo`.
+- `aba-banco.tsx`: `executar`, `rodar` e `emSerie` não começam outra ação com a aba ocupada (antes só os botões desligados seguravam isso).
+
+**Conferência:** HTML da tabela idêntico antes × depois em três telas com dados reais; no Sandbox, desfazer e conciliar com o "Trabalhando…" e os botões desligados no clique, um segundo clique durante a ação ignorado, e o estado final certo. No dia de 482 linhas, pelo servidor local (modo de desenvolvimento, mais lento que a produção): o diálogo abre em **0,19 s** e fecha em 0,3 s, sem quadro travado. 1.495 testes.
+
+**O que não entrou:** o "ocupado" (cada ação liga e desliga os botões de todas as linhas) e as mudanças da própria tabela (escolher um lançamento, abrir uma linha, filtrar) ainda redesenhavam todas as linhas (resolvido no case study 16; medido, eram 0,5 a 0,9 s por gesto no servidor local, e não os ~2 s estimados aqui).
+
+**Aprendizado:**
+- `React.memo` só vale com props estáveis: objeto, função ou JSX criado no desenho do pai derruba a memorização em silêncio. Para função chamada por gesto, uma referência fixa que chama a versão mais nova.
+- **`useDeferredValue` não serve para adiar o "ocupado" de um `useTransition` com ação assíncrona:** o React segura as atualizações adiadas até a ação terminar, e os botões nunca chegavam a aparecer desligados. Testado e descartado.
+
+### 16. Conciliação automática: cada linha só redesenha quando ela muda (dez/2026)
+
+**Sintoma:** no dia de 234 linhas pendentes e 261 só no sistema (495 a 505 linhas na tabela), todo gesto DENTRO da tabela redesenhava todas as linhas: abrir ou fechar uma linha, **0,5 a 0,9 s**; trocar o filtro, 0,6 a 0,95 s; escolher um lançamento, o mesmo, duas vezes (a escolha e o "Acertos salvos às…"). Cada ação redesenhava tudo duas vezes (ao ligar o "ocupado" e quando os dados chegavam). E abrir a lista de lançamentos de uma linha redesenhava o campo "Adicionar lançamento" de TODAS as linhas (470 desenhos, 0,57 s). Medido no servidor local.
+
+**Diagnóstico:** as três linhas (`LinhaDoBanco`, `LinhaSoNoSistema`, `LinhaConciliada`) recebiam, a cada desenho da tabela, coisas novas sem nada ter mudado nelas: uma dúzia de funções criadas no `.map`, a composição (`Comp`) remontada a cada acerto de qualquer linha, o mapa do que está em outra linha, a lista das pendentes e o `p` com o "ocupado" dentro. E o "um pop-up por vez" avisava todos os campos, abertos ou não.
+
+**Fix (sem mudar a tela), tudo em `dia-a-dia-tabela.tsx`:**
+- As três linhas em `React.memo`.
+- **Operações:** as linhas recebem UM objeto (`ops`, o mesmo a vida toda); cada operação recebe a composição da linha e chama a função de agora da tabela (guardada num `ref` a cada desenho). Função velha não serve: `escolher` precisa ver o que está em outra linha AGORA.
+- **Composição:** a `Comp` que sai igual à do desenho anterior continua sendo o mesmo objeto (`mesmaComp`, campo a campo; campo novo cai na comparação por referência, que no pior caso redesenha à toa).
+- **"Ocupado":** sai do `p` das linhas (`PropsDaLinha = Omit<PropsDaFila, "pending">`, e o TypeScript acusa quem tentar ler) e chega aos botões por contexto (`OcupadoCtx`): só `AcaoDaLinha`, `Menu` e `BotaoDesfazer` redesenham.
+- **O que só interessa com a lista aberta** (o que está em outra linha; as pendentes do "Associar"): a linha lê quando abre e é avisada se mudar com a lista aberta (`useAoVivo`/`useLido`, sobre `useSyncExternalStore`).
+- **Um pop-up por vez:** só o pop-up aberto escuta os outros.
+
+**Conferência:** HTML da tabela idêntico antes × depois em três telas com dados reais. No navegador, com um gatilho temporário que força o redesenho de todas as linhas: depois de cada gesto, a tela memorizada saiu **igual** à redesenhada por inteiro (Sandbox: escolher, mover um lançamento de uma linha para outra, abrir e fechar, retirar, associar, desfazer o acerto, os filtros, desfazer e conciliar; dia de 502 linhas, só leitura: abrir e fechar, os filtros). Contadores temporários: em cada gesto só a linha mexida redesenhou; no clique de uma ação, nenhuma (os botões desligam pelo contexto); quando os dados chegam, todas, uma vez. 1.495 testes.
+
+**Medição (dia de 495 a 505 linhas, servidor local):**
+
+| Gesto | Antes | Depois |
+|---|---|---|
+| Abrir ou fechar uma linha | 0,5 a 0,9 s | 0,02 s |
+| Filtro "Pendentes" | 0,88 s | 0,06 s |
+| Filtro "Todas", vindo de "Pendentes" | 0,6 a 0,95 s | 0,06 s |
+| Abrir a lista de lançamentos (a primeira vez) | 0,57 s, 470 campos redesenhados | 0,28 s, 4 |
+| Redesenhar todas as linhas (referência, na mesma sessão) | — | 0,5 a 1,3 s |
+
+**Na produção** (mesma conta e dia, 507 linhas, na máquina do Tiago; o "antes" foi medido minutos antes de o deploy trocar a versão):
+
+| Gesto | Antes | Depois |
+|---|---|---|
+| Abrir ou fechar uma linha | 0,7 a 0,9 s | 0,07 a 0,09 s |
+| Filtro "Pendentes" | 4,3 s na primeira vez; 0,24 s na segunda | 0,28 a 0,30 s |
+| Filtro "Todas" | 1,2 a 1,4 s | 0,3 a 0,6 s |
+| Abrir a lista de lançamentos (três linhas) | 0,30 · 1,73 · 1,49 s | 0,14 · 1,42 · 0,69 s |
+| "Lançar avulso" pela linha (case study 15; 482 linhas antes) | 2,0 s | 0,20 a 0,28 s |
+
+A lista de lançamentos de algumas linhas ainda levava mais de 1 s para abrir: era o custo de montar a própria lista, não o redesenho das outras linhas (resolvido no case study 17).
+
+**O que não muda:** quando os dados chegam depois de uma ação, todas as linhas redesenham uma vez (a página relida traz objetos novos); e voltar de "Conciliadas" para "Todas" monta de novo as linhas que tinham saído (1,1 s). Trocar o centro de custo ou a regional de um lançamento ainda redesenha essas células de todas as linhas (o contexto delas é um só).
+
+**Aprendizado:**
+- `React.memo` numa linha de lista só vale se NADA do que ela recebe nasce no `.map` do pai: função, objeto derivado, mapa "de todas as linhas". Um objeto de operações estável, que recebe a linha de volta, resolve as funções sem deixar função velha na mão da linha.
+- Dado derivado remontado a cada desenho precisa manter a identidade quando o conteúdo é o mesmo, senão a memorização não pega.
+- O que muda em todas as linhas ao mesmo tempo (o "ocupado") vai por contexto até a folha que usa, e sai das props.
+- **A prova de que a memorização não deixou linha velha é comparar a tela com um redesenho forçado de tudo**, depois de cada gesto. `tsc`, testes e HTML inicial idêntico não pegam isso.
+
+### 17. Conciliação automática: a lista do "Adicionar lançamento" montava 1.200 dicas a cada abertura (dez/2026)
+
+**Sintoma:** na produção, a lista de lançamentos de algumas linhas levava mais de 1 s para abrir (1,4 a 1,7 s medidos), mesmo depois do case study 16. No servidor local, com 12 linhas do dia de 509: 0,4 a 0,7 s na maioria e de 1,2 a 5,3 s em quatro delas.
+
+**Diagnóstico** (com `React.Profiler` e um rastreador temporários em volta da lista): as contas da lista (filtro, ordem, combinações) custavam menos de 1 ms. O tempo estava em DESENHAR a lista: até 300 lançamentos (o limite), 5.500 elementos, e cada lançamento com 4 textos cortados com dica (`TxtPassivo`, um `Tooltip` do Radix cada). Eram **1.200 dicas montadas por abertura**, e cada uma se redesenha uma vez logo depois de montar (a âncora da dica avisa a posição num efeito): duas passadas, 170–290 ms + 80–190 ms. Os casos de vários segundos eram as mesmas duas passadas numa máquina com a memória apertada.
+
+**Fix (sem mudar a tela), em `dia-a-dia-tabela.tsx`:**
+- `TxtPassivo` só monta a dica quando o mouse chega no texto. Antes disso é o mesmo `<span>`, com o mesmo `data-state="closed"` que a dica fechada punha (o HTML sai idêntico).
+- As larguras das colunas da lista são medidas uma vez e valem para todas as listas da tabela (`largurasMedidas`). Antes cada lista media de novo a cada abertura e gravava um vetor novo, o que redesenhava a lista inteira.
+
+**Conferência:** HTML da tabela idêntico antes × depois em três telas com dados reais; no Sandbox, a dica continua aparecendo ao passar o mouse (o texto inteiro, por cima da lista), as colunas da lista continuam embaixo das da tabela na primeira e na segunda lista abertas, e o "um pop-up por vez" segue valendo. 1.495 testes.
+
+**Medição (dia de 509 linhas, servidor local, 12 linhas):**
+
+| | Antes | Depois |
+|---|---|---|
+| Desenho da lista de 300 lançamentos | 170–290 ms + 80–190 ms (duas passadas) | 35–85 ms (uma) |
+| Abrir a lista | 0,4 a 0,7 s; quatro de 1,2 a 5,3 s | 0,13 a 0,27 s; uma de 0,55 e uma de 1,3 s |
+
+**Na produção** (mesma conta e dia, 509 linhas, na máquina do Tiago; 11 listas de 300 lançamentos por rodada, duas rodadas de cada versão, o "antes" medido minutos antes de o deploy trocar a versão):
+
+| Abrir a lista de 300 lançamentos | Antes | Depois |
+|---|---|---|
+| Mediana (rodada 1 · rodada 2) | 1,30 s · 1,27 s | 0,44 s · 0,51 s |
+| Mais rápida · mais lenta | 0,28 s · 4,1 s | 0,26 s · 3,9 s |
+| Acima de 1 s | 18 de 22 | 4 de 22 |
+
+A lista de 105 lançamentos abria em 0,09 s e continua (0,08 a 0,09 s). Os casos de vários segundos continuam aparecendo (cerca de 1 em cada 10 aberturas), antes e depois. Ao medir, a aba passa para segundo plano assim que a primeira lista abre, nas duas versões; as rodadas são comparáveis entre si, mas o número absoluto com a aba na frente pode ser outro.
+
+**A `Dica` das outras células foi medida e não vale mexer.** As outras células usam a `Dica` de `components/ui/dica.tsx` (compartilhada com o resto do sistema): 775 na tabela de 509 linhas. Trocando-as por um botão simples, só para medir (servidor local): redesenhar todas as linhas cai de ~245 para ~220 ms (10%) e montar o dia de ~365 para ~310 ms (15%). O grosso do desenho da tabela não está nela: são 18.700 elementos e 1.516 pop-ups do Radix nas linhas (333 "Mais ações", 275 "Associar", 233 "Adicionar lançamento", 276 Tipo e 276 Subtipo).
+
+**Aprendizado:**
+- **Dica (tooltip) por célula custa caro em lista longa:** cada `Tooltip` do Radix monta vários componentes e se redesenha uma vez depois de montar. Em lista de centenas de itens, monte a dica só quando o mouse chegar.
+- Estado gravado num efeito a cada abertura (`setX(novoVetor)`) redesenha tudo mesmo quando o valor é o mesmo: compare antes de gravar.
+- O que custa numa lista nem sempre é a conta: aqui a conta dava menos de 1 ms e o desenho, centenas.
 
 ---
 

@@ -44,18 +44,14 @@ import { formaDaBaixaPeloHistorico, RETENCOES_COMUNS, retencaoQueExplica, type T
 import type { ImpostoRetido } from "@/lib/types";
 import { BaixaTituloDialog, type LinhaDoBancoNaBaixa } from "@/components/financeiro/baixa-titulo-dialog";
 import { BaixaImpostoDialog, CENTRO } from "../fiscal/impostos/dialogos";
-import { cancelarBaixaImposto } from "../fiscal/impostos/actions";
 import { BaixaRecebimentoDialog } from "../contas-a-receber/baixa-recebimento-dialog";
 import { TransferirDialog } from "../contas-a-receber/transferir-dialog";
 import { RecebimentoAvulsoDialog } from "../contas-a-receber/recebimento-avulso-dialog";
 import { ContaAvulsaDrawer } from "../contas-a-pagar/conta-avulsa-drawer";
 import { contaAvulsaParaEditar } from "../contas-a-pagar/actions-lancamento-avulso";
-import { darBaixaTitulo as darBaixaTituloAPagar } from "../contas-a-pagar/actions-titulos";
-import { darBaixaTitulo as darBaixaTituloAReceber } from "../contas-a-receber/actions";
-import { darBaixaRecebimentoAvulso, darBaixaTransferencia } from "../contas-a-receber/actions-recebimento-avulso";
 import { mutuoDaLinha, pixDeEmpresaDeFora } from "@/lib/financeiro/mutuo";
 import { DialogoDoIof, DialogoDoMutuoNaLinha } from "./mutuo-na-linha";
-import { cancelarBaixa, type TipoDeBaixa } from "../actions-baixa-registrada";
+import type { TipoDeBaixa } from "../actions-baixa-registrada";
 import { carregarDadosDoNovoLancamento, type DadosDoNovoLancamento } from "./actions-novo-lancamento";
 import type { DadosDaAbaTitulos } from "./titulos-dados";
 import type { DadosDaAbaBanco, LancamentoSemLinha } from "./banco-dados";
@@ -70,13 +66,19 @@ import {
   type ResultadoDaLinha,
   type SecoesDoBanco,
 } from "./motor-da-conta";
-// Uma leitura da página por gesto (10/12/2026, `releitura.ts`): as ações da
+// Uma leitura da página por gesto (10/12/2026, `lib/releitura.ts`): as ações da
 // aba vêm sem a página montada junto na resposta, e toda chamada aqui termina
 // num `router.refresh()` (em `executar`, `rodar`, `emSerie` e nos diálogos).
 import {
   baixarEConciliar,
   baixarPelaLinha,
+  cancelarBaixa,
+  cancelarBaixaImposto,
   cancelarBaixasDesfeitas,
+  darBaixaRecebimentoAvulso,
+  darBaixaTituloAPagar,
+  darBaixaTituloAReceber,
+  darBaixaTransferencia,
   conciliarEmConjunto,
   conciliarLinha,
   conciliarPeloHistorico,
@@ -98,6 +100,7 @@ import { AgruparLancamentosDialog, type SelecaoDoAgrupamento } from "./agrupar-l
 import { ConciliacaoDiaADia } from "./dia-a-dia";
 import { AvisoPPSemTitulo, type AlvoSemTitulo } from "./pp-sem-titulo";
 import { mensagemDoPeriodoFechado, noPeriodoFechado, type FechamentoDaConta } from "@/lib/conciliacao/fechamento";
+import { CAMINHO_DO_COOKIE_DO_DIA, COOKIE_SEM_RELEITURA } from "@/lib/conciliacao/dia-a-dia";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -132,6 +135,38 @@ interface Baixando {
 // ---------------------------------------------------------------------------
 // O componente
 // ---------------------------------------------------------------------------
+
+/**
+ * Uma função com a mesma identidade a vida toda, que chama sempre a versão
+ * mais nova (10/12/2026, caso 15 de docs/PERFORMANCE.md). A tela do dia a dia
+ * é memorizada: se as funções que a aba passa nascessem novas a cada desenho
+ * dela (abrir um diálogo, mostrar um aviso), a tabela inteira era redesenhada
+ * junto, 2 s no dia de 234 linhas pendentes. Só para função chamada em
+ * resposta a um gesto (clique), nunca durante o desenho.
+ */
+function useFuncaoEstavel<A extends unknown[], R>(f: (...a: A) => R): (...a: A) => R {
+  const atual = React.useRef(f);
+  atual.current = f;
+  return React.useCallback((...a: A) => atual.current(...a), []);
+}
+
+/** As ações da aba com identidade estável: cada uma chama a versão mais nova
+ *  de si mesma; `ocupado` é lido na hora. */
+function useAcoesEstaveis(acoes: AcoesDoBanco): AcoesDoBanco {
+  const atuais = React.useRef(acoes);
+  atuais.current = acoes;
+  return React.useMemo(() => {
+    const estaveis = {} as Record<string, unknown>;
+    for (const k of Object.keys(atuais.current) as Array<keyof AcoesDoBanco>) {
+      if (typeof atuais.current[k] === "function") {
+        estaveis[k] = (...a: unknown[]) => (atuais.current[k] as (...a: unknown[]) => unknown)(...a);
+      } else {
+        Object.defineProperty(estaveis, k, { enumerable: true, get: () => atuais.current[k] });
+      }
+    }
+    return estaveis as unknown as AcoesDoBanco;
+  }, []);
+}
 
 /** Tira de "Sem correspondência" a linha que é um mútuo (decisão 230): o passo
  *  depois de tudo o que o motor já faz. */
@@ -294,16 +329,24 @@ export function AbaBanco({
     depois?.();
   }
 
+  // A aba está ocupada (uma ação ou a releitura em curso): quem começa uma
+  // ação confere aqui, na hora. Os botões das linhas só desligam quando a
+  // tabela termina de redesenhar, e no dia cheio isso leva um instante: sem
+  // esta guarda, um segundo clique nesse intervalo começava outra ação.
+  const ocupado = React.useRef(false);
+  ocupado.current = pending;
+
   /** As ações da conciliação dia a dia (decisão 254): roda, avisa e relê a aba. */
   const rodar = React.useCallback(
     (acao: () => Promise<Resultado>, depois?: () => void) => {
+      if (ocupado.current) return;
       setAviso(null);
       startTransition(async () => {
         const res = await acao();
         if (!res.ok) {
           setAviso({ tom: "erro", texto: res.message });
           // A ação em partes (retirar o extrato) pode ter feito uma parte antes
-          // de falhar, e a resposta dela não traz mais a página (`releitura.ts`).
+          // de falhar, e a resposta dela não traz mais a página (`lib/releitura.ts`).
           router.refresh();
           return;
         }
@@ -314,6 +357,29 @@ export function AbaBanco({
     },
     [router],
   );
+
+  // Os diálogos de outros módulos que chamam as ações por dentro (o avulso, o
+  // mútuo, o IOF, a baixa do imposto): enquanto um deles está aberto, o
+  // cookie avisa o servidor de que a aba relê sozinha quando ele fechar
+  // (`lib/releitura.ts`). Todos terminam num `router.refresh()`, aqui ou no
+  // próprio diálogo. Ao montar e ao sair, o cookie some.
+  const dialogoDeFora = !!(baixando || avulso || editandoAvulso || mutuoDaLinhaAberto || iofDaLinha);
+  React.useLayoutEffect(() => {
+    const cookie = (valor: string, vida: number) => {
+      document.cookie = `${COOKIE_SEM_RELEITURA}=${valor}; path=${CAMINHO_DO_COOKIE_DO_DIA}; max-age=${vida}; SameSite=Lax`;
+    };
+    const apagar = () => cookie("", 0);
+    if (!dialogoDeFora) {
+      apagar();
+      return;
+    }
+    cookie("1", 900);
+    window.addEventListener("pagehide", apagar);
+    return () => {
+      window.removeEventListener("pagehide", apagar);
+      apagar();
+    };
+  }, [dialogoDeFora]);
 
   /** A releitura da página no fim de um gesto que chamou as ações por conta
    *  própria (o "Conciliar tudo" da tabela): uma vez, depois de todas. */
@@ -354,6 +420,7 @@ export function AbaBanco({
   }
 
   function executar(acao: () => Promise<Resultado>, depois?: () => void) {
+    if (ocupado.current) return;
     setAviso(null);
     startTransition(async () => {
       try {
@@ -367,6 +434,7 @@ export function AbaBanco({
 
   /** Várias linhas, uma depois da outra; para na primeira que falhar. */
   function emSerie(rs: ResultadoDaLinha[], umaLinha: (r: ResultadoDaLinha) => Promise<Resultado> | null, rotulo: (n: number) => string) {
+    if (ocupado.current) return;
     setAviso(null);
     startTransition(async () => {
       let feitas = 0;
@@ -765,6 +833,32 @@ export function AbaBanco({
     </div>
   );
 
+  // O que vai para a tela do dia a dia tem identidade estável (10/12/2026):
+  // ela é memorizada, e só redesenha quando um dado dela muda de verdade.
+  const contexto: ContextoDasCelulas = React.useMemo(
+    () => ({ linhaPorChave, regraPorId, lancamentos: conciliacao.lancamentos }),
+    [linhaPorChave, regraPorId, conciliacao.lancamentos],
+  );
+  const acoesEstaveis = useAcoesEstaveis(acoes);
+  const conciliarVariosEstavel = useFuncaoEstavel(conciliarVarios);
+  const importarEstavel = useFuncaoEstavel(importar);
+  const editarAvulsoEstavel = useFuncaoEstavel(editarAvulsoDaLinha);
+  const botaoDeImportar = React.useMemo(() => <BotaoImportarExtrato onArquivo={importarEstavel} importando={importando} />, [importarEstavel, importando]);
+  const avisarErro = React.useCallback((texto: string) => setAviso({ tom: "erro", texto }), []);
+  const avisarOk = React.useCallback((texto: string) => setAviso({ tom: "ok", texto }), []);
+  const aoPorNoAcerto = React.useCallback(() => setNoAcerto(null), []);
+  const avisosDaImportacao = React.useMemo(
+    () => ({
+      erroImportacao,
+      falhaDoMotor,
+      recusado,
+      descartarRecusado: () => setRecusado(null),
+      reconhecidas,
+      descartarReconhecidas: () => setReconhecidas(null),
+    }),
+    [erroImportacao, falhaDoMotor, recusado, reconhecidas],
+  );
+
   if (!ultima) {
     return (
       <div className="space-y-4">
@@ -775,7 +869,6 @@ export function AbaBanco({
     );
   }
 
-  const contexto: ContextoDasCelulas = { linhaPorChave, regraPorId, lancamentos: conciliacao.lancamentos };
 
   return (
     <div className="space-y-4">
@@ -784,29 +877,22 @@ export function AbaBanco({
         conciliacao={conciliacao}
         secoes={secoes}
         contexto={contexto}
-        acoes={acoes}
-        conciliarVarios={conciliarVarios}
-        importar={<BotaoImportarExtrato onArquivo={importar} importando={importando} />}
+        acoes={acoesEstaveis}
+        conciliarVarios={conciliarVariosEstavel}
+        importar={botaoDeImportar}
         fechadaAte={fechamento.ativo?.ate ?? null}
         fechamento={fechamento}
         condicoes={fechamento.condicoes}
         saldosDosDias={fechamento.saldosDosDias}
         rodar={rodar}
         reler={reler}
-        avisar={(texto) => setAviso({ tom: "erro", texto })}
-        avisarOk={(texto) => setAviso({ tom: "ok", texto })}
+        avisar={avisarErro}
+        avisarOk={avisarOk}
         pending={pending}
-        avisos={{
-          erroImportacao,
-          falhaDoMotor,
-          recusado,
-          descartarRecusado: () => setRecusado(null),
-          reconhecidas,
-          descartarReconhecidas: () => setReconhecidas(null),
-        }}
+        avisos={avisosDaImportacao}
         noAcerto={noAcerto}
-        onNoAcertoFeito={() => setNoAcerto(null)}
-        onEditarAvulso={editarAvulsoDaLinha}
+        onNoAcertoFeito={aoPorNoAcerto}
+        onEditarAvulso={editarAvulsoEstavel}
         semTitulo={ppsSemTitulo}
       />
 
@@ -1020,7 +1106,8 @@ export function AbaBanco({
               const a = avulso;
               setAvulso(null);
               if (a) setParaALinha({ r: a.r, lado: "pagar", id });
-              router.refresh();
+              // O próprio formulário relê a página logo depois de avisar aqui:
+              // outra releitura daqui montava a página mais uma vez.
             }}
           />
           {editandoAvulso && (
@@ -1028,10 +1115,9 @@ export function AbaBanco({
               mode="editar"
               open
               onOpenChange={(o) => {
-                if (!o) {
-                  setEditandoAvulso(null);
-                  router.refresh();
-                }
+                // Sem releitura aqui: salvando, o próprio formulário relê a
+                // página; fechando sem salvar, nada mudou.
+                if (!o) setEditandoAvulso(null);
               }}
               tenantId={dadosNovo.tenantId}
               conta={editandoAvulso.conta}

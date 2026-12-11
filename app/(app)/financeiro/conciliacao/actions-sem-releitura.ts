@@ -4,12 +4,13 @@
  * As ações da Conciliação automática sem a página montada junto na resposta
  * (10/12/2026, a lentidão da aba, passo 4): as mesmas de
  * `actions-conciliacao.ts`, `actions-dia-a-dia.ts` e `actions-fechamento.ts`,
- * com os mesmos argumentos e a mesma resposta, só sem o `revalidatePath`.
+ * com os mesmos argumentos e a mesma resposta, só sem o `revalidatePath`. No fim,
+ * também as ações de outros módulos que a aba chama direto.
  *
  * ⚠️ Quem chama por aqui RELÊ A PÁGINA no fim do gesto (`router.refresh()`,
  * uma vez, mesmo que tenha chamado várias ações): sem isso a tela fica com o
  * dado velho. É assim em `aba-banco.tsx` (`executar`, `rodar`, `emSerie` e os
- * diálogos) e no "Conciliar tudo" da tabela. Ver `releitura.ts`.
+ * diálogos) e no "Conciliar tudo" da tabela. Ver `lib/releitura.ts`.
  *
  * As permissões e as conferências são as das ações de origem: aqui só muda
  * quem relê a página.
@@ -18,7 +19,12 @@
 import * as conciliacao from "./actions-conciliacao";
 import * as diaADia from "./actions-dia-a-dia";
 import * as fechamento from "./actions-fechamento";
-import { semRevalidar } from "./releitura";
+import * as aPagar from "../contas-a-pagar/actions-titulos";
+import * as aReceber from "../contas-a-receber/actions";
+import * as recebimentoAvulso from "../contas-a-receber/actions-recebimento-avulso";
+import * as baixaRegistrada from "../actions-baixa-registrada";
+import * as impostos from "../fiscal/impostos/actions";
+import { semRevalidar } from "@/lib/releitura";
 
 type Args<F extends (...a: never[]) => unknown> = Parameters<F>;
 
@@ -98,4 +104,32 @@ export async function abaterPagoAMaisPelaLinha(...a: Args<typeof diaADia.abaterP
 // ---- actions-fechamento.ts ----
 export async function fecharConciliacao(...a: Args<typeof fechamento.fecharConciliacao>) {
   return semRevalidar(() => fechamento.fecharConciliacao(...a));
+}
+
+// ---- As ações de outros módulos que a aba chama direto (a baixa real pelo
+// diálogo, cancelar a baixa, mudar a data do título). Esses módulos revalidam
+// por `revalidarCaminho` (`lib/releitura.ts`), que respeita o `semRevalidar`. ----
+export async function darBaixaTituloAPagar(...a: Args<typeof aPagar.darBaixaTitulo>) {
+  return semRevalidar(() => aPagar.darBaixaTitulo(...a));
+}
+export async function repactuarDataPagamento(...a: Args<typeof aPagar.repactuarDataPagamento>) {
+  return semRevalidar(() => aPagar.repactuarDataPagamento(...a));
+}
+export async function darBaixaTituloAReceber(...a: Args<typeof aReceber.darBaixaTitulo>) {
+  return semRevalidar(() => aReceber.darBaixaTitulo(...a));
+}
+export async function repactuarPrevisaoRecebimento(...a: Args<typeof aReceber.repactuarPrevisaoRecebimento>) {
+  return semRevalidar(() => aReceber.repactuarPrevisaoRecebimento(...a));
+}
+export async function darBaixaRecebimentoAvulso(...a: Args<typeof recebimentoAvulso.darBaixaRecebimentoAvulso>) {
+  return semRevalidar(() => recebimentoAvulso.darBaixaRecebimentoAvulso(...a));
+}
+export async function darBaixaTransferencia(...a: Args<typeof recebimentoAvulso.darBaixaTransferencia>) {
+  return semRevalidar(() => recebimentoAvulso.darBaixaTransferencia(...a));
+}
+export async function cancelarBaixa(...a: Args<typeof baixaRegistrada.cancelarBaixa>) {
+  return semRevalidar(() => baixaRegistrada.cancelarBaixa(...a));
+}
+export async function cancelarBaixaImposto(...a: Args<typeof impostos.cancelarBaixaImposto>) {
+  return semRevalidar(() => impostos.cancelarBaixaImposto(...a));
 }

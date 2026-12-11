@@ -20,7 +20,9 @@
  */
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+// A Conciliação automática relê a página sozinha, uma vez por gesto (`lib/releitura.ts`);
+// para as outras telas, é o `revalidatePath` de sempre.
+import { revalidarCaminho as revalidatePath } from "@/lib/releitura";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";

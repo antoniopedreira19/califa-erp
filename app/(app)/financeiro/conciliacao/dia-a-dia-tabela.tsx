@@ -77,7 +77,7 @@ import { combinacoesQueFecham, nomeCurto } from "./juntos-fecham";
 import { ROTULO_SEM_TITULO, type PPSemTitulo } from "./pp-sem-titulo-dados";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
 import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
-// Sem a página montada junto na resposta (`releitura.ts`): o `p.rodar` relê no fim.
+// Sem a página montada junto na resposta (`lib/releitura.ts`): o `p.rodar` relê no fim.
 import { trocarPlanilhaPelaBaixa } from "./actions-sem-releitura";
 import * as semReleitura from "./actions-sem-releitura";
 import { linhasDaPlanilhaDaBaixa } from "./planilha-da-baixa";
@@ -236,7 +236,7 @@ const ACOES_DO_ACERTO: Record<string, (...args: never[]) => Promise<ResultadoDaC
   abaterPagoAMaisPelaLinha,
 };
 /** As mesmas ações sem a página montada junto na resposta (10/12/2026,
- *  `releitura.ts`): para o "Conciliar tudo", que relê a página uma vez no fim
+ *  `lib/releitura.ts`): para o "Conciliar tudo", que relê a página uma vez no fim
  *  e não uma vez por linha. */
 const ACOES_DO_ACERTO_SEM_RELER: Record<keyof typeof ACOES_DO_ACERTO, (...args: never[]) => Promise<ResultadoDaChamada>> = {
   baixarEConciliar: semReleitura.baixarEConciliar,
@@ -352,14 +352,17 @@ function abrirPopup(id: string) {
   popupAtivo = id;
   ouvintesDoPopup.forEach((o) => o());
 }
-function usePopupAtivo() {
+/** O pop-up da vez, para quem está com um pop-up ABERTO; para os outros, nulo
+ *  (10/12/2026, caso 16 de docs/PERFORMANCE.md). Antes todos escutavam, e abrir
+ *  uma lista redesenhava o campo de todas as linhas do dia. */
+function usePopupAtivo(estouAberto: () => boolean) {
   return React.useSyncExternalStore(
     (o) => {
       ouvintesDoPopup.add(o);
       return () => ouvintesDoPopup.delete(o);
     },
-    () => popupAtivo,
-    () => popupAtivo,
+    () => (estouAberto() ? popupAtivo : null),
+    () => null,
   );
 }
 
@@ -375,14 +378,14 @@ const CentrosCtx = React.createContext<{ centros: Record<string, CentroEscolhido
  *  título que ainda vai ser baixado; a PP é sempre Custo Operacional (só o
  *  subtipo); impostos, faturas, folha, transferência e rendimento têm o centro
  *  deles. A baixa já feita não muda por aqui. */
-function regraDoCentro(_c: Candidato, _p: PropsDaFila): { tipoCodigo: string | null } | null {
+function regraDoCentro(_c: Candidato, _p: PropsDaLinha): { tipoCodigo: string | null } | null {
   // 16/11/2026 (Tiago): "permita a seleção de todos os campos de tipo e subtipo em todos os lançamentos. Não faça
   // restrições." Antes: só título avulso/recorrência/nota, a PP presa ao 02 e o resto sem troca.
   return { tipoCodigo: null };
 }
 
 /** Por que o centro de custo deste lançamento não se troca na linha (a dica das células). */
-function semTrocaDoCentro(c: Candidato, p: PropsDaFila): string {
+function semTrocaDoCentro(c: Candidato, p: PropsDaLinha): string {
   if (c.k === "baixa")
     return String(c.l.origem) === "pp_baixa"
       ? "Baixa de PP: sempre Custo Operacional. O subtipo se escolhe quando o Custo Operacional tiver mais de um (hoje só tem Geral (provisório))."
@@ -420,7 +423,7 @@ function CentroDoItem({
   setAberto,
 }: {
   c: Candidato;
-  p: PropsDaFila;
+  p: PropsDaLinha;
   centro: CentroEscolhido | null;
   onCentro: (centro: CentroEscolhido) => void;
   sub: string | null;
@@ -534,7 +537,7 @@ function CentroDoItem({
 }
 
 /** O centro de custo que o lançamento tem hoje (ids do plano), para os campos Tipo e Subtipo. */
-function centroAtual(c: Candidato, p: PropsDaFila, plano: PlanoDeContas): { tipoId: string | null; subtipoId: string | null } {
+function centroAtual(c: Candidato, p: PropsDaLinha, plano: PlanoDeContas): { tipoId: string | null; subtipoId: string | null } {
   let cod: string | null = null;
   let subNome: string | null = null;
   let subId: string | null = null;
@@ -559,7 +562,7 @@ function centroAtual(c: Candidato, p: PropsDaFila, plano: PlanoDeContas): { tipo
 
 /** As células Tipo e Subtipo de um lançamento, com a troca do centro de custo
  *  (o clique em qualquer das duas abre a escolha; onde não dá, a dica diz por quê). */
-function CelulasDoCentro({ c, p, e, onAbrir, className }: { c: Candidato; p: PropsDaFila; e: { tipo: string | null; sub: string | null }; onAbrir?: () => void; className?: string }) {
+function CelulasDoCentro({ c, p, e, onAbrir, className }: { c: Candidato; p: PropsDaLinha; e: { tipo: string | null; sub: string | null }; onAbrir?: () => void; className?: string }) {
   const plano = React.useContext(PlanoCtx);
   const ctx = React.useContext(CentrosCtx);
   const escolhido = ctx?.centros[c.id] ?? null;
@@ -595,9 +598,9 @@ function CelulasDoCentro({ c, p, e, onAbrir, className }: { c: Candidato; p: Pro
   const idDoPopup = React.useId();
   const idTipo = "tipo" + idDoPopup;
   const idSub = "sub" + idDoPopup;
-  const popupDaVez = usePopupAtivo();
   const [chaves, setChaves] = React.useState({ tipo: 0, sub: 0 });
   const ultimo = React.useRef<string | null>(null);
+  const popupDaVez = usePopupAtivo(() => !!ultimo.current);
   const fechar = (id: string) => setChaves((k) => (id === idTipo ? { ...k, tipo: k.tipo + 1 } : { ...k, sub: k.sub + 1 }));
   React.useEffect(() => {
     if (ultimo.current && popupDaVez !== ultimo.current) {
@@ -681,7 +684,7 @@ const REGIONAL_DO_IMPOSTO = "Imposto: o rateio da regional vem da apuração e n
 const REGIONAL_DA_FATURA = "Fatura do cartão: cada compra tem a regional dela; troque na compra.";
 
 /** Onde a regional do lançamento se troca (o documento e a empresa) ou por que não se troca. */
-function regraDaRegional(c: Candidato, p: PropsDaFila): { documento: DocumentoDaRegional; empresaId: string | null; onde: string } | { motivo: string } {
+function regraDaRegional(c: Candidato, p: PropsDaLinha): { documento: DocumentoDaRegional; empresaId: string | null; onde: string } | { motivo: string } {
   if (c.k === "planilha") return { documento: { documento: "planilha", ids: [c.h.id] }, empresaId: p.banco.empresaDaPlanilha[c.h.id] ?? null, onde: "na linha da planilha" };
   if (c.k === "baixa") {
     const o = String(c.l.origem);
@@ -720,7 +723,7 @@ function regraDaRegional(c: Candidato, p: PropsDaFila): { documento: DocumentoDa
 }
 
 /** O TD da empresa: a tabela do ano (ou do último antes dele), se ela soma 100%. */
-function tdDaEmpresa(p: PropsDaFila, empresaId: string, ano: number): Array<{ regionalId: string; percentual: number }> | null {
+function tdDaEmpresa(p: PropsDaLinha, empresaId: string, ano: number): Array<{ regionalId: string; percentual: number }> | null {
   const daEmpresa = p.banco.rateiosTd.filter((r) => r.empresaId === empresaId && r.ano <= ano);
   const vigente = Math.max(...daEmpresa.map((r) => r.ano));
   const doAno = daEmpresa.filter((r) => r.ano === vigente).sort((a, b) => b.percentual - a.percentual);
@@ -728,20 +731,20 @@ function tdDaEmpresa(p: PropsDaFila, empresaId: string, ano: number): Array<{ re
 }
 
 /** A regional que o documento tem hoje, como valor do campo: o id da regional, "td" (rateado) ou nulo. */
-function regionalDoDocumento(reg: string | null, empresaId: string | null, p: PropsDaFila): string | null {
+function regionalDoDocumento(reg: string | null, empresaId: string | null, p: PropsDaLinha): string | null {
   if (!reg) return null;
   if (reg === "TD") return "td";
   return p.banco.regionais.find((r) => r.empresaId === empresaId && (siglaDaRegional(r.nome) === reg || r.nome === reg))?.id ?? null;
 }
 
 /** A célula Reg: o campo de busca da regional (como o Subtipo), ou o texto com o porquê de não trocar. */
-function CelulaDaRegional({ c, p, e, onAbrir, className }: { c: Candidato; p: PropsDaFila; e: { reg: string | null }; onAbrir?: () => void; className?: string }) {
+function CelulaDaRegional({ c, p, e, onAbrir, className }: { c: Candidato; p: PropsDaLinha; e: { reg: string | null }; onAbrir?: () => void; className?: string }) {
   const ctx = React.useContext(RegionaisCtx);
   const regra = ctx ? regraDaRegional(c, p) : null;
   const idDoPopup = "reg" + React.useId();
-  const popupDaVez = usePopupAtivo();
   const [chave, setChave] = React.useState(0);
   const aberto = React.useRef(false);
+  const popupDaVez = usePopupAtivo(() => aberto.current);
   React.useEffect(() => {
     // Um pop-up por vez: o Tipo, o Subtipo ou a lista de outra linha abriu, esta lista fecha.
     if (aberto.current && popupDaVez !== idDoPopup) {
@@ -800,7 +803,7 @@ function CelulaDaRegional({ c, p, e, onAbrir, className }: { c: Candidato; p: Pr
 }
 
 /** Job, Tipo, TRI e Reg de um lançamento do sistema. */
-function extras(c: Candidato, p: PropsDaFila): { job: string | null; tipo: string | null; sub: string | null; tri: string; reg: string | null } {
+function extras(c: Candidato, p: PropsDaLinha): { job: string | null; tipo: string | null; sub: string | null; tri: string; reg: string | null } {
   if (c.k === "baixa") {
     const e = p.banco.extratoPorLancamento[c.l.id];
     return { job: e?.job?.codigo ?? null, tipo: e?.tipo ? SIGLA_DO_TIPO[e.tipo] ?? e.tipo : null, sub: (e as { subtipo?: string | null } | undefined)?.subtipo ?? null, tri: e?.tri ?? trimestreDe(c.data), reg: e?.reg ? (e.reg === "TD" ? "TD" : siglaDaRegional(e.reg)) : null };
@@ -819,7 +822,7 @@ function subtipoDoCentro(centro: { tipo: string; rotulo?: string; completo?: str
 }
 
 /** O subtipo da linha já conciliada: o da baixa principal, ou o da linha da planilha. */
-function subtipoDaConciliada(r: ResultadoDaLinha, p: PropsDaFila): string | null {
+function subtipoDaConciliada(r: ResultadoDaLinha, p: PropsDaLinha): string | null {
   const ligados = r.mov.linha.ligados ?? [];
   const principal = ligados.find((x) => x.origem !== "juros_baixa") ?? ligados[0];
   if (principal) return (p.banco.extratoPorLancamento[principal.id] as { subtipo?: string | null } | undefined)?.subtipo ?? null;
@@ -828,7 +831,7 @@ function subtipoDaConciliada(r: ResultadoDaLinha, p: PropsDaFila): string | null
 }
 
 /** O que o sistema achou para a linha, como lista de lançamentos. */
-function sugestaoDe(r: ResultadoDaLinha, nosGrupos: Set<string>, p: PropsDaFila): { itens: string[]; especial: Especial | null; ajuste: Ajuste | null } {
+function sugestaoDe(r: ResultadoDaLinha, nosGrupos: Set<string>, p: PropsDaLinha): { itens: string[]; especial: Especial | null; ajuste: Ajuste | null } {
   const vazio = { itens: [] as string[], especial: null as Especial | null, ajuste: null as Ajuste | null };
   if (r.mutuo) return { ...vazio, especial: { k: "mutuo", texto: resumoDoSistema(r, p.contexto) } };
   switch (r.estado) {
@@ -965,11 +968,138 @@ function CelulaDoSaldo({ id, rowSpan, apagada }: { id: string; rowSpan?: number;
   );
 }
 
+// ---------------------------------------------------------------------------
+// Cada linha só redesenha quando ela muda (10/12/2026, caso 16 de docs/PERFORMANCE.md)
+// ---------------------------------------------------------------------------
+// A tabela redesenha a cada lançamento escolhido, a cada linha aberta e a cada
+// ação (o "ocupado"). Com 495 linhas no dia, redesenhar todas custava de 0,5 a
+// 0,9 s por gesto. As linhas são memorizadas, e o que elas recebem só muda de
+// identidade quando muda de verdade.
+
+/** O que as linhas recebem da aba: tudo, menos o "ocupado". Ele muda a cada
+ *  ação e chega aos botões pelo `OcupadoCtx`; se viesse junto, toda linha
+ *  redesenharia a cada clique. */
+type PropsDaLinha = Omit<PropsDaFila, "pending">;
+
+/** As props da aba sem o "ocupado": o MESMO objeto enquanto nenhum outro campo mudar. */
+function useSemOcupado(p: PropsDaFila): PropsDaLinha {
+  const { pending: _ocupado, ...resto } = p;
+  const guardado = React.useRef<PropsDaLinha>(resto);
+  const a = guardado.current as Record<string, unknown>;
+  const b = resto as Record<string, unknown>;
+  const chaves = Object.keys(b);
+  if (Object.keys(a).length !== chaves.length || chaves.some((k) => a[k] !== b[k])) guardado.current = resto;
+  return guardado.current;
+}
+
+/** A aba ocupada (uma ação em curso) e uma linha sendo gravada pelo "Conciliar"
+ *  da Ação. Só os botões leem: eles desligam sem a linha redesenhar. */
+const OcupadoCtx = React.createContext<{ aba: boolean; gravando: boolean }>({ aba: false, gravando: false });
+
+/** Um valor da tabela que muda a cada acerto e que só interessa a quem está
+ *  com a lista aberta (o que já está em outra linha; as linhas pendentes do
+ *  "Associar"). A linha não o recebe como prop (redesenharia a cada acerto de
+ *  QUALQUER linha): lê daqui quando abre, e é avisada se ele mudar com a lista aberta. */
+interface AoVivo<T> {
+  ler: () => T;
+  ouvir: (ouvinte: () => void) => () => void;
+}
+function useAoVivo<T>(valor: T): AoVivo<T> {
+  const atual = React.useRef(valor);
+  const ouvintes = React.useRef(new Set<() => void>());
+  React.useLayoutEffect(() => {
+    atual.current = valor;
+    ouvintes.current.forEach((o) => o());
+  }, [valor]);
+  return React.useMemo(
+    () => ({
+      ler: () => atual.current,
+      ouvir: (o) => {
+        ouvintes.current.add(o);
+        return () => {
+          ouvintes.current.delete(o);
+        };
+      },
+    }),
+    [],
+  );
+}
+/** O valor de agora com a lista aberta; fechada, o `parado` (e nenhum redesenho). */
+function useLido<T>(vivo: AoVivo<T>, ligado: boolean, parado: T): T {
+  return React.useSyncExternalStore(
+    vivo.ouvir,
+    () => (ligado ? vivo.ler() : parado),
+    () => parado,
+  );
+}
+const SEM_OUTRA_LINHA = new Map<string, EmOutraLinha>();
+const SEM_LINHAS: Comp[] = [];
+
+/** O que as linhas pedem à tabela. Um objeto só, o mesmo a vida toda: cada
+ *  operação recebe a composição da linha e chama a função de agora da tabela. */
+interface OperacoesDaLinha {
+  alternar: (c: Comp) => void;
+  retirar: (c: Comp, id: string) => void;
+  adicionar: (c: Comp, id: string) => void;
+  adicionarVarios: (c: Comp, ids: string[]) => void;
+  trocar: (c: Comp, de: string, para: string) => void;
+  ajuste: (c: Comp, a: Ajuste | null) => void;
+  desfazerEdicao: (c: Comp) => void;
+  conciliar: (c: Comp) => void;
+  conciliarUma: (c: Comp) => void;
+  usar: (c: Comp) => void;
+  dispensar: (c: Comp) => void;
+  recebidoAntes: (c: Comp) => void;
+  emDobro: (c: Comp) => void;
+  centro: (c: Comp, itemId: string, centro: CentroEscolhido) => void;
+  /** Só no sistema: o lápis da data, o "Associar" e o "Encerrar o valor a recuperar". */
+  editarData: (c: Candidato) => void;
+  associar: (alvo: Comp, c: Candidato) => void;
+  encerrar: (ar: ValorARecuperar) => void;
+  emOutra: AoVivo<Map<string, EmOutraLinha>>;
+  pendentes: AoVivo<Comp[]>;
+}
+
+const mesmaLista = (a: readonly unknown[], b: readonly unknown[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
+const mesmoRaso = (a: object | null, b: object | null) => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const chaves = Object.keys(a);
+  return chaves.length === Object.keys(b).length && chaves.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
+};
+const mesmaSugestao = (a: Sugestao | null, b: Sugestao | null) => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const chaves = Object.keys(a) as Array<keyof Sugestao>;
+  return chaves.length === Object.keys(b).length && chaves.every((k) => (k === "itens" ? mesmaLista(a.itens, b.itens) : k === "especial" ? mesmoRaso(a.especial, b.especial) : a[k] === b[k]));
+};
+/** A composição de agora é a mesma do desenho anterior? Campo a campo: as
+ *  listas e os objetos montados a cada desenho comparam pelo conteúdo; o resto,
+ *  pela referência. Um campo novo na `Comp` cai na referência: no pior caso a
+ *  linha redesenha à toa, nunca fica com dado velho. */
+function mesmaComp(a: Comp, b: Comp): boolean {
+  const chaves = Object.keys(a) as Array<keyof Comp>;
+  if (chaves.length !== Object.keys(b).length) return false;
+  return chaves.every((k) => {
+    if (k === "itens" || k === "creditos") return mesmaLista(a[k], b[k]);
+    if (k === "especial" || k === "centros") return mesmoRaso(a[k], b[k]);
+    if (k === "sug") return mesmaSugestao(a.sug, b.sug);
+    return a[k] === b[k];
+  });
+}
+
 type Filtro = "todas" | "conferir" | "sem" | "pronto" | "conciliadas" | "confirmar" | "escolher" | "ajustar" | "lancar" | "pendentes" | "completar" | "aconciliar";
 
-export function TabelaDeComposicoes({
+/**
+ * Memorizada (10/12/2026, caso 15 de docs/PERFORMANCE.md): só redesenha
+ * quando o que ela recebe muda (os dados, o dia, o "ocupado"), e não a cada
+ * desenho de quem a contém. As linhas dela também são memorizadas (caso 16).
+ */
+export const TabelaDeComposicoes = React.memo(TabelaDeComposicoesSemMemo);
+
+function TabelaDeComposicoesSemMemo({
   totais = null,
-  p,
+  p: daAba,
   dia,
   itensDoSistema,
   saldoBase,
@@ -990,7 +1120,11 @@ export function TabelaDeComposicoes({
   /** Protótipo de 16/11/2026: os créditos e os débitos no topo da tabela (a opção "No topo da tabela"); nulo, não mostra. */
   totais?: { banco: { creditos: number; debitos: number }; sistema: { creditos: number; debitos: number } } | null;
 }) {
-  const { acoes, pending } = p;
+  // Daqui para baixo, `p` não tem o "ocupado": é o mesmo objeto de um clique
+  // para o outro, e as linhas (memorizadas) não redesenham por causa dele.
+  const pending = daAba.pending;
+  const p = useSemOcupado(daAba);
+  const { acoes } = p;
   // A linha da planilha que é de um título sai das opções; no lugar dela vem o título.
   const dono = React.useMemo(() => {
     const m = donosDaPlanilha(itensDoSistema);
@@ -1096,6 +1230,7 @@ export function TabelaDeComposicoes({
   const [filtro, setFiltro] = React.useState<Filtro>("todas");
   const [recolhidas, setRecolhidas] = React.useState<Set<string>>(new Set());
 
+  const compsDeAntes = React.useRef(new Map<string, Comp>());
   const comps = React.useMemo(() => {
     const pend = resultados.filter((r) => !r.resolvido && (!dia || r.mov.data === dia));
     const todasPend = resultados.filter((r) => !r.resolvido);
@@ -1149,6 +1284,13 @@ export function TabelaDeComposicoes({
     };
     // Todas as pendentes montadas: a linha de origem de um lançamento pode ser de outro dia.
     const porLinha = new Map(todasPend.map((r) => [r.mov.id as string, montar(r)]));
+    // A composição que saiu igual à do desenho anterior continua sendo o MESMO
+    // objeto: a linha dela não redesenha (caso 16 de docs/PERFORMANCE.md).
+    for (const [id, nova] of porLinha) {
+      const antes = compsDeAntes.current.get(id);
+      if (antes && mesmaComp(antes, nova)) porLinha.set(id, antes);
+    }
+    compsDeAntes.current = porLinha;
     // O que já foi escolhido em outra linha (08/12/2026): a lista das outras linhas diz onde está.
     const emOutra = new Map<string, EmOutraLinha>();
     for (const [id, linha] of tomados) {
@@ -1500,7 +1642,7 @@ export function TabelaDeComposicoes({
   const prontas = comps.lista.filter((c) => c.situacao === "pronto");
   const aConferir = comps.lista.filter((c) => c.situacao === "conferir");
   const semLancamento = comps.lista.filter((c) => c.situacao === "sem");
-  const abertas2 = [...aConferir, ...semLancamento];
+  const abertas2 = React.useMemo(() => [...aConferir, ...semLancamento], [comps.lista]); // eslint-disable-line react-hooks/exhaustive-deps
   const alternar = (k: string) =>
     setRecolhidas((s) => {
       const x = new Set(s);
@@ -1526,6 +1668,46 @@ export function TabelaDeComposicoes({
       </BotaoDaSecao>
     </span>
   );
+
+  // ---- O que as linhas pedem à tabela ----
+  // As linhas são memorizadas: recebem UM objeto de operações, o mesmo a vida
+  // toda, e cada operação chama a função de agora daqui (a que vê o estado de
+  // agora: os acertos, as regionais, o que está em outra linha).
+  const agora = React.useRef({ editar, escolher, usar, conciliar, conciliarUma, aplicarCentrosDasBaixas, desfazerEdicao, editarCentro, avisar });
+  React.useLayoutEffect(() => {
+    agora.current = { editar, escolher, usar, conciliar, conciliarUma, aplicarCentrosDasBaixas, desfazerEdicao, editarCentro, avisar };
+  });
+  const emOutraAoVivo = useAoVivo(comps.emOutra);
+  const pendentesAoVivo = useAoVivo(abertas2);
+  const ops = React.useMemo<OperacoesDaLinha>(
+    () => ({
+      alternar: (c) => setAbertas((a) => ({ ...a, [c.r.mov.id]: !(a[c.r.mov.id] ?? (c.estado === "difere" || c.estado === "vazio")) })),
+      retirar: (c, id) => agora.current.editar(c, c.itens.filter((i) => i.id !== id).map((i) => i.id)),
+      adicionar: (c, id) => agora.current.escolher(c, id, null),
+      adicionarVarios: (c, ids) => agora.current.editar(c, [...c.itens.map((i) => i.id), ...ids.filter((id) => !c.itens.some((i) => i.id === id))], null),
+      trocar: (c, de, para) => agora.current.escolher(c, para, de),
+      ajuste: (c, a) => agora.current.editar(c, c.itens.map((i) => i.id), a),
+      desfazerEdicao: (c) => agora.current.desfazerEdicao(c),
+      conciliar: async (c) => {
+        const erroDoCentro = await agora.current.aplicarCentrosDasBaixas(c);
+        if (erroDoCentro) return agora.current.avisar(erroDoCentro);
+        agora.current.conciliar(c);
+      },
+      conciliarUma: (c) => agora.current.conciliarUma(c),
+      usar: (c) => agora.current.usar(c),
+      dispensar: (c) => agora.current.editar(c, []),
+      recebidoAntes: (c) => setRecebidoAntes(c),
+      emDobro: (c) => setEmDobro(c),
+      centro: (c, itemId, centro) => agora.current.editarCentro(c, itemId, centro),
+      editarData: (c) => setEditando(c),
+      associar: (alvo, c) => agora.current.editar(alvo, [...alvo.itens.map((i) => i.id), c.id], null),
+      encerrar: (ar) => setEncerrar(ar),
+      emOutra: emOutraAoVivo,
+      pendentes: pendentesAoVivo,
+    }),
+    [emOutraAoVivo, pendentesAoVivo],
+  );
+  const ocupadoCtx = React.useMemo(() => ({ aba: pending, gravando: !!gravando }), [pending, gravando]);
 
   const cabecalho = (k: string, titulo: string, n: number, ponto: string, dica: string, botao: React.ReactNode = null) => (
     <tbody key={"cab-" + k}>
@@ -1553,42 +1735,14 @@ export function TabelaDeComposicoes({
       c={c}
       p={p}
       aberta={abertas[c.r.mov.id] ?? (c.estado === "difere" || c.estado === "vazio")}
-      alternar={() => setAbertas((a) => ({ ...a, [c.r.mov.id]: !(a[c.r.mov.id] ?? (c.estado === "difere" || c.estado === "vazio")) }))}
       candidatos={candidatos}
-      tomados={comps.emOutra}
-      onRetirar={(id) => editar(c, c.itens.filter((i) => i.id !== id).map((i) => i.id))}
-      onAdicionar={(id) => escolher(c, id, null)}
-      onAdicionarVarios={(ids) => editar(c, [...c.itens.map((i) => i.id), ...ids.filter((id) => !c.itens.some((i) => i.id === id))], null)}
-      onTrocar={(de, para) => escolher(c, para, de)}
-      onAjuste={(a) => editar(c, c.itens.map((i) => i.id), a)}
-      onDesfazerEdicao={() => desfazerEdicao(c)}
-      onConciliar={async () => {
-        const erroDoCentro = await aplicarCentrosDasBaixas(c);
-        if (erroDoCentro) return avisar(erroDoCentro);
-        conciliar(c);
-      }}
-      onConciliarUma={() => conciliarUma(c)}
-      gravando={!!gravando}
-      onUsar={() => usar(c)}
-      onDispensar={() => editar(c, [])}
-      onRecebidoAntes={() => setRecebidoAntes(c)}
-      onEmDobro={() => setEmDobro(c)}
+      ops={ops}
       pedeABaixa={semUmClique.has(c.r.mov.id)}
       motivoDoCompletar={semUmClique.has(c.r.mov.id) ? motivoDoCompletar(c) : null}
-      onCentro={(id, centro) => editarCentro(c, id, centro)}
     />
   );
   const linhaLivre = (c: Candidato) => (
-    <LinhaSoNoSistema
-      key={c.id}
-      c={c}
-      p={p}
-      linhas={abertas2}
-      onEditarData={editaData(c) ? () => setEditando(c) : null}
-      onAssociar={(alvo) => editar(alvo, [...alvo.itens.map((i) => i.id), c.id], null)}
-      ar={c.k === "titulo" ? arDoTitulo(c.t.id, p.banco.aRecuperar) : null}
-      onEncerrar={setEncerrar}
-    />
+    <LinhaSoNoSistema key={c.id} c={c} p={p} ops={ops} editaData={editaData(c)} ar={c.k === "titulo" ? arDoTitulo(c.t.id, p.banco.aRecuperar) : null} />
   );
   const linhaConciliada = (r: ResultadoDaLinha) => <LinhaConciliada key={r.mov.id} r={r} p={p} onReclassificar={setReclassificar} />;
 
@@ -1648,6 +1802,7 @@ export function TabelaDeComposicoes({
       {/* O corte entre o banco e o sistema, e o realce do lado do sistema (onde o clique troca o lançamento).
           Por `dangerouslySetInnerHTML`: como texto, o ">" do seletor sai escapado no servidor e a hidratação falha. */}
       <style dangerouslySetInnerHTML={{ __html: CSS_DA_TABELA }} />
+      <OcupadoCtx.Provider value={ocupadoCtx}>
       <PlanoCtx.Provider value={plano}>
       <NaturezasContext.Provider value={naturezas}>
       <CentrosCtx.Provider value={centrosCtx}>
@@ -1764,6 +1919,7 @@ export function TabelaDeComposicoes({
       </CentrosCtx.Provider>
       </NaturezasContext.Provider>
       </PlanoCtx.Provider>
+      </OcupadoCtx.Provider>
 
       {resumo && (
         <ResumoDoAcerto
@@ -2641,7 +2797,7 @@ function CelulasDoItem({
   /** Decisão 286: a linha do banco, para o "Editar retenção" do avulso. */
   linhaDoBanco?: ResultadoDaLinha | null;
   c: Candidato;
-  p: PropsDaFila;
+  p: PropsDaLinha;
   dataDoBanco: string;
   onRetirar: () => void;
   /** Clicar em qualquer ponto do lado do sistema abre a troca do lançamento. */
@@ -2710,7 +2866,7 @@ function CelulasDoItem({
 
 /** Decisão 286: o avulso com retenção na linha — o bruto, o retido e o
  *  "Editar retenção" (o formulário em edição, ainda antes de conciliar). */
-function RetidoDoAvulso({ c, p, linha }: { c: Candidato; p: PropsDaFila; linha: ResultadoDaLinha | null }) {
+function RetidoDoAvulso({ c, p, linha }: { c: Candidato; p: PropsDaLinha; linha: ResultadoDaLinha | null }) {
   if (c.k !== "titulo" || c.t.origem !== "avulso" || !((c.t.retencao ?? 0) > 0)) return null;
   const l = p.contexto.linhaPorChave.get(c.t.id);
   const contaId = l?.lado === "pagar" ? l.t.id : null;
@@ -2754,7 +2910,7 @@ function BotaoDispensar({ onClick }: { onClick: () => void }) {
 
 /** O lançamento que o sistema sugere, apagado, fora da linha até o "Usar":
  *  as mesmas células da linha de hoje, e o clique abre a troca. */
-function CelulasDaSugestao({ c, p, dataDoBanco, onAbrir, dispensar, campo }: { c: Candidato; p: PropsDaFila; dataDoBanco: string; onAbrir: () => void; dispensar: React.ReactNode; campo: React.ReactNode }) {
+function CelulasDaSugestao({ c, p, dataDoBanco, onAbrir, dispensar, campo }: { c: Candidato; p: PropsDaLinha; dataDoBanco: string; onAbrir: () => void; dispensar: React.ReactNode; campo: React.ReactNode }) {
   const e = extras(c, p);
   const SUG = "sis cursor-pointer text-muted-foreground/75";
   return (
@@ -2991,7 +3147,10 @@ function RecebidoAntesDaLinha({
 
 /** A Ação da linha: "Usar" a sugestão (opção A); "Completar" a linha que pede a
  *  baixa completa. A acertada não tem botão: vai no "Conciliar tudo". */
-function AcaoDaLinha({ c, onUsar, pedeABaixa, motivo, onCompletar, onConciliarUma, ocupado }: { c: Comp; onUsar: () => void; pedeABaixa: boolean; motivo: string | null; onCompletar: () => void; onConciliarUma: () => void; ocupado: boolean }) {
+function AcaoDaLinha({ c, onUsar, pedeABaixa, motivo, onCompletar, onConciliarUma }: { c: Comp; onUsar: () => void; pedeABaixa: boolean; motivo: string | null; onCompletar: () => void; onConciliarUma: () => void }) {
+  // A aba ocupada, ou uma linha sendo gravada pelo "Conciliar" da Ação.
+  const o = React.useContext(OcupadoCtx);
+  const ocupado = o.aba || o.gravando;
   if (!c.editada && c.sug && opcao() === "a")
     return (
       <button
@@ -3042,62 +3201,51 @@ function AcaoDaLinha({ c, onUsar, pedeABaixa, motivo, onCompletar, onConciliarUm
   return <span className={cn("inline-block", BOTAO_DA_ACAO)} />;
 }
 
-function LinhaDoBanco({
+/** A linha do banco pendente, memorizada (10/12/2026, caso 16 de
+ *  docs/PERFORMANCE.md): só redesenha quando a composição dela muda. Por isso
+ *  não recebe função nenhuma criada no desenho da tabela: as operações vêm num
+ *  objeto só (`ops`), o mesmo a vida toda. */
+const LinhaDoBanco = React.memo(LinhaDoBancoSemMemo);
+
+function LinhaDoBancoSemMemo({
   c,
   p,
   aberta,
-  alternar,
   candidatos,
-  tomados,
-  onRetirar,
-  onAdicionar,
-  onTrocar,
-  onAjuste,
-  onDesfazerEdicao,
-  onConciliar,
-  onConciliarUma,
-  gravando,
-  onUsar,
-  onDispensar,
-  onAdicionarVarios,
-  onRecebidoAntes,
-  onEmDobro,
+  ops,
   pedeABaixa,
   motivoDoCompletar,
-  onCentro,
 }: {
   c: Comp;
-  p: PropsDaFila;
+  p: PropsDaLinha;
   aberta: boolean;
-  alternar: () => void;
   candidatos: Candidato[];
-  tomados: Map<string, EmOutraLinha>;
-  onRetirar: (id: string) => void;
-  onAdicionar: (id: string) => void;
-  onTrocar: (de: string, para: string) => void;
-  onAjuste: (a: Ajuste | null) => void;
-  onDesfazerEdicao: () => void;
-  /** A baixa completa, só desta linha (o "Completar"). */
-  onConciliar: () => void;
-  /** Sem a coluna Status: concilia só esta linha acertada (o "Conciliar" da Ação). */
-  onConciliarUma: () => void;
-  /** Uma linha está sendo gravada pelo "Conciliar" da Ação. */
-  gravando: boolean;
-  onUsar: () => void;
-  /** A linha fica vazia, sem a sugestão (o ⋯ a traz de volta). */
-  onDispensar: () => void;
-  onAdicionarVarios: (ids: string[]) => void;
-  /** O "Recebimento antes da NF" do ⋯ da linha de entrada (decisão 262, D11). */
-  onRecebidoAntes: () => void;
-  /** O "Pagamento em dobro" do ⋯ da linha de saída: o título já pago em outro PIX (estende a 290). */
-  onEmDobro: () => void;
+  ops: OperacoesDaLinha;
   /** Acertada, mas não vai no "Conciliar tudo": pede a baixa completa (centro de custo, retenção, mútuo). */
   pedeABaixa: boolean;
   /** Por que pede (a dica do "Completar"). */
   motivoDoCompletar: string | null;
-  /** O centro de custo trocado na linha. */
-  onCentro: (itemId: string, centro: CentroEscolhido) => void;
 }) {
+  const alternar = () => ops.alternar(c);
+  const onRetirar = (id: string) => ops.retirar(c, id);
+  const onAdicionar = (id: string) => ops.adicionar(c, id);
+  const onAdicionarVarios = (ids: string[]) => ops.adicionarVarios(c, ids);
+  const onTrocar = (de: string, para: string) => ops.trocar(c, de, para);
+  const onAjuste = (a: Ajuste | null) => ops.ajuste(c, a);
+  const onDesfazerEdicao = () => ops.desfazerEdicao(c);
+  /** A baixa completa, só desta linha (o "Completar"). */
+  const onConciliar = () => ops.conciliar(c);
+  /** Sem a coluna Status: concilia só esta linha acertada (o "Conciliar" da Ação). */
+  const onConciliarUma = () => ops.conciliarUma(c);
+  const onUsar = () => ops.usar(c);
+  /** A linha fica vazia, sem a sugestão (o ⋯ a traz de volta). */
+  const onDispensar = () => ops.dispensar(c);
+  /** O "Recebimento antes da NF" do ⋯ da linha de entrada (decisão 262, D11). */
+  const onRecebidoAntes = () => ops.recebidoAntes(c);
+  /** O "Pagamento em dobro" do ⋯ da linha de saída: o título já pago em outro PIX (estende a 290). */
+  const onEmDobro = () => ops.emDobro(c);
+  /** O centro de custo trocado na linha. */
+  const onCentro = (itemId: string, centro: CentroEscolhido) => ops.centro(c, itemId, centro);
   const r = c.r;
   const n = c.itens.length;
   // O lançamento com a lista de troca aberta (clicar em qualquer célula dele abre).
@@ -3152,8 +3300,8 @@ function LinhaDoBanco({
       )}
       <td rowSpan={span} className={cn("align-top", CEL)}>
         <span className="flex items-center justify-end gap-1">
-          <AcaoDaLinha c={c} onUsar={onUsar} pedeABaixa={pedeABaixa} motivo={motivoDoCompletar} onCompletar={onConciliar} onConciliarUma={onConciliarUma} ocupado={p.pending || gravando} />
-          <Menu itens={menu} ocupado={p.pending} />
+          <AcaoDaLinha c={c} onUsar={onUsar} pedeABaixa={pedeABaixa} motivo={motivoDoCompletar} onCompletar={onConciliar} onConciliarUma={onConciliarUma} />
+          <Menu itens={menu} />
         </span>
       </td>
     </>
@@ -3163,7 +3311,7 @@ function LinhaDoBanco({
     <tr className="border-b border-border">
       <td colSpan={doSistema()} className="corte px-3 py-2">
         <span className="flex flex-wrap items-center gap-2 pl-6">
-          <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
+          <Adicionar c={c} p={p} candidatos={candidatos} emOutra={ops.emOutra} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
           {(c.estado === "difere" || c.estado === "ajuste") && possiveis.length > 0 && !ajusteNoStatus() && (
             <EscolhaDoAjuste c={c} possiveis={possiveis} onAjuste={onAjuste} modo="menu" />
           )}
@@ -3189,7 +3337,7 @@ function LinhaDoBanco({
             {celulasDoBanco}
             <td colSpan={doSistema()} className="corte px-3 py-2">
               <span className="flex flex-wrap items-center gap-2">
-                <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={lancar} sugestao={sug} onUsarSugestao={onUsar} />
+                <Adicionar c={c} p={p} candidatos={candidatos} emOutra={ops.emOutra} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={lancar} sugestao={sug} onUsarSugestao={onUsar} />
                 {/* O custo fixo diz por que foi sugerido (decisão 272). */}
                 {r.motivo?.startsWith("custo fixo") ? (
                   <span className="text-[11px] font-medium text-emerald-800">Sugestão: {r.motivo}.</span>
@@ -3224,7 +3372,7 @@ function LinhaDoBanco({
                   c={c}
                   p={p}
                   candidatos={candidatos}
-                  tomados={tomados}
+                  emOutra={ops.emOutra}
                   trocando={um}
                   daSugestao
                   aberto={trocando === um.id}
@@ -3360,7 +3508,7 @@ function LinhaDoBanco({
           {celulasDoBanco}
           <td colSpan={doSistema()} className="corte px-3 py-2">
             <span className="flex flex-wrap items-center gap-2">
-              <Adicionar c={c} p={p} candidatos={candidatos} tomados={tomados} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
+              <Adicionar c={c} p={p} candidatos={candidatos} emOutra={ops.emOutra} onAdicionarVarios={onAdicionarVarios} onAdicionar={onAdicionar} onLancar={() => p.acoes.lancarAvulso(r)} />
               <span className={cn("text-[11px]", noDiaIguais || emOutraData ? "font-semibold text-amber-800" : "text-muted-foreground")}>
                 {noDiaIguais
                   ? noDiaIguais === 1
@@ -3394,7 +3542,7 @@ function LinhaDoBanco({
                   c={c}
                   p={p}
                   candidatos={candidatos}
-                  tomados={tomados}
+                  emOutra={ops.emOutra}
                   trocando={i}
                   aberto={trocando === i.id}
                   setAberto={(o) => setTrocando(o ? i.id : null)}
@@ -3429,6 +3577,9 @@ function AvisoQueFecha({ onFechar, avisar }: { onFechar: () => void; avisar: () 
 // Decisão 290: a busca em todas as colunas da lista do "Adicionar lançamento".
 /** Até quantos lançamentos a lista mostra (antes eram 40). */
 const LIMITE_DA_LISTA = 300;
+/** As larguras das colunas do lado do sistema, como a tabela as desenhou: a
+ *  lista do "Adicionar lançamento" põe cada campo embaixo do seu. */
+let largurasMedidas: number[] | null = null;
 /** O número com duas casas, à brasileira. Um formatador só: `toLocaleString`
  *  com opções monta um novo a cada chamada, e a tabela formata milhares de
  *  valores por desenho (10/12/2026). O texto que sai é o mesmo. */
@@ -3441,7 +3592,7 @@ function textosDoValor(v: number): string {
   return [br, br.replace(/\./g, ""), a.toFixed(2), String(Math.round(a * 100) / 100), br.replace(/,00$/, "")].join(" ");
 }
 /** Tudo o que a linha da lista mostra, num texto só: cada palavra da busca precisa aparecer nele. */
-function passaNaBusca(x: Candidato, texto: string, p: PropsDaFila): boolean {
+function passaNaBusca(x: Candidato, texto: string, p: PropsDaLinha): boolean {
   const palavras = semAcentoNaBusca(texto.trim()).split(/\s+/).filter(Boolean);
   if (!palavras.length) return true;
   const e = extras(x, p);
@@ -3466,7 +3617,7 @@ function passaNaBuscaSemTitulo(x: ItemSemTitulo, texto: string): boolean {
 function Adicionar({
   c,
   candidatos,
-  tomados,
+  emOutra,
   onAdicionar,
   onLancar,
   trocando,
@@ -3481,7 +3632,8 @@ function Adicionar({
 }: {
   c: Comp;
   candidatos: Candidato[];
-  tomados: Map<string, EmOutraLinha>;
+  /** O que já está em outra linha do banco: lido só com a lista aberta. */
+  emOutra: AoVivo<Map<string, EmOutraLinha>>;
   onAdicionar: (id: string) => void;
   onLancar: () => void;
   /** O lançamento que está sendo trocado: o gatilho é o próprio campo dele. */
@@ -3490,7 +3642,7 @@ function Adicionar({
   /** Aberto por fora: a linha inteira do lançamento abre a lista. */
   aberto?: boolean;
   setAberto?: (o: boolean) => void;
-  p: PropsDaFila;
+  p: PropsDaLinha;
   /** O "trocando" é a sugestão apagada (opção A): ainda não está na linha. */
   daSugestao?: boolean;
   /** Opção B: a sugestão do sistema, a primeira da lista. */
@@ -3502,20 +3654,27 @@ function Adicionar({
   const [abertoLocal, setAbertoLocal] = React.useState(false);
   const aberto = abertoDeFora ?? abertoLocal;
   const setAberto = setAbertoDeFora ?? setAbertoLocal;
+  const tomados = useLido(emOutra, aberto, SEM_OUTRA_LINHA);
   // Um pop-up por vez: abrir a lista fecha o Tipo e o Subtipo abertos, e vice-versa.
   const meuPopup = React.useId();
-  const popupDaVez = usePopupAtivo();
-  React.useEffect(() => {
-    if (aberto) abrirPopup(meuPopup);
-  }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
   // Fechada por outro pop-up: o foco não volta para cá (senão o Tipo ou o Subtipo que acabou de abrir fecha).
   const fechadaPorOutro = React.useRef(false);
+  // Só a lista ABERTA escuta os outros pop-ups (10/12/2026): fechada, não
+  // redesenha quando outro abre.
   React.useEffect(() => {
-    if (aberto && popupDaVez && popupDaVez !== meuPopup) {
-      fechadaPorOutro.current = true;
-      setAberto(false);
-    }
-  }, [popupDaVez]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!aberto) return;
+    abrirPopup(meuPopup);
+    const ouvinte = () => {
+      if (popupAtivo && popupAtivo !== meuPopup) {
+        fechadaPorOutro.current = true;
+        setAberto(false);
+      }
+    };
+    ouvintesDoPopup.add(ouvinte);
+    return () => {
+      ouvintesDoPopup.delete(ouvinte);
+    };
+  }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
   const [texto, setTexto] = React.useState("");
   // As combinações abertas com "ver os N" (08/12/2026).
   const [abertosJuntos, setAbertosJuntos] = React.useState<Set<string>>(new Set());
@@ -3540,12 +3699,21 @@ function Adicionar({
       return new DOMRect(a.left, tr.top, b.right - a.left, tr.height);
     },
   });
-  const [larguras, setLarguras] = React.useState<number[]>(() => (emColunas() ? LARGURAS_DC.slice(5, 15) : [104, 114, 196, 118, 90, 46, 116, 40, 44]));
+  // As larguras medidas valem para todas as listas da tabela (10/12/2026, caso
+  // 17 de docs/PERFORMANCE.md). Antes cada lista guardava as suas e as media
+  // de novo a cada abertura: a lista inteira (até 300 lançamentos) era
+  // desenhada duas vezes, a segunda só para trocar a largura. Agora só
+  // redesenha se a medida mudou (a primeira abertura; a janela mudou de tamanho).
+  const [, redesenhar] = React.useReducer((n: number) => n + 1, 0);
   React.useLayoutEffect(() => {
     if (!aberto) return;
     const ws = colunasDoSistema().map((th) => th.offsetWidth);
-    if (ws.length === doSistema() && ws.every((w) => w > 0)) setLarguras(ws);
+    if (ws.length === doSistema() && ws.every((w) => w > 0) && !(largurasMedidas && mesmaLista(ws, largurasMedidas))) {
+      largurasMedidas = ws;
+      redesenhar();
+    }
   }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
+  const larguras = largurasMedidas ?? (emColunas() ? LARGURAS_DC.slice(5, 15) : [104, 114, 196, 118, 90, 46, 116, 40, 44]);
   const grade = { gridTemplateColumns: larguras.map((w) => `${w}px`).join(" ") };
   // O valor na lista: uma célula (com sinal) ou as duas da opção em colunas.
   const valorNaGrade = (v: number, cls?: string) =>
@@ -4056,26 +4224,29 @@ function Adicionar({
 // Só no sistema e Conciliados
 // ---------------------------------------------------------------------------
 
-function LinhaSoNoSistema({
+const LinhaSoNoSistema = React.memo(LinhaSoNoSistemaSemMemo);
+
+function LinhaSoNoSistemaSemMemo({
   c,
   p,
-  linhas,
-  onEditarData,
-  onAssociar,
+  ops,
+  editaData,
   ar,
-  onEncerrar,
 }: {
   c: Candidato;
-  p: PropsDaFila;
-  linhas: Comp[];
-  /** Nulo: a data deste lançamento não muda por aqui. */
-  onEditarData: (() => void) | null;
-  onAssociar: (alvo: Comp) => void;
+  p: PropsDaLinha;
+  ops: OperacoesDaLinha;
+  /** Falso: a data deste lançamento não muda por aqui. */
+  editaData: boolean;
   /** Decisão 290: o título é um valor a recuperar (o pagamento a maior por erro). */
   ar: ValorARecuperar | null;
-  onEncerrar: (ar: ValorARecuperar) => void;
 }) {
   const [aberto, setAberto] = React.useState(false);
+  // As linhas pendentes do dia: lidas só com o "Associar" aberto.
+  const linhas = useLido(ops.pendentes, aberto, SEM_LINHAS);
+  const onEditarData = editaData ? () => ops.editarData(c) : null;
+  const onAssociar = (alvo: Comp) => ops.associar(alvo, c);
+  const onEncerrar = ops.encerrar;
   const e = extras(c, p);
   const l = c.k === "titulo" ? p.contexto.linhaPorChave.get(c.t.id) : undefined;
   const venc = l?.vencimento && l.vencimento !== c.data ? l.vencimento : null;
@@ -4236,7 +4407,7 @@ function LinhaSoNoSistema({
                 {!alvos.length && <div className="px-2 py-4 text-center text-xs text-muted-foreground">{alvosDoSinal.length ? "Nenhuma linha do banco com essa busca." : revisados() ? "Todas as linhas do banco deste dia já estão acertadas." : "Nenhuma linha do banco deste dia está a definir ou faltando."}</div>}
               </PopoverContent>
             </Popover>
-            <Menu itens={menu} ocupado={p.pending} />
+            <Menu itens={menu} />
           </span>
         </td>
       </tr>
@@ -4244,13 +4415,15 @@ function LinhaSoNoSistema({
   );
 }
 
-function LinhaConciliada({
+const LinhaConciliada = React.memo(LinhaConciliadaSemMemo);
+
+function LinhaConciliadaSemMemo({
   r,
   p,
   onReclassificar,
 }: {
   r: ResultadoDaLinha;
-  p: PropsDaFila;
+  p: PropsDaLinha;
   /** Decisão 290: os juros e multa da linha eram pagamento a maior. */
   onReclassificar: (x: { linhaId: string; data: string; juros: number; titulo: string }) => void;
 }) {
@@ -4292,12 +4465,8 @@ function LinhaConciliada({
         )}
         <td className={CEL}>
           <span className="flex items-center justify-end gap-1">
-            <button type="button" disabled={p.pending} onClick={() => p.acoes.desfazer(r)} title="Desfaz a conciliação: a linha e os lançamentos voltam para a conferência." aria-label="Desfazer" className={cn(CONTORNO, BOTAO_DA_ACAO)}>
-              <Undo2 className="h-3 w-3" />
-              Desfazer
-            </button>
+            <BotaoDesfazer onClick={() => p.acoes.desfazer(r)} />
             <Menu
-              ocupado={p.pending}
               itens={
                 juros.length
                   ? [
@@ -4315,6 +4484,17 @@ function LinhaConciliada({
         </td>
       </tr>
     </tbody>
+  );
+}
+
+/** O "Desfazer" da linha conciliada: desliga com a aba ocupada, sem a linha redesenhar. */
+function BotaoDesfazer({ onClick }: { onClick: () => void }) {
+  const ocupado = React.useContext(OcupadoCtx).aba;
+  return (
+    <button type="button" disabled={ocupado} onClick={onClick} title="Desfaz a conciliação: a linha e os lançamentos voltam para a conferência." aria-label="Desfazer" className={cn(CONTORNO, BOTAO_DA_ACAO)}>
+      <Undo2 className="h-3 w-3" />
+      Desfazer
+    </button>
   );
 }
 
@@ -4336,7 +4516,19 @@ function TxtPassivo({
   /** A dica acima de um pop-up aberto (a lista de escolha). */
   acima?: boolean;
 }) {
+  // A dica só é montada quando o mouse chega no texto (10/12/2026, caso 17 de
+  // docs/PERFORMANCE.md). A lista do "Adicionar lançamento" tem até 300
+  // lançamentos com 4 textos destes cada: eram 1.200 dicas montadas (e cada
+  // uma redesenhada uma vez logo depois) a cada abertura da lista.
+  const [comDica, setComDica] = React.useState(false);
   if (!t) return <Traco />;
+  if (!comDica)
+    return (
+      // `data-state`: o mesmo atributo que a dica fechada põe no texto.
+      <span className={cn("block w-full truncate", className)} data-state="closed" onPointerEnter={() => setComDica(true)}>
+        {children ?? t}
+      </span>
+    );
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -4351,8 +4543,9 @@ function TxtPassivo({
 }
 
 /** O ⋯ da linha: sempre os mesmos itens (a vaga fica, mesmo vazia). */
-function Menu({ itens, ocupado }: { itens: AcaoDescrita[]; ocupado: boolean }) {
+function Menu({ itens }: { itens: AcaoDescrita[] }) {
   const [aberto, setAberto] = React.useState(false);
+  const ocupado = React.useContext(OcupadoCtx).aba;
   if (!itens.length) return <span className="inline-block h-7 w-7 shrink-0" />;
   return (
     <Popover open={aberto} onOpenChange={setAberto}>

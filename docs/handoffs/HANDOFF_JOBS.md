@@ -6993,14 +6993,33 @@ locação). Regra completa na decisão 284.
   Supabase mostraram que o pedido nem chegou lá (nenhuma requisição, nem a
   prévia do navegador) e que nome com acento sobe normalmente (o
   `nomeSeguro` troca o acento por `_`). A falha é do lado de quem anexa:
-  arquivo que o navegador não consegue ler (pasta da nuvem só online, aberto
-  direto do WhatsApp ou do e-mail, alterado depois de escolhido) ou conexão
-  que caiu.
+  bloqueador de anúncios barrando o endereço pelo nome do arquivo (causa
+  real deste caso, achada em 11/12, ver a nota abaixo), arquivo que o
+  navegador não consegue ler (pasta da nuvem só online, aberto direto do
+  WhatsApp ou do e-mail, alterado depois de escolhido) ou conexão que caiu.
 - **Onde:** `mensagemDeFalhaNoEnvio` em `realizado/anexos-da-pp.tsx`. Vale
   para a PP e para o lançamento avulso, que usam o mesmo `useAnexosEmEdicao`.
 - **Conferido no Sandbox (TES-1001/26):** com o envio ao Storage bloqueado
   no navegador, o cartão mostrou a mensagem nova; sem o bloqueio, o envio
   subiu normalmente.
+
+⚠️ **O nome do arquivo saiu do caminho no Storage (2026-12-11).** A mesma
+NF ("CALIFÓRNIA FILMES E PUBLICIDADE LTDA.pdf", PP-02143) voltou a falhar
+em 10/12, e "salvar uma cópia" não resolveu: a cópia tem o mesmo nome. O
+caminho levava o nome (`<id>-CALIF_RNIA_FILMES_E_PUBLICIDADE_LTDA.pdf`), e
+a EasyList Portuguese, que o uBlock liga sozinho em navegador em português,
+tem a regra `_publicidade_`: o bloqueador cancelava o envio antes de sair
+(nos logs de 10/12, o mesmo Chrome subiu outras NFs do job com OPTIONS e
+POST 200, e a da PP-02143 não deixou nem o OPTIONS). Toda NF emitida para a
+California traz "Publicidade" na razão social. Agora o caminho é só
+`<prefixo><id>.<extensão>` (`lib/chave-do-anexo.ts`, com teste); o nome
+original segue em `arquivo_nome_original`, que as telas, o ZIP das NFs e a
+leitura da IA já usam. Os anexos antigos ficam como estão e abrem
+normalmente. Quem abre o anexo no navegador e salva por lá recebe
+`<id>.pdf`. Ainda levam o nome no caminho: envio ao faturamento, custo do
+sócio, documentos do RH e guias do fiscal. Conferido no Sandbox
+(TES-1001/26, PP-00955, sem salvar): um PDF com o nome da NF subiu como
+`anexos/<id>.pdf`, a tela mostrou o nome original e o visualizador abriu.
 
 ## ⚠️ Nota de 2026-12-05 — sábado e domingo valem como data-limite de envio da PP (decisão 297)
 
