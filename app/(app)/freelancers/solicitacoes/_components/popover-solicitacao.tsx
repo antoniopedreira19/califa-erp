@@ -19,6 +19,7 @@ import {
   Ban,
   FileText,
   MessagesSquare,
+  History,
 } from "lucide-react";
 import { cn, formatCpf, formatCurrency } from "@/lib/utils";
 import { formatarCargo } from "@/lib/formatar-cargo";
@@ -31,6 +32,10 @@ import {
   STATUS_SOLICITACAO,
 } from "./chip-status-solicitacao";
 import { ChatSolicitacao } from "./chat-solicitacao";
+import {
+  ListaContratosFreela,
+  useHistoricoContratosFreela,
+} from "../../_components/lista-contratos-freela";
 import {
   aprovarSolicitacao,
   rejeitarSolicitacao,
@@ -79,7 +84,9 @@ export function PopoverSolicitacao({
   onLimparStatusOtimista,
 }: Props) {
   const router = useRouter();
-  const [aba, setAba] = React.useState<"detalhes" | "mensagens">("detalhes");
+  const [aba, setAba] = React.useState<"detalhes" | "historico" | "mensagens">(
+    "detalhes",
+  );
   const [badge, setBadge] = React.useState(naoLidas);
   const [modoRejeicao, setModoRejeicao] = React.useState(false);
   const [motivo, setMotivo] = React.useState("");
@@ -243,6 +250,14 @@ export function PopoverSolicitacao({
             icone={<FileText className="h-3.5 w-3.5" />}
             label="Detalhes"
           />
+          {s.freelancer_id && (
+            <TabButton
+              ativo={aba === "historico"}
+              onClick={() => setAba("historico")}
+              icone={<History className="h-3.5 w-3.5" />}
+              label="Histórico"
+            />
+          )}
           <TabButton
             ativo={aba === "mensagens"}
             onClick={() => {
@@ -258,6 +273,10 @@ export function PopoverSolicitacao({
         {aba === "mensagens" ? (
           <div className="flex-1 min-h-0 flex flex-col">
             <ChatSolicitacao solicitacaoId={s.id} userId={userId} />
+          </div>
+        ) : aba === "historico" && s.freelancer_id ? (
+          <div className="flex-1 min-h-0 overflow-y-auto p-5">
+            <HistoricoTab freelancerId={s.freelancer_id} />
           </div>
         ) : (
           <div className="p-5 space-y-3 flex-1 overflow-y-auto">
@@ -507,6 +526,22 @@ export function PopoverSolicitacao({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * Isolado em subcomponente pra que o hook só monte quando o usuário clica na
+ * tab Histórico — zera o custo pra quem só olha os detalhes.
+ */
+function HistoricoTab({ freelancerId }: { freelancerId: string }) {
+  const { historico, carregando } = useHistoricoContratosFreela(freelancerId);
+  return (
+    <ListaContratosFreela
+      historico={historico}
+      carregando={carregando}
+      mensagemVazio="Sem contratos anteriores"
+      subMensagemVazio="Este freela ainda não efetivou nenhum contrato."
+    />
   );
 }
 
