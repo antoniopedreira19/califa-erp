@@ -171,10 +171,11 @@ export function ModalDetalheSolicitacaoBeneficio({
   async function handleAprovar() {
     setEnviando(true);
     setErro(null);
+    const ehAdicaoDep = detalhe?.tipo === "adicionar_dependente";
     const res = await aprovarSolicitacaoBeneficio(
       row.id,
-      modoCusteio,
-      dataInicio,
+      ehAdicaoDep ? null : modoCusteio,
+      ehAdicaoDep ? null : dataInicio,
       observacaoRh.trim() || undefined,
     );
     setEnviando(false);
@@ -191,6 +192,7 @@ export function ModalDetalheSolicitacaoBeneficio({
   // ---------------------------------------------------------------------------
 
   const pendente = row.status === "pendente";
+  const ehAdicaoDep = detalhe?.tipo === "adicionar_dependente";
   const retroativo = ehRetroativo(dataInicio);
 
   return (
@@ -220,14 +222,24 @@ export function ModalDetalheSolicitacaoBeneficio({
             </div>
           ) : detalhe ? (
             <>
-              {/* Plano solicitado */}
-              <BlocoInfo titulo="Plano solicitado">
+              {/* Plano solicitado / Vínculo-alvo */}
+              <BlocoInfo
+                titulo={
+                  ehAdicaoDep ? "Adicionar dependente em" : "Plano solicitado"
+                }
+              >
                 <p className="text-sm">
                   <span className="font-medium">{detalhe.beneficio_nome}</span>
                   <span className="text-muted-foreground ml-2 text-xs uppercase tracking-wider">
                     {labelTipo(detalhe.beneficio_tipo)}
                   </span>
                 </p>
+                {ehAdicaoDep && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Plano em que o colaborador já é titular ativo. A aprovação
+                    inclui os dependentes abaixo neste plano a partir de hoje.
+                  </p>
+                )}
               </BlocoInfo>
 
               {/* Observação do colaborador */}
@@ -437,63 +449,78 @@ export function ModalDetalheSolicitacaoBeneficio({
                     Aprovar solicitação
                   </p>
 
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="modo-custeio" className="text-xs">
-                        Modo de custeio
-                      </Label>
-                      <Select
-                        value={modoCusteio}
-                        onValueChange={(v) =>
-                          setModoCusteio(v as BeneficioModoCusteio)
-                        }
-                        disabled={enviando}
-                      >
-                        <SelectTrigger id="modo-custeio" className="h-11 w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="rateado">Rateado</SelectItem>
-                          <SelectItem value="integral_empresa">
-                            Integral empresa
-                          </SelectItem>
-                          <SelectItem value="integral_empresa_com_upgrade">
-                            Integral empresa com upgrade
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                  {!ehAdicaoDep && (
+                    <>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="modo-custeio" className="text-xs">
+                            Modo de custeio
+                          </Label>
+                          <Select
+                            value={modoCusteio}
+                            onValueChange={(v) =>
+                              setModoCusteio(v as BeneficioModoCusteio)
+                            }
+                            disabled={enviando}
+                          >
+                            <SelectTrigger id="modo-custeio" className="h-11 w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="rateado">Rateado</SelectItem>
+                              <SelectItem value="integral_empresa">
+                                Integral empresa
+                              </SelectItem>
+                              <SelectItem value="integral_empresa_com_upgrade">
+                                Integral empresa com upgrade
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
 
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Início da cobertura</Label>
-                      <DatePicker
-                        name="data_inicio"
-                        value={dataInicio}
-                        onDateChange={(d) => {
-                          if (d) {
-                            const ano = d.getFullYear();
-                            const mes = String(d.getMonth() + 1).padStart(
-                              2,
-                              "0",
-                            );
-                            const dia = String(d.getDate()).padStart(2, "0");
-                            setDataInicio(`${ano}-${mes}-${dia}`);
-                          }
-                        }}
-                        placeholder="Selecione a data"
-                        disabled={enviando}
-                      />
-                    </div>
-                  </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Início da cobertura</Label>
+                          <DatePicker
+                            name="data_inicio"
+                            value={dataInicio}
+                            onDateChange={(d) => {
+                              if (d) {
+                                const ano = d.getFullYear();
+                                const mes = String(d.getMonth() + 1).padStart(
+                                  2,
+                                  "0",
+                                );
+                                const dia = String(d.getDate()).padStart(2, "0");
+                                setDataInicio(`${ano}-${mes}-${dia}`);
+                              }
+                            }}
+                            placeholder="Selecione a data"
+                            disabled={enviando}
+                          />
+                        </div>
+                      </div>
 
-                  {/* Aviso retroativo */}
-                  {retroativo && (
-                    <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                      <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                      <span>
-                        Esta data está em uma competência já fechada. A cobrança
-                        retroativa será lançada manualmente pelo Financeiro.
-                      </span>
+                      {/* Aviso retroativo — só pro fluxo de plano novo */}
+                      {retroativo && (
+                        <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                          <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                          <span>
+                            Esta data está em uma competência já fechada. A cobrança
+                            retroativa será lançada manualmente pelo Financeiro.
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {ehAdicaoDep && detalhe && (
+                    <div className="rounded-lg border border-emerald-300/50 bg-white px-3 py-2 text-xs text-foreground">
+                      Ao aprovar,{" "}
+                      {detalhe.dependentes.length === 1
+                        ? "1 dependente será incluído"
+                        : `${detalhe.dependentes.length} dependentes serão incluídos`}{" "}
+                      em <strong>{detalhe.beneficio_nome}</strong> com vigência a
+                      partir de hoje.
                     </div>
                   )}
 
@@ -572,7 +599,7 @@ export function ModalDetalheSolicitacaoBeneficio({
             </Button>
             <Button
               onClick={handleAprovar}
-              disabled={enviando || !dataInicio}
+              disabled={enviando || (!ehAdicaoDep && !dataInicio)}
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
             >
               {enviando ? (

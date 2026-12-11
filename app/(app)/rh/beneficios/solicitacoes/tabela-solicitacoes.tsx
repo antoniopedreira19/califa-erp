@@ -210,9 +210,12 @@ function LinhaSolicitacao({
           linhas={2}
           className="text-xs text-foreground"
         />
-        <p className="text-[11px] text-muted-foreground mt-0.5 uppercase tracking-wider">
-          {tipoLabel(row.beneficio_tipo)}
-        </p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+          <p className="text-[11px] text-muted-foreground uppercase tracking-wider">
+            {tipoLabel(row.beneficio_tipo)}
+          </p>
+          <ChipTipoSolicitacao tipo={row.tipo} />
+        </div>
       </Td>
       <Td align="center">
         <span className="text-sm font-semibold text-foreground">
@@ -308,6 +311,25 @@ function ChipStatus({ status }: { status: SolicitacaoBeneficioStatus }) {
     >
       <span className={`h-1.5 w-1.5 rounded-full ${info.dot}`} />
       {info.label}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Chip do tipo de solicitação (plano novo × adicionar dep)
+// ---------------------------------------------------------------------------
+
+function ChipTipoSolicitacao({ tipo }: { tipo: SolicitacaoBeneficioLista["tipo"] }) {
+  if (tipo === "adicionar_dependente") {
+    return (
+      <span className="inline-flex items-center rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-violet-800">
+        Incluir dependente
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-800">
+      Plano novo
     </span>
   );
 }
