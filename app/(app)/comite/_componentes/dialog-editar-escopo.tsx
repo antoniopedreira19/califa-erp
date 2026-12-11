@@ -101,15 +101,15 @@ export function DialogEditarEscopo({ membroId, membroNome, aberto, onFechar }: D
 
   return (
     <Dialog open={aberto} onOpenChange={(aberto) => { if (!aberto) onFechar(); }}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex h-[640px] max-h-[85vh] w-full max-w-lg flex-col gap-0 overflow-hidden">
+        <DialogHeader className="flex-none pb-4">
           <DialogTitle>Escopo de {membroNome}</DialogTitle>
           <DialogDescription>
             Escolha em quais projetos este membro pode ver e decidir pedidos de Aprovações.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-2">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {estado === "carregando" && (
             <p className="text-sm text-muted-foreground">Carregando…</p>
           )}
@@ -126,11 +126,11 @@ export function DialogEditarEscopo({ membroId, membroNome, aberto, onFechar }: D
             />
           )}
           {estado === "erro" && dados && erroMsg && (
-            <p className="mt-3 text-sm text-california-red">{erroMsg}</p>
+            <p className="mt-3 flex-none text-sm text-california-red">{erroMsg}</p>
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-none justify-end gap-2 border-t border-border/50 pt-4">
           <button
             type="button"
             onClick={onFechar}

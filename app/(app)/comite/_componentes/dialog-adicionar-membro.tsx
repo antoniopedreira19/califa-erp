@@ -124,17 +124,17 @@ export function DialogAdicionarMembro({
 
   return (
     <Dialog open={aberto} onOpenChange={(open) => { if (!open) onFechar(); }}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex h-[640px] max-h-[85vh] w-full max-w-lg flex-col gap-0 overflow-hidden">
+        <DialogHeader className="flex-none pb-4">
           <DialogTitle>Adicionar membro</DialogTitle>
           <DialogDescription>
             Escolha quem entra em Aprovações e em quais projetos ele pode ver e decidir pedidos.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
-          {/* Seletor de usuário */}
-          <div>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+          {/* Seletor de usuário — fixo */}
+          <div className="flex-none">
             <label className="mb-1.5 block text-sm font-medium">Usuário</label>
             <Combobox
               items={itensCombobox}
@@ -147,9 +147,9 @@ export function DialogAdicionarMembro({
             />
           </div>
 
-          {/* Editor de escopo — só aparece após escolher usuário */}
+          {/* Editor de escopo — ocupa o restante; a lista de projetos rola por dentro */}
           {userId && (
-            <div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {estado === "carregando" && (
                 <p className="text-sm text-muted-foreground">Carregando projetos…</p>
               )}
@@ -170,11 +170,11 @@ export function DialogAdicionarMembro({
 
           {/* Erro inline após tentativa de salvar */}
           {estado === "erro" && projetos && erroMsg && (
-            <p className="text-sm text-california-red">{erroMsg}</p>
+            <p className="flex-none text-sm text-california-red">{erroMsg}</p>
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex flex-none justify-end gap-2 border-t border-border/50 pt-4">
           <button
             type="button"
             onClick={onFechar}

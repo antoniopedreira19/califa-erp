@@ -116,13 +116,13 @@ export function EditorEscopoMembro({ escopo, projetoIds, daEquipe, outros, onCha
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
       {/* Radio: escopo */}
       <RadioGroup
         value={escopo}
         onValueChange={trocarEscopo}
         aria-label="Escopo de decisão do membro"
-        className="gap-2"
+        className="flex-none gap-2"
       >
         <div className="flex items-center gap-2.5">
           <RadioGroupItem value="todos" id="escopo-todos" />
@@ -140,10 +140,11 @@ export function EditorEscopoMembro({ escopo, projetoIds, daEquipe, outros, onCha
 
       {/* Seções de projetos — só visíveis quando escopo === 'projetos' */}
       {escopo === "projetos" && (
-        <div className="space-y-5 border-t border-border/70 pt-4">
-          {/* Da Equipe dele */}
-          <div>
-            <div className="mb-2 flex items-center gap-2">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden border-t border-border/70 pt-4">
+          {/* Da Equipe dele — altura natural; quando a lista é longa, limita
+              e deixa rolar aqui dentro pra não espremer "Outros projetos". */}
+          <div className="flex min-h-0 flex-none flex-col">
+            <div className="mb-2 flex flex-none items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Da Equipe dele ({daEquipe.length})
               </span>
@@ -174,7 +175,7 @@ export function EditorEscopoMembro({ escopo, projetoIds, daEquipe, outros, onCha
                 Esse usuário não faz parte da Equipe de nenhum projeto ainda.
               </p>
             ) : (
-              <ul className={cn("space-y-0 pl-0.5")}>
+              <ul className={cn("max-h-40 space-y-0 overflow-y-auto pl-0.5 pr-1")}>
                 {daEquipe.map((p) => (
                   <LinhaComCheckbox
                     key={p.id}
@@ -188,10 +189,10 @@ export function EditorEscopoMembro({ escopo, projetoIds, daEquipe, outros, onCha
             )}
           </div>
 
-          {/* Outros projetos — oculta quando vazio */}
+          {/* Outros projetos — ocupa o restante; busca fixa em cima e a lista rola. */}
           {outros.length > 0 && (
-            <div>
-              <div className="mb-2">
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="mb-2 flex-none">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Outros projetos
                 </span>
@@ -202,12 +203,12 @@ export function EditorEscopoMembro({ escopo, projetoIds, daEquipe, outros, onCha
                 onChange={(e) => setBusca(e.target.value)}
                 placeholder="Buscar projeto…"
                 aria-label="Buscar projeto"
-                className="mb-3 h-8 w-full rounded-lg border border-border bg-white px-3 text-sm placeholder:text-muted-foreground focus:border-california-red focus:outline-none"
+                className="mb-3 h-8 w-full flex-none rounded-lg border border-border bg-white px-3 text-sm placeholder:text-muted-foreground focus:border-california-red focus:outline-none"
               />
               {outrosFiltrados.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nenhum projeto encontrado.</p>
               ) : (
-                <ul className="space-y-0 pl-0.5">
+                <ul className="min-h-0 flex-1 space-y-0 overflow-y-auto pl-0.5 pr-1">
                   {outrosFiltrados.map((p) => (
                     <LinhaComCheckbox
                       key={p.id}
