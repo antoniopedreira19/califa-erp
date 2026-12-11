@@ -922,7 +922,6 @@ export async function aprovarSolicitacaoBeneficio(
       const { error: errLink } = await supabase
         .from("colaborador_beneficio_dependente")
         .insert({
-          tenant_id: tenantId,
           colaborador_beneficio_id: sol.colaborador_beneficio_id,
           dependente_id: depId,
           data_inicio: hoje,
