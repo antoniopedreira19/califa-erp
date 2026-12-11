@@ -13,6 +13,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { TipoContratacao } from "@/lib/types";
 
 export type RescisaoSnapshot = {
   salario_vigente: number;
@@ -119,6 +120,7 @@ export async function calcularSnapshotRescisao(
   colaboradorId: string,
   dataAdmissao: string,
   dataDemissao: string,
+  tipoContratacao: TipoContratacao,
 ): Promise<RescisaoSnapshot | null> {
   const { data: salarios } = await supabase
     .from("colaboradores_salarios")
@@ -155,7 +157,11 @@ export async function calcularSnapshotRescisao(
 
   const saldoValor = round2((salario / 30) * saldoDias);
   const valorFerias = round2((salario / 12) * avosFerias);
-  const valorUmTerco = round2(valorFerias / 3);
+  // Estagiário não tem direito a 1/3 constitucional de férias — a Lei
+  // do Estágio (11.788/2008) prevê recesso remunerado proporcional,
+  // sem o adicional de 1/3.
+  const valorUmTerco =
+    tipoContratacao === "estagio" ? 0 : round2(valorFerias / 3);
   const valorDecimo = round2((salario / 12) * avosDecimo);
   const totalBruto = round2(saldoValor + valorFerias + valorUmTerco + valorDecimo);
 

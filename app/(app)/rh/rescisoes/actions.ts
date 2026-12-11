@@ -9,6 +9,7 @@ import {
   calcularSnapshotRescisao,
   calcularTotalLiquido,
 } from "@/lib/rh/calculo-rescisao";
+import type { TipoContratacao } from "@/lib/types";
 
 type Result =
   | { ok: true; id?: string; message?: string }
@@ -103,7 +104,7 @@ export async function recalcularRescisao(
   const { data: resc, error: selErr } = await supabase
     .from("rescisoes")
     .select(
-      "id, status, colaborador_id, data_rescisao, ajuste_valor, colaborador:colaboradores!colaborador_id(data_admissao)",
+      "id, status, colaborador_id, data_rescisao, ajuste_valor, colaborador:colaboradores!colaborador_id(data_admissao, tipo_contratacao)",
     )
     .eq("id", rescisaoId)
     .eq("tenant_id", session.activeTenant.id)
@@ -119,7 +120,10 @@ export async function recalcularRescisao(
     };
   }
 
-  const colab = resc.colaborador as unknown as { data_admissao: string } | null;
+  const colab = resc.colaborador as unknown as {
+    data_admissao: string;
+    tipo_contratacao: TipoContratacao;
+  } | null;
   if (!colab?.data_admissao) {
     return { ok: false, message: "Data de admissão do colaborador não encontrada." };
   }
@@ -129,6 +133,7 @@ export async function recalcularRescisao(
     resc.colaborador_id as string,
     colab.data_admissao,
     resc.data_rescisao as string,
+    colab.tipo_contratacao,
   );
 
   if (!snapshot) {

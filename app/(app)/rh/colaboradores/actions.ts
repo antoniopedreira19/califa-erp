@@ -18,6 +18,7 @@ import {
   calcularSnapshotRescisao,
   calcularTotalLiquido,
 } from "@/lib/rh/calculo-rescisao";
+import type { TipoContratacao } from "@/lib/types";
 
 type ActionResult<T = { id: string }> =
   | ({ ok: true } & T)
@@ -502,7 +503,7 @@ export async function inativarColaborador(
   // no Auth, data_admissao pra snapshot do cálculo de rescisão.
   const { data: colab, error: selErr } = await supabase
     .from("colaboradores")
-    .select("id, user_id, data_admissao")
+    .select("id, user_id, data_admissao, tipo_contratacao")
     .eq("id", id)
     .eq("tenant_id", tenantId)
     .maybeSingle();
@@ -614,6 +615,7 @@ export async function inativarColaborador(
     id,
     colab.data_admissao as string,
     dataEncerramento,
+    colab.tipo_contratacao as TipoContratacao,
   );
   const totalLiquido = snapshot
     ? calcularTotalLiquido(snapshot.total_bruto, 0)

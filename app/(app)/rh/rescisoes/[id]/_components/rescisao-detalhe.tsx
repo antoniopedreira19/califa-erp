@@ -90,10 +90,17 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const podeAnexar =
     rescisao.status === "rascunho" ||
     rescisao.status === "enviada_financeiro";
+  // CLT e estágio não exigem distrato nem NF — o encerramento corre
+  // pela contabilidade e não há RPA pra emitir nota. Pros demais tipos
+  // (PJ, MEI, híbrido, sócio) o financeiro precisa dos dois pra pagar.
+  const tipo = rescisao.colaborador.tipo_contratacao;
+  const exigeDocumentos = tipo !== "clt" && tipo !== "estagio";
   // Gerar distrato (download do .docx preenchido) fica disponível
   // sempre que RH precise de uma cópia — status não trava.
   const podeGerarDistrato =
-    rescisao.status !== "cancelada" && rescisao.salario_vigente != null;
+    exigeDocumentos &&
+    rescisao.status !== "cancelada" &&
+    rescisao.salario_vigente != null;
   const temSnapshot = rescisao.salario_vigente != null;
   const ajusteNum = Number(ajusteValor.replace(",", ".") || "0");
   const liquidoCalc =
@@ -103,7 +110,9 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const temDistrato = !!rescisao.distrato;
   const temNf = !!rescisao.nf;
   const prontoPraEnviar =
-    temSnapshot && liquidoCalc > 0 && temDistrato && temNf;
+    temSnapshot &&
+    liquidoCalc > 0 &&
+    (!exigeDocumentos || (temDistrato && temNf));
 
   function salvarAjuste() {
     setErro(null);
@@ -163,7 +172,13 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const busy = salvando || recalculando || enviando;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+    <div
+      className={
+        exigeDocumentos
+          ? "grid gap-6 lg:grid-cols-[1.4fr_1fr]"
+          : "max-w-3xl"
+      }
+    >
       {/* COLUNA ESQUERDA — breakdown + ajuste + botões */}
       <div className="space-y-5">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
@@ -226,11 +241,13 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                   valor={rescisao.valor_ferias ?? 0}
                   dica="Regra dos avos: 12 por período + proporcional do atual (≥ 15 dias)."
                 />
-                <LinhaVerba
-                  rotulo="1/3 férias"
-                  qtd=""
-                  valor={rescisao.valor_um_terco_ferias ?? 0}
-                />
+                {tipo !== "estagio" && (
+                  <LinhaVerba
+                    rotulo="1/3 férias"
+                    qtd=""
+                    valor={rescisao.valor_um_terco_ferias ?? 0}
+                  />
+                )}
                 <LinhaVerba
                   rotulo="13º proporcional"
                   qtd={`${rescisao.avos_decimo ?? 0} meses`}
@@ -349,7 +366,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                 disabled={busy || !prontoPraEnviar}
                 className="gap-1.5 bg-california-red hover:bg-california-red/90"
                 title={
-                  !prontoPraEnviar
+                  !prontoPraEnviar && exigeDocumentos
                     ? "Anexe distrato e NF antes de enviar"
                     : undefined
                 }
@@ -365,7 +382,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
           </div>
         )}
 
-        {podeEditar && (!temDistrato || !temNf) && (
+        {podeEditar && exigeDocumentos && (!temDistrato || !temNf) && (
           <p className="text-xs text-muted-foreground">
             O botão &ldquo;Enviar ao financeiro&rdquo; só libera com distrato e NF
             anexados — o financeiro precisa dos dois pra aprovar o pagamento.
@@ -407,7 +424,8 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
         )}
       </div>
 
-      {/* COLUNA DIREITA — anexos */}
+      {/* COLUNA DIREITA — anexos (só pros tipos que exigem distrato + NF) */}
+      {exigeDocumentos && (
       <div className="space-y-5">
         <CardAnexo
           titulo="Distrato assinado"
@@ -479,6 +497,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
           }
         />
       </div>
+      )}
     </div>
   );
 }
