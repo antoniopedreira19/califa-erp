@@ -9,6 +9,7 @@ import {
   Loader2,
   RefreshCw,
   UserMinus,
+  UserPlus,
   Zap,
 } from "lucide-react";
 import {
@@ -28,6 +29,10 @@ interface Resultado {
   recalculadas_beneficios: number;
   canceladas_rescisao: number;
   sem_rascunho: boolean;
+  novos_incluidos: number;
+  novos_pulados_sem_salario: string[];
+  novos_pulados_sem_alocacao: string[];
+  novos_pulados_sem_rateio: string[];
 }
 
 export interface BotaoAtualizarFolhaPjProps {
@@ -67,6 +72,10 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
         recalculadas_beneficios: res.recalculadas_beneficios,
         canceladas_rescisao: res.canceladas_rescisao,
         sem_rascunho: res.sem_rascunho,
+        novos_incluidos: res.novos_incluidos,
+        novos_pulados_sem_salario: res.novos_pulados_sem_salario,
+        novos_pulados_sem_alocacao: res.novos_pulados_sem_alocacao,
+        novos_pulados_sem_rateio: res.novos_pulados_sem_rateio,
       });
     });
   }
@@ -86,7 +95,7 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
           type="button"
           onClick={handleAtualizar}
           disabled={pending}
-          title="Puxa o salário vigente de cada colaborador e aplica pro-rata de férias se houver. Preserva o desconto de benefícios já aplicado."
+          title="Inclui novos admitidos e resincroniza salários, pro-rata de férias e desconto de benefícios das linhas em rascunho. Preserva ajustes avulsos."
           className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
         >
           {pending ? (
@@ -136,6 +145,21 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
 
           {resultado && !resultado.sem_rascunho && (
             <div className="space-y-3">
+              {resultado.novos_incluidos > 0 && (
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
+                  <UserPlus className="h-4 w-4 mt-0.5 shrink-0" />
+                  <span>
+                    <strong>
+                      {resultado.novos_incluidos}{" "}
+                      {resultado.novos_incluidos === 1
+                        ? "novo colaborador incluído"
+                        : "novos colaboradores incluídos"}
+                    </strong>{" "}
+                    na folha (admitido ou cadastrado depois da geração).
+                  </span>
+                </div>
+              )}
+
               <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
                 <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
                 <span>
@@ -222,9 +246,63 @@ export function BotaoAtualizarFolhaPj(props: BotaoAtualizarFolhaPjProps) {
                 </div>
               )}
 
+              {resultado.novos_pulados_sem_salario.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  <p className="font-semibold mb-1">
+                    Novos admitidos sem salário vigente (não incluídos):
+                  </p>
+                  <p>{resultado.novos_pulados_sem_salario.join(", ")}</p>
+                  <p className="mt-1 opacity-70">
+                    Registre o salário na ficha do colaborador e rode de novo
+                    para incluí-los na folha.
+                  </p>
+                </div>
+              )}
+
+              {resultado.novos_pulados_sem_alocacao.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  <p className="font-semibold mb-1">
+                    Novos admitidos sem alocação configurada (não incluídos):
+                  </p>
+                  <p>{resultado.novos_pulados_sem_alocacao.join(", ")}</p>
+                  <p className="mt-1 opacity-70">
+                    Cadastre a alocação (empresa/regional) na ficha do
+                    colaborador e rode de novo.
+                  </p>
+                </div>
+              )}
+
+              {resultado.novos_pulados_sem_rateio.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  <p className="font-semibold mb-1">
+                    Novos admitidos com empresa sem rateio do ano (não
+                    incluídos):
+                  </p>
+                  <p>{resultado.novos_pulados_sem_rateio.join(", ")}</p>
+                  <p className="mt-1 opacity-70">
+                    Configure o rateio regional da empresa para o ano da
+                    competência e rode de novo.
+                  </p>
+                </div>
+              )}
+
+              {resultado.novos_incluidos > 0 && (
+                <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
+                  <p className="font-semibold mb-1">
+                    Benefícios dos recém-incluídos
+                  </p>
+                  <p className="opacity-80">
+                    O desconto dos novos foi aplicado na linha pelo valor
+                    vigente. Para incluí-los também na <strong>foto
+                    consolidada do mês</strong>, reaplique o fechamento em{" "}
+                    <code>/rh/beneficios</code>.
+                  </p>
+                </div>
+              )}
+
               <p className="text-xs text-muted-foreground">
-                Só linhas em rascunho são tocadas. Enviadas, aprovadas ou pagas
-                ficam imutáveis.
+                Novos admitidos entram como rascunho. Linhas enviadas,
+                aprovadas ou pagas ficam imutáveis.
               </p>
             </div>
           )}

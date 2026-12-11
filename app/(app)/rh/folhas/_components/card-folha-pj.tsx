@@ -225,7 +225,7 @@ export function CardFolhaPJ(props: CardFolhaPJProps): JSX.Element {
                     onClick={onClick}
                     pending={pending}
                     disabled={disabled || !podeEditar}
-                    title="Resincroniza salários das linhas em rascunho com o vigente."
+                    title="Inclui novos admitidos e resincroniza salários e benefícios das linhas em rascunho."
                   />
                 )}
               />

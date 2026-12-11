@@ -409,16 +409,23 @@ export async function editarLinhaFolhaRh(
 }
 
 /**
- * Re-sincroniza as linhas PJ em rascunho desta competência com o estado atual
- * do cadastro: salário vigente, pro-rata de férias/admissão/encerramento,
- * DESCONTO DE BENEFÍCIOS atualizado conforme vínculos vigentes do colaborador,
- * e CANCELAMENTO AUTOMÁTICO de linhas de colaborador rescindido. Preserva
- * ajustes avulsos (apenas lê pra compor o cálculo, nunca altera).
+ * Atualiza a folha PJ em rascunho desta competência. Faz dois passos:
  *
- * Caso de uso: o RH reajusta um salário ou um colaborador em rascunho
- * adiciona/remove dependente depois que a folha foi gerada. A folha congela
- * o snapshot inicial; esse botão repuxa os valores correntes pra todas as
- * linhas em rascunho sem precisar abrir drawer uma a uma.
+ *   1. Inclui colaboradores admitidos/cadastrados DEPOIS da geração inicial
+ *      (gerar_folha_da_competencia — idempotente via NOT EXISTS por
+ *      colaborador+competência). Devolve `novos_incluidos` e, por nome,
+ *      os pulados por falta de salário vigente, alocação ou rateio.
+ *   2. Re-sincroniza as linhas em rascunho (as antigas E as recém-criadas)
+ *      com o estado atual do cadastro: salário vigente, pro-rata de férias
+ *      e de admissão/encerramento, desconto de benefícios conforme vínculos
+ *      vigentes, e cancelamento automático de linhas de colaborador
+ *      rescindido. Preserva ajustes avulsos (apenas lê pra compor o
+ *      cálculo, nunca altera).
+ *
+ * Caso de uso: colaborador foi admitido depois da geração mensal, ou o RH
+ * reajustou um salário, ou um colaborador em rascunho adicionou/removeu
+ * dependente. A folha congela o snapshot inicial; esse botão alinha tudo
+ * sem precisar abrir drawer uma a uma nem apagar e regerar a folha.
  *
  * Respeita CLT+Recibo: a linha da folha PJ guarda só a parte do recibo
  * (= salario_vigente.valor_recibo quando preenchido, senão metade do valor).
@@ -427,13 +434,14 @@ export async function editarLinhaFolhaRh(
  * imutáveis por desenho. Linhas em 'pendente_correcao' são editadas no
  * drawer da linha (o RH precisa decidir item a item como corrigir).
  *
- * Se a competência não tem NENHUMA linha rascunho PJ, a RPC devolve
- * `sem_rascunho: true` e a UI mostra aviso específico ("0 folhas atualizadas,
- * todas estão enviadas").
+ * Se a competência não tem NENHUMA linha rascunho PJ E nenhum novo
+ * admitido elegível, devolve `sem_rascunho: true` e a UI mostra aviso
+ * específico ("todas estão enviadas").
  *
- * NÃO mexe no snapshot `beneficio_fechamento_linha`. A foto do mês é
- * regenerada pelo caminho de desaplicar/aplicar em /rh/beneficios quando
- * permitido.
+ * NÃO mexe no snapshot `beneficio_fechamento_linha`. Para colaboradores
+ * recém-incluídos, o desconto é calculado na linha mas o snapshot do mês
+ * precisa ser regenerado em /rh/beneficios se o RH quiser incluir os
+ * novos na foto consolidada.
  */
 export async function ressincronizarSalariosPj(input: {
   ano: number;
@@ -447,6 +455,10 @@ export async function ressincronizarSalariosPj(input: {
     recalculadas_beneficios: number;
     canceladas_rescisao: number;
     sem_rascunho: boolean;
+    novos_incluidos: number;
+    novos_pulados_sem_salario: string[];
+    novos_pulados_sem_alocacao: string[];
+    novos_pulados_sem_rateio: string[];
   }>
 > {
   const session = await requireSession();
@@ -462,7 +474,38 @@ export async function ressincronizarSalariosPj(input: {
   const supabase = createClient();
   const tenantId = session.activeTenant.id;
 
-  // Ver migration 20261203995001: sem_rascunho + canceladas_rescisao.
+  // Passo 1: inclui admitidos depois da geração inicial. A RPC tem NOT EXISTS
+  // por colaborador+competência, então é idempotente: só cria linha pra quem
+  // ainda não tem. Ignora benefícios (o snapshot já foi aplicado uma vez na
+  // geração original; linhas novas pegam o desconto no passo 2 via
+  // ressincronizar_salarios_pj, mas NÃO entram no snapshot
+  // `beneficio_fechamento_linha` — o RH precisa reaplicar manualmente em
+  // /rh/beneficios se quiser snapshot incluindo os novos.
+  const { data: dataGerar, error: errorGerar } = await supabase.rpc(
+    "gerar_folha_da_competencia",
+    { p_tenant_id: tenantId, p_ano: ano, p_mes: mes },
+  );
+  if (errorGerar) {
+    console.error("[folha.ressync.gerar]", errorGerar.message);
+    return {
+      ok: false,
+      message: `Falha ao incluir novos admitidos: ${errorGerar.message}`,
+    };
+  }
+  const resGerar = (dataGerar ?? {}) as {
+    criadas?: number;
+    pulados_sem_salario?: string[];
+    pulados_sem_alocacao?: string[];
+    pulados_sem_rateio?: string[];
+  };
+  const novos_incluidos = resGerar.criadas ?? 0;
+  const novos_pulados_sem_salario = resGerar.pulados_sem_salario ?? [];
+  const novos_pulados_sem_alocacao = resGerar.pulados_sem_alocacao ?? [];
+  const novos_pulados_sem_rateio = resGerar.pulados_sem_rateio ?? [];
+
+  // Passo 2: resync dos valores das linhas em rascunho (as pré-existentes e
+  // as recém-criadas no passo 1). Ver migration 20261203995001: sem_rascunho +
+  // canceladas_rescisao.
   const { data, error } = await supabase.rpc("ressincronizar_salarios_pj", {
     p_tenant_id: tenantId,
     p_ano: ano,
@@ -492,9 +535,23 @@ export async function ressincronizarSalariosPj(input: {
   const recalculadas_ferias = resultado.recalculadas_ferias ?? 0;
   const recalculadas_beneficios = resultado.recalculadas_beneficios ?? 0;
   const canceladas_rescisao = resultado.canceladas_rescisao ?? 0;
-  const sem_rascunho = resultado.sem_rascunho ?? false;
+  // `sem_rascunho` indica à UI "folha fechada — nada a fazer". Só vale quando
+  // o passo 1 não incluiu nem pulou ninguém novo. Qualquer sinal do passo 1
+  // (incluiu ou tem lista de pulados) significa que há algo a comunicar.
+  const houveMovimentoPasso1 =
+    novos_incluidos > 0 ||
+    novos_pulados_sem_salario.length > 0 ||
+    novos_pulados_sem_alocacao.length > 0 ||
+    novos_pulados_sem_rateio.length > 0;
+  const sem_rascunho = houveMovimentoPasso1
+    ? false
+    : (resultado.sem_rascunho ?? false);
 
-  if (atualizadas > 0 || canceladas_rescisao > 0) {
+  if (
+    atualizadas > 0 ||
+    canceladas_rescisao > 0 ||
+    novos_incluidos > 0
+  ) {
     await logAuditEvent({
       acao: "folha.pj.ressincronizada",
       tenantId,
@@ -509,6 +566,10 @@ export async function ressincronizarSalariosPj(input: {
         recalculadas_ferias,
         recalculadas_beneficios,
         canceladas_rescisao,
+        novos_incluidos,
+        novos_pulados_sem_salario,
+        novos_pulados_sem_alocacao,
+        novos_pulados_sem_rateio,
       },
     });
   }
@@ -525,6 +586,10 @@ export async function ressincronizarSalariosPj(input: {
     recalculadas_beneficios,
     canceladas_rescisao,
     sem_rascunho,
+    novos_incluidos,
+    novos_pulados_sem_salario,
+    novos_pulados_sem_alocacao,
+    novos_pulados_sem_rateio,
   };
 }
 
