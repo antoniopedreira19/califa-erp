@@ -5,6 +5,7 @@
 // com estado local e salva via Server Action.
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { Pencil } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -39,7 +40,7 @@ export function DialogEditarEscopo({ membroId, membroNome, aberto, onFechar }: D
   const [erroMsg, setErroMsg] = React.useState<string | null>(null);
   const [dados, setDados] = React.useState<DadosDoEditor | null>(null);
 
-  // Carrega ao abrir o diálogo (cancel-flag anti-stale: mesma lógica de dialog-adicionar-membro)
+  // Carrega ao abrir o diálogo (cancel-flag anti-stale)
   React.useEffect(() => {
     if (!aberto) return;
     let cancelado = false;
@@ -99,22 +100,49 @@ export function DialogEditarEscopo({ membroId, membroNome, aberto, onFechar }: D
     onFechar();
   }
 
+  const podeSalvar =
+    !!dados &&
+    estado !== "carregando" &&
+    estado !== "salvando" &&
+    !(dados.escopo === "projetos" && dados.projetoIds.length === 0);
+
+  // Resumo no rodapé
+  const resumoRodape = !dados
+    ? null
+    : dados.escopo === "todos"
+      ? { label: "Verá todos os projetos", tom: "neutro" as const }
+      : dados.projetoIds.length === 0
+        ? { label: "Escolha ao menos um projeto", tom: "aviso" as const }
+        : {
+            label: `${dados.projetoIds.length} projeto${dados.projetoIds.length > 1 ? "s" : ""} selecionado${dados.projetoIds.length > 1 ? "s" : ""}`,
+            tom: "destaque" as const,
+          };
+
   return (
     <Dialog open={aberto} onOpenChange={(aberto) => { if (!aberto) onFechar(); }}>
-      <DialogContent className="flex h-[640px] max-h-[85vh] w-full max-w-lg flex-col gap-0 overflow-hidden">
-        <DialogHeader className="flex-none pb-4">
-          <DialogTitle>Escopo de {membroNome}</DialogTitle>
-          <DialogDescription>
-            Escolha em quais projetos este membro pode ver e decidir pedidos de Aprovações.
+      <DialogContent className="flex h-[640px] max-h-[88vh] w-full max-w-lg flex-col gap-0 p-0">
+        <DialogHeader className="flex-none border-b border-border/60 px-6 py-4">
+          <DialogTitle className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-california-red/10">
+              <Pencil className="h-3.5 w-3.5 text-california-red" />
+            </span>
+            Escopo de {membroNome}
+          </DialogTitle>
+          <DialogDescription className="pl-[38px]">
+            Escolha em quais projetos este membro pode ver e decidir pedidos.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-4 pt-4">
           {estado === "carregando" && (
-            <p className="text-sm text-muted-foreground">Carregando…</p>
+            <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/60 bg-muted/20 p-6">
+              <p className="text-sm text-muted-foreground">Carregando…</p>
+            </div>
           )}
           {estado === "erro" && !dados && (
-            <p className="text-sm text-california-red">{erroMsg ?? "Erro ao carregar dados."}</p>
+            <div className="rounded-lg border border-california-red/20 bg-california-red/5 p-3">
+              <p className="text-sm text-california-red">{erroMsg ?? "Erro ao carregar dados."}</p>
+            </div>
           )}
           {dados && (
             <EditorEscopoMembro
@@ -126,27 +154,46 @@ export function DialogEditarEscopo({ membroId, membroNome, aberto, onFechar }: D
             />
           )}
           {estado === "erro" && dados && erroMsg && (
-            <p className="mt-3 flex-none text-sm text-california-red">{erroMsg}</p>
+            <div className="mt-3 flex-none rounded-lg border border-california-red/20 bg-california-red/5 px-3 py-2">
+              <p className="text-sm text-california-red">{erroMsg}</p>
+            </div>
           )}
         </div>
 
-        <div className="flex flex-none justify-end gap-2 border-t border-border/50 pt-4">
-          <button
-            type="button"
-            onClick={onFechar}
-            disabled={estado === "salvando"}
-            className="rounded-lg border border-border bg-white px-4 py-2 text-sm font-semibold hover:bg-accent disabled:opacity-50"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={salvar}
-            disabled={!dados || estado === "carregando" || estado === "salvando"}
-            className="rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white hover:bg-california-red-hover disabled:opacity-50"
-          >
-            {estado === "salvando" ? "Salvando…" : "Salvar"}
-          </button>
+        <div className="flex flex-none items-center justify-between gap-3 border-t border-border/60 bg-muted/20 px-6 py-3">
+          <div className="flex-1 text-xs">
+            {resumoRodape && (
+              <span
+                className={
+                  resumoRodape.tom === "destaque"
+                    ? "inline-flex items-center rounded-full bg-california-red/10 px-2.5 py-1 font-semibold text-california-red"
+                    : resumoRodape.tom === "aviso"
+                      ? "inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-700"
+                      : "inline-flex items-center rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground"
+                }
+              >
+                {resumoRodape.label}
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onFechar}
+              disabled={estado === "salvando"}
+              className="rounded-lg border border-border bg-white px-4 py-2 text-sm font-semibold hover:bg-accent disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={salvar}
+              disabled={!podeSalvar}
+              className="rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white hover:bg-california-red-hover disabled:opacity-50"
+            >
+              {estado === "salvando" ? "Salvando…" : "Salvar"}
+            </button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
