@@ -176,6 +176,35 @@ export function NovaSolicitacaoDialog({
     onClose?.();
   }
 
+  // Freela pré-travado via modal "Buscar freelancer" chega com cpf=null —
+  // a view `freelancers_lookup` esconde PII por LGPD. Busca o CPF pela RPC
+  // simétrica (freelancer_cpf_por_id) assim que o dialog abre, pra popular
+  // o header do histórico E destravar o submit (schema exige 11 dígitos).
+  React.useEffect(() => {
+    if (!open) return;
+    if (!freelaSelecionado) return;
+    if (freelaSelecionado.cpf) return;
+
+    let cancelado = false;
+    (async () => {
+      try {
+        const r = await fetch(
+          `/api/freelancers/cpf-por-id?id=${freelaSelecionado.id}`,
+        );
+        if (!r.ok) return;
+        const body = (await r.json()) as { cpf: string | null };
+        if (cancelado || !body.cpf) return;
+        setFreelaSelecionado((f) => (f ? { ...f, cpf: body.cpf } : f));
+        setCpfFreela(body.cpf);
+      } catch {
+        // silencioso — se falhar, o form abre com CPF vazio igual a antes
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [open, freelaSelecionado]);
+
   // Debounce CPF: assim que fica válido, consulta backend. Se existe, troca
   // pra modo revisando_historico.
   React.useEffect(() => {
@@ -248,7 +277,9 @@ export function NovaSolicitacaoDialog({
     // Validações client-side
     // CPF e sempre obrigatorio — nao tem excecao de "freela travado": se o
     // freela cadastrado nao tem CPF (legado), o GP tem que preencher aqui.
-    const cpfDigits = onlyDigits(cpfFreela);
+    // Fallback: se o MaskedInput ainda não remontou com o CPF populado
+    // pela RPC (race do fluxo pill), usa o do state do freela selecionado.
+    const cpfDigits = onlyDigits(cpfFreela || freelaSelecionado?.cpf || "");
     if (cpfDigits.length !== 11 || !isValidCpf(cpfDigits)) {
       setErroGeral("CPF é obrigatório e deve ser válido.");
       return;
@@ -401,6 +432,17 @@ export function NovaSolicitacaoDialog({
               <Campo rotulo="CPF *" erro={fieldErrors.cpf_freela}>
                 <div className="relative">
                   <MaskedInput
+                    // Fluxo pill: dialog monta com cpf=null (LGPD), useEffect
+                    // popula depois via RPC. MaskedInput é uncontrolled — só
+                    // lê defaultValue na montagem. Força remontagem quando
+                    // o CPF do freela travado chega tarde pra o input visual
+                    // refletir o valor. Sem travado, a key não muda com o
+                    // digitar e o input permanece controlando-se sozinho.
+                    key={
+                      travado
+                        ? `trv-${freelaSelecionado?.cpf ?? ""}`
+                        : "edit"
+                    }
                     mask="cpf"
                     defaultValue={cpfFreela}
                     onDigitsChange={setCpfFreela}
