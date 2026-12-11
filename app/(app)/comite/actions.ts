@@ -12,7 +12,8 @@ import { pode } from "@/lib/permissoes";
 import { listActiveMembers } from "@/lib/data/members";
 import { aprovarVersaoPeloComite } from "@/app/(app)/orcamentos/[projetoId]/[orcId]/versoes/actions";
 import type { RegrasDoComite } from "@/lib/calculos/limites-orcamento";
-import { carregarEscopoDoMembro } from "@/lib/data/comite";
+import { carregarEscopoDoMembro, carregarProjetosParaEscopo } from "@/lib/data/comite";
+import type { ProjetoDoEscopo } from "@/app/(app)/comite/tipos";
 import type { EscopoComite } from "@/lib/types";
 
 type Result = { ok: true } | { ok: false; message: string };
@@ -408,4 +409,48 @@ export async function removerMembroDoComite(userId: string): Promise<Result> {
   revalidatePath("/comite");
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/* ---- Escopo por projetos (decisão 306) ----------------------------------- */
+
+type EstadoParaEditor =
+  | {
+      ok: true;
+      escopo: EscopoComite;
+      projetoIds: string[];
+      daEquipe: ProjetoDoEscopo[];
+      outros: ProjetoDoEscopo[];
+    }
+  | { ok: false; message: string };
+
+/**
+ * Lê o estado atual do escopo do membro e os projetos disponíveis para o
+ * editor de escopo (`DialogEditarEscopo`). Checa `podeDecidir` antes.
+ */
+export async function carregarEstadoParaEditor(membroId: string): Promise<EstadoParaEditor> {
+  const session = await requireSession();
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  if (!(await podeDecidir(supabase, tenantId))) {
+    return { ok: false, message: "Acesso negado." };
+  }
+  const { data: membro, error: membroErr } = await supabase
+    .from("comite_membros")
+    .select("user_id, tenant_id")
+    .eq("id", membroId)
+    .maybeSingle<{ user_id: string; tenant_id: string }>();
+  if (membroErr || !membro) {
+    return { ok: false, message: "Membro não encontrado." };
+  }
+  const [escopoRes, projetosRes] = await Promise.all([
+    carregarEscopoDoMembro(supabase, membroId),
+    carregarProjetosParaEscopo(supabase, membro.user_id, membro.tenant_id),
+  ]);
+  return {
+    ok: true,
+    escopo: escopoRes.escopo,
+    projetoIds: escopoRes.projetoIds,
+    daEquipe: projetosRes.daEquipe,
+    outros: projetosRes.outros,
+  };
 }

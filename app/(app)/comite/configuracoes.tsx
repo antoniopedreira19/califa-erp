@@ -14,6 +14,7 @@ import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import { REGRAS_PADRAO_DO_COMITE, type RegrasDoComite } from "@/lib/calculos/limites-orcamento";
 import { roleLabel, type AppRole } from "@/lib/types";
 import { adicionarMembroDoComite, removerMembroDoComite, salvarRegrasDoComite } from "./actions";
+import { DialogEditarEscopo } from "./_componentes/dialog-editar-escopo";
 import type { MembroDoComite, UsuarioParaComite } from "./tipos";
 
 function Chave({ ligada, onChange, rotulo }: { ligada: boolean; onChange: (v: boolean) => void; rotulo: string }) {
@@ -162,19 +163,22 @@ export function Configuracoes({
   souAdministrador: boolean;
 }) {
   const router = useRouter();
-  const salvo = React.useMemo(() => rascunhoDe(regras, membros.map((m) => m.id)), [regras, membros]);
+  const salvo = React.useMemo(() => rascunhoDe(regras, membros.map((m) => m.userId)), [regras, membros]);
   const [c, setC] = React.useState<Rascunho>(salvo);
   React.useEffect(() => setC(salvo), [salvo]);
   const [novoMembro, setNovoMembro] = React.useState<string | null>(null);
   const [erro, setErro] = React.useState<string | null>(null);
   const [salvando, startTransition] = React.useTransition();
+  const [dialogEscopo, setDialogEscopo] = React.useState<{ membroId: string; nome: string } | null>(null);
   const mudou = JSON.stringify(c) !== JSON.stringify(salvo);
   const set = <K extends keyof Rascunho>(k: K, v: Rascunho[K]) => setC((a) => ({ ...a, [k]: v }));
 
   const nomes = new Map<string, { nome: string; papel: string | null }>([
     ...usuarios.map((u) => [u.id, { nome: u.nome, papel: null }] as const),
-    ...membros.map((m) => [m.id, { nome: m.nome, papel: m.papel }] as const),
+    ...membros.map((m) => [m.userId, { nome: m.nome, papel: m.papel }] as const),
   ]);
+  // Mapa de userId → MembroDoComite completo (para escopo e projetosCount)
+  const membrosPorUserId = new Map(membros.map((m) => [m.userId, m]));
   const listaDeMembros = c.membros
     .map((id) => ({ id, ...(nomes.get(id) ?? { nome: "—", papel: null }) }))
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
@@ -348,35 +352,60 @@ export function Configuracoes({
           </p>
         ) : (
           <ul>
-            {listaDeMembros.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 border-b border-border/70 px-5 py-2.5 last:border-0">
-                <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-california-red/10 text-[11px] font-bold text-california-red">
-                  {initials(m.nome)}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">{m.nome}</span>
-                  {papelDe(m.papel) && <span className="block text-[11.5px] text-muted-foreground">{papelDe(m.papel)}</span>}
-                </span>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={`Tirar ${m.nome} de Aprovações`}
-                      disabled={listaDeMembros.length === 1 && salvo.membros.length > 0}
-                      onClick={() => set("membros", c.membros.filter((x) => x !== m.id))}
-                      className="inline-flex items-center justify-center rounded-lg border border-border bg-white p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {listaDeMembros.length === 1 && salvo.membros.length > 0
-                      ? "Aprovações precisa de ao menos um membro"
-                      : "Tirar de Aprovações"}
-                  </TooltipContent>
-                </Tooltip>
-              </li>
-            ))}
+            {listaDeMembros.map((m) => {
+              const membro = membrosPorUserId.get(m.id);
+              const escopo = membro?.escopo ?? "todos";
+              const projetosCount = membro?.projetosCount ?? 0;
+              const isAdmin = m.papel === "administrador";
+              return (
+                <li key={m.id} className="flex items-center gap-3 border-b border-border/70 px-5 py-2.5 last:border-0">
+                  <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-california-red/10 text-[11px] font-bold text-california-red">
+                    {initials(m.nome)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{m.nome}</span>
+                    <span className="flex flex-wrap items-center gap-2">
+                      {papelDe(m.papel) && (
+                        <span className="text-[11.5px] text-muted-foreground">{papelDe(m.papel)}</span>
+                      )}
+                      {/* Etiqueta de escopo */}
+                      {isAdmin || escopo === "todos" ? (
+                        <span className="text-[11px] text-muted-foreground/70">Todos os projetos</span>
+                      ) : (
+                        membro && (
+                          <button
+                            type="button"
+                            onClick={() => setDialogEscopo({ membroId: membro.id, nome: m.nome })}
+                            className="text-[11px] font-medium text-california-red hover:underline"
+                            aria-label={`Editar escopo de ${m.nome}`}
+                          >
+                            {projetosCount === 1 ? "1 projeto" : `${projetosCount} projetos`}
+                          </button>
+                        )
+                      )}
+                    </span>
+                  </span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Tirar ${m.nome} de Aprovações`}
+                        disabled={listaDeMembros.length === 1 && salvo.membros.length > 0}
+                        onClick={() => set("membros", c.membros.filter((x) => x !== m.id))}
+                        className="inline-flex items-center justify-center rounded-lg border border-border bg-white p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {listaDeMembros.length === 1 && salvo.membros.length > 0
+                        ? "Aprovações precisa de ao menos um membro"
+                        : "Tirar de Aprovações"}
+                    </TooltipContent>
+                  </Tooltip>
+                </li>
+              );
+            })}
           </ul>
         )}
         <div className="border-t border-border/70" />
@@ -441,6 +470,16 @@ export function Configuracoes({
           </button>
         </div>
       </div>
+
+      {/* Diálogo de edição de escopo — montado uma vez, aberto sob demanda */}
+      {dialogEscopo && (
+        <DialogEditarEscopo
+          membroId={dialogEscopo.membroId}
+          membroNome={dialogEscopo.nome}
+          aberto={true}
+          onFechar={() => setDialogEscopo(null)}
+        />
+      )}
     </div>
   );
 }

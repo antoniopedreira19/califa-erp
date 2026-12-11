@@ -3,7 +3,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { listActiveMembers } from "@/lib/data/members";
 import { carregarRegrasDoComite, SELECT_PEDIDO, type PedidoComNomes } from "@/lib/data/comite";
-import { nomeDoCartaoCorporativo } from "@/lib/types";
+import { nomeDoCartaoCorporativo, type EscopoComite } from "@/lib/types";
 import { ModuloComite, type Aba } from "./modulo-comite";
 import type { CasoDoComite, MembroDoComite, UsuarioParaComite } from "./tipos";
 import { nomeDaLinhaDoJob } from "@/lib/calculos/midia-off";
@@ -66,7 +66,9 @@ export default async function ComitePage({
       .limit(300),
     supabase
       .from("comite_membros")
-      .select("user_id, perfil:profiles!comite_membros_user_id_fkey(nome, role)")
+      .select(
+        "id, user_id, escopo, perfil:profiles!comite_membros_user_id_fkey(nome, role), projetos:comite_membros_projetos(count)",
+      )
       .eq("tenant_id", tenantId),
     supabase
       .from("comite_config")
@@ -208,10 +210,20 @@ export default async function ComitePage({
   }
 
   const membros: MembroDoComite[] = ((membrosRes.data ?? []) as unknown as Array<{
+    id: string;
     user_id: string;
+    escopo: EscopoComite;
     perfil: { nome: string; role: string | null } | null;
+    projetos: { count: number }[] | null;
   }>)
-    .map((m) => ({ id: m.user_id, nome: m.perfil?.nome ?? "—", papel: m.perfil?.role ?? null }))
+    .map((m) => ({
+      id: m.id,
+      userId: m.user_id,
+      nome: m.perfil?.nome ?? "—",
+      papel: m.perfil?.role ?? null,
+      escopo: m.escopo ?? "todos",
+      projetosCount: m.projetos?.[0]?.count ?? 0,
+    }))
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const usuarios: UsuarioParaComite[] = ativos.map((u) => ({ id: u.id, nome: u.nome }));
 

@@ -1,6 +1,7 @@
 // Os casos da caixa do Comitê de Aprovações (decisão 223), como a página os
 // monta a partir de `comite_pedidos`. Os números vêm do retrato que o banco
 // gravou no envio e na decisão (`snapshot`).
+import type { EscopoComite } from "@/lib/types";
 
 /** Projeto listado no seletor de escopo do membro do Comitê (decisão 306). */
 export interface ProjetoDoEscopo {
@@ -57,9 +58,14 @@ export interface CasoDePP extends BaseDoCaso {
 export type CasoDoComite = CasoDeVersao | CasoDePP;
 
 export interface MembroDoComite {
+  /** id da linha em comite_membros (PK). */
   id: string;
+  /** profiles.id do usuário — para adicionarMembroDoComite / removerMembroDoComite. */
+  userId: string;
   nome: string;
   papel: string | null;
+  escopo: EscopoComite;
+  projetosCount: number;
 }
 
 export interface UsuarioParaComite {
