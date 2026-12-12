@@ -60,12 +60,12 @@ export default async function PlanoDeContasPage({ searchParams }: Props) {
         .eq("tenant_id", session.activeTenant.id),
       supabase
         .from("plano_novo_tipos")
-        .select("id, tenant_id, codigo, nome, ativo")
+        .select("id, tenant_id, codigo, nome, linha_dre, nota, ativo")
         .eq("tenant_id", session.activeTenant.id)
         .returns<PlanoNovoTipo[]>(),
       supabase
         .from("plano_novo_subtipos")
-        .select("id, tenant_id, tipo_id, codigo, nome, linha_dre, ponte_contabil, origem_planilha, novo, ativo")
+        .select("id, tenant_id, tipo_id, codigo, nome, linha_dre, nota, codigo_anterior, ponte_contabil, origem_planilha, novo, ativo")
         .eq("tenant_id", session.activeTenant.id)
         .returns<PlanoNovoSubtipo[]>(),
       supabase
@@ -81,7 +81,7 @@ export default async function PlanoDeContasPage({ searchParams }: Props) {
         .returns<PlanoContabilConta[]>(),
       supabase
         .from("plano_depara_planilha")
-        .select("id, tenant_id, grupo, cod, subtipo_novo_id, linha_dre, como")
+        .select("id, tenant_id, grupo, cod, subtipo_novo_id, tipo_novo_id, linha_dre, como")
         .eq("tenant_id", session.activeTenant.id)
         .returns<PlanoDeparaPlanilha[]>(),
       // Quantas linhas do histórico cada par tem: agregação no banco, não as linhas.

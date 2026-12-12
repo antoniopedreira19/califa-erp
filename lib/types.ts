@@ -3892,19 +3892,26 @@ export interface PlanoContaSubtipo {
 export type LinhaDreDoPlanoNovo =
   | "faturamento"
   | "impostos_faturamento"
+  | "beneficios_fiscais"
   | "custo_operacional"
   | "sga_pessoal"
   | "sga_gerais"
   | "sga_comercial"
+  | "depreciacao_amortizacao"
   | "resultado_financeiro"
   | "ir_csll"
   | "abaixo_da_dre";
 
+/** Revisão 2 (12/12/2026): cada tipo é uma linha da DRE gerencial; o SG&A é o total dos três tipos `sga_*`. */
 export interface PlanoNovoTipo {
   id: string;
   tenant_id: string;
   codigo: string;
   nome: string;
+  /** A linha da DRE gerencial que o tipo é. */
+  linha_dre: LinhaDreDoPlanoNovo;
+  /** Observação curta do cadastro ("Soma no SG&A", "Calculado, não recebe lançamento"). */
+  nota: string | null;
   ativo: boolean;
 }
 
@@ -3914,8 +3921,12 @@ export interface PlanoNovoSubtipo {
   tipo_id: string;
   codigo: string;
   nome: string;
-  /** A linha da DRE gerencial em que o subtipo soma. */
+  /** A linha da DRE gerencial em que o subtipo soma: a do tipo. */
   linha_dre: LinhaDreDoPlanoNovo;
+  /** Observação curta do cadastro. */
+  nota: string | null;
+  /** O código na versão de 08/12/2026 do plano novo; só para a validação. */
+  codigo_anterior: string | null;
   /** A conta contábil padrão (a ponte); texto, porque várias ainda são regra ou "a decidir". */
   ponte_contabil: string | null;
   /** O código da planilha do financeiro de onde o subtipo vem. */
@@ -3935,7 +3946,7 @@ export interface PlanoDeparaAtual {
 }
 
 /** De onde vem o destino de um par Grupo + Cod da planilha no plano novo. */
-export type ComoChegaDaPlanilha = "direto" | "outro_tipo" | "outros" | "a_revisar" | "sem_destino";
+export type ComoChegaDaPlanilha = "direto" | "servico" | "outro_tipo" | "outros" | "a_revisar" | "sem_destino";
 
 /** De um par Grupo + Cod da planilha do financeiro para o plano novo. */
 export interface PlanoDeparaPlanilha {
@@ -3944,8 +3955,10 @@ export interface PlanoDeparaPlanilha {
   grupo: string;
   /** Normalizado (minúsculo, sem espaço nas pontas); vazio é "". */
   cod: string;
-  /** Nulo quando não há subtipo novo que sirva: fica só a linha da DRE. */
+  /** Nulo quando não há subtipo novo que sirva (`sem_destino`: só o total do tipo) ou quando ele sai do serviço do job (`servico`). */
   subtipo_novo_id: string | null;
+  /** O tipo novo em que o par soma: o do subtipo ou, sem subtipo, o do grupo. */
+  tipo_novo_id: string;
   linha_dre: LinhaDreDoPlanoNovo;
   como: ComoChegaDaPlanilha;
 }

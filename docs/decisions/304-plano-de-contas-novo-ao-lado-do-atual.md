@@ -48,14 +48,63 @@ A tela ganhou a aba **De-para planilha → novo**, de leitura, com o número de 
 
 Nada muda em `historico_movimentos` nem nos relatórios: a soma pelo plano novo entra na entrega 3.
 
+## Revisão 2 do plano novo (12/12/2026)
+
+O Tiago conferiu o plano novo contra o modelo de DRE gerencial do documento do plano de contas e pediu que ele se aproximasse do modelo. A revisão passou pelo protótipo (8qFdckJp, versão de 12/12) e foi aprovada com sete decisões, todas pela recomendação ("Concordo com todas"; depois "Sim, aplicar").
+
+**O tipo passa a ser a linha da DRE gerencial.** Continuam só dois níveis, tipo e subtipo. O SG&A não é tipo: é o total dos tipos 05, 06 e 07. O plano novo vai de 15 tipos e 91 subtipos para **13 tipos e 98 subtipos**:
+
+| Tipo | Linha da DRE | Subtipos | De onde vem |
+| --- | --- | --- | --- |
+| 01 Faturamento | 1 | 7 | Receita de job por serviço (Ativação, Conteúdo, Mídia, Fee, Always On), Save e Outras receitas, nessa ordem |
+| 02 Impostos sobre o faturamento | 2 | 3 | ISS, PIS e COFINS (eram do Custo tributário) |
+| 03 Benefícios fiscais | 3 | 4 | Novo. Os três créditos de PIS e COFINS do documento e o benefício de ISS e PERSE que a DRE por regional já calcula. Calculado, não recebe lançamento |
+| 04 Custo operacional | 4 | 3 | Custo de produção, BV e Pagamento a maior (transição: sai na virada) |
+| 05 Despesa com pessoal | 5.1 (SG&A) | 17 | Os mesmos subtipos e códigos |
+| 06 Despesas gerais e administrativas | 5.2 (SG&A) | 30 | Custo fixo (sem a tarifa bancária), Despesa administrativa e Despesa trabalhista, mais "Impostos e taxas" |
+| 07 Despesas comerciais e marketing | 5.3 (SG&A) | 12 | Despesa de marketing e Despesa comercial |
+| 08 Depreciação e amortização | 6 | 2 | Novo. Zerado até existir inventário |
+| 09 Resultado financeiro | 7 | 8 | Receita financeira, juros, câmbio, tarifa bancária e IOF do mútuo |
+| 10 IR e CSLL | 8 | 2 | IRPJ e CSLL (eram do Custo tributário) |
+| 11 Distribuição de lucros | abaixo da DRE | 2 | |
+| 12 Imobilizado | abaixo da DRE | 4 | |
+| 13 Empréstimos e mútuos | abaixo da DRE | 4 | |
+
+As sete decisões:
+
+1. **SG&A em três tipos**, como o documento, e não os seis tipos de hoje somados.
+2. **Custo tributário do histórico:** não se abre. Todo ele fica no total de Impostos sobre o faturamento; IR e CSLL fica vazio no histórico. O lucro líquido não muda; faturamento líquido, lucro bruto e EBITDA do histórico saem menores do que seriam. Em 2025–26 são 1.970 linhas e R$ 22,3 milhões.
+3. **Benefícios fiscais com quatro subtipos**, todos calculados: os créditos de PIS e COFINS (documento) e o benefício de ISS e PERSE (o cálculo de hoje).
+4. **Receita histórica por serviço já na entrega 3.** O histórico guarda o serviço de cada job (`historico_jobs.servico_id`) e cobre 99,97% da receita de 2025–26. Save e BV não têm marca no histórico: ficam vazios nele.
+5. **Conteúdo fica vazio** enquanto o cadastro de projetos não tiver o serviço "Conteúdo". Criar o serviço é do módulo de projetos, e fica para depois.
+6. **"Outros impostos" vira "Impostos e taxas"** (06.028), em gerais e administrativas, como no documento.
+7. **Três junções:** os "Outros" de custo fixo e de administrativa (06.030); os "Outros" de marketing e de comercial (07.012); as duas "Mídia" (07.002).
+
+**Os de-para depois da revisão.** Atual → novo: 110 pares; os 77 subtipos atuais continuam cobertos e 12 pedem escolha (Receita › Geral agora abre nos sete subtipos de Faturamento). Planilha → novo, os mesmos 190 pares e 70.839 linhas:
+
+| Como chega | Pares | Linhas | O que mudou |
+| --- | --- | --- | --- |
+| Direto | 91 | 59.609 | Ganhou o que era "outro tipo" entre grupos que agora são o mesmo tipo (CF, DA e DT; DM e DC; RF e DJ) |
+| Pelo serviço do job | 1 | 4.645 | Novo caso: REC · Job não tem mais um destino só, sai do serviço do job da linha |
+| Outro tipo | 26 | 230 | |
+| Cai em Outros | 36 | 2.615 | |
+| A revisar | 17 | 142 | |
+| Só o total (era "Sem destino") | 19 | 3.598 | O valor entra só no total do tipo |
+
+**Estrutura.** `plano_novo_tipos` ganhou `linha_dre` e `nota`; `plano_novo_subtipos` ganhou `nota` e `codigo_anterior` (o código de 08/12, só para a validação) e a `linha_dre` do subtipo passou a ser sempre a do tipo; `plano_depara_planilha` ganhou `tipo_novo_id` (o tipo em que o par soma, mesmo sem subtipo) e o caso `servico`. As linhas já gravadas foram recodificadas no lugar, nos dois tenants: o id de cada subtipo foi mantido, menos o dos três que se juntaram a outro. Nada além da tela de cadastro lia essas tabelas.
+
+Os itens 2 e 6 da Decisão acima ("os códigos de hoje ficam, entram 27 subtipos"; "a linha da DRE no subtipo") valem como estavam em 08/12; a revisão 2 os substitui.
+
 ## Em aberto
+
+- A regra de distribuição dos créditos de PIS e COFINS por job e por regional (a definir com a contabilidade) e como o benefício entra na DRE por empresa.
+- O serviço "Conteúdo" no cadastro de projetos.
 
 - Os 17 pares "a revisar" e os 19 "sem destino" do de-para da planilha, e a edição do destino pela tela (hoje a tabela só se altera por migration).
 
 - Oito pontes "a decidir": pagamento a maior, segurança e vigilância, aluguel de moradia, empréstimo de sócios, terreno, notas de sócio e as duas despesas de câmbio.
-- O custo tributário do histórico não diz qual é o imposto (1.704 linhas em 2025–26).
 - Repasse e custo A dentro ou fora da receita e do custo; Arquiteto e Artista Hitlab como subtipos próprios.
 
 ## Arquivos
 
-`app/(app)/financeiro/cadastros/plano-de-contas/`: `page.tsx` e `abas-do-plano.tsx` (novo). `lib/financeiro/plano-novo.ts` (novo). `lib/types.ts` (`PlanoNovoTipo`, `PlanoNovoSubtipo`, `PlanoDeparaAtual`, `PlanoContabilConta`, `LinhaDreDoPlanoNovo`). Migration `supabase/migrations/20261208600001_plano_novo_cadastros.sql` (tabelas `plano_novo_tipos`, `plano_novo_subtipos`, `plano_depara_atual`, `plano_contabil_contas`, com RLS, GRANT e a semente para os dois tenants). Entrega 2: migration `20261208700001_plano_depara_planilha.sql` (tabela `plano_depara_planilha` e função `plano_depara_planilha_uso`), tipos `PlanoDeparaPlanilha`, `UsoDoParDaPlanilha` e `ComoChegaDaPlanilha`.
+`app/(app)/financeiro/cadastros/plano-de-contas/`: `page.tsx` e `abas-do-plano.tsx` (novo). `lib/financeiro/plano-novo.ts` (novo). `lib/types.ts` (`PlanoNovoTipo`, `PlanoNovoSubtipo`, `PlanoDeparaAtual`, `PlanoContabilConta`, `LinhaDreDoPlanoNovo`). Migration `supabase/migrations/20261208600001_plano_novo_cadastros.sql` (tabelas `plano_novo_tipos`, `plano_novo_subtipos`, `plano_depara_atual`, `plano_contabil_contas`, com RLS, GRANT e a semente para os dois tenants). Entrega 2: migration `20261208700001_plano_depara_planilha.sql` (tabela `plano_depara_planilha` e função `plano_depara_planilha_uso`), tipos `PlanoDeparaPlanilha`, `UsoDoParDaPlanilha` e `ComoChegaDaPlanilha`. Revisão 2: migration `20261212300001_plano_novo_revisao_2.sql`.

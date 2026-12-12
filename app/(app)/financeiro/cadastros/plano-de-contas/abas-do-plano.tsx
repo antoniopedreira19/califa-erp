@@ -142,8 +142,9 @@ function PlanoNovo({ tipos, subtipos }: { tipos: PlanoNovoTipo[]; subtipos: Plan
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <p className="max-w-3xl text-sm text-muted-foreground">
-          O plano novo convive com o atual até a virada. Os códigos de hoje ficam, entram {novos} subtipos e os “Geral (provisório)” deixam de
-          existir. Nenhum lançamento é digitado nele: cada um chega pelo de-para do plano atual.
+          O plano novo convive com o atual até a virada. Cada tipo é uma linha da DRE gerencial, e continuam só dois níveis: tipo e subtipo. O
+          SG&A não é tipo: é o total dos tipos 05, 06 e 07. São {tipos.length} tipos e {ativos.length} subtipos, {novos} deles sem par no plano
+          atual.
         </p>
         <Filtro ativo={soNovos} onClick={() => setSoNovos((v) => !v)}>
           Só os {novos} novos
@@ -175,7 +176,9 @@ function PlanoNovo({ tipos, subtipos }: { tipos: PlanoNovoTipo[]; subtipos: Plan
                 <span className="inline-flex items-center rounded-md border border-california-red/20 bg-california-red/5 px-2 py-1 font-mono text-xs font-semibold tracking-wide text-california-red">
                   {t.codigo}
                 </span>
-                <span className="flex-1 text-sm font-semibold">{t.nome}</span>
+                <span className="flex-1 text-sm font-semibold">
+                  {t.nome} {t.nota && <span className="ml-2 text-xs font-normal text-muted-foreground">{t.nota}</span>}
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {filhos.length} {filhos.length === 1 ? "sub" : "subs"}
                 </span>
@@ -189,9 +192,10 @@ function PlanoNovo({ tipos, subtipos }: { tipos: PlanoNovoTipo[]; subtipos: Plan
                       </span>
                       <span className="min-w-0 flex-1 text-sm">
                         {s.nome} {s.novo && <Selo>Novo</Selo>}
+                        {s.nota && <span className="ml-2 text-xs text-muted-foreground">{s.nota}</span>}
                       </span>
-                      <span className="w-[260px] shrink-0 text-xs text-muted-foreground" title="Linha da DRE gerencial em que este subtipo soma">
-                        {NOME_DA_LINHA_DRE[s.linha_dre]}
+                      <span className="w-[160px] shrink-0 font-mono text-xs text-muted-foreground" title="Código deste subtipo na versão de 08/12 do plano novo">
+                        {s.codigo_anterior ? `antes ${s.codigo_anterior}` : ""}
                       </span>
                       <span className="w-[320px] shrink-0 truncate font-mono text-xs text-muted-foreground" title={s.ponte_contabil ? `Conta contábil padrão: ${s.ponte_contabil}` : undefined}>
                         {s.ponte_contabil ?? "—"}
@@ -308,7 +312,7 @@ function DePara({
                           {alvos.length === 0 ? (
                             <Selo tom="ambar">Sem destino</Selo>
                           ) : alvos.length === 1 ? (
-                            <span className="text-muted-foreground">{alvos[0].codigo === atual ? "Direto, mesmo código" : "Direto"}</span>
+                            <span className="text-muted-foreground">Direto</span>
                           ) : (
                             <Selo tom="ambar">Escolha no lançamento</Selo>
                           )}
@@ -326,7 +330,7 @@ function DePara({
   );
 }
 
-const ORDEM_DO_COMO: readonly ComoChegaDaPlanilha[] = ["direto", "outro_tipo", "outros", "a_revisar", "sem_destino"];
+const ORDEM_DO_COMO: readonly ComoChegaDaPlanilha[] = ["direto", "servico", "outro_tipo", "outros", "a_revisar", "sem_destino"];
 
 /** De cada par Grupo + Cod da planilha do financeiro para o plano novo, com o peso de cada um no histórico. */
 function DeParaDaPlanilha({
@@ -352,6 +356,7 @@ function DeParaDaPlanilha({
         const u = usoPorPar.get(`${p.grupo}|${p.cod}`);
         return {
           par: p,
+          tipoEmQueSoma: tipoPorId.get(p.tipo_novo_id) ?? null,
           destino: sub && tipo ? { codigo: `${tipo.codigo}.${sub.codigo}`, nome: sub.nome, novo: sub.novo } : null,
           linhas: u?.linhas ?? 0,
           recentes: u?.linhas_recentes ?? 0,
@@ -415,8 +420,8 @@ function DeParaDaPlanilha({
             <col style={{ width: 110 }} />
             <col style={{ width: 120 }} />
             <col />
-            <col style={{ width: 270 }} />
-            <col style={{ width: 150 }} />
+            <col style={{ width: 300 }} />
+            <col style={{ width: 170 }} />
           </colgroup>
           <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
@@ -426,7 +431,7 @@ function DeParaDaPlanilha({
                 Recentes
               </th>
               <th className="px-4 py-3 text-left font-semibold">No plano novo</th>
-              <th className="px-4 py-3 text-left font-semibold">Linha da DRE gerencial</th>
+              <th className="px-4 py-3 text-left font-semibold">Tipo (linha da DRE)</th>
               <th className="px-4 py-3 text-left font-semibold">Como chega</th>
             </tr>
           </thead>
@@ -440,7 +445,7 @@ function DeParaDaPlanilha({
                 </tr>
                 {visiveis
                   .filter((l) => l.par.grupo === g)
-                  .map(({ par, destino, linhas: qtd, recentes }) => (
+                  .map(({ par, destino, tipoEmQueSoma, linhas: qtd, recentes }) => (
                     <tr key={par.id}>
                       <td className="px-4 py-2">
                         <span className="font-mono text-xs text-muted-foreground">{par.grupo} ·</span>{" "}
@@ -455,16 +460,30 @@ function DeParaDaPlanilha({
                             {destino.nome}
                             {destino.novo && <Selo>Novo</Selo>}
                           </span>
+                        ) : par.como === "servico" ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="font-mono text-xs text-muted-foreground">01.001 a 01.005</span>
+                            Receita de job, pelo serviço
+                            <Selo>Novo</Selo>
+                          </span>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-muted-foreground">— só o total do tipo</span>
                         )}
                       </td>
-                      <td className="px-4 py-2 text-muted-foreground">{NOME_DA_LINHA_DRE[par.linha_dre]}</td>
+                      <td className="px-4 py-2 text-muted-foreground">
+                        {tipoEmQueSoma ? (
+                          <>
+                            <span className="font-mono text-xs">{tipoEmQueSoma.codigo}</span> · {tipoEmQueSoma.nome}
+                          </>
+                        ) : (
+                          NOME_DA_LINHA_DRE[par.linha_dre]
+                        )}
+                      </td>
                       <td className="px-4 py-2 text-xs" title={COMO_CHEGA_DA_PLANILHA[par.como].dica}>
                         {par.como === "direto" ? (
                           <span className="text-muted-foreground">Direto</span>
                         ) : (
-                          <Selo tom={par.como === "outro_tipo" ? "vermelho" : "ambar"}>{COMO_CHEGA_DA_PLANILHA[par.como].nome}</Selo>
+                          <Selo tom={par.como === "outro_tipo" || par.como === "servico" ? "vermelho" : "ambar"}>{COMO_CHEGA_DA_PLANILHA[par.como].nome}</Selo>
                         )}
                       </td>
                     </tr>
