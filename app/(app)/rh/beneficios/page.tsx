@@ -4,7 +4,6 @@ import { requireSession } from "@/lib/auth/session";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import {
-  kpisTenantBeneficios,
   listarColaboradoresComBeneficios,
   listarColaboradoresLightPorTenant,
   listarBeneficiosDoCatalogo,
@@ -92,21 +91,11 @@ export default async function BeneficiosPage({
   const anoFechamento = Number(searchParams.anoFechamento) || hoje.getFullYear();
   const anoRetroativo = Number(searchParams.anoRetroativo) || hoje.getFullYear();
 
-  // Carrega dados específicos de cada tab em paralelo
-  const [kpis, linhas, catalogoCompleto, fechamentos, anosFechamento, pendentes, retroativos, colabsLightRetroativos] =
+  // Carrega dados específicos de cada tab em paralelo.
+  // KPIs são DERIVADOS de `linhas` abaixo — evita chamar fn_beneficios_custo_mensal_tenant
+  // em paralelo com listarColaboradoresComBeneficios (ambas calculam o mesmo por colab).
+  const [linhas, catalogoCompleto, fechamentos, anosFechamento, pendentes, retroativos, colabsLightRetroativos] =
     await Promise.all([
-      tab === "quadro"
-        ? kpisTenantBeneficios({
-            tenantId: session.activeTenant.id,
-            ano,
-            mes,
-          })
-        : Promise.resolve({
-            qtde_vinculos_saude: 0,
-            qtde_vinculos_dental: 0,
-            custo_total_empresa: 0,
-            custo_total_colaboradores: 0,
-          }),
       tab === "quadro"
         ? listarColaboradoresComBeneficios({
             tenantId: session.activeTenant.id,
@@ -157,6 +146,35 @@ export default async function BeneficiosPage({
     qtde_saude: l.planos_ativos.filter((p) => p.tipo === "saude").length,
     qtde_dental: l.planos_ativos.filter((p) => p.tipo === "dental").length,
   }));
+
+  // KPIs derivados de `linhas` — evita chamada paralela à fn_beneficios_custo_mensal_tenant
+  // (que recalcula o mesmo que listarColaboradoresComBeneficios já traz).
+  const kpis =
+    tab === "quadro"
+      ? {
+          qtde_vinculos_saude: linhasComBeneficios.reduce(
+            (n, l) => n + l.planos_ativos.filter((p) => p.tipo === "saude").length,
+            0,
+          ),
+          qtde_vinculos_dental: linhasComBeneficios.reduce(
+            (n, l) => n + l.planos_ativos.filter((p) => p.tipo === "dental").length,
+            0,
+          ),
+          custo_total_empresa: linhasComBeneficios.reduce(
+            (s, l) => s + Number(l.custo_empresa),
+            0,
+          ),
+          custo_total_colaboradores: linhasComBeneficios.reduce(
+            (s, l) => s + Number(l.custo_colaborador),
+            0,
+          ),
+        }
+      : {
+          qtde_vinculos_saude: 0,
+          qtde_vinculos_dental: 0,
+          custo_total_empresa: 0,
+          custo_total_colaboradores: 0,
+        };
 
   return (
     <div className="space-y-6 max-w-[1480px] mx-auto">
