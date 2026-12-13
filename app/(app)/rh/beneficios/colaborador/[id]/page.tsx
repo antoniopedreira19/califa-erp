@@ -7,6 +7,7 @@ import {
   listarDependentesDoColaborador,
   custoMensalDoColaborador,
   listarBeneficiosCompletos,
+  listarRetroativosDoColaborador,
 } from "@/lib/queries/beneficios";
 import { HeaderColaborador } from "./_components/header-colaborador";
 import { TabsNav, type AbaColaborador } from "./_components/tabs-nav";
@@ -14,6 +15,7 @@ import { TabVinculos } from "./_components/tab-vinculos";
 import { TabDependentes } from "./_components/tab-dependentes";
 import { TabDescontos } from "./_components/tab-descontos";
 import { TabBreakdown } from "./_components/tab-breakdown";
+import { TabRetroativosColab } from "./_components/tab-retroativos-colab";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,7 @@ function normalizarTab(valor: string | undefined): AbaColaborador {
   if (valor === "dependentes") return "dependentes";
   if (valor === "descontos") return "descontos";
   if (valor === "breakdown") return "breakdown";
+  if (valor === "retroativos") return "retroativos";
   return "vinculos";
 }
 
@@ -50,13 +53,16 @@ export default async function ColaboradorBeneficiosPage({
   const mes = Number(searchParams.mes) || hoje.getMonth() + 1;
   const tab = normalizarTab(searchParams.tab);
 
-  const [colaborador, vinculos, dependentes, breakdown, catalogo] =
+  const [colaborador, vinculos, dependentes, breakdown, catalogo, retroativos] =
     await Promise.all([
       colaboradorPorId({ tenantId, colaboradorId: params.id }),
       listarVinculosDoColaborador({ tenantId, colaboradorId: params.id }),
       listarDependentesDoColaborador({ tenantId, colaboradorId: params.id }),
       custoMensalDoColaborador({ ano, mes, colaboradorId: params.id }),
       listarBeneficiosCompletos({ tenantId }),
+      tab === "retroativos"
+        ? listarRetroativosDoColaborador({ tenantId, colaboradorId: params.id })
+        : Promise.resolve([]),
     ]);
 
   if (!colaborador) {
@@ -117,6 +123,13 @@ export default async function ColaboradorBeneficiosPage({
 
       {tab === "breakdown" && (
         <TabBreakdown breakdown={breakdown} ano={ano} mes={mes} />
+      )}
+
+      {tab === "retroativos" && (
+        <TabRetroativosColab
+          colaborador={{ id: params.id, nome: colaborador.nome }}
+          retroativos={retroativos}
+        />
       )}
     </div>
   );

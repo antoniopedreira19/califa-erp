@@ -1,12 +1,13 @@
 import Link from "next/link";
 
-export type AbaColaborador = "vinculos" | "dependentes" | "descontos" | "breakdown";
+export type AbaColaborador = "vinculos" | "dependentes" | "descontos" | "breakdown" | "retroativos";
 
 const TABS: { key: AbaColaborador; label: string }[] = [
   { key: "vinculos", label: "Vínculos" },
   { key: "dependentes", label: "Dependentes" },
   { key: "descontos", label: "Descontos" },
   { key: "breakdown", label: "Cálculo do mês" },
+  { key: "retroativos", label: "Retroativos" },
 ];
 
 export function TabsNav({
