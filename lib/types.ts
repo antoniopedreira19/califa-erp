@@ -6955,6 +6955,44 @@ export interface PreviewAplicacao {
   }>;
 }
 
+// ---------- Benefícios: retroativos (spec 2026-12-13-beneficios-retroativos) ----------
+
+/**
+ * Lançamento retroativo de operadora de benefício a descontar do colaborador
+ * numa competência de cobrança específica. Entra em desconto_beneficios da
+ * folha PJ via fn_beneficios_custo_mensal. Granularidade: por vínculo
+ * (colaborador_beneficio), referenciando a competência_origem da cobrança.
+ */
+export interface BeneficioRetroativo {
+  id: string;
+  tenant_id: string;
+  colaborador_id: string;
+  colaborador_beneficio_id: string;
+  competencia_origem_ano: number;
+  competencia_origem_mes: number;
+  competencia_cobranca_ano: number;
+  competencia_cobranca_mes: number;
+  valor: number;
+  motivo: string;
+  cobrado_em_folha_id: string | null;
+  created_at: string;
+  created_by: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export type BeneficioRetroativoStatus = "pendente" | "cobrado";
+
+/** Retroativo com joins resolvidos pra exibição em listas da UI. */
+export interface BeneficioRetroativoRow extends BeneficioRetroativo {
+  colaborador_nome: string;
+  tipo_contratacao: TipoContratacao;
+  beneficio_nome: string;
+  operadora: string;
+  status: BeneficioRetroativoStatus;
+  created_by_nome: string | null;
+}
+
 // ---------- Leitura de NF por IA (spec 2026-10-08-ler-nf-por-ia) ----------
 
 export interface NfExtracaoCache {
