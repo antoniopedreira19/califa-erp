@@ -6,6 +6,7 @@ import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import {
   kpisTenantBeneficios,
   listarColaboradoresComBeneficios,
+  listarColaboradoresLightPorTenant,
   listarBeneficiosDoCatalogo,
   listarBeneficiosCompletos,
   listarFechamentos,
@@ -92,7 +93,7 @@ export default async function BeneficiosPage({
   const anoRetroativo = Number(searchParams.anoRetroativo) || hoje.getFullYear();
 
   // Carrega dados específicos de cada tab em paralelo
-  const [kpis, linhas, catalogoCompleto, fechamentos, anosFechamento, pendentes, retroativos] =
+  const [kpis, linhas, catalogoCompleto, fechamentos, anosFechamento, pendentes, retroativos, colabsLightRetroativos] =
     await Promise.all([
       tab === "quadro"
         ? kpisTenantBeneficios({
@@ -106,7 +107,7 @@ export default async function BeneficiosPage({
             custo_total_empresa: 0,
             custo_total_colaboradores: 0,
           }),
-      tab === "quadro" || tab === "retroativos"
+      tab === "quadro"
         ? listarColaboradoresComBeneficios({
             tenantId: session.activeTenant.id,
             ano,
@@ -137,6 +138,15 @@ export default async function BeneficiosPage({
             ano: anoRetroativo,
           })
         : Promise.resolve([]),
+      tab === "retroativos"
+        ? listarColaboradoresLightPorTenant({
+            tenantId: session.activeTenant.id,
+          })
+        : Promise.resolve([] as Array<{
+            id: string;
+            nome: string;
+            tipo_contratacao: string;
+          }>),
     ]);
 
   const linhasComBeneficios = linhas.filter((l) => l.planos_ativos.length > 0);
@@ -210,7 +220,7 @@ export default async function BeneficiosPage({
           ano={anoRetroativo}
           retroativos={retroativos}
           anosDisponiveis={anosFechamento}
-          colaboradoresPicker={colaboradoresParaPicker.map((c) => ({
+          colaboradoresPicker={colabsLightRetroativos.map((c) => ({
             id: c.id,
             nome: c.nome,
           }))}

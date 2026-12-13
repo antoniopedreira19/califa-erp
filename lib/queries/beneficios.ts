@@ -30,6 +30,31 @@ export interface LinhaColaboradorBeneficios {
 }
 
 /**
+ * Lista enxuta de colaboradores ativos do tenant — só id + nome + tipo.
+ * Usada por pickers (ex: modal de lançar retroativo) que não precisam do
+ * cálculo mensal de benefícios (que é pesado — 200ms+ no tenant real).
+ */
+export async function listarColaboradoresLightPorTenant(args: {
+  tenantId: string;
+}): Promise<Array<{ id: string; nome: string; tipo_contratacao: string }>> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("colaboradores")
+    .select("id, nome, tipo_contratacao")
+    .eq("tenant_id", args.tenantId)
+    .eq("status", "ativo")
+    .order("nome");
+  if (error) {
+    throw new Error(`Erro ao listar colaboradores: ${error.message}`);
+  }
+  return (data ?? []) as Array<{
+    id: string;
+    nome: string;
+    tipo_contratacao: string;
+  }>;
+}
+
+/**
  * KPIs agregados da página /rh/beneficios para uma competência.
  * Chama a RPC fn_beneficios_custo_mensal_tenant que agrega todos os
  * colaboradores ativos do tenant.
