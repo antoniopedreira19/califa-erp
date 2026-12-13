@@ -49,17 +49,28 @@ export async function listarVinculosParaRetroativo(
     colaboradores: { tenant_id: string } | null;
     beneficios: { nome: string; operadora: string } | null;
   }>;
-  return raws
-    .filter((r) => r.colaboradores?.tenant_id === session.activeTenant.id)
-    .map((r) => ({
-      id: r.id,
-      beneficio_nome: r.beneficios?.nome ?? "",
-      operadora: r.beneficios?.operadora ?? "",
-      desconto_titular_em: r.desconto_titular_em,
-      desconto_deps_em: r.desconto_deps_em,
-      data_inicio: r.data_inicio,
-      data_fim: r.data_fim,
-    }));
+  // Se algum vínculo veio de outro tenant, isso é bug de contexto —
+  // melhor estourar do que silenciosamente esconder.
+  const alheios = raws.filter(
+    (r) => r.colaboradores?.tenant_id !== session.activeTenant.id,
+  );
+  if (alheios.length > 0) {
+    console.error(
+      "[retroativos.vinculos] colab de outro tenant",
+      colaboradorId,
+      alheios.length,
+    );
+    return [];
+  }
+  return raws.map((r) => ({
+    id: r.id,
+    beneficio_nome: r.beneficios?.nome ?? "",
+    operadora: r.beneficios?.operadora ?? "",
+    desconto_titular_em: r.desconto_titular_em,
+    desconto_deps_em: r.desconto_deps_em,
+    data_inicio: r.data_inicio,
+    data_fim: r.data_fim,
+  }));
 }
 
 /**
@@ -312,11 +323,24 @@ export async function editarRetroativo(input: {
   if (bloqueio) return bloqueio;
 
   const supabase = createClient();
-  const { data: atual, error: errRead } = await supabase
+  const { data: atualRaw, error: errRead } = await supabase
     .from("beneficio_retroativos")
     .select("*")
     .eq("id", input.id)
     .maybeSingle();
+  const atual = atualRaw as {
+    id: string;
+    tenant_id: string;
+    colaborador_id: string;
+    colaborador_beneficio_id: string;
+    competencia_origem_ano: number;
+    competencia_origem_mes: number;
+    competencia_cobranca_ano: number;
+    competencia_cobranca_mes: number;
+    valor: number;
+    motivo: string;
+    cobrado_em_folha_id: string | null;
+  } | null;
   if (errRead || !atual) {
     return { ok: false, message: "Retroativo não encontrado." };
   }
@@ -432,11 +456,24 @@ export async function excluirRetroativo(input: {
   if (bloqueio) return bloqueio;
 
   const supabase = createClient();
-  const { data: atual, error: errRead } = await supabase
+  const { data: atualRaw, error: errRead } = await supabase
     .from("beneficio_retroativos")
     .select("*")
     .eq("id", input.id)
     .maybeSingle();
+  const atual = atualRaw as {
+    id: string;
+    tenant_id: string;
+    colaborador_id: string;
+    colaborador_beneficio_id: string;
+    competencia_origem_ano: number;
+    competencia_origem_mes: number;
+    competencia_cobranca_ano: number;
+    competencia_cobranca_mes: number;
+    valor: number;
+    motivo: string;
+    cobrado_em_folha_id: string | null;
+  } | null;
   if (errRead || !atual) {
     return { ok: false, message: "Retroativo não encontrado." };
   }

@@ -942,12 +942,12 @@ async function montarRowsRetroativos(
 
 /**
  * Lista retroativos de um tenant, com filtros opcionais por ano da cobrança,
- * operadora (beneficios.operadora), colaborador e status (pendente/cobrado).
+ * colaborador e status (pendente/cobrado). Filtro por operadora pode entrar
+ * no futuro quando a UI expor — hoje seria dead code.
  */
 export async function listarRetroativos(args: {
   tenantId: string;
   ano?: number;
-  operadora?: string;
   colaboradorId?: string;
   status?: "pendente" | "cobrado";
 }): Promise<BeneficioRetroativoRow[]> {
@@ -986,12 +986,7 @@ export async function listarRetroativos(args: {
   if (error) {
     throw new Error(`Erro ao listar retroativos: ${error.message}`);
   }
-  let raws = (data ?? []) as unknown as RetroativoRaw[];
-  if (args.operadora) {
-    raws = raws.filter(
-      (r) => r.colaborador_beneficio?.beneficios?.operadora === args.operadora,
-    );
-  }
+  const raws = (data ?? []) as unknown as RetroativoRaw[];
   return montarRowsRetroativos(raws);
 }
 
@@ -1077,8 +1072,10 @@ export interface BreakdownDescontoBeneficios {
 }
 
 /**
- * Separa o `desconto_beneficios` de uma linha PJ entre mensalidade (vinda de
- * fn_beneficios_custo_mensal sem retros) e retros já cobrados nessa linha.
+ * Separa o `desconto_beneficios` de uma linha PJ entre mensalidade e retros
+ * já cobrados nessa linha. Deriva mensalidade como `total - Σretros` — evita
+ * chamar fn_beneficios_custo_mensal, que é pesada e seria chamada toda vez
+ * que o drawer abre.
  */
 export async function obterBreakdownDescontoBeneficios(args: {
   folhaPagamentoId: string;
@@ -1086,27 +1083,13 @@ export async function obterBreakdownDescontoBeneficios(args: {
   const supabase = createClient();
   const { data: folha, error: errFolha } = await supabase
     .from("folhas_pagamento")
-    .select("colaborador_id, competencia_ano, competencia_mes, desconto_beneficios")
+    .select("desconto_beneficios")
     .eq("id", args.folhaPagamentoId)
     .single();
   if (errFolha || !folha) {
     throw new Error(`Folha não encontrada: ${errFolha?.message ?? ""}`);
   }
-  const { data: linhasFn, error: errFn } = await supabase.rpc(
-    "fn_beneficios_custo_mensal",
-    {
-      p_ano: folha.competencia_ano,
-      p_mes: folha.competencia_mes,
-      p_colaborador_id: folha.colaborador_id,
-    },
-  );
-  if (errFn) {
-    throw new Error(`Erro ao calcular mensalidade: ${errFn.message}`);
-  }
-  const mensalidade = ((linhasFn ?? []) as BeneficioCustoMensalLinha[]).reduce(
-    (acc, l) => acc + Number(l.valor_colaborador_folha_pj_mensalidade ?? 0),
-    0,
-  );
+  const total = Number(folha.desconto_beneficios);
 
   const { data: retros, error: errRetros } = await supabase
     .from("beneficio_retroativos")
@@ -1136,9 +1119,11 @@ export async function obterBreakdownDescontoBeneficios(args: {
     competencia_origem_mes: r.competencia_origem_mes,
     valor: Number(r.valor),
   }));
+  const somaRetros = items.reduce((acc, r) => acc + r.valor, 0);
+  const mensalidade = Math.max(0, total - somaRetros);
   return {
     mensalidade,
     retros: items,
-    total: Number(folha.desconto_beneficios),
+    total,
   };
 }

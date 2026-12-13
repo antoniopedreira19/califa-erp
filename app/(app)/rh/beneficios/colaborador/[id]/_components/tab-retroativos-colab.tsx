@@ -1,5 +1,6 @@
 import { ArrowUpFromLine, Clock } from "lucide-react";
 import type { BeneficioRetroativoRow } from "@/lib/types";
+import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { BotaoLancarRetroativo } from "../../../_components/botao-lancar-retroativo";
 
 const brl = new Intl.NumberFormat("pt-BR", {
@@ -47,8 +48,17 @@ export function TabRetroativosColab(props: {
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-border bg-card shadow-soft overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="rounded-xl border border-border bg-card shadow-soft relative overflow-x-auto">
+          <table className="table-fixed w-full text-sm">
+            <colgroup>
+              <col className="w-[240px]" />
+              <col className="w-[90px]" />
+              <col className="w-[90px]" />
+              <col className="w-[110px]" />
+              <col className="w-[100px]" />
+              <col className="w-[320px]" />
+              <col className="w-[110px]" />
+            </colgroup>
             <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Vínculo</th>
@@ -67,12 +77,14 @@ export function TabRetroativosColab(props: {
                   className="border-t border-border hover:bg-muted/30"
                 >
                   <td className="px-4 py-3">
-                    {r.operadora}
-                    {r.beneficio_nome && r.beneficio_nome !== r.operadora && (
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        · {r.beneficio_nome}
-                      </span>
-                    )}
+                    <TruncateTooltip
+                      text={
+                        r.beneficio_nome && r.beneficio_nome !== r.operadora
+                          ? `${r.operadora} · ${r.beneficio_nome}`
+                          : r.operadora
+                      }
+                      linhas={2}
+                    />
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {labelCompetencia(r.competencia_origem_ano, r.competencia_origem_mes)}
@@ -95,8 +107,8 @@ export function TabRetroativosColab(props: {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground max-w-xs truncate" title={r.motivo}>
-                    {r.motivo}
+                  <td className="px-4 py-3 text-xs text-muted-foreground">
+                    <TruncateTooltip text={r.motivo} linhas={2} />
                   </td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">
                     {formatarData(r.created_at)}

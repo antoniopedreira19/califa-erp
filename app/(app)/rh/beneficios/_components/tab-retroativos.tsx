@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpFromLine, Clock } from "lucide-react";
 import type { BeneficioRetroativoRow } from "@/lib/types";
+import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { BotaoLancarRetroativo } from "./botao-lancar-retroativo";
 
 const brl = new Intl.NumberFormat("pt-BR", {
@@ -56,8 +57,18 @@ export function TabRetroativos(props: {
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-border bg-card shadow-soft overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="rounded-xl border border-border bg-card shadow-soft relative overflow-x-auto">
+          <table className="table-fixed w-full text-sm">
+            <colgroup>
+              <col className="w-[260px]" />
+              <col className="w-[220px]" />
+              <col className="w-[80px]" />
+              <col className="w-[90px]" />
+              <col className="w-[110px]" />
+              <col className="w-[100px]" />
+              <col className="w-[110px]" />
+              <col className="w-[160px]" />
+            </colgroup>
             <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Colaborador</th>
@@ -80,16 +91,20 @@ export function TabRetroativos(props: {
                     <Link
                       href={`/rh/beneficios/colaborador/${r.colaborador_id}?tab=retroativos`}
                       prefetch={false}
-                      className="font-medium text-foreground hover:text-california-red"
+                      className="block font-medium text-foreground hover:text-california-red"
                     >
-                      {r.colaborador_nome}
+                      <TruncateTooltip text={r.colaborador_nome} linhas={2} />
                     </Link>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {r.operadora}
-                    {r.beneficio_nome && r.beneficio_nome !== r.operadora && (
-                      <span className="ml-1 text-xs">· {r.beneficio_nome}</span>
-                    )}
+                    <TruncateTooltip
+                      text={
+                        r.beneficio_nome && r.beneficio_nome !== r.operadora
+                          ? `${r.operadora} · ${r.beneficio_nome}`
+                          : r.operadora
+                      }
+                      linhas={2}
+                    />
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {labelCompetencia(r.competencia_origem_ano, r.competencia_origem_mes)}
