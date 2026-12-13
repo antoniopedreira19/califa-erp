@@ -46,6 +46,7 @@ Termos usados neste documento e no código. Se você vir uma variação, prefira
 | **Fechamento de benefícios** | Snapshot mensal do catálogo de benefícios aplicado nas folhas PJ. | tabela `beneficio_fechamento_mensal` | — |
 | **Camada 1** | Cadastro vivo do colaborador (salário vigente, alocação vigente). | tabelas `colaboradores_salarios`, `colaboradores_alocacoes` | — |
 | **Camada 2** | Snapshot congelado da folha. Não propaga alteração para Camada 1 depois de aprovada. | `folhas_pagamento`, `folhas_pagamento_alocacoes` | — |
+| **Retroativo de benefício** | Cobrança retroativa de operadora (ex.: dep incluído em ago/26 só repercutido em dez/26). Lançado pelo RH; entra em `desconto_beneficios` da folha PJ da `competencia_cobranca`. | `beneficio_retroativos` (spec 2026-12-13) | — |
 
 ---
 
@@ -427,6 +428,7 @@ lib/
 | 2026-12-03 | `ressincronizar_salarios_pj` recalcula desconto de benefícios por linha rascunho via `fn_beneficios_custo_mensal` (vínculos vigentes do colaborador) | migration `20261203990001` |
 | 2026-12-03 | `ressincronizar_salarios_pj` cancela linhas rascunho de colab rescindido (`data_encerramento <= último_dia`) e devolve `sem_rascunho=true` quando não há mais o que atualizar | migration `20261203995001` |
 | 2026-12-03 | **FIM das avulsas automáticas de operadora no envio da folha PJ.** `enviarFolhaPJ` não cria mais avulsas SulAmérica/Bradesco. Financeiro cria manualmente quando fatura real chegar. As 2 avulsas pendentes de Nov/26 foram deletadas direto no banco | — |
+| 2026-12-13 | **Retroativos de benefício** — tabela `beneficio_retroativos` + aba `/rh/beneficios → Retroativos` + seção na página do colaborador. `fn_beneficios_custo_mensal` devolve 3 colunas (`_mensalidade`, `_retro`, `_total`); `aplicar_fechamento_beneficios` e `ressincronizar_salarios_pj` marcam `cobrado_em_folha_id` ao aplicar, desmarcam ao cancelar por rescisão. Trigger `trg_retroativo_bloqueia_edit_se_folha_consolidada` protege retros cobrados em folha enviada+. Spec: [docs/superpowers/specs/2026-12-13-beneficios-retroativos-design.md](../../superpowers/specs/2026-12-13-beneficios-retroativos-design.md). Migrations `20261213100001..100004` | — |
 
 ---
 

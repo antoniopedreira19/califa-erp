@@ -639,3 +639,27 @@ Mudanças que aconteceram depois da entrega original da Fase 3 em 2026-10-14. A 
 - **2026-12-03** — **Aviso explícito de folha fechada.** Se a competência não tem NENHUMA linha PJ rascunho, a RPC curto-circuita e retorna `sem_rascunho: true`. Dialog do botão mostra "0 folhas atualizadas, todas estão enviadas" em vez de "nenhuma precisou de ajuste". Diferencia intencionalmente "rodou e tudo já estava igual" de "não tinha o que atualizar porque a folha está fechada".
 
 - **2026-12-03 — FIM DAS AVULSAS AUTOMÁTICAS DE OPERADORA.** O `enviarFolhaPJ` NÃO cria mais avulsas de SulAmérica/Bradesco automaticamente no envio da folha. A RPC `gerar_avulsas_fechamento_beneficios` continua existindo (deprecated) mas não é chamada em nenhum caminho de código. **Quando a fatura real da operadora chegar, o Financeiro cria a avulsa manualmente** em `/financeiro/contas-a-pagar/avulsa` com o valor real da fatura. Motivo da mudança: as avulsas automáticas saíam com valor do snapshot congelado; quando o catálogo mudava entre fechamento e envio, divergiam da fatura real. Agora o problema não existe porque não há automação. As 2 avulsas automáticas pendentes em Nov/26 foram deletadas diretamente no banco antes da mudança entrar em produção (não tinham lançamento/remessa ligada). Isso também afeta a tab `/rh/beneficios → Fechamentos` — ela continua mostrando snapshots históricos, mas nenhuma avulsa recente vai estar ligada.
+
+## 15. Retroativos de benefício (spec 2026-12-13)
+
+Caminho pra RH registrar cobranças retroativas da operadora (ex.: dependente incluído em ago/26, só repercutido pela Bradesco em dez/26) sem perder rastreabilidade, split por vínculo e tratamento correto na DRE.
+
+**Modelagem:** tabela nova `beneficio_retroativos` com `colaborador_beneficio_id`, `competencia_origem_(ano,mes)`, `competencia_cobranca_(ano,mes)`, `valor`, `motivo`, `cobrado_em_folha_id`. RLS admin+rh+financeiro (espelha `folhas_pagamento_ajustes`). Trigger `trg_retroativo_bloqueia_edit_se_folha_consolidada` protege retros cobrados em folha ≠ rascunho/pendente_correcao.
+
+**Integração com a folha:** `fn_beneficios_custo_mensal` ganhou 3 colunas separadas:
+- `valor_colaborador_folha_pj_mensalidade` — só mensalidade do mês (foto limpa do que entra no snapshot).
+- `valor_colaborador_folha_pj_retro` — soma de retros pendentes dessa competência_cobranca.
+- `valor_colaborador_folha_pj_total` — mensalidade + retro. É o que vai pro `folhas_pagamento.desconto_beneficios`.
+
+`aplicar_fechamento_beneficios` e `ressincronizar_salarios_pj` consomem `_total`, gravam `desconto_beneficios` e marcam `beneficio_retroativos.cobrado_em_folha_id` nos retros aplicados (split-aware: só retros em vínculos com algum eixo `pj`). Snapshot `beneficio_fechamento_linha` continua **só com mensalidade** — invariante "foto da operadora" preservado.
+
+**Reversão por rescisão:** quando `ressincronizar_salarios_pj` cancela uma linha por rescisão (`status='cancelada_rescisao'`), ela desmarca `cobrado_em_folha_id` dos retros apontando pra essa linha. Retro volta a "pendente" e pode ser casado com outra folha depois.
+
+**Fluxo lado-Financeiro:** o retro **não** gera avulsa adicional — ele já entra no valor-cheio da fatura que o Financeiro lança manualmente quando a cobrança chega (padrão desde 2026-12-03). O desconto do colaborador que entra em `desconto_beneficios` cai como repasse em Pessoal via `vw_dre_despesa_pessoal_ajustada_mensal` ([ADR 174](../../decisions/174-beneficios-integracao-folha-e-dre.md)), sem alteração na view.
+
+**UI:**
+- `/rh/beneficios → Retroativos` (aba nova): lista + filtro por ano + botão "Lançar retroativo".
+- `/rh/beneficios/colaborador/[id] → Retroativos`: histórico focal + botão pré-preenchido.
+- Drawer da linha de folha PJ: quando há retro cobrado, renderiza "Benefícios (mensalidade)" + uma linha por retro ("Retro Bradesco Dental · ref. ago/26").
+
+**Spec:** `docs/superpowers/specs/2026-12-13-beneficios-retroativos-design.md`. Migrations: `20261213100001..100004`.

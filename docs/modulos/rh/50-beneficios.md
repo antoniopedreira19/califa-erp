@@ -36,6 +36,7 @@ Fase 1 **não** gera folha de benefícios, **não** emite relatório comparativo
 
 - **Fechamento mensal / snapshot** da competência → Fase 2.
 - **Relatório comparativo** com a fatura real da SulAmérica/Bradesco → Fase 2.
+- **Retroativos de operadora** (ex: cobrança de dependente incluído em competência passada) → entregue em 2026-12-13 via tabela `beneficio_retroativos` + aba `/rh/beneficios → Retroativos`. Ver [54-beneficios-integracao-folha.md §15](54-beneficios-integracao-folha.md#15-retroativos-de-benefício-spec-2026-12-13).
 - **Integração com folha de pagamento** (gerar linhas de desconto na folha CLT/PJ) → Fase 3.
 - **Beneficiários externos** (pessoas na apólice da California que não são colaboradores, como Simone Reesink Gomes). **Decidido 2026-10-05**: fora do modelo. Continuam tratados por fora, como hoje.
 - **Sócios** (pela mesma razão da Fase 1 de Férias — sócio não entra em folha). O catálogo de sócios da SulAmérica continua extra-sistema.
