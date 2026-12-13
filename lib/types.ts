@@ -6810,8 +6810,14 @@ export interface BeneficioCustoMensalLinha {
   desconto_titular_em: FolhaDescontoLado;
   /** Em qual folha os dependentes descontam. */
   desconto_deps_em: FolhaDescontoLado;
-  /** Parte que de fato desconta na folha PJ do sistema. */
+  /** Parte que de fato desconta na folha PJ do sistema. COMPAT: igual a `_mensalidade`. */
   valor_colaborador_folha_pj: number;
+  /** Só a mensalidade do mês (sem retroativos). Spec retroativos. */
+  valor_colaborador_folha_pj_mensalidade: number;
+  /** Soma de retros pendentes que caem nesta competência de cobrança. */
+  valor_colaborador_folha_pj_retro: number;
+  /** Mensalidade + retro — o que de fato desce no `desconto_beneficios` da folha PJ. */
+  valor_colaborador_folha_pj_total: number;
 }
 
 /** Enum binario do lado do desconto por parte (titular vs deps). */
