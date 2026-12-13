@@ -34,7 +34,28 @@ import {
 import type { Empresa, FolhaPagamentoAjusteTipo } from "@/lib/types";
 import { folhaLinhaStatusLabel } from "@/lib/types";
 import { editarLinhaFolhaRh, enviarLinhaFolha } from "../actions";
+import { obterBreakdownDescontoBeneficiosAction } from "@/lib/actions/beneficios/retroativos";
 import type { FolhaLinha } from "./folha-competencia-view";
+
+const NOMES_MES_CURTO = [
+  "jan", "fev", "mar", "abr", "mai", "jun",
+  "jul", "ago", "set", "out", "nov", "dez",
+];
+
+type RetroBreakdownItem = {
+  retroativo_id: string;
+  beneficio_nome: string;
+  operadora: string;
+  competencia_origem_ano: number;
+  competencia_origem_mes: number;
+  valor: number;
+};
+
+type BreakdownBeneficios = {
+  mensalidade: number;
+  total: number;
+  retros: RetroBreakdownItem[];
+};
 
 type LinhaEdit = {
   key: string;
@@ -660,6 +681,27 @@ function CalculoBreakdown({
   const mostraBlocoContabil = linha.origem === "california";
 
   const desconto = Number(linha.desconto_beneficios);
+
+  // Carrega breakdown mensalidade+retros só se há desconto_beneficios > 0.
+  const [breakdown, setBreakdown] = React.useState<BreakdownBeneficios | null>(null);
+  React.useEffect(() => {
+    if (desconto <= 0 || !mostraBlocoContabil) {
+      setBreakdown(null);
+      return;
+    }
+    let cancelado = false;
+    obterBreakdownDescontoBeneficiosAction(linha.id).then((res) => {
+      if (cancelado) return;
+      if (res.ok) {
+        setBreakdown({ mensalidade: res.mensalidade, total: res.total, retros: res.retros });
+      }
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [linha.id, desconto, mostraBlocoContabil]);
+
+  const temRetros = (breakdown?.retros?.length ?? 0) > 0;
   const diasFerias = linha.dias_ferias_mes;
   const diasTrabalhados = linha.dias_trabalhados_mes;
   const contratual = linha.salario_contratual;
@@ -749,12 +791,29 @@ function CalculoBreakdown({
             valor={brutoMes}
             sutil
           />
-          {temDesconto && (
+          {temDesconto && !temRetros && (
             <LinhaCalculo
               label="Benefícios (operadora)"
               valor={-desconto}
               cor="vermelho"
             />
+          )}
+          {temDesconto && temRetros && breakdown && (
+            <>
+              <LinhaCalculo
+                label="Benefícios (mensalidade)"
+                valor={-breakdown.mensalidade}
+                cor="vermelho"
+              />
+              {breakdown.retros.map((r) => (
+                <LinhaCalculo
+                  key={r.retroativo_id}
+                  label={`Retro ${r.operadora}${r.beneficio_nome && r.beneficio_nome !== r.operadora ? ` · ${r.beneficio_nome}` : ""} · ref. ${NOMES_MES_CURTO[r.competencia_origem_mes - 1]}/${String(r.competencia_origem_ano).slice(-2)}`}
+                  valor={-r.valor}
+                  cor="vermelho"
+                />
+              ))}
+            </>
           )}
         </div>
       )}

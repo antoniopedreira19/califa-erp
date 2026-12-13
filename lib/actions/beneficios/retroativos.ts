@@ -76,6 +76,33 @@ export async function listarCompetenciasParaRetroativo(
   });
 }
 
+/**
+ * Breakdown de desconto_beneficios de uma linha PJ pra exibir no drawer:
+ * separa mensalidade de retros com ref. origem. Wrapper da query homônima
+ * pra poder ser chamado do client component.
+ */
+export async function obterBreakdownDescontoBeneficiosAction(
+  folhaPagamentoId: string,
+): Promise<
+  | { ok: true; mensalidade: number; total: number; retros: Array<{ retroativo_id: string; beneficio_nome: string; operadora: string; competencia_origem_ano: number; competencia_origem_mes: number; valor: number }> }
+  | { ok: false; message: string }
+> {
+  await requireSession();
+  try {
+    const { obterBreakdownDescontoBeneficios } = await import("@/lib/queries/beneficios");
+    const data = await obterBreakdownDescontoBeneficios({ folhaPagamentoId });
+    return {
+      ok: true,
+      mensalidade: data.mensalidade,
+      total: data.total,
+      retros: data.retros,
+    };
+  } catch (err) {
+    console.error("[retroativos.breakdown]", err);
+    return { ok: false, message: "Erro ao carregar breakdown." };
+  }
+}
+
 type LancarResult =
   | { ok: true; id: string }
   | { ok: false; message: string };
