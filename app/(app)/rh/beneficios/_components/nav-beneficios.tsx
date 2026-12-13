@@ -4,6 +4,7 @@ export type TabBeneficios =
   | "quadro"
   | "catalogo"
   | "fechamentos"
+  | "retroativos"
   | "solicitacoes"
   | "socios";
 
@@ -51,6 +52,7 @@ export function NavBeneficios({
     { key: "quadro", label: "Quadro", href: hrefTab("quadro") },
     { key: "catalogo", label: "Catálogo", href: hrefTab("catalogo") },
     { key: "fechamentos", label: "Fechamentos", href: hrefTab("fechamentos") },
+    { key: "retroativos", label: "Retroativos", href: hrefTab("retroativos") },
     ...(podeVerSocios
       ? [
           {

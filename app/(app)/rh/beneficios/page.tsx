@@ -10,6 +10,7 @@ import {
   listarBeneficiosCompletos,
   listarFechamentos,
   listarAnosComFechamento,
+  listarRetroativos,
 } from "@/lib/queries/beneficios";
 import { contarPendentes } from "@/lib/queries/solicitacao-beneficio";
 import type { BeneficioModoCusteio } from "@/lib/types";
@@ -18,17 +19,19 @@ import { FiltrosQuadro } from "./_components/filtros-quadro";
 import { TabelaColaboradores } from "./_components/tabela-colaboradores";
 import { TabCatalogo } from "./_components/tab-catalogo";
 import { TabFechamentos } from "./_components/tab-fechamentos";
+import { TabRetroativos } from "./_components/tab-retroativos";
 import { BotaoAdicionarBeneficiario } from "./_components/botao-adicionar-beneficiario";
 import { BotaoExportarXlsxQuadro } from "./_components/botao-exportar-xlsx-quadro";
 import { NavBeneficios } from "./_components/nav-beneficios";
 
 export const dynamic = "force-dynamic";
 
-type Tab = "quadro" | "catalogo" | "fechamentos" | "solicitacoes";
+type Tab = "quadro" | "catalogo" | "fechamentos" | "retroativos" | "solicitacoes";
 
 function normalizarTab(valor: string | undefined): Tab {
   if (valor === "catalogo") return "catalogo";
   if (valor === "fechamentos") return "fechamentos";
+  if (valor === "retroativos") return "retroativos";
   if (valor === "solicitacoes") return "solicitacoes";
   return "quadro";
 }
@@ -57,6 +60,7 @@ export default async function BeneficiosPage({
     beneficioId?: string;
     modoCusteio?: string;
     anoFechamento?: string;
+    anoRetroativo?: string;
   };
 }) {
   const session = await requireSession();
@@ -85,9 +89,10 @@ export default async function BeneficiosPage({
   });
 
   const anoFechamento = Number(searchParams.anoFechamento) || hoje.getFullYear();
+  const anoRetroativo = Number(searchParams.anoRetroativo) || hoje.getFullYear();
 
   // Carrega dados específicos de cada tab em paralelo
-  const [kpis, linhas, catalogoCompleto, fechamentos, anosFechamento, pendentes] =
+  const [kpis, linhas, catalogoCompleto, fechamentos, anosFechamento, pendentes, retroativos] =
     await Promise.all([
       tab === "quadro"
         ? kpisTenantBeneficios({
@@ -101,7 +106,7 @@ export default async function BeneficiosPage({
             custo_total_empresa: 0,
             custo_total_colaboradores: 0,
           }),
-      tab === "quadro"
+      tab === "quadro" || tab === "retroativos"
         ? listarColaboradoresComBeneficios({
             tenantId: session.activeTenant.id,
             ano,
@@ -126,6 +131,12 @@ export default async function BeneficiosPage({
       podeVerSolicitacoes
         ? contarPendentes(session.activeTenant.id)
         : Promise.resolve(0),
+      tab === "retroativos"
+        ? listarRetroativos({
+            tenantId: session.activeTenant.id,
+            ano: anoRetroativo,
+          })
+        : Promise.resolve([]),
     ]);
 
   const linhasComBeneficios = linhas.filter((l) => l.planos_ativos.length > 0);
@@ -191,6 +202,18 @@ export default async function BeneficiosPage({
           ano={anoFechamento}
           fechamentos={fechamentos}
           anosDisponiveis={anosFechamento}
+        />
+      )}
+
+      {tab === "retroativos" && (
+        <TabRetroativos
+          ano={anoRetroativo}
+          retroativos={retroativos}
+          anosDisponiveis={anosFechamento}
+          colaboradoresPicker={colaboradoresParaPicker.map((c) => ({
+            id: c.id,
+            nome: c.nome,
+          }))}
         />
       )}
 

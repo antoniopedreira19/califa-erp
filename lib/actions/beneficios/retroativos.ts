@@ -4,6 +4,77 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { createClient } from "@/lib/supabase/server";
+import { listarCompetenciasComLinhaPjEditavel } from "@/lib/queries/beneficios";
+
+export type VinculoParaRetroativo = {
+  id: string;
+  beneficio_nome: string;
+  operadora: string;
+  desconto_titular_em: "pj" | "clt";
+  desconto_deps_em: "pj" | "clt";
+  data_inicio: string;
+  data_fim: string | null;
+};
+
+/**
+ * Lista vínculos (ativos + encerrados) de um colaborador pro select do modal
+ * de retroativo. Inclui encerrados porque retro de vínculo passado é válido.
+ */
+export async function listarVinculosParaRetroativo(
+  colaboradorId: string,
+): Promise<VinculoParaRetroativo[]> {
+  const session = await requireSession();
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("colaborador_beneficio")
+    .select(
+      `id, data_inicio, data_fim,
+       desconto_titular_em, desconto_deps_em,
+       colaboradores!inner(tenant_id),
+       beneficios!inner(nome, operadora)`,
+    )
+    .eq("colaborador_id", colaboradorId)
+    .order("data_fim", { ascending: false, nullsFirst: true })
+    .order("data_inicio", { ascending: false });
+  if (error) {
+    console.error("[retroativos.vinculos]", error);
+    return [];
+  }
+  const raws = (data ?? []) as unknown as Array<{
+    id: string;
+    data_inicio: string;
+    data_fim: string | null;
+    desconto_titular_em: "pj" | "clt";
+    desconto_deps_em: "pj" | "clt";
+    colaboradores: { tenant_id: string } | null;
+    beneficios: { nome: string; operadora: string } | null;
+  }>;
+  return raws
+    .filter((r) => r.colaboradores?.tenant_id === session.activeTenant.id)
+    .map((r) => ({
+      id: r.id,
+      beneficio_nome: r.beneficios?.nome ?? "",
+      operadora: r.beneficios?.operadora ?? "",
+      desconto_titular_em: r.desconto_titular_em,
+      desconto_deps_em: r.desconto_deps_em,
+      data_inicio: r.data_inicio,
+      data_fim: r.data_fim,
+    }));
+}
+
+/**
+ * Lista competências com folha PJ aberta (rascunho ou pendente_correcao) de
+ * um colaborador — alimenta o select de cobrança no modal de retroativo.
+ */
+export async function listarCompetenciasParaRetroativo(
+  colaboradorId: string,
+): Promise<Array<{ ano: number; mes: number }>> {
+  const session = await requireSession();
+  return listarCompetenciasComLinhaPjEditavel({
+    tenantId: session.activeTenant.id,
+    colaboradorId,
+  });
+}
 
 type LancarResult =
   | { ok: true; id: string }
