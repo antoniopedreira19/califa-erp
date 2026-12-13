@@ -9837,6 +9837,17 @@ Entrou `plano_depara_planilha`: cada par Grupo + Cod do histórico da planilha a
 - **`sem_destino`** tem `subtipo_novo_id` nulo e a linha da DRE na própria linha do de-para. O custo tributário sem imposto identificado fica em Impostos sobre o faturamento, como na DRE de hoje.
 - Nenhum relatório mudou.
 
+## ⚠️ Nota de 2026-12-12 — Plano novo, revisão 2: o tipo é a linha da DRE (decisão 304)
+
+O plano novo foi recodificado para seguir a DRE gerencial do documento do plano de contas: 13 tipos (um por linha da DRE) e 98 subtipos. O SG&A é só o total dos tipos 05, 06 e 07. O plano atual não foi tocado.
+
+- **Os códigos do plano novo mudaram todos**, menos os de Despesa com pessoal. O código de 08/12 fica em `plano_novo_subtipos.codigo_anterior`, e a aba Novo mostra "antes NN.NNN". Nada fora da tela de cadastro lia esses códigos.
+- **`plano_depara_planilha.tipo_novo_id`** diz em que tipo o par soma, mesmo sem subtipo. A soma da entrega 3 deve agrupar por ele, e não pela `linha_dre` (os três tipos abaixo da DRE têm a mesma linha).
+- **`como = 'servico'`** (REC · Job): `subtipo_novo_id` é nulo e o subtipo sai do serviço do job da linha (`historico_jobs.servico_id`): Ativação, Mídia, Fee ou Always On. Linha sem job ou job sem serviço fica só no total do Faturamento.
+- **`como = 'sem_destino'`** aparece na tela como "Só o total". O custo tributário do histórico fica todo no tipo 02; o tipo 10 (IR e CSLL) fica vazio no histórico.
+- Os tipos 03 (Benefícios fiscais) e 08 (Depreciação e amortização) não recebem lançamento por enquanto.
+- Nenhum relatório mudou.
+
 ## ⚠️ Nota de 2026-12-09 — Paginação na aba Títulos a Pagar
 
 Com 700+ títulos a lista virava rolagem infinita. A aba **Títulos a Pagar** ganhou paginação embaixo da tabela (`paginacao-da-lista.tsx`): "Mostrando 1–50 de 726 títulos", o seletor **Por página** (25, 50, 75, 100; padrão 50) e Anterior / números / Próxima, no visual da paginação de Fornecedores.
