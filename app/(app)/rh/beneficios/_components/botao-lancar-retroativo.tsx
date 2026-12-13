@@ -74,7 +74,7 @@ export function BotaoLancarRetroativo(props: {
       </button>
 
       <Dialog open={aberto} onOpenChange={setAberto}>
-        <DialogContent className="max-w-xl p-0 gap-0 overflow-hidden">
+        <DialogContent className="max-w-3xl p-0 gap-0 overflow-hidden">
           <FluxoLancar
             colaboradores={props.colaboradores}
             onFechar={() => setAberto(false)}
@@ -144,7 +144,7 @@ function PassoEscolherColab(props: {
         </DialogDescription>
       </DialogHeader>
 
-      <div className="p-6 space-y-3">
+      <div className="p-6 space-y-3 max-w-xl mx-auto w-full">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
@@ -313,7 +313,7 @@ function PassoDetalhes(props: {
         </div>
       </DialogHeader>
 
-      <div className="p-6 space-y-5">
+      <div className="p-6">
         {carregandoVinculos ? (
           <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -328,138 +328,138 @@ function PassoDetalhes(props: {
             </div>
           </div>
         ) : (
-          <>
-            {/* Vínculo */}
-            <Campo label="Vínculo de benefício">
-              <Select value={vinculoId} onValueChange={setVinculoId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o vínculo" />
-                </SelectTrigger>
-                <SelectContent>
-                  {vinculos.map((v) => (
-                    <SelectItem key={v.id} value={v.id}>
-                      {v.operadora}
-                      {v.beneficio_nome !== v.operadora ? ` · ${v.beneficio_nome}` : ""}
-                      {v.data_fim ? ` (encerrado em ${v.data_fim})` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Campo>
-
-            {/* Mês/ano origem */}
-            <Campo label="Referente a qual mês?" descricao="A competência que a operadora está cobrando agora.">
-              <div className="grid grid-cols-2 gap-3">
-                <Select value={String(origemMes)} onValueChange={(v) => setOrigemMes(Number(v))}>
+          <div className="grid grid-cols-5 gap-6">
+            {/* ---- Form à esquerda (3/5) ---- */}
+            <div className="col-span-3 space-y-4">
+              <Campo label="Vínculo de benefício">
+                <Select value={vinculoId} onValueChange={setVinculoId}>
                   <SelectTrigger>
-                    <SelectValue />
+                    <SelectValue placeholder="Selecione o vínculo" />
                   </SelectTrigger>
                   <SelectContent>
-                    {NOMES_MES.map((n, i) => (
-                      <SelectItem key={i + 1} value={String(i + 1)}>
-                        {n}
+                    {vinculos.map((v) => (
+                      <SelectItem key={v.id} value={v.id}>
+                        {v.operadora}
+                        {v.beneficio_nome !== v.operadora ? ` · ${v.beneficio_nome}` : ""}
+                        {v.data_fim ? ` (encerrado em ${v.data_fim})` : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Select value={String(origemAno)} onValueChange={(v) => setOrigemAno(Number(v))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {anosOrigemOpcoes.map((a) => (
-                      <SelectItem key={a} value={String(a)}>
-                        {a}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </Campo>
+              </Campo>
 
-            {/* Competência de cobrança */}
-            <Campo
-              label="Onde descontar?"
-              descricao="Folha PJ aberta onde o retro vai aparecer."
-            >
-              {semFolhaAberta ? (
-                <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                  <div>
-                    Nenhuma folha PJ aberta pra este colaborador. Abra a folha
-                    da competência desejada em <strong>/rh/folhas</strong> e
-                    volte.
-                  </div>
+              <Campo
+                label="Referente a qual mês?"
+                descricao="Competência que a operadora cobra agora."
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  <Select value={String(origemMes)} onValueChange={(v) => setOrigemMes(Number(v))}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {NOMES_MES.map((n, i) => (
+                        <SelectItem key={i + 1} value={String(i + 1)}>
+                          {n}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={String(origemAno)} onValueChange={(v) => setOrigemAno(Number(v))}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {anosOrigemOpcoes.map((a) => (
+                        <SelectItem key={a} value={String(a)}>
+                          {a}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              ) : (
-                <Select value={cobrancaIdx} onValueChange={setCobrancaIdx}>
-                  <SelectTrigger disabled={carregandoComps}>
-                    <SelectValue
-                      placeholder={
-                        carregandoComps ? "Carregando..." : "Selecione a folha"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {competenciasAbertas.map((c, i) => (
-                      <SelectItem key={`${c.ano}-${c.mes}`} value={String(i)}>
-                        {labelComp(c)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </Campo>
+              </Campo>
 
-            {/* Valor */}
-            <Campo label="Valor do retroativo">
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
-                  R$
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={valor}
-                  onChange={(e) =>
-                    setValor(e.target.value.replace(/[^\d.,]/g, ""))
-                  }
-                  placeholder="0,00"
-                  className="w-full rounded-md border border-border bg-background pl-9 pr-3 py-2 text-sm font-mono text-right"
+              <Campo
+                label="Onde descontar?"
+                descricao="Folha PJ aberta."
+              >
+                {semFolhaAberta ? (
+                  <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <div>
+                      Nenhuma folha PJ aberta. Abra a folha em{" "}
+                      <strong>/rh/folhas</strong> e volte.
+                    </div>
+                  </div>
+                ) : (
+                  <Select value={cobrancaIdx} onValueChange={setCobrancaIdx}>
+                    <SelectTrigger disabled={carregandoComps}>
+                      <SelectValue
+                        placeholder={carregandoComps ? "Carregando..." : "Selecione a folha"}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {competenciasAbertas.map((c, i) => (
+                        <SelectItem key={`${c.ano}-${c.mes}`} value={String(i)}>
+                          {labelComp(c)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Campo>
+
+              <Campo label="Valor do retroativo">
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
+                    R$
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={valor}
+                    onChange={(e) =>
+                      setValor(e.target.value.replace(/[^\d.,]/g, ""))
+                    }
+                    placeholder="0,00"
+                    className="w-full rounded-md border border-border bg-background pl-9 pr-3 py-2 text-sm font-mono text-right"
+                  />
+                </div>
+              </Campo>
+
+              <Campo label="Motivo">
+                <textarea
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  rows={3}
+                  placeholder="Ex: Inclusão retroativa de dependente ref. ago/26"
+                  className="w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+              </Campo>
+
+              {erro && (
+                <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                  <div>{erro}</div>
+                </div>
+              )}
+            </div>
+
+            {/* ---- Resumo sticky à direita (2/5) ---- */}
+            <div className="col-span-2">
+              <div className="sticky top-0">
+                <PreviewResumo
+                  colaboradorNome={props.colaborador.nome}
+                  operadora={vinculoSelecionado?.operadora ?? null}
+                  origem={{ ano: origemAno, mes: origemMes }}
+                  cobranca={cobrancaSelecionada ?? null}
+                  valor={valorNum}
+                  vinculo100CLT={vinculo100CLT}
                 />
               </div>
-            </Campo>
-
-            {/* Motivo */}
-            <Campo label="Motivo">
-              <textarea
-                value={motivo}
-                onChange={(e) => setMotivo(e.target.value)}
-                rows={2}
-                placeholder="Ex: Inclusão retroativa de dependente ref. ago/26"
-                className="w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm"
-              />
-            </Campo>
-
-            {/* Preview destacado */}
-            {valorNum > 0 && vinculoSelecionado && cobrancaSelecionada && (
-              <PreviewResumo
-                colaboradorNome={props.colaborador.nome}
-                operadora={vinculoSelecionado.operadora}
-                origem={{ ano: origemAno, mes: origemMes }}
-                cobranca={cobrancaSelecionada}
-                valor={valorNum}
-                vinculo100CLT={vinculo100CLT}
-              />
-            )}
-
-            {erro && (
-              <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                <div>{erro}</div>
-              </div>
-            )}
-          </>
+            </div>
+          </div>
         )}
       </div>
 
@@ -513,51 +513,88 @@ function Campo(props: {
 
 function PreviewResumo(props: {
   colaboradorNome: string;
-  operadora: string;
+  operadora: string | null;
   origem: CompetenciaAberta;
-  cobranca: CompetenciaAberta;
+  cobranca: CompetenciaAberta | null;
   valor: number;
   vinculo100CLT: boolean;
 }) {
+  const vazio = !props.operadora || !props.cobranca || props.valor <= 0;
+
   return (
-    <div className="rounded-xl border border-california-red/20 bg-california-red/5 p-4 space-y-3">
+    <div className="rounded-xl border border-california-red/20 bg-california-red/5 p-5 space-y-4">
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-california-red">
         <Receipt className="h-3.5 w-3.5" />
         Resumo
       </div>
 
-      <div className="grid grid-cols-[auto_1fr_auto_1fr] items-center gap-x-2 gap-y-1.5 text-sm">
-        <span className="text-xs text-muted-foreground">ref</span>
-        <span className="font-medium">{labelComp(props.origem)}</span>
-        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="font-medium">
-          cobra em{" "}
-          <span className="text-california-red">{labelComp(props.cobranca)}</span>
-        </span>
+      <div className="space-y-3 text-sm">
+        <div>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-0.5">
+            Colaborador
+          </div>
+          <div className="font-medium text-foreground truncate" title={props.colaboradorNome}>
+            {props.colaboradorNome}
+          </div>
+        </div>
+
+        <div>
+          <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-0.5">
+            Vínculo
+          </div>
+          <div className="font-medium text-foreground truncate">
+            {props.operadora ?? <Pendente>escolha o vínculo</Pendente>}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <div>
+            <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-0.5">
+              Referente a
+            </div>
+            <div className="font-medium text-foreground">{labelComp(props.origem)}</div>
+          </div>
+          <ArrowRight className="h-3.5 w-3.5 text-muted-foreground mt-4" />
+          <div>
+            <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-0.5">
+              Cobra em
+            </div>
+            <div className="font-semibold text-california-red">
+              {props.cobranca ? labelComp(props.cobranca) : <Pendente>—</Pendente>}
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div className="flex items-baseline justify-between pt-2 border-t border-california-red/20">
-        <span className="text-xs text-muted-foreground">
-          Valor a descontar da folha PJ
-        </span>
-        <span className="font-mono text-xl font-bold text-foreground">
-          {formatarBrl(props.valor)}
-        </span>
-      </div>
-
-      <div className="text-[11px] text-muted-foreground">
-        {props.operadora} · {props.colaboradorNome}
+      <div className="pt-3 border-t border-california-red/20">
+        <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">
+          Valor a descontar
+        </div>
+        <div className="font-mono text-2xl font-bold text-foreground tabular-nums">
+          {vazio && props.valor <= 0 ? (
+            <span className="text-muted-foreground/60">R$ —</span>
+          ) : (
+            formatarBrl(props.valor)
+          )}
+        </div>
       </div>
 
       {props.vinculo100CLT && (
-        <div className="flex items-start gap-1.5 rounded-md bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-900">
+        <div className="flex items-start gap-1.5 rounded-md bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-900">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
           <span>
-            Vínculo com desconto 100% na CLT. O retro <strong>não</strong> cai
-            na folha PJ — encaminhe pra contabilidade.
+            Vínculo 100% CLT — não cai na folha PJ. Encaminhe pra contabilidade.
           </span>
         </div>
       )}
     </div>
+  );
+}
+
+function Pendente({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="text-xs font-normal italic text-muted-foreground/60">
+      {children}
+    </span>
   );
 }
