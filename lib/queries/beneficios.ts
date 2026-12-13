@@ -9,6 +9,7 @@ import type {
   FechamentoDetalhe,
   BeneficioFechamentoLinha,
   BeneficioFechamentoLinhaUI,
+  BeneficioRetroativoRow,
   TipoContratacao,
 } from "@/lib/types";
 
@@ -869,5 +870,275 @@ export async function obterFechamentoVigenteDaCompetencia(args: {
     ...(cab as FechamentoRow),
     fechado_por_nome: (perfil as { nome: string | null } | null)?.nome ?? null,
     ...agg,
+  };
+}
+
+// ---------- Retroativos (spec 2026-12-13) ----------
+
+type RetroativoRaw = {
+  id: string;
+  tenant_id: string;
+  colaborador_id: string;
+  colaborador_beneficio_id: string;
+  competencia_origem_ano: number;
+  competencia_origem_mes: number;
+  competencia_cobranca_ano: number;
+  competencia_cobranca_mes: number;
+  valor: number;
+  motivo: string;
+  cobrado_em_folha_id: string | null;
+  created_at: string;
+  created_by: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+  colaboradores: { nome: string; tipo_contratacao: TipoContratacao } | null;
+  colaborador_beneficio: {
+    beneficios: { nome: string; operadora: string } | null;
+  } | null;
+};
+
+async function montarRowsRetroativos(
+  raws: RetroativoRaw[],
+): Promise<BeneficioRetroativoRow[]> {
+  if (raws.length === 0) return [];
+  const supabase = createClient();
+  const creatorIds = Array.from(
+    new Set(raws.map((r) => r.created_by).filter((id): id is string => !!id)),
+  );
+  const nomes = new Map<string, string>();
+  if (creatorIds.length > 0) {
+    const { data: perfis } = await supabase
+      .from("profiles")
+      .select("id, nome")
+      .in("id", creatorIds);
+    (perfis ?? []).forEach((p: { id: string; nome: string | null }) => {
+      if (p.nome) nomes.set(p.id, p.nome);
+    });
+  }
+  return raws.map((r) => ({
+    id: r.id,
+    tenant_id: r.tenant_id,
+    colaborador_id: r.colaborador_id,
+    colaborador_beneficio_id: r.colaborador_beneficio_id,
+    competencia_origem_ano: r.competencia_origem_ano,
+    competencia_origem_mes: r.competencia_origem_mes,
+    competencia_cobranca_ano: r.competencia_cobranca_ano,
+    competencia_cobranca_mes: r.competencia_cobranca_mes,
+    valor: Number(r.valor),
+    motivo: r.motivo,
+    cobrado_em_folha_id: r.cobrado_em_folha_id,
+    created_at: r.created_at,
+    created_by: r.created_by,
+    updated_at: r.updated_at,
+    updated_by: r.updated_by,
+    colaborador_nome: r.colaboradores?.nome ?? "",
+    tipo_contratacao: r.colaboradores?.tipo_contratacao ?? "pj",
+    beneficio_nome: r.colaborador_beneficio?.beneficios?.nome ?? "",
+    operadora: r.colaborador_beneficio?.beneficios?.operadora ?? "",
+    status: r.cobrado_em_folha_id ? "cobrado" : "pendente",
+    created_by_nome: r.created_by ? nomes.get(r.created_by) ?? null : null,
+  }));
+}
+
+/**
+ * Lista retroativos de um tenant, com filtros opcionais por ano da cobrança,
+ * operadora (beneficios.operadora), colaborador e status (pendente/cobrado).
+ */
+export async function listarRetroativos(args: {
+  tenantId: string;
+  ano?: number;
+  operadora?: string;
+  colaboradorId?: string;
+  status?: "pendente" | "cobrado";
+}): Promise<BeneficioRetroativoRow[]> {
+  const supabase = createClient();
+  let query = supabase
+    .from("beneficio_retroativos")
+    .select(
+      `id, tenant_id, colaborador_id, colaborador_beneficio_id,
+       competencia_origem_ano, competencia_origem_mes,
+       competencia_cobranca_ano, competencia_cobranca_mes,
+       valor, motivo, cobrado_em_folha_id,
+       created_at, created_by, updated_at, updated_by,
+       colaboradores!inner(nome, tipo_contratacao),
+       colaborador_beneficio!inner(
+         beneficios!inner(nome, operadora)
+       )`,
+    )
+    .eq("tenant_id", args.tenantId)
+    .order("competencia_cobranca_ano", { ascending: false })
+    .order("competencia_cobranca_mes", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (args.ano !== undefined) {
+    query = query.eq("competencia_cobranca_ano", args.ano);
+  }
+  if (args.colaboradorId) {
+    query = query.eq("colaborador_id", args.colaboradorId);
+  }
+  if (args.status === "pendente") {
+    query = query.is("cobrado_em_folha_id", null);
+  } else if (args.status === "cobrado") {
+    query = query.not("cobrado_em_folha_id", "is", null);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    throw new Error(`Erro ao listar retroativos: ${error.message}`);
+  }
+  let raws = (data ?? []) as unknown as RetroativoRaw[];
+  if (args.operadora) {
+    raws = raws.filter(
+      (r) => r.colaborador_beneficio?.beneficios?.operadora === args.operadora,
+    );
+  }
+  return montarRowsRetroativos(raws);
+}
+
+/** Lista retros de 1 colaborador específico (histórico na página do colab). */
+export async function listarRetroativosDoColaborador(args: {
+  tenantId: string;
+  colaboradorId: string;
+}): Promise<BeneficioRetroativoRow[]> {
+  return listarRetroativos({
+    tenantId: args.tenantId,
+    colaboradorId: args.colaboradorId,
+  });
+}
+
+/** Conta retros pendentes de cobrança numa competência específica. */
+export async function contarRetroativosPendentes(args: {
+  tenantId: string;
+  ano: number;
+  mes: number;
+}): Promise<number> {
+  const supabase = createClient();
+  const { count, error } = await supabase
+    .from("beneficio_retroativos")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", args.tenantId)
+    .eq("competencia_cobranca_ano", args.ano)
+    .eq("competencia_cobranca_mes", args.mes)
+    .is("cobrado_em_folha_id", null);
+  if (error) {
+    throw new Error(`Erro ao contar retros: ${error.message}`);
+  }
+  return count ?? 0;
+}
+
+/**
+ * Lista competências com linha PJ editável (rascunho ou pendente_correcao)
+ * de um colaborador — alimenta o select de "competência de cobrança" no
+ * modal de lançamento. Vazio ⇒ UI orienta a abrir folha primeiro.
+ */
+export async function listarCompetenciasComLinhaPjEditavel(args: {
+  tenantId: string;
+  colaboradorId: string;
+}): Promise<Array<{ ano: number; mes: number }>> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("folhas_pagamento")
+    .select("competencia_ano, competencia_mes")
+    .eq("tenant_id", args.tenantId)
+    .eq("colaborador_id", args.colaboradorId)
+    .eq("tipo", "salario")
+    .eq("origem", "california")
+    .in("status", ["rascunho", "pendente_correcao"])
+    .order("competencia_ano", { ascending: true })
+    .order("competencia_mes", { ascending: true });
+  if (error) {
+    throw new Error(`Erro ao listar competências editáveis: ${error.message}`);
+  }
+  const vistos = new Set<string>();
+  const result: Array<{ ano: number; mes: number }> = [];
+  (data ?? []).forEach((l: { competencia_ano: number; competencia_mes: number }) => {
+    const key = `${l.competencia_ano}-${l.competencia_mes}`;
+    if (!vistos.has(key)) {
+      vistos.add(key);
+      result.push({ ano: l.competencia_ano, mes: l.competencia_mes });
+    }
+  });
+  return result;
+}
+
+export interface BreakdownRetroItem {
+  retroativo_id: string;
+  beneficio_nome: string;
+  operadora: string;
+  competencia_origem_ano: number;
+  competencia_origem_mes: number;
+  valor: number;
+}
+
+export interface BreakdownDescontoBeneficios {
+  mensalidade: number;
+  retros: BreakdownRetroItem[];
+  total: number;
+}
+
+/**
+ * Separa o `desconto_beneficios` de uma linha PJ entre mensalidade (vinda de
+ * fn_beneficios_custo_mensal sem retros) e retros já cobrados nessa linha.
+ */
+export async function obterBreakdownDescontoBeneficios(args: {
+  folhaPagamentoId: string;
+}): Promise<BreakdownDescontoBeneficios> {
+  const supabase = createClient();
+  const { data: folha, error: errFolha } = await supabase
+    .from("folhas_pagamento")
+    .select("colaborador_id, competencia_ano, competencia_mes, desconto_beneficios")
+    .eq("id", args.folhaPagamentoId)
+    .single();
+  if (errFolha || !folha) {
+    throw new Error(`Folha não encontrada: ${errFolha?.message ?? ""}`);
+  }
+  const { data: linhasFn, error: errFn } = await supabase.rpc(
+    "fn_beneficios_custo_mensal",
+    {
+      p_ano: folha.competencia_ano,
+      p_mes: folha.competencia_mes,
+      p_colaborador_id: folha.colaborador_id,
+    },
+  );
+  if (errFn) {
+    throw new Error(`Erro ao calcular mensalidade: ${errFn.message}`);
+  }
+  const mensalidade = ((linhasFn ?? []) as BeneficioCustoMensalLinha[]).reduce(
+    (acc, l) => acc + Number(l.valor_colaborador_folha_pj_mensalidade ?? 0),
+    0,
+  );
+
+  const { data: retros, error: errRetros } = await supabase
+    .from("beneficio_retroativos")
+    .select(
+      `id, competencia_origem_ano, competencia_origem_mes, valor,
+       colaborador_beneficio!inner(beneficios!inner(nome, operadora))`,
+    )
+    .eq("cobrado_em_folha_id", args.folhaPagamentoId);
+  if (errRetros) {
+    throw new Error(`Erro ao listar retros da folha: ${errRetros.message}`);
+  }
+  const items: BreakdownRetroItem[] = (
+    (retros ?? []) as unknown as Array<{
+      id: string;
+      competencia_origem_ano: number;
+      competencia_origem_mes: number;
+      valor: number;
+      colaborador_beneficio: {
+        beneficios: { nome: string; operadora: string } | null;
+      } | null;
+    }>
+  ).map((r) => ({
+    retroativo_id: r.id,
+    beneficio_nome: r.colaborador_beneficio?.beneficios?.nome ?? "",
+    operadora: r.colaborador_beneficio?.beneficios?.operadora ?? "",
+    competencia_origem_ano: r.competencia_origem_ano,
+    competencia_origem_mes: r.competencia_origem_mes,
+    valor: Number(r.valor),
+  }));
+  return {
+    mensalidade,
+    retros: items,
+    total: Number(folha.desconto_beneficios),
   };
 }
