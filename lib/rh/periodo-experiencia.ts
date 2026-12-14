@@ -1,15 +1,12 @@
 // Período de experiência de colaboradores CLT e estagiários: dois marcos
 // (45° e 90° dia desde a admissão). O banner na lista avisa quando um
-// marco está a <= 5 dias de vencer, e continua avisando quando venceu
-// mas o colaborador ainda está dentro dos 90 dias (ou seja, a decisão
-// de prorrogar/efetivar/encerrar ficou em aberto). Depois de 90 dias
-// completos desde a admissão, a experiência acabou (de uma forma ou
-// outra) e o alerta some.
+// marco está a <= 5 dias de vencer. Depois que o marco vence (passou do
+// dia), o alerta some — a decisão de prorrogar/efetivar/encerrar deixa
+// de ser lembrete e vira dívida de processo fora do escopo deste alerta.
 
 import type { TipoContratacao } from "@/lib/types";
 
 const JANELA_ALERTA_DIAS = 5;
-const DURACAO_TOTAL_DIAS = 90;
 
 export const TIPOS_COM_EXPERIENCIA: TipoContratacao[] = ["clt", "estagio"];
 
@@ -17,12 +14,10 @@ export type AvaliacaoMarco = {
   marco: 45 | 90;
   fim: string;
   diasAteVencimento: number;
-  vencido: boolean;
 };
 
 export type AvaliacaoExperiencia = {
   marcos: AvaliacaoMarco[];
-  temVencido: boolean;
 };
 
 function parseISODate(iso: string): Date {
@@ -55,28 +50,21 @@ export function avaliarPeriodoExperiencia(
 ): AvaliacaoExperiencia | null {
   if (!TIPOS_COM_EXPERIENCIA.includes(tipo)) return null;
 
-  const diasDesdeAdmissao = diferencaEmDias(dataAdmissaoISO, hojeISO);
-  if (diasDesdeAdmissao > DURACAO_TOTAL_DIAS) return null;
-
   const marcos: AvaliacaoMarco[] = [];
 
   for (const diasMarco of [45, 90] as const) {
     const fim = somarDias(dataAdmissaoISO, diasMarco);
     const diasAte = diferencaEmDias(hojeISO, fim);
-    if (diasAte <= JANELA_ALERTA_DIAS) {
+    if (diasAte >= 0 && diasAte <= JANELA_ALERTA_DIAS) {
       marcos.push({
         marco: diasMarco,
         fim,
         diasAteVencimento: diasAte,
-        vencido: diasAte < 0,
       });
     }
   }
 
   if (marcos.length === 0) return null;
 
-  return {
-    marcos,
-    temVencido: marcos.some((m) => m.vencido),
-  };
+  return { marcos };
 }

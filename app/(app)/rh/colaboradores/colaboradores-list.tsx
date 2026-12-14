@@ -1092,7 +1092,6 @@ type ItemExperiencia = {
   marco: {
     marco: 45 | 90;
     diasAteVencimento: number;
-    vencido: boolean;
   };
 };
 
@@ -1100,9 +1099,7 @@ function textoDoMarco(m: ItemExperiencia["marco"]): string {
   const prefixo = m.marco === 45 ? "45 dias" : "90 dias";
   if (m.diasAteVencimento === 0) return `${prefixo} vence hoje`;
   if (m.diasAteVencimento === 1) return `${prefixo} em 1 dia`;
-  if (m.diasAteVencimento > 1) return `${prefixo} em ${m.diasAteVencimento} dias`;
-  if (m.diasAteVencimento === -1) return `${prefixo} venceu há 1 dia`;
-  return `${prefixo} venceu há ${Math.abs(m.diasAteVencimento)} dias`;
+  return `${prefixo} em ${m.diasAteVencimento} dias`;
 }
 
 function BannerExperiencia({
@@ -1116,32 +1113,18 @@ function BannerExperiencia({
 }) {
   if (itens.length === 0) return null;
 
-  const temVencido = itens.some((i) => i.marco.vencido);
   const visiveis = itens.slice(0, 3);
   const extras = itens.length - visiveis.length;
 
-  const tomClasses = temVencido
-    ? "border-california-red/30 bg-california-red/5"
-    : "border-amber-300/60 bg-amber-50";
-  const tomIcone = temVencido ? "text-california-red" : "text-amber-700";
-  const tomTitulo = temVencido ? "text-california-red" : "text-amber-900";
-
   return (
     <div
-      className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-3 text-sm",
-        tomClasses,
-      )}
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm"
       role="status"
       aria-live="polite"
     >
       <div className="flex items-center gap-2">
-        {temVencido ? (
-          <AlertCircle className={cn("h-4 w-4 shrink-0", tomIcone)} />
-        ) : (
-          <AlertTriangle className={cn("h-4 w-4 shrink-0", tomIcone)} />
-        )}
-        <span className={cn("font-semibold", tomTitulo)}>
+        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+        <span className="font-semibold text-amber-900">
           Período de experiência
         </span>
       </div>
@@ -1161,12 +1144,7 @@ function BannerExperiencia({
               >
                 {item.colaborador.nome}
               </Link>
-              <span
-                className={cn(
-                  "text-xs",
-                  item.marco.vencido ? "text-california-red" : "text-muted-foreground",
-                )}
-              >
+              <span className="text-xs text-muted-foreground">
                 {textoDoMarco(item.marco)}
               </span>
             </span>
@@ -1185,9 +1163,7 @@ function BannerExperiencia({
           "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs font-semibold transition-colors",
           filtroAtivo
             ? "border-foreground/20 bg-white text-foreground hover:border-foreground/40"
-            : temVencido
-              ? "border-california-red/30 bg-white text-california-red hover:bg-california-red/5"
-              : "border-amber-400/50 bg-white text-amber-900 hover:bg-amber-100",
+            : "border-amber-400/50 bg-white text-amber-900 hover:bg-amber-100",
         )}
       >
         {filtroAtivo ? (
