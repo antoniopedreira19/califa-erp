@@ -1,0 +1,173 @@
+# 307 — A diferença do pagamento mora na baixa: desconto do fornecedor, arredondamento e motivo da parcial
+
+**Data:** 2026-12-13
+**Status:** aceita e implementada em 13/12/2026, conferida no Sandbox.
+**Quem decidiu:** Tiago, no protótipo "Valor pago diferente da PP"
+(https://claude.ai/artifact/HR8ZjEdhcperUcXziYkSEC, versões 1 a 5; a v5, com o
+arredondamento, aprovada em 13/12: "Aprovado, implemente"). As escolhas de antes:
+diferença classificada pelo tipo (30/11), Realizado pela regra B (05/12), a
+produção só vê o pago (05/12), arredondamento até R$ 2,00 num clique (protótipo
+do ajuste de centavos, 12/12).
+**Relaciona-se com:** [290](290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md)
+(o pagamento a maior, que continua como está), [196](196-popup-de-baixa-pix-caixas-e-juros-no-boleto.md)
+(juros e multa), [200](200-acoes-da-conciliacao-automatica.md) (a baixa aberta pela linha do banco que pagou menos),
+[262](262-conciliacao-acertar-e-conciliar.md) (o "Fechar a diferença").
+
+## O problema
+
+Pagar diferente do título só tinha dois caminhos:
+
+- **a mais:** juros e multa (boleto, 11 · Despesa com Juros) ou o pagamento a maior
+  por erro (decisão 290: o excesso fica a recuperar do fornecedor);
+- **a menos:** a baixa parcial, que deixa o resto a pagar para sempre.
+
+O desconto do fornecedor e o arredondamento de centavos não tinham caminho. A PP era
+editada para o valor pago (PP-01100 e PP-01130, em 16/11, e a produção questionou) ou
+a linha do banco não conciliava (centavos a menos em PIX da Santander, 07 e 08/12).
+
+## A revisão do motor do pagamento a maior (13/12)
+
+O Tiago pediu, antes do pagamento a menor, a revisão do motor da 290. Conclusão: ele
+funciona e fica como está. O "a menor" **não** usa o mesmo destino, porque não é a
+mesma coisa:
+
+| O banco pagou… | O que é | Onde fica |
+|---|---|---|
+| a mais, por atraso | juros | 11 · Despesa com Juros (196) |
+| a mais, por erro | dinheiro que volta | 02 · Pagamento a maior + a recuperar (290) |
+| a mais ou a menos, até R$ 2,00 | arredondamento | **no custo do próprio título (307)** |
+| a menos, desconto do fornecedor | custo menor, nada a cobrar | **no custo do próprio título (307)** |
+| a menos, ficou devendo | o resto a pagar | baixa parcial, **agora com motivo (307)** |
+
+O que unifica é o **registro**: toda diferença fica na própria baixa, com o tipo e o
+motivo, e a PP mostra o pago. Achado da revisão: o AV-00476 (devolução da 290) ficou
+com R$ 0,02 a recuperar; o "Encerrar" da 290 resolve.
+
+## A decisão
+
+### A diferença na baixa
+
+Três colunas em `lancamentos_financeiros`, só nas baixas de saída de PP e de avulsa
+(recorrência inclusive):
+
+- `ajuste_valor`: o que a baixa quita além do dinheiro, **com o sinal**. Positivo: o
+  título foi quitado com menos (desconto, ou arredondamento a menos). Negativo: o banco
+  pagou até R$ 2,00 a mais (arredondamento a mais), e o lançamento leva o valor do banco.
+- `diferenca_tipo`: `desconto` | `arredondamento` (com ajuste) ou `combinado` | `erro` |
+  `outro` (o motivo da baixa parcial, sem ajuste).
+- `diferenca_motivo`: obrigatório no desconto, no erro e no outro; automático no
+  arredondamento ("Arredondamento de R$ 0,31 a menos na conciliação.").
+
+A PP (e a avulsa) **nunca muda de valor**. `_bruto_baixado` soma o ajuste: o título
+com desconto ou arredondamento a menos fica quitado.
+
+### Desconto do fornecedor
+
+Na baixa (Títulos a Pagar, ou "Completar" pela linha do banco), a caixa **"Desconto do
+fornecedor"** ao lado da "Baixa parcial": o campo vira "Valor pago", a diferença
+aparece como desconto ("o título fica quitado com R$ X; o valor da PP não muda") e o
+motivo é obrigatório. Na Conciliação automática, o "Fechar a diferença" ganha
+"Desconto do fornecedor"; o "Completar" abre a baixa com o desconto ligado. Não vale
+no cartão, na folha, na PP de verba nem na parcela que foi para remessa (as mesmas
+travas da baixa parcial). Não vai junto com juros.
+
+### Arredondamento (até R$ 2,00)
+
+Na Conciliação automática, quando a linha de saída e o título (PP, avulso ou
+recorrência, um só) diferem em até **R$ 2,00, para mais ou para menos**, a linha já
+chega com **"✓ Arredondamento"** escolhido e aberta: um clique em **Conciliar**. A baixa
+sai pelos dados do banco, o ajuste fica na baixa, sem juros, sem valor a recuperar e
+sem motivo para escrever. Acima de R$ 2,00, o "Fechar a diferença" oferece o de sempre
+(a menos: desconto ou parcial; a mais: juros ou pago a mais). O limite mora em
+`LIMITE_DO_ARREDONDAMENTO` (`lib/financeiro/diferenca-na-baixa.ts`) e em
+`_limite_do_arredondamento()` no banco: para baixar, muda-se nos dois.
+
+### Motivo da baixa parcial
+
+A baixa parcial de PP ou avulso a pagar pede o motivo: **Pago em partes, combinado**
+(texto opcional), **Pago a menos por erro** ou **Outro** (texto obrigatório). Pela
+linha do banco, a parcial de um título só passa a ir pelo "Completar" (abre a baixa
+para dizer o motivo).
+
+### O Realizado do job (regra B)
+
+O Realizado do item é a soma das PPs **menos o ajuste das baixas delas**: o desconto
+sai, o arredondamento a menos sai e o a mais entra (o item fica no valor pago). Os
+juros continuam fora (11). O que falta pagar continua dentro. `recalcular_realizado_do_item`
+e `realizado_em_pps_das_linhas_do_job` leem o ajuste; um gatilho em
+`lancamentos_financeiros` recalcula o item quando o ajuste nasce, muda ou sai
+(cancelamento, estorno, Desfazer). A `vw_job_rentabilidade` lê o `total_realizado` e
+acompanha sozinha. Com uma PP só no item, o unitário acompanha o total.
+
+### Onde o pago aparece
+
+`pago_das_pps(ids)` devolve, por PP, o principal, os juros, o desconto, o
+arredondamento e o número de baixas; o motivo só para admin e financeiro.
+
+- **Tela da PP** (coluna Dados, a mesma do financeiro e do "Visualizar" do job): o bloco
+  **"Pago"** embaixo de "Valor da PP" quando a baixa foi diferente.
+- **Aba de PPs do job:** uma linha **embaixo do valor** ("− R$ 400,00 desconto",
+  "pago R$ 1.540,13"), com a conta na dica. Escolha pelo ★ do protótipo (o Tiago não
+  escolheu entre "embaixo" e "coluna própria"; a coluna pode vir depois).
+- **Painel de PPs do item:** "No Realizado do item" no topo e a conta no cartão da PP.
+- **Sublinha da PP na Planilha Interna:** o valor no Realizado e a marca da diferença.
+
+A **produção** (telas de `/jobs/…`) vê só o pago e o desconto: sem motivo, sem "falta
+pagar", sem juros, sem arredondamento. O financeiro (tela da PP no Contas a Pagar e a
+planilha na abertura do job) vê a conta inteira e o motivo. O desconto continua
+visível para a produção porque muda o Realizado (pergunta do protótipo que ficou sem
+resposta; seguiu o que a v3 já mostrava).
+
+## Banco
+
+- `20261213900001_diferenca_na_baixa_desconto_e_arredondamento.sql` — as colunas e as
+  travas (`chk_lanc_*`), `_bruto_baixado` com o ajuste, `_registrar_diferenca_na_baixa`,
+  `baixar_titulo_com_diferenca` (a baixa da tela e a diferença numa transação só),
+  `arredondar_baixa_e_conciliar`, o Realizado com o ajuste, o gatilho e `pago_das_pps`.
+  Auditoria: `financeiro.diferenca_na_baixa`.
+- `20261213900002_arredondamento_a_menos_usa_o_que_falta.sql` — correção achada no
+  teste: no arredondamento a menos a baixa já sai pelo valor do banco, e o ajuste é o
+  que falta do título.
+- `20261213900003_acerto_da_linha_aceita_os_ajustes_novos.sql` — o acerto guardado da
+  linha (`conciliacao_acertos.ajuste`) passa a aceitar `amais`, `abater`, `desconto` e
+  `arredondamento`. Os dois primeiros eram recusados desde a 290 ("Entrada inválida."
+  ao escolher "Pago a mais" na linha).
+
+## Conferido (Sandbox, Conta Teste 253, 13/12/2026)
+
+Extrato de teste `teste-diferenca-307.ofx` (4 linhas de 12/12) importado pela tela e
+retirado no fim; a baixa parcial de teste cancelada pela tela. O Sandbox voltou ao
+estado de antes (nenhum lançamento com diferença).
+
+- **Arredondamento a menos:** PP-00576 de R$ 800,00, banco R$ 799,69 → linha chega com
+  "✓ Arredondamento", um clique: PP paga, baixa de R$ 799,69 com ajuste R$ 0,31,
+  Realizado do item R$ 799,69.
+- **Arredondamento a mais:** PP-00956 de R$ 1.800,00, banco R$ 1.800,80 → a lista mostra
+  Arredondamento (escolhido), Juros e multa e Pago a mais; um clique: baixa de
+  R$ 1.800,80 com ajuste −R$ 0,80, sem juros nem valor a recuperar, Realizado R$ 1.800,80.
+- **Desconto:** PP-00079 de R$ 4.000,00, banco R$ 3.000,00 → acima de R$ 2,00 a lista
+  oferece parcial e desconto; "Completar" abre a baixa com o desconto ligado; sem
+  motivo, "Escreva o motivo do desconto."; com motivo, PP paga, desconto R$ 1.000,00,
+  Realizado do item de R$ 9.000,00 para R$ 8.000,00.
+- **Telas:** aba de PPs ("R$ 4.000,00 / − R$ 1.000,00 desconto"), bloco "Pago" na PP pelo
+  olho (sem motivo), painel do item ("R$ 9.000,00 em PPs − R$ 1.000,00 de desconto do
+  fornecedor = R$ 8.000,00" e o cartão), sublinha da planilha, e a tela da PP no
+  financeiro com o motivo.
+- **Parcial com motivo:** pela tela de Títulos a Pagar, aluguel de teste (recorrência)
+  de R$ 1.650,00 pago com R$ 1.000,00: sem motivo, "Diga por que a baixa é parcial.";
+  com "Pago a menos por erro" e o texto, a baixa grava o motivo e R$ 650,00 ficam a pagar.
+- **Desfazer:** retirar o extrato desfez as três conciliações; as PPs voltaram a
+  aprovadas e o Realizado aos valores de antes (R$ 9.000,00, R$ 800,00, R$ 1.800,00).
+
+**Não exercitado:** desconto pelo Títulos a Pagar sem linha do banco (o mesmo caminho do
+"Completar"); arredondamento de avulso pela linha; a PP com mais de uma parcela.
+
+## Em aberto
+
+- A baixa pelo histórico (decisão 261) ainda não aceita desconto nem arredondamento.
+- Devolver a PP-01100 e a PP-01130 aos valores da produção, registrando a diferença na
+  baixa (sobrescrita de dado da produção: pede o OK do Tiago).
+- As PPs da SEFRA (PP-00226, banco R$ 0,80 a mais; PP-00236, R$ 0,01 a menos) esperavam
+  este ajuste: agora fecham pelo arredondamento na linha do banco.
+- O recebimento (título a receber) não tem arredondamento: o protótipo dos centavos
+  previa, a v5 aprovada é só do pagamento.

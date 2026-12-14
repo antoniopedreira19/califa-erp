@@ -706,8 +706,39 @@ const baixaSchema = z
       .regex(/^\d{4}-\d{2}-01$/, "Fatura inválida.")
       .nullable()
       .default(null),
+    // Decisão 307: o desconto do fornecedor (quita o título com menos) ou o
+    // motivo da baixa parcial. A diferença mora na baixa; o título não muda.
+    diferenca_tipo: z.enum(["desconto", "combinado", "erro", "outro"]).nullable().default(null),
+    diferenca_motivo: z.string().trim().max(500).nullable().default(null),
   })
   .superRefine((data, ctx) => {
+    if (data.diferenca_tipo !== null) {
+      if (!["pp", "avulso", "recorrencia"].includes(data.origem)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "O desconto e o motivo da parcial valem só no pagamento de PP, avulso ou recorrência.",
+          path: ["diferenca_tipo"],
+        });
+      } else if (data.forma_pagamento === "cartao_credito") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "No cartão, a baixa é sempre do valor inteiro: o item entra inteiro na fatura.",
+          path: ["diferenca_tipo"],
+        });
+      } else if (data.juros > 0 && data.diferenca_tipo === "desconto") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Juros e desconto não vão na mesma baixa: tire um dos dois.",
+          path: ["diferenca_tipo"],
+        });
+      } else if (data.valor_baixa == null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Informe quanto foi pago.",
+          path: ["valor_baixa"],
+        });
+      }
+    }
     if (data.juros > 0) {
       if (!["pp", "avulso", "recorrencia"].includes(data.origem)) {
         ctx.addIssue({
@@ -862,8 +893,23 @@ export async function darBaixaTitulo(input: unknown): Promise<ResultBaixa> {
     }
 
     // O banco confere o que falta, os retidos e onde só cabe o valor
-    // inteiro — PP de verba, cartão, remessa (decisão 125).
-    const { data: lancId, error } = await supabase.rpc("baixar_parcela_pp", {
+    // inteiro — PP de verba, cartão, remessa (decisão 125). Com a diferença
+    // (decisão 307), a baixa e o desconto ou o motivo vão numa função só.
+    const { data: lancId, error } = d.diferenca_tipo
+      ? await supabase.rpc("baixar_titulo_com_diferenca", {
+          p_origem: "pp",
+          p_documento_id: d.id,
+          p_pago_em: d.pago_em,
+          p_conta_bancaria_id: d.conta_bancaria_id ?? null,
+          p_tipo_id: d.plano_conta_tipo_id,
+          p_subtipo_id: d.plano_conta_subtipo_id,
+          p_forma_pagamento: d.forma_pagamento,
+          p_valor_baixa: d.valor_baixa ?? null,
+          p_retencoes: d.retencoes,
+          p_diferenca_tipo: d.diferenca_tipo,
+          p_motivo: d.diferenca_motivo,
+        })
+      : await supabase.rpc("baixar_parcela_pp", {
       p_parcela_id: d.id,
       p_pago_em: d.pago_em,
       p_conta_bancaria_id: d.conta_bancaria_id ?? null,
@@ -895,6 +941,8 @@ export async function darBaixaTitulo(input: unknown): Promise<ResultBaixa> {
         retencoes: d.retencoes,
         juros: d.juros,
         fatura_competencia: d.fatura_competencia,
+        diferenca_tipo: d.diferenca_tipo,
+        diferenca_motivo: d.diferenca_motivo,
         pago_em: d.pago_em,
         job_id: parcela.pedido.job_id,
         conta_bancaria_id: d.conta_bancaria_id,
@@ -1079,8 +1127,26 @@ export async function darBaixaTitulo(input: unknown): Promise<ResultBaixa> {
 
   // O banco confere o que falta, os retidos e onde só cabe o valor
   // inteiro — folha, cartão, remessa (decisão 125) — e recusa a folha no
-  // cartão (revisão de 01/10/2026).
-  const { data: lancId, error } = await supabase.rpc("baixar_conta_avulsa", {
+  // cartão (revisão de 01/10/2026). Com a diferença (decisão 307), a baixa
+  // e o desconto ou o motivo vão numa função só.
+  if (d.diferenca_tipo && avulsa.folha_id) {
+    return { ok: false, message: "A folha só aceita a baixa do valor inteiro." };
+  }
+  const { data: lancId, error } = d.diferenca_tipo
+    ? await supabase.rpc("baixar_titulo_com_diferenca", {
+        p_origem: "avulsa",
+        p_documento_id: d.id,
+        p_pago_em: d.pago_em,
+        p_conta_bancaria_id: d.conta_bancaria_id ?? null,
+        p_tipo_id: d.plano_conta_tipo_id,
+        p_subtipo_id: d.plano_conta_subtipo_id,
+        p_forma_pagamento: d.forma_pagamento,
+        p_valor_baixa: d.valor_baixa ?? null,
+        p_retencoes: d.retencoes,
+        p_diferenca_tipo: d.diferenca_tipo,
+        p_motivo: d.diferenca_motivo,
+      })
+    : await supabase.rpc("baixar_conta_avulsa", {
     p_conta_avulsa_id: d.id,
     p_pago_em: d.pago_em,
     p_conta_bancaria_id: d.conta_bancaria_id,
@@ -1110,6 +1176,8 @@ export async function darBaixaTitulo(input: unknown): Promise<ResultBaixa> {
       retencoes: d.retencoes,
       juros: d.juros,
       fatura_competencia: d.fatura_competencia,
+      diferenca_tipo: d.diferenca_tipo,
+      diferenca_motivo: d.diferenca_motivo,
       pago_em: d.pago_em,
       // Lida do título, não da `origem` que a tela mandou.
       origem: avulsa.folha_id ? "folha" : avulsa.recorrente_id ? "recorrencia" : "avulso",

@@ -34,6 +34,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import type { EntradaDaBaixaEmLote } from "@/lib/financeiro/baixa-em-lote";
 import { baixarEConciliar, baixarPelaLinha, cancelarBaixasDesfeitas, desfazerConciliacao } from "./actions-conciliacao";
+import { cabeNoArredondamento, LIMITE_DO_ARREDONDAMENTO } from "@/lib/financeiro/diferenca-na-baixa";
 
 type Resultado = { ok: true; mensagem?: string } | { ok: false; message: string };
 type ItensDaBaixa = EntradaDaBaixaEmLote["itens"];
@@ -421,7 +422,8 @@ export async function retirarExtrato(entrada: {
 // ---------------------------------------------------------------------------
 
 const ITEM = z.string().regex(/^[tlh]:.+/).max(300);
-const AJUSTE = z.enum(["juros", "retencao", "parcial", "correcao", "valor"]);
+// Decisão 307: os ajustes da 290 (amais, abater) e os da 307 (desconto, arredondamento) também se guardam.
+const AJUSTE = z.enum(["juros", "retencao", "parcial", "correcao", "valor", "amais", "abater", "desconto", "arredondamento"]);
 
 /** Guarda o acerto da linha (sem itens nem caso especial, tira). Rascunho: não revalida a página. */
 export async function salvarAcertoDaLinha(entrada: {
@@ -895,6 +897,56 @@ export async function abaterPagoAMaisPelaLinha(entrada: { linhaId: string; itens
   }
   const r = (data ?? {}) as { abatido?: number };
   return { ok: true, mensagem: `Título baixado pelo valor cheio e ${moedaBr(Number(r.abatido ?? 0))} abatidos do valor a recuperar do fornecedor. Linha conciliada.` };
+}
+
+/**
+ * Decisão 307: a linha de saída que difere do título em até R$ 2,00, para mais
+ * ou para menos, concilia num clique. A baixa sai pelos dados do banco (a
+ * menos: o título menos a diferença; a mais: o que falta) e
+ * `arredondar_baixa_e_conciliar` grava o arredondamento na baixa (no custo do
+ * próprio título, sem juros e sem valor a recuperar) e liga a linha.
+ */
+export async function arredondarEConciliar(entrada: { linhaId: string; itens: ItensDaBaixa }): Promise<Resultado> {
+  if (!UUID.safeParse(entrada.linhaId).success) return { ok: false, message: "Entrada inválida." };
+  if (!Array.isArray(entrada.itens) || entrada.itens.length !== 1) return { ok: false, message: "O arredondamento é num título só." };
+  const item = entrada.itens[0];
+  if (item.alvo.modulo !== "pagar" || !["pp", "avulso", "recorrencia"].includes(String(item.alvo.origem))) {
+    return { ok: false, message: "O arredondamento vale para o pagamento de PP, avulso ou recorrência." };
+  }
+  const g = await gate();
+  if (!g.ok) return g;
+  const { data: linha } = await g.supabase
+    .from("vw_extrato_linhas")
+    .select("id, valor")
+    .eq("tenant_id", g.session.activeTenant.id)
+    .eq("id", entrada.linhaId)
+    .maybeSingle<{ id: string; valor: number | string }>();
+  if (!linha) return { ok: false, message: "Linha do extrato não encontrada." };
+  if (Number(linha.valor) >= 0) return { ok: false, message: "O arredondamento é de uma linha de saída do banco." };
+  // Positivo: o banco pagou a mais que o título.
+  const dif = Math.round((Math.abs(Number(linha.valor)) - Number(item.aberto)) * 100) / 100;
+  if (!cabeNoArredondamento(dif)) {
+    return { ok: false, message: `A diferença passa de ${moedaBr(LIMITE_DO_ARREDONDAMENTO)}: use o desconto do fornecedor, a baixa parcial, os juros ou o pago a mais.` };
+  }
+  const aBaixar = dif < 0 ? { ...item, aberto: Math.round((Number(item.aberto) + dif) * 100) / 100 } : item;
+  const baixa = await baixarOsTitulosDaLinha(g, entrada.linhaId, [aBaixar]);
+  if (!baixa.ok) return baixa;
+  const { error } = await g.supabase.rpc("arredondar_baixa_e_conciliar", {
+    p_linha_id: entrada.linhaId,
+    p_lancamento_id: baixa.ids[0],
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.arredondar]", error.message);
+    return {
+      ok: false,
+      message: `${mensagemDoBanco(error.message, "Não foi possível gravar o arredondamento.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+    };
+  }
+  return {
+    ok: true,
+    mensagem: `Título quitado pelo valor do banco e linha conciliada. Arredondamento de ${moedaBr(Math.abs(dif))} ${dif > 0 ? "a mais" : "a menos"}, no custo do próprio título.`,
+  };
 }
 
 /** Os juros e multa já lançados numa linha conciliada eram pagamento a maior. */

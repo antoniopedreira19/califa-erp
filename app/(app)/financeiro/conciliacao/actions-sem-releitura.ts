@@ -100,6 +100,9 @@ export async function corrigirValorDoTituloEBaixar(...a: Args<typeof diaADia.cor
 export async function abaterPagoAMaisPelaLinha(...a: Args<typeof diaADia.abaterPagoAMaisPelaLinha>) {
   return semRevalidar(() => diaADia.abaterPagoAMaisPelaLinha(...a));
 }
+export async function arredondarEConciliar(...a: Args<typeof diaADia.arredondarEConciliar>) {
+  return semRevalidar(() => diaADia.arredondarEConciliar(...a));
+}
 
 // ---- actions-fechamento.ts ----
 export async function fecharConciliacao(...a: Args<typeof fechamento.fecharConciliacao>) {

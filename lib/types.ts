@@ -4129,6 +4129,16 @@ export interface LancamentoFinanceiro {
    *  linha só (remessa, soma de títulos, guia com rateio, a baixa e os
    *  juros dela). Só a aba Banco da Conciliação grava. */
   extrato_linha_id: string | null;
+  /** Decisão 307: o que a baixa quita além do dinheiro, com o sinal.
+   *  Positivo: título quitado com menos (desconto do fornecedor ou
+   *  arredondamento a menos). Negativo: arredondamento a mais (o banco pagou
+   *  até R$ 2,00 a mais e o lançamento leva o valor do banco). Nulo sem ajuste. */
+  ajuste_valor: number | string | null;
+  /** Decisão 307: `desconto` | `arredondamento` (com ajuste) ou o motivo da
+   *  baixa parcial `combinado` | `erro` | `outro` (sem ajuste). */
+  diferenca_tipo: "desconto" | "arredondamento" | "combinado" | "erro" | "outro" | null;
+  /** Decisão 307: o motivo da diferença (só admin e financeiro veem). */
+  diferenca_motivo: string | null;
   origem: OrigemLancamento;
   criado_por: string;
   created_at: string;

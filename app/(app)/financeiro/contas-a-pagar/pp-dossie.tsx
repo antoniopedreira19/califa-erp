@@ -96,6 +96,7 @@ import { formatDiaHoraCurtoBr } from "@/lib/formatar-data-hora";
 import { rotuloDoTipoDaPP } from "@/lib/pagamentos-atrasados";
 import { SeloDoTipoDaPP } from "@/app/(app)/_pagamentos-atrasados/componentes";
 import { formatDataEHoraBr } from "@/lib/formatar-data-hora";
+import { usePagoDasPPs, ValorEPagoDaPP } from "@/components/financeiro/pago-da-pp";
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -165,6 +166,8 @@ export function PPDossie({
   const zerarNaoLidas = chat?.zerarNaoLidas;
   const [thread, setThread] = React.useState<ThreadPPsDoJob | null>(null);
 
+  // Decisão 307: o que foi pago, quando a baixa difere do valor da PP.
+  const pagos = usePagoDasPPs(React.useMemo(() => [pp.id], [pp.id]));
   const conversa = conversas.find((c) => c.jobId === pp.job_id);
   const naoLidas = conversa?.naoLidas ?? 0;
   const ultimaEm = conversa?.ultimaEm ?? null;
@@ -356,16 +359,13 @@ export function PPDossie({
             </Grupo>
           )}
 
-          <div className="grid grid-cols-2 gap-3 border-t border-border pt-3">
-            <Grupo rotulo="Valor">
-              <p className="font-mono text-base font-bold">
-                {formatCurrency(pp.valor, "BRL")}
-              </p>
-            </Grupo>
-            <Grupo rotulo="Quantidade">
-              <p className="text-[13px] font-semibold">{pp.quantidade}</p>
-            </Grupo>
-          </div>
+          <ValorEPagoDaPP
+            valor={Number(pp.valor)}
+            quantidade={pp.quantidade}
+            pago={pagos.get(pp.id) ?? null}
+            producao={somenteLeitura}
+            Rotulo={Grupo}
+          />
 
           <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2.5">
             <CalendarClock className="h-4 w-4 flex-none text-muted-foreground" />

@@ -9965,3 +9965,14 @@ completo trouxe os mesmos pagamentos um a um. A importação reconhece a linha
 reescrita uma a uma (revisão da 198), mas não o lote. Sem elas, 08/12 fecha em
 zero. Auditoria `extrato.linhas_duplicadas_apagadas`.
 
+## ⚠️ Nota de 2026-12-13 — desconto do fornecedor, arredondamento e motivo da parcial (decisão 307)
+
+- **O que mudou:** a diferença entre o título e o que foi pago fica na própria baixa, e a PP nunca muda de valor.
+  - **Desconto do fornecedor:** caixa nova na baixa (Títulos a Pagar e "Completar" pela linha do banco) e opção no "Fechar a diferença": quita o título com menos, com motivo obrigatório.
+  - **Arredondamento:** na Conciliação automática, até R$ 2,00 para mais ou para menos, a linha já chega com "✓ Arredondamento" e concilia num clique, sem juros, sem valor a recuperar e sem motivo.
+  - **Baixa parcial com motivo:** combinado em partes, pago a menos por erro ou outro. Pela linha do banco, a parcial de um título só passa a ir pelo "Completar".
+  - **O pago na PP:** bloco "Pago" na tela da PP, linha embaixo do valor na aba de PPs, "No Realizado do item" no painel e a marca na sublinha da planilha. A produção vê só o pago e o desconto; o motivo é do financeiro.
+- **Realizado (regra B):** a soma das PPs menos o desconto e o arredondamento; juros fora; o que falta pagar dentro.
+- **Junto (achado no teste):** o acerto guardado da linha recusava "Pago a mais" e "Abater" desde a 290 ("Entrada inválida."). Agora aceita esses e os novos.
+- **Banco:** migrations `20261213900001` a `900003`. Conferido no Sandbox (Conta Teste 253); o extrato de teste foi retirado e o Sandbox voltou ao estado de antes.
+- **Em aberto:** a baixa pelo histórico (261) ainda não aceita desconto nem arredondamento; a PP-01100 e a PP-01130 continuam com os valores editados em 16/11 (voltar ao da produção pede o OK do Tiago).
