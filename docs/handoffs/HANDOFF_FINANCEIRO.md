@@ -9976,3 +9976,13 @@ zero. Auditoria `extrato.linhas_duplicadas_apagadas`.
 - **Junto (achado no teste):** o acerto guardado da linha recusava "Pago a mais" e "Abater" desde a 290 ("Entrada inválida."). Agora aceita esses e os novos.
 - **Banco:** migrations `20261213900001` a `900003`. Conferido no Sandbox (Conta Teste 253); o extrato de teste foi retirado e o Sandbox voltou ao estado de antes.
 - **Em aberto:** a baixa pelo histórico (261) ainda não aceita desconto nem arredondamento; a PP-01100 e a PP-01130 continuam com os valores editados em 16/11 (voltar ao da produção pede o OK do Tiago).
+
+**14/12/2026 (OK do Tiago):** a migration
+`20261214301001_baixas_de_08_12_na_conta_certa.sql` passou para a California
+Santander 92 baixas de PP (R$ 313.892,73) que o financeiro lançou em 08/12 na
+"Santander ContaMax California", a conta da aplicação automática, de onde não sai
+pagamento a fornecedor. Muda só a conta (valor, data, forma, retenções e PP
+iguais); as duas contas são da mesma empresa contábil. Auditoria
+`lancamento_financeiro.conta_corrigida`. A ligação com as linhas do banco é feita
+depois, pela Conciliação.
+
