@@ -4290,14 +4290,27 @@ export interface CondicoesDoFechamento {
 }
 
 /** O saldo de um dia em aberto (`saldos_dos_dias_em_aberto`, decisão 254),
- *  pela mesma conta do fechamento: o cadeado do dia avisa antes do clique. */
+ *  pela mesma conta do fechamento: o cadeado do dia avisa antes do clique.
+ *  Desde a decisão 310 vem de `saldos_dos_dias_da_conta`: todo dia do extrato
+ *  (também os de mês fechado e o em andamento), com a aplicação do par. */
 export interface SaldoDoDiaEmAberto {
   data: string;
-  /** Nulo quando o extrato não informou o saldo. */
+  /** Nulo quando o extrato não informou o saldo. Só a corrente. */
   saldo_banco: number | null;
+  /** Só a corrente. */
   saldo_sistema: number;
-  /** Banco menos sistema; nulo sem o saldo do banco. */
+  /** Banco menos sistema, da corrente; nulo sem o saldo do banco. */
   diferenca: number | null;
+  /** A aplicação automática do par (decisão 249) no fim do dia; nula sem par (decisão 310). */
+  aplicacao: AplicacaoDoPar | null;
+}
+
+/** A aplicação automática de uma conta corrente (ContaMax, Rende Fácil) num
+ *  dia: pelo banco (as varreduras do extrato da corrente) e pelo sistema. */
+export interface AplicacaoDoPar {
+  nome: string;
+  banco: number;
+  sistema: number;
 }
 
 // ---------- Decisão 211: o histórico da planilha financeira ----------

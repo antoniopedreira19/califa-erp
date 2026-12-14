@@ -105,23 +105,31 @@ function ConciliacaoDiaADiaSemMemo(daPagina: PropsDaFila) {
     ].filter((e) => !inicio || e.data >= inicio);
     return diasDaConta(entradas, daPagina.fechadaAte, completoAte, (resumo ?? []).filter((d) => !inicio || d.data >= inicio));
   }, [daPagina.conciliacao.resultados, resumo, doSistema, daPagina.fechadaAte, completoAte, inicio]);
-  // O dia fechado sai da barra (decisão 262): sem dia aberto, "Todos os dias".
+  // Os dias em aberto: os meses, os vizinhos adiantados e o "Todos os dias".
+  // O dia de mês fechado continua na barra, só para consulta (decisão 310,
+  // revê a 262, que o tirava): é onde se vê o saldo de um dia passado.
   const diasAbertos = React.useMemo(() => dias.filter((d) => d.estado !== "fechado"), [dias]);
-  const primeiroAberto = diasAbertos[0]?.data ?? null;
-  const [dia, setDia] = React.useState<string | null>(primeiroAberto);
-  React.useEffect(() => setDia(primeiroAberto), [conta]); // eslint-disable-line react-hooks/exhaustive-deps
-  // O dia escolhido saiu da lista (fechou, ou o extrato foi retirado): vai ao primeiro aberto.
+  // A tela abre no dia mais recente (decisão 310): o último com linha no
+  // extrato, o mesmo que o servidor traz sem pedido. Antes abria no primeiro
+  // em aberto, e a pessoa rolava a barra até hoje.
+  const maisRecente = React.useMemo(() => {
+    for (let i = dias.length - 1; i >= 0; i--) if (dias[i].linhas > 0) return dias[i].data;
+    return dias[dias.length - 1]?.data ?? null;
+  }, [dias]);
+  const [dia, setDia] = React.useState<string | null>(maisRecente);
+  React.useEffect(() => setDia(maisRecente), [conta]); // eslint-disable-line react-hooks/exhaustive-deps
+  // O dia escolhido saiu da lista (o extrato foi retirado): vai ao mais recente.
   React.useEffect(() => {
-    if (dia && !diasAbertos.some((d) => d.data === dia)) setDia(primeiroAberto);
-  }, [diasAbertos, dia, primeiroAberto]);
+    if (dia && !dias.some((d) => d.data === dia)) setDia(maisRecente);
+  }, [dias, dia, maisRecente]);
   const atual = dias.find((d) => d.data === dia) ?? null;
 
   // ---- As linhas do dia aberto (um dia por vez, 10/12/2026) ----
   // O dia que não veio com a página é pedido agora, e os vizinhos adiantados.
-  const posicao = diasAbertos.findIndex((d) => d.data === dia);
+  const posicao = dias.findIndex((d) => d.data === dia);
   const vizinhos = React.useMemo(
-    () => (posicao < 0 ? [] : [diasAbertos[posicao + 1]?.data, diasAbertos[posicao - 1]?.data].filter((d): d is string => !!d)),
-    [diasAbertos, posicao],
+    () => (posicao < 0 ? [] : [dias[posicao + 1]?.data, dias[posicao - 1]?.data].filter((d): d is string => !!d)),
+    [dias, posicao],
   );
   const { carregados, carregando, erro: erroDoDia, tentarDeNovo } = useLinhasPorDia(daPagina.banco, dia, vizinhos);
   const banco = React.useMemo(() => bancoComOsDias(daPagina.banco, carregados), [daPagina.banco, carregados]);
@@ -139,7 +147,7 @@ function ConciliacaoDiaADiaSemMemo(daPagina: PropsDaFila) {
   // O dia aberto fica num cookie da conta (`cookieDoDia`): a releitura da
   // página depois de cada ação já traz as linhas dele. Sai junto com a aba
   // (troca de aba ou de conta, recarregar, fechar): quem chega de novo começa
-  // no primeiro dia em aberto, como sempre.
+  // no dia mais recente (decisão 310).
   React.useEffect(() => {
     if (!resumo) return;
     const cookie = (valor: string, vida: string) => {
@@ -156,7 +164,10 @@ function ConciliacaoDiaADiaSemMemo(daPagina: PropsDaFila) {
   const semODia = carregando || erroDoDia;
 
   // ---- O resumo do dia ----
-  const linhasDoDia = resultados.filter((r) => !dia || r.mov.data === dia);
+  // "Todos os dias" são os em aberto: o dia de mês fechado que a pessoa abriu
+  // antes fica de fora.
+  const fechadaAte = daPagina.fechadaAte;
+  const linhasDoDia = resultados.filter((r) => (dia ? r.mov.data === dia : !fechadaAte || r.mov.data > fechadaAte));
   const semLinhaDoDia = doSistema.filter((c) => !c.daLinha && c.k === "baixa" && (!dia || c.data === dia));
   // Decisão 262: os créditos e os débitos do banco e do sistema, separados, com a diferença de cada um.
   const totais: TotaisDoDia = {
@@ -229,7 +240,7 @@ function ConciliacaoDiaADiaSemMemo(daPagina: PropsDaFila) {
       <LinhaDeAvisos {...p} />
 
       <LinhaDosMeses p={p} meses={meses} onFechar={fecharMes} ocupado={pending} />
-      <BarraDeDias dias={diasAbertos} saldos={p.saldosDosDias} dia={dia} setDia={setDia} />
+      <BarraDeDias dias={dias} saldos={p.saldosDosDias} dia={dia} setDia={setDia} />
 
       {/* ---- O resumo do dia ---- */}
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl border border-border bg-card px-4 py-3">
@@ -250,10 +261,22 @@ function ConciliacaoDiaADiaSemMemo(daPagina: PropsDaFila) {
                 <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${linhasDoDia.length ? Math.round((resolvidas / linhasDoDia.length) * 100) : 0}%` }} />
               </div>
             </div>
+            <SaldoNoFimDoDia saldo={p.saldosDosDias.find((x) => x.data === (dia ?? diasAbertos[diasAbertos.length - 1]?.data)) ?? null} data={dia ?? diasAbertos[diasAbertos.length - 1]?.data ?? null} />
           </>
         )}
         {pending && <span className="ml-auto text-xs font-semibold text-muted-foreground">Trabalhando…</span>}
       </div>
+
+      {/* O dia de mês fechado, aberto pela barra: só consulta (decisão 310). */}
+      {!semODia && dia && atual?.estado === "fechado" && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-foreground">
+          <Lock className="h-5 w-5 text-muted-foreground" />
+          <span className="flex-1">
+            <strong>{maiuscula(nomeDoMes(dia))} está fechado.</strong> O dia {ddmm(dia)} fica só para consulta: as linhas, os totais e o saldo no fim do dia. Para mudar
+            alguma coisa, reabra o mês.
+          </span>
+        </div>
+      )}
 
       {/* Tudo conciliado, mas o saldo do dia não bate: dito na hora (o mês não fecharia). */}
       {!semODia && dia && atual?.estado === "pronto" && avisoDoSaldo(p.saldosDosDias, dia) && (
@@ -387,6 +410,13 @@ function BotaoDoMes({ m, onFechar, ocupado }: { m: MesDaConta; onFechar: (fim: s
 
 /** O dia sem pendências: ✓ (cinza enquanto o extrato do dia não está completo), ou ⚠ quando o saldo do dia não bate. */
 function IconeDoDia({ d, saldos }: { d: DiaDaConta; saldos: SaldoDoDia[] }) {
+  // O dia de mês fechado (decisão 310): o cadeado no lugar do ✓.
+  if (d.estado === "fechado")
+    return (
+      <span title="Mês fechado: o dia fica só para consulta." aria-label="Mês fechado" className="flex w-8 items-center justify-center pr-1">
+        <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+      </span>
+    );
   if (d.pendentes > 0) return null;
   const aviso = d.estado === "pronto" ? avisoDoSaldo(saldos, d.data) : null;
   const titulo =
@@ -420,6 +450,17 @@ function BarraDeDias({
   setDia: (d: string | null) => void;
 }) {
   const k = dias.findIndex((d) => d.data === dia);
+  // O dia escolhido fica sempre à vista na barra (decisão 310: ela abre no
+  // mais recente, à direita), sem rolar a página.
+  const faixa = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const f = faixa.current;
+    const el = f?.querySelector<HTMLElement>('[aria-pressed="true"]')?.parentElement;
+    if (!f || !el) return;
+    const esquerda = el.offsetLeft - f.offsetLeft;
+    if (esquerda < f.scrollLeft) f.scrollLeft = esquerda - 8;
+    else if (esquerda + el.offsetWidth > f.scrollLeft + f.clientWidth) f.scrollLeft = esquerda + el.offsetWidth - f.clientWidth + 8;
+  }, [dia, dias.length]);
   const ir = (n: number) => {
     const alvo = dias[k + n];
     if (alvo) setDia(alvo.data);
@@ -430,7 +471,7 @@ function BarraDeDias({
       <button type="button" className={seta} disabled={k <= 0} onClick={() => ir(-1)} aria-label="Dia anterior">
         <ChevronLeft className="h-4 w-4" />
       </button>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+      <div ref={faixa} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
         {dias.map((d, i) => {
           const ativo = d.data === dia;
           return (
@@ -439,7 +480,11 @@ function BarraDeDias({
               <div
                 className={cn(
                   "flex h-11 min-w-[104px] shrink-0 items-stretch rounded-lg border transition-colors",
-                  ativo ? "border-california-red bg-california-red/5" : "border-border bg-white hover:bg-muted/50",
+                  ativo
+                    ? "border-california-red bg-california-red/5"
+                    : d.estado === "fechado"
+                      ? "border-border bg-muted/40 text-muted-foreground hover:bg-muted/60"
+                      : "border-border bg-white hover:bg-muted/50",
                   d.estado === "andamento" && !ativo && "border-dashed",
                 )}
               >
@@ -450,7 +495,9 @@ function BarraDeDias({
                   title={
                     d.estado === "andamento"
                       ? "Em andamento: o extrato do dia ainda não está completo"
-                      : d.pendentes === 0
+                      : d.estado === "fechado"
+                        ? "Mês fechado: o dia fica só para consulta"
+                        : d.pendentes === 0
                         ? "Tudo conciliado neste dia"
                         : `${d.pendentes} ${d.pendentes === 1 ? "item" : "itens"} para resolver`
                   }
@@ -544,6 +591,63 @@ function RetirarOExtrato({ previa, ocupado, onFechar, onConfirmar }: { previa: P
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * O saldo da conta no fim do dia (decisão 310), com destaque, à direita do
+ * quadro: banco e sistema da conta inteira (a corrente mais a aplicação
+ * automática do par, decisão 249), a divisão embaixo e o selo da diferença.
+ */
+function SaldoNoFimDoDia({ saldo: daCorrente, data }: { saldo: SaldoDoDia | null; data: string | null }) {
+  const ap = daCorrente?.aplicacao ?? null;
+  const banco = daCorrente && daCorrente.saldo_banco !== null ? r2(daCorrente.saldo_banco + (ap?.banco ?? 0)) : null;
+  const sistema = daCorrente ? r2(daCorrente.saldo_sistema + (ap?.sistema ?? 0)) : null;
+  const dif = banco !== null && sistema !== null ? r2(banco - sistema) : null;
+  const valor = (v: number | null) => (v === null ? <span className="text-muted-foreground">—</span> : moeda(v));
+  const divisao = (corrente: number | null, daAplicacao: number) => (
+    <span className="mt-0.5 grid grid-cols-[auto_auto] gap-x-2 text-[11px] leading-tight text-muted-foreground" title={ap ? `A aplicação é a ${ap.nome}.` : undefined}>
+      <span>Corrente</span>
+      <span className="text-right font-mono">{corrente === null ? "—" : moeda(corrente || 0)}</span>
+      <span>Aplicação</span>
+      <span className="text-right font-mono">{moeda(daAplicacao)}</span>
+    </span>
+  );
+  const explicacao = ap
+    ? `A conta inteira: a corrente mais a ${ap.nome}, a aplicação automática para onde o banco varre o saldo no fim do dia. No banco, a corrente pelo extrato e a aplicação pelas aplicações e resgates desse mesmo extrato. No sistema, o saldo das duas contas.`
+    : "No banco, o saldo do extrato importado. No sistema, o saldo inicial da conta mais tudo o que foi conciliado e baixado até o dia.";
+  return (
+    <div className="ml-auto flex flex-col gap-1.5 rounded-xl border border-border bg-muted/40 px-4 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          Saldo no fim {data ? `de ${ddmm(data)}` : "do dia"}
+          <InfoDica texto={explicacao} />
+        </span>
+        {!daCorrente ? null : dif === null ? (
+          <span className="text-xs font-semibold text-muted-foreground">Extrato sem saldo</span>
+        ) : Math.round(dif * 100) === 0 ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+            <CheckCheck className="h-3.5 w-3.5" /> Bate
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+            <AlertTriangle className="h-3.5 w-3.5" /> Diferença {moeda(Math.abs(dif))}
+          </span>
+        )}
+      </div>
+      <div className="flex items-end gap-6">
+        <div className="flex flex-col">
+          <span className="text-[11px] uppercase tracking-wider text-muted-foreground">No banco</span>
+          <span className="font-mono text-xl font-bold leading-tight tabular-nums">{valor(banco)}</span>
+          {ap && divisao(daCorrente?.saldo_banco ?? null, ap.banco)}
+        </div>
+        <div className="flex flex-col border-l border-border pl-6">
+          <span className="text-[11px] uppercase tracking-wider text-muted-foreground">No sistema</span>
+          <span className="font-mono text-xl font-bold leading-tight tabular-nums">{valor(sistema)}</span>
+          {ap && divisao(daCorrente?.saldo_sistema ?? null, ap.sistema)}
+        </div>
+      </div>
+    </div>
   );
 }
 

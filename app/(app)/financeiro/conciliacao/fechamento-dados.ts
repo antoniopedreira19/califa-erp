@@ -39,9 +39,11 @@ export async function carregarFechamentoDaConciliacao(
     args.comCondicoes
       ? supabase.rpc("condicoes_do_fechamento", { p_conta_id: args.contaId })
       : Promise.resolve({ data: null, error: null }),
-    // O saldo de cada dia em aberto (decisão 254): o ✓ do dia e o mês avisam o saldo que não bate.
+    // O saldo de cada dia (decisão 254): o ✓ do dia e o mês avisam o saldo que
+    // não bate. Decisão 310: todo dia do extrato, com a aplicação do par, para
+    // o "Saldo no fim do dia" da Conciliação automática.
     args.comCondicoes
-      ? supabase.rpc("saldos_dos_dias_em_aberto", { p_conta_id: args.contaId })
+      ? supabase.rpc("saldos_dos_dias_da_conta", { p_conta_id: args.contaId })
       : Promise.resolve({ data: null, error: null }),
   ]);
   if (registrosRes.error) {
@@ -82,6 +84,7 @@ export async function carregarFechamentoDaConciliacao(
       saldo_banco: s.saldo_banco === null || s.saldo_banco === undefined ? null : Number(s.saldo_banco),
       saldo_sistema: Number(s.saldo_sistema),
       diferenca: s.diferenca === null || s.diferenca === undefined ? null : Number(s.diferenca),
+      aplicacao: s.aplicacao ? { nome: s.aplicacao.nome, banco: Number(s.aplicacao.banco), sistema: Number(s.aplicacao.sistema) } : null,
     })),
   };
 }

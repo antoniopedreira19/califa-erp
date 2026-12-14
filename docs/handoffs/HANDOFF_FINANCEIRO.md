@@ -10009,3 +10009,14 @@ parcial escrito na linha, juros num clique em qualquer forma (`juros_e_conciliar
 com o centro da nota ou o padrão pela origem (job 01·Geral, save 01·Save, BV 02·Geral). O
 "Completar" fica só na retenção. Migration `20261214900002_juros_e_diferenca_pela_linha.sql`.
 Conferido no Sandbox e desfeito.
+
+**14/12/2026 (decisão 310, aprovada pelo Tiago no protótipo):** na Conciliação, o saldo da
+conta inteira. A faixa virou "Saldo atual no banco · Saldo atual no sistema · Diferença"
+(o sistema é o conciliado mais as baixas sem linha). A conta com aplicação automática
+(ContaMax, Rende Fácil) soma a aplicação dos dois lados, com a divisão embaixo; a aplicação
+pelo banco sai das varreduras do extrato da corrente. A Conciliação automática ganhou o
+bloco "Saldo no fim do dia" à direita do quadro e abre no dia mais recente. Os dias de mês
+fechado ficam na barra, só para consulta. Migration
+`20261214960001_saldo_da_conta_com_a_aplicacao.sql` (funções novas de leitura). Conferido
+na produção só lendo (Santander e GoCrazy) e no Sandbox; o dia de mês fechado foi
+conferido com um fechamento simulado só no navegador, porque nenhuma conta tem mês fechado.
