@@ -56,6 +56,34 @@ import {
 import type { PPRow } from "./pedidos-compra-list";
 import type { DeslocamentosDoReembolso, ReembolsoTipo } from "@/lib/calculos/reembolso";
 import type { TituloRow } from "./titulos-pagar-list";
+import type { FolhaTipoBadge } from "../conciliacao/linhas-da-aba";
+
+/**
+ * Categoria do título de folha pro badge tipado (decisão 14/12/2026),
+ * derivada do embed `folhas_pagamento(tipo, tipo_folha_ferias)`.
+ * Null quando o título não é de folha (avulsa/recorrência sem `folha_id`).
+ */
+function folhaTipoBadge(
+  folha: { tipo: string; tipo_folha_ferias: string | null } | null,
+): FolhaTipoBadge | null {
+  if (!folha) return null;
+  switch (folha.tipo) {
+    case "salario":
+      return "salario";
+    case "ferias":
+      return folha.tipo_folha_ferias === "abono" ? "ferias_abono" : "ferias_usufruto";
+    case "rescisao":
+      return "rescisao";
+    case "decimo_terceiro_1a_parcela":
+      return "decimo_terceiro_1a_parcela";
+    case "decimo_terceiro_2a_parcela":
+      return "decimo_terceiro_2a_parcela";
+    case "decimo_terceiro_adiantamento":
+      return "decimo_terceiro_adiantamento";
+    default:
+      return null;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // As consultas — o `select` de cada uma. Os filtros ficam com quem consulta:
@@ -115,7 +143,11 @@ export const SELECT_PP_DO_FINANCEIRO = `
 `;
 
 /** `contas_avulsas` de saída (sem `tipo_entrada`): avulso, recorrência e
- *  folha. */
+ *  folha.
+ *
+ *  Decisão 14/12/2026: o embed de `folhas_pagamento(tipo, tipo_folha_ferias)`
+ *  dirige o badge tipado da aba Títulos a Pagar e da aba People.
+ *  Null em avulsa/recorrência (sem `folha_id`). */
 export const SELECT_AVULSA_A_PAGAR = `
           id, descricao, valor, natureza, data_prevista_pagamento,
           data_pagamento, data_pagamento_primeira, status,
@@ -123,7 +155,8 @@ export const SELECT_AVULSA_A_PAGAR = `
           plano_conta_tipo_id, plano_conta_subtipo_id,
           forma_pagamento, cartao_credito_id, fatura_cartao_id,
           estorno_de_avulsa_id, parcela_numero, parcela_total, parcela_de_avulsa_id,
-          fornecedor_id, fornecedor:fornecedores(nome, razao_social)
+          fornecedor_id, fornecedor:fornecedores(nome, razao_social),
+          folha:folhas_pagamento!folha_id(tipo, tipo_folha_ferias)
 `;
 
 /** `lancamentos_financeiros`: as baixas dos documentos a pagar. */
@@ -709,6 +742,7 @@ export function montarTitulosAPagar(e: {
             : null,
         ),
         folha_com_nf: false,
+        folha_tipo: null,
         estorno_de_avulsa_id: null,
         compra_id: "",
         compra_total: 0,
@@ -741,6 +775,7 @@ export function montarTitulosAPagar(e: {
     parcela_de_avulsa_id: string | null;
     fornecedor_id: string | null;
     fornecedor: { nome: string | null; razao_social: string | null } | null;
+    folha: { tipo: string; tipo_folha_ferias: string | null } | null;
   }>) {
     const baixa = baixaPorAvulsa.get(a.id);
     titulos.push({
@@ -815,6 +850,8 @@ export function montarTitulosAPagar(e: {
       nf_numero: null,
       // Decisão 311: a linha da folha tem NF anexada (a retenção vem da NF).
       folha_com_nf: a.folha_com_nf === true,
+      // Decisão 14/12/2026: categoria do título de folha pro badge tipado.
+      folha_tipo: folhaTipoBadge(a.folha),
       estorno_de_avulsa_id: a.estorno_de_avulsa_id,
       // A parcela do meio pertence à cabeça; a cabeça e a compra à vista
       // pertencem a si mesmas.
@@ -951,6 +988,7 @@ export function montarTitulosAPagar(e: {
         // NF do fornecedor registrada na aprovação: só PP tem.
         nf_numero: null,
         folha_com_nf: false,
+        folha_tipo: null,
         estorno_de_avulsa_id: null,
         compra_id: "",
         compra_total: 0,
@@ -1041,6 +1079,7 @@ export function montarTitulosAPagar(e: {
       // NF do fornecedor registrada na aprovação: só PP tem.
       nf_numero: null,
       folha_com_nf: false,
+      folha_tipo: null,
       estorno_de_avulsa_id: null,
       compra_id: "",
       compra_total: 0,
@@ -1135,6 +1174,7 @@ export function montarTitulosAPagar(e: {
       // NF do fornecedor registrada na aprovação: só PP tem.
       nf_numero: null,
       folha_com_nf: false,
+      folha_tipo: null,
       estorno_de_avulsa_id: null,
       compra_id: "",
       compra_total: 0,

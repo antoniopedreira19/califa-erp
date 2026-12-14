@@ -92,7 +92,7 @@ import { PlanilhaDeTitulos } from "@/components/financeiro/planilha-de-titulos/p
 import { colunasFiltraveis } from "@/components/financeiro/planilha-de-titulos/colunas";
 import { BotaoDetalhes, type AcaoDoDetalhe } from "@/components/financeiro/detalhes-do-titulo/botao-detalhes";
 import type { ExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
-import { linhaAPagar, prepararContexto, type Linha } from "../conciliacao/linhas-da-aba";
+import { linhaAPagar, prepararContexto, type FolhaTipoBadge, type Linha } from "../conciliacao/linhas-da-aba";
 import {
   alvoDaBaixaAPagar,
   chaveDoLoteAPagar,
@@ -253,6 +253,11 @@ export interface TituloRow {
   /** Decisão 311: título da folha cuja linha tem NF anexada. A baixa e a
    *  conciliação só oferecem a retenção na fonte da folha com ela. */
   folha_com_nf: boolean;
+  /** Decisão 14/12/2026: categoria do título de folha, derivada de
+   *  `folhas_pagamento.tipo` + `tipo_folha_ferias`. É isso que dirige o
+   *  badge (`etiquetaDaFolha`) na lista de Títulos e na aba People.
+   *  Null em toda outra origem (PP, avulso, desembolso, etc). */
+  folha_tipo: FolhaTipoBadge | null;
   estorno_de_avulsa_id: string | null;
   /**
    * A COMPRA a que esta linha pertence — ela mesma, se for compra à vista
