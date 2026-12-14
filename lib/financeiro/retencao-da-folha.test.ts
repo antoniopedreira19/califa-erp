@@ -71,3 +71,179 @@ test("data e rótulo da linha", () => {
   assert.equal(oQueEstaSendoPago("decimo_terceiro_1a_parcela", 2026, 11), "13° salário · 1ª parcela de 2026");
   assert.equal(oQueEstaSendoPago("salario", 2026, 11), "Folha mensal · novembro/2026");
 });
+
+// ---------------------------------------------------------------------------
+// descricaoDoTituloDeFolha — texto gravado em contas_avulsas.descricao
+// e usado no backfill plpgsql (Task 2 de 2026-12-14-titulos-folha-tipados).
+// ---------------------------------------------------------------------------
+import { descricaoDoTituloDeFolha, type DadosDaDescricaoDaFolha } from "./retencao-da-folha";
+
+const base: Omit<DadosDaDescricaoDaFolha, "tipo" | "colaborador_tipo_contratacao" | "origem"> = {
+  competencia_ano: 2026,
+  competencia_mes: 11,
+  colaborador_nome: "Luis Felipe",
+  tipo_folha_ferias: null,
+  dias_ferias: null,
+  periodo_aquisitivo: null,
+  data_adiantamento: null,
+  data_rescisao: null,
+  rateio_tem_multiplas_empresas: false,
+  nome_fantasia_empresa: null,
+};
+
+test("descricaoDoTituloDeFolha salário PJ", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({ ...base, tipo: "salario", colaborador_tipo_contratacao: "pj", origem: "california" }),
+    "Salário 11/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha salário MEI colapsa em PJ", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({ ...base, tipo: "salario", colaborador_tipo_contratacao: "mei", origem: "california" }),
+    "Salário 11/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha salário CLT", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({ ...base, tipo: "salario", colaborador_tipo_contratacao: "clt", origem: "contabilidade" }),
+    "Salário 11/2026 · CLT · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha salário ESTÁGIO", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({ ...base, tipo: "salario", colaborador_tipo_contratacao: "estagio", origem: "contabilidade" }),
+    "Salário 11/2026 · ESTÁGIO · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha salário SÓCIO", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({ ...base, tipo: "salario", colaborador_tipo_contratacao: "socio", origem: "contabilidade" }),
+    "Salário 11/2026 · SÓCIO · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha 13° 1ª parcela", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({ ...base, tipo: "decimo_terceiro_1a_parcela", colaborador_tipo_contratacao: "pj", origem: "california" }),
+    "1ª parcela 13° · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha 13° 2ª parcela", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({ ...base, tipo: "decimo_terceiro_2a_parcela", colaborador_tipo_contratacao: "pj", origem: "california" }),
+    "2ª parcela 13° · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha 13° Adiantamento com data", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "decimo_terceiro_adiantamento",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+      data_adiantamento: "2026-06-15",
+    }),
+    "Adiantamento 13° · PJ · Luis Felipe · 15/06/2026",
+  );
+});
+
+test("descricaoDoTituloDeFolha 13° Adiantamento SEM data cai pra competência", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "decimo_terceiro_adiantamento",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+    }),
+    "Adiantamento 13° 11/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha Férias usufruto com dias e período", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "ferias", tipo_folha_ferias: "usufruto",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+      dias_ferias: 30, periodo_aquisitivo: "2025/2026",
+    }),
+    "Férias 30d 2025/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha Férias sem dias omite o Nd", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "ferias", tipo_folha_ferias: "usufruto",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+      dias_ferias: null, periodo_aquisitivo: "2025/2026",
+    }),
+    "Férias 2025/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha Abono com dias e período", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "ferias", tipo_folha_ferias: "abono",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+      dias_ferias: 10, periodo_aquisitivo: "2025/2026",
+    }),
+    "Abono 10d 2025/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha Rescisão com data_rescisao", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "rescisao",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+      data_rescisao: "2026-12-05",
+    }),
+    "Rescisão · 05/12/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha Rescisão sem data_rescisao cai pra competência", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "rescisao",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+    }),
+    "Rescisão · 11/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha rateio multi-empresa sufixa nome fantasia", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "salario",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+      rateio_tem_multiplas_empresas: true, nome_fantasia_empresa: "California",
+    }),
+    "Salário 11/2026 · PJ · Luis Felipe · California",
+  );
+});
+
+test("descricaoDoTituloDeFolha multi-empresa com nome_fantasia null omite sufixo", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "salario",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+      rateio_tem_multiplas_empresas: true, nome_fantasia_empresa: null,
+    }),
+    "Salário 11/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha nome com acento preservado", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "salario",
+      colaborador_nome: "José da Conceição",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+    }),
+    "Salário 11/2026 · PJ · José da Conceição",
+  );
+});

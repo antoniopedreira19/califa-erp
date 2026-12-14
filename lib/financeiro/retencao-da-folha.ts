@@ -163,6 +163,140 @@ export function retencoesParaGravar(
   return { ok: true, retencoes };
 }
 
+// ---------------------------------------------------------------------------
+// descricaoDoTituloDeFolha — o texto gravado em contas_avulsas.descricao
+// ---------------------------------------------------------------------------
+//
+// Decisão 14/12/2026: o título único "Folha {MM/AAAA} · {nome} · {subtipo}"
+// virou sete templates distintos, um por `folhas_pagamento.tipo` (+ variante
+// de `tipo_folha_ferias`). Rescisão, 13° e abono deixam de parecer salário
+// mensal na lista de Contas a Pagar.
+//
+// Função pura: a MESMA regra roda no `aprovarFolha` (grava título novo) e
+// é espelhada em plpgsql pelo backfill (migration 20261214990001), que
+// reescreve a descrição dos títulos em aberto. Mudança aqui exige espelhar
+// no SQL — se divergirem, os títulos nascem com um texto e são backfilled
+// com outro.
+
+/** Tipo da folha como o backfill e a aprovação precisam ver: literais do
+ *  enum `folhas_pagamento.tipo` + "rescisao" (adicionado pela migration
+ *  20261124100003, ainda não refletido em `FolhaPagamento` no lib/types). */
+export type FolhaTipoParaDescricao =
+  | "salario"
+  | "ferias"
+  | "rescisao"
+  | "decimo_terceiro_1a_parcela"
+  | "decimo_terceiro_2a_parcela"
+  | "decimo_terceiro_adiantamento";
+
+export interface DadosDaDescricaoDaFolha {
+  tipo: FolhaTipoParaDescricao;
+  /** Só não-null quando `tipo === "ferias"`. Vem de `folhas_pagamento`. */
+  tipo_folha_ferias: "usufruto" | "abono" | null;
+  competencia_ano: number;
+  competencia_mes: number;
+  colaborador_nome: string;
+  colaborador_tipo_contratacao: TipoContratacao;
+  origem: FolhaOrigem;
+  /** Dias do usufruto (`colaboradores_ferias_lancamentos.dias`) ou do abono
+   *  (`.dias_abono`), conforme `tipo_folha_ferias`. */
+  dias_ferias: number | null;
+  /** "YYYY/YYYY" — derivado de `colaboradores_ferias_periodos.aquisitivo_inicio/fim`. */
+  periodo_aquisitivo: string | null;
+  /** "YYYY-MM-DD" — só adiantamento 13°. */
+  data_adiantamento: string | null;
+  /** "YYYY-MM-DD" — só rescisão. */
+  data_rescisao: string | null;
+  /** Mais de um título criado para a mesma folha (uma empresa por título): o
+   *  sufixo " · {empresa}" ajuda a distingui-los na lista. */
+  rateio_tem_multiplas_empresas: boolean;
+  nome_fantasia_empresa: string | null;
+}
+
+/** O rótulo do vínculo que aparece no título. MEI colapsa em PJ (não há
+ *  distinção útil pro financeiro). CLT (recibo) é PJ quando a origem é
+ *  california e CLT quando contabilidade — os dois lados do híbrido geram
+ *  títulos separados, cada um pelo lado certo. */
+export function vinculoLabel(tipo: TipoContratacao, origem: FolhaOrigem): string {
+  if (origem === "california") {
+    if (tipo === "pj" || tipo === "mei" || tipo === "clt_recibo") return "PJ";
+    throw new Error(`tipo_contratacao '${tipo}' não é compatível com origem 'california'`);
+  }
+  // origem === "contabilidade"
+  switch (tipo) {
+    case "clt":
+    case "clt_recibo":
+      return "CLT";
+    case "estagio":
+      return "ESTÁGIO";
+    case "socio":
+      return "SÓCIO";
+    default:
+      throw new Error(`tipo_contratacao '${tipo}' não é compatível com origem 'contabilidade'`);
+  }
+}
+
+/** Competência em `MM/AAAA` (quatro dígitos no ano, para casar com "Folha
+ *  prevista 11/2026" do fluxo de caixa). */
+function competenciaMMYYYY(ano: number, mes: number): string {
+  return `${String(mes).padStart(2, "0")}/${ano}`;
+}
+
+/** Data `YYYY-MM-DD` → `DD/MM/AAAA`. */
+function dataDDMMYYYY(iso: string): string {
+  const [ano, mes, dia] = iso.slice(0, 10).split("-");
+  return `${dia}/${mes}/${ano}`;
+}
+
+/**
+ * Descrição do título de folha, a partir dos dados do servidor. Sempre
+ * retorna uma string útil: fallbacks graciosos quando um dado opcional
+ * (data de rescisão, dias de férias, nome da empresa) vier null.
+ */
+export function descricaoDoTituloDeFolha(d: DadosDaDescricaoDaFolha): string {
+  const vinculo = vinculoLabel(d.colaborador_tipo_contratacao, d.origem);
+  const comp = competenciaMMYYYY(d.competencia_ano, d.competencia_mes);
+  const nome = d.colaborador_nome;
+
+  let base: string;
+  switch (d.tipo) {
+    case "salario":
+      base = `Salário ${comp} · ${vinculo} · ${nome}`;
+      break;
+    case "decimo_terceiro_1a_parcela":
+      base = `1ª parcela 13° · ${vinculo} · ${nome}`;
+      break;
+    case "decimo_terceiro_2a_parcela":
+      base = `2ª parcela 13° · ${vinculo} · ${nome}`;
+      break;
+    case "decimo_terceiro_adiantamento":
+      base = d.data_adiantamento
+        ? `Adiantamento 13° · ${vinculo} · ${nome} · ${dataDDMMYYYY(d.data_adiantamento)}`
+        : `Adiantamento 13° ${comp} · ${vinculo} · ${nome}`;
+      break;
+    case "ferias": {
+      const rotulo = d.tipo_folha_ferias === "abono" ? "Abono" : "Férias";
+      const dias = d.dias_ferias && d.dias_ferias > 0 ? `${d.dias_ferias}d ` : "";
+      const periodo = d.periodo_aquisitivo ? `${d.periodo_aquisitivo} ` : "";
+      const contexto = `${dias}${periodo}`.trim();
+      base = contexto
+        ? `${rotulo} ${contexto} · ${vinculo} · ${nome}`
+        : `${rotulo} · ${vinculo} · ${nome}`;
+      break;
+    }
+    case "rescisao":
+      base = d.data_rescisao
+        ? `Rescisão · ${dataDDMMYYYY(d.data_rescisao)} · ${vinculo} · ${nome}`
+        : `Rescisão · ${comp} · ${vinculo} · ${nome}`;
+      break;
+  }
+
+  if (d.rateio_tem_multiplas_empresas && d.nome_fantasia_empresa) {
+    base += ` · ${d.nome_fantasia_empresa}`;
+  }
+  return base;
+}
+
 /** O que está sendo pago na linha, para o cartão da aprovação. */
 export function oQueEstaSendoPago(tipo: string, ano: number, mes: number, feriasTipo?: string | null): string {
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
