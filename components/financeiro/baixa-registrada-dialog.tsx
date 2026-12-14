@@ -87,6 +87,12 @@ export interface BaixaDoTitulo {
   /** O que entrou ou saiu da conta: o líquido, depois dos retidos. */
   movimentado: number;
   retencoes: RetencaoDaBaixa[];
+  /** A diferença que a baixa quitou sem dinheiro (decisão 307):
+   *  positiva no desconto e no arredondamento a menos, negativa no
+   *  arredondamento a mais. Zero quando a baixa não tem diferença. */
+  ajuste: number;
+  /** `lancamentos_financeiros.diferenca_tipo`: o nome da diferença. */
+  diferencaTipo: string | null;
   estornos: EstornoDaBaixa[];
   /** A baixa nasceu como recebimento antes da NF (decisão 130): cancelar
    *  desfaz o recebimento também. Falso em toda baixa que não é de nota. */
@@ -136,10 +142,16 @@ function somarCentavos(valores: number[]): number {
   return valores.reduce((acc, v) => acc + Math.round(v * 100), 0) / 100;
 }
 
-/** O valor que a baixa quitou do título: o líquido mais os retidos. */
+/** O valor que a baixa quitou do título: o líquido, os retidos e a
+ *  diferença registrada na baixa (decisão 307). */
 export function valorQuitadoPelaBaixa(b: BaixaDoTitulo): number {
-  return somarCentavos([b.movimentado, ...b.retencoes.map((r) => r.valor)]);
+  return somarCentavos([b.movimentado, ...b.retencoes.map((r) => r.valor), b.ajuste]);
 }
+
+const NOME_DO_AJUSTE: Record<string, string> = {
+  desconto: "Desconto do fornecedor",
+  arredondamento: "Arredondamento",
+};
 
 type Acao = { indice: number; tipo: "estornar" | "cancelar" } | null;
 
@@ -316,6 +328,21 @@ export function BaixaRegistradaDialog({
                           {b.retencoes
                             .map((r) => `${r.imposto} ${formatCurrency(r.valor, "BRL")}`)
                             .join(" · ")}
+                        </span>
+                      </span>
+                    </>
+                  )}
+                  {Math.abs(b.ajuste) > 0.004 && (
+                    <>
+                      <span className="text-muted-foreground">
+                        {NOME_DO_AJUSTE[b.diferencaTipo ?? ""] ?? "Diferença"}
+                      </span>
+                      <span>
+                        <b className="font-mono">
+                          {b.ajuste < 0 ? "+" : "−"} {formatCurrency(Math.abs(b.ajuste), "BRL")}
+                        </b>{" "}
+                        <span className="text-muted-foreground">
+                          · {b.ajuste < 0 ? "pago a mais que o título" : "quitado sem pagar"}
                         </span>
                       </span>
                     </>

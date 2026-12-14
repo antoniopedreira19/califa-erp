@@ -162,11 +162,26 @@ estado de antes (nenhum lançamento com diferença).
 **Não exercitado:** desconto pelo Títulos a Pagar sem linha do banco (o mesmo caminho do
 "Completar"); arredondamento de avulso pela linha; a PP com mais de uma parcela.
 
+## Correções de 14/12
+
+Desconto pelo Títulos a Pagar, sem linha do banco (PP-00079 do Sandbox, R$ 4.000,00 paga
+com R$ 3.000,00): o banco gravou certo, mas duas telas contavam só o que saiu da conta.
+
+- O aviso depois da baixa dizia "Faltam R$ 1.000,00". Agora diz "Desconto de R$ 1.000,00:
+  título quitado."
+- O pop-up "Baixa registrada" mostrava "Parcial · falta R$ 1.000,00" e o botão "Baixar o
+  restante". As baixas do documento passam a trazer `ajuste_valor` e `diferenca_tipo`
+  (`lib/data/baixas-do-documento.ts`): o quitado soma a diferença, como `_bruto_baixado`,
+  e o pop-up mostra a linha "Desconto do fornecedor" ou "Arredondamento".
+
+Conferida também a sublinha da planilha do job: unitário R$ 3.000,00 e total R$ 3.000,00.
+
 ## Em aberto
 
-- A baixa pelo histórico (decisão 261) ainda não aceita desconto nem arredondamento.
-- Devolver a PP-01100 e a PP-01130 aos valores da produção, registrando a diferença na
-  baixa (sobrescrita de dado da produção: pede o OK do Tiago).
+- A baixa pelo histórico (decisão 261) não aceita desconto nem arredondamento. Com a 270, a
+  baixa comum já aceita data antes do início da conta e tem o desconto: o Tiago (14/12)
+  não vê necessidade.
+- A PP-01100 e a PP-01130 ficam com as sessões do acerto da conciliação (Tiago, 14/12).
 - As PPs da SEFRA (PP-00226, banco R$ 0,80 a mais; PP-00236, R$ 0,01 a menos) esperavam
   este ajuste: agora fecham pelo arredondamento na linha do banco.
 - O recebimento (título a receber) não tem arredondamento: o protótipo dos centavos

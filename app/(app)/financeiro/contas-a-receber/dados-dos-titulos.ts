@@ -476,6 +476,8 @@ export function montarTitulosAReceber(e: {
                   movimentado: Number(t.valor),
                   retencoes: [],
                   estornos: [],
+                  ajuste: 0,
+                  diferencaTipo: null,
                   antesDaNf: false,
                 },
               ]

@@ -859,6 +859,8 @@ export function TitulosPagarList({
                   movimentado: conferindo.valor,
                   retencoes: [],
                   estornos: conferindo.estornos_da_baixa,
+                  ajuste: 0,
+                  diferencaTipo: null,
                   antesDaNf: false,
                 },
               ],
@@ -1431,7 +1433,11 @@ export function TitulosPagarList({
             const retidoNaBaixa =
               payload.retencoes.reduce((acc, r) => acc + Math.round(r.valor * 100), 0) / 100;
             const liquido = Math.round((payload.valor_baixa - retidoNaBaixa) * 100) / 100;
-            const resta = Math.round((faltaPagar(alvo) - payload.valor_baixa) * 100) / 100;
+            // Com desconto do fornecedor (307) o título fica quitado: o que
+            // não foi pago é o desconto, não um saldo a pagar.
+            const diferenca = Math.round((faltaPagar(alvo) - payload.valor_baixa) * 100) / 100;
+            const comDesconto = payload.diferenca_tipo === "desconto";
+            const resta = comDesconto ? 0 : diferenca;
             setToast(
               res.fatura
                 ? `Confirmado no cartão · ${formatMoney(alvo.valor)} entrou na fatura${competencia ? ` de ${rotuloCurto(competencia)}` : ""}${cartao ? ` do ${cartao.nome}` : ""} (${res.fatura.codigo}).`
@@ -1441,6 +1447,9 @@ export function TitulosPagarList({
                       : "") +
                     (retidoNaBaixa > 0
                       ? ` ${formatMoney(retidoNaBaixa)} retidos, a recolher.`
+                      : "") +
+                    (comDesconto && diferenca > 0.004
+                      ? ` Desconto de ${formatMoney(diferenca)}: título quitado.`
                       : "") +
                     (resta > 0.004 ? ` Faltam ${formatMoney(resta)}.` : ""),
             );
