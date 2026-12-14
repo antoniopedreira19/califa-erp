@@ -17,8 +17,10 @@ import type { FolhaOrigem, TipoContratacao } from "@/lib/types";
 import { resolverEscopoDaFolha } from "@/lib/nf/escopo-da-folha";
 import {
   dataDePagamentoDaFolha,
+  descricaoDoTituloDeFolha,
   linhaComNfDePj,
   subtipoCodigoParaContratacao,
+  type FolhaTipoParaDescricao,
   type RetencaoParaGravar,
 } from "@/lib/financeiro/retencao-da-folha";
 
@@ -357,7 +359,7 @@ export async function aprovarLinhaFolha(
   const { data: folha, error: folhaError } = await supabase
     .from("folhas_pagamento")
     .select(
-      "id, status, salario_base, colaborador_id, competencia_ano, competencia_mes, origem, tipo, tipo_folha_ferias, lancamento_ferias_id, decimo_terceiro_linha_id, decimo_terceiro_adiantamento_id, data_pagamento_prevista",
+      "id, status, salario_base, colaborador_id, competencia_ano, competencia_mes, origem, tipo, tipo_folha_ferias, lancamento_ferias_id, decimo_terceiro_linha_id, decimo_terceiro_adiantamento_id, rescisao_id, data_pagamento_prevista",
     )
     .eq("id", folhaId)
     .eq("tenant_id", tenantId)
@@ -680,9 +682,36 @@ export async function aprovarLinhaFolha(
     }
   }
 
-  // Descrição da conta_avulsa para adiantamento de 13° inclui a data do
-  // adiantamento (dd/MM/aaaa) para identificação rápida no financeiro.
-  let descricaoAdiantamento: string | null = null;
+  // Contexto da descrição tipada (decisão 14/12/2026): cada tipo de folha
+  // ganha um texto próprio em contas_avulsas.descricao, montado pela função
+  // pura `descricaoDoTituloDeFolha`. Antes, todo título saía como
+  // "Folha {competência} · {nome} · {subtipo}" e rescisão/férias/abono
+  // ficavam indistinguíveis do salário mensal.
+  let diasFerias: number | null = null;
+  let periodoAquisitivo: string | null = null;
+  if (folha.tipo === "ferias" && folha.lancamento_ferias_id) {
+    const { data: lanc } = await supabase
+      .from("colaboradores_ferias_lancamentos")
+      .select("dias, dias_abono, periodo:colaboradores_ferias_periodos!periodo_id(aquisitivo_inicio, aquisitivo_fim)")
+      .eq("id", folha.lancamento_ferias_id)
+      .maybeSingle();
+    if (lanc) {
+      // O embed PostgREST devolve o lado "um" como objeto quando o FK é
+      // single-FK (periodo_id), mas o gerador de tipos amplo da tabela faz
+      // isso virar unknown aqui — cast via unknown.
+      const row = lanc as unknown as {
+        dias: number | null;
+        dias_abono: number | null;
+        periodo: { aquisitivo_inicio: string | null; aquisitivo_fim: string | null } | null;
+      };
+      diasFerias = folha.tipo_folha_ferias === "abono" ? row.dias_abono : row.dias;
+      if (row.periodo?.aquisitivo_inicio && row.periodo.aquisitivo_fim) {
+        periodoAquisitivo = `${row.periodo.aquisitivo_inicio.slice(0, 4)}/${row.periodo.aquisitivo_fim.slice(0, 4)}`;
+      }
+    }
+  }
+
+  let dataAdiantamento: string | null = null;
   if (folha.tipo === "decimo_terceiro_adiantamento" && folha.decimo_terceiro_adiantamento_id) {
     const { data: adiantRow } = await supabase
       .from("decimo_terceiro_adiantamentos")
@@ -690,12 +719,17 @@ export async function aprovarLinhaFolha(
       .eq("id", folha.decimo_terceiro_adiantamento_id)
       .eq("tenant_id", tenantId)
       .maybeSingle();
-    if (adiantRow?.data) {
-      // Formata data de YYYY-MM-DD para DD/MM/AAAA
-      const [anoD, mesD, diaD] = (adiantRow.data as string).split("-");
-      const dataFormatada = `${diaD}/${mesD}/${anoD}`;
-      descricaoAdiantamento = `13º Adiantamento · ${colab.nome} · ${dataFormatada}`;
-    }
+    dataAdiantamento = (adiantRow?.data as string | null) ?? null;
+  }
+
+  let dataRescisao: string | null = null;
+  if (folha.tipo === "rescisao" && folha.rescisao_id) {
+    const { data: rescRow } = await supabase
+      .from("rescisoes")
+      .select("data_rescisao")
+      .eq("id", folha.rescisao_id)
+      .maybeSingle();
+    dataRescisao = (rescRow?.data_rescisao as string | null) ?? null;
   }
 
   const porEmpresa = new Map<string, { regional_id: string; percentual: number }[]>();
@@ -715,7 +749,6 @@ export async function aprovarLinhaFolha(
       folha.competencia_mes,
       folha.data_pagamento_prevista as string | null,
     );
-  const competencia = competenciaLabel(folha.competencia_ano, folha.competencia_mes);
   const { data: empresasRows } = grupos.length > 1
     ? await supabase
         .from("empresas")
@@ -758,10 +791,22 @@ export async function aprovarLinhaFolha(
       console.error("[folha.aprovar.codigo]", errCodigo.message);
     }
 
-    // Descrição: adiantamento usa label próprio com data; demais usam padrão.
-    const descricaoConta = descricaoAdiantamento ?? `Folha ${competencia} · ${colab.nome} · ${subtipoRow.nome}${
-      grupos.length > 1 ? ` · ${nomeEmpresa.get(empresaId) ?? ""}` : ""
-    }`;
+    // Decisão 14/12/2026: a descrição é derivada por tipo de folha via função pura.
+    const descricaoConta = descricaoDoTituloDeFolha({
+      tipo: folha.tipo as FolhaTipoParaDescricao,
+      tipo_folha_ferias: (folha.tipo_folha_ferias as "usufruto" | "abono" | null) ?? null,
+      competencia_ano: folha.competencia_ano,
+      competencia_mes: folha.competencia_mes,
+      colaborador_nome: colab.nome,
+      colaborador_tipo_contratacao: colab.tipo_contratacao,
+      origem: folha.origem as FolhaOrigem,
+      dias_ferias: diasFerias,
+      periodo_aquisitivo: periodoAquisitivo,
+      data_adiantamento: dataAdiantamento,
+      data_rescisao: dataRescisao,
+      rateio_tem_multiplas_empresas: grupos.length > 1,
+      nome_fantasia_empresa: grupos.length > 1 ? (nomeEmpresa.get(empresaId) ?? null) : null,
+    });
 
     const { data: contaCriadaId, error: insContaError } = await supabase.rpc(
       "criar_conta_avulsa",
