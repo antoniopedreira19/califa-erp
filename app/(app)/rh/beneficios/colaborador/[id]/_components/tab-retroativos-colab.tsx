@@ -1,7 +1,8 @@
-import { ArrowUpFromLine, Clock } from "lucide-react";
+import { ArrowUpFromLine } from "lucide-react";
 import type { BeneficioRetroativoRow } from "@/lib/types";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { BotaoLancarRetroativo } from "../../../_components/botao-lancar-retroativo";
+import { ChipStatusRetro } from "../../../_components/tab-retroativos";
 
 const brl = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -96,16 +97,7 @@ export function TabRetroativosColab(props: {
                     {brl.format(r.valor)}
                   </td>
                   <td className="px-4 py-3">
-                    {r.status === "cobrado" ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                        Cobrado
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                        <Clock className="h-3 w-3" />
-                        Pendente
-                      </span>
-                    )}
+                    <ChipStatusRetro status={r.status} />
                   </td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">
                     <TruncateTooltip text={r.motivo} linhas={2} />

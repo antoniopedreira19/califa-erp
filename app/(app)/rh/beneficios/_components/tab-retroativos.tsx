@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpFromLine, Clock } from "lucide-react";
+import { ArrowUpFromLine, Clock, Info } from "lucide-react";
 import type { BeneficioRetroativoRow } from "@/lib/types";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { BotaoLancarRetroativo } from "./botao-lancar-retroativo";
@@ -116,16 +116,7 @@ export function TabRetroativos(props: {
                     {brl.format(r.valor)}
                   </td>
                   <td className="px-4 py-3">
-                    {r.status === "cobrado" ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                        Cobrado
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                        <Clock className="h-3 w-3" />
-                        Pendente
-                      </span>
-                    )}
+                    <ChipStatusRetro status={r.status} />
                   </td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">
                     {formatarData(r.created_at)}
@@ -140,6 +131,35 @@ export function TabRetroativos(props: {
         </div>
       )}
     </div>
+  );
+}
+
+export function ChipStatusRetro(props: {
+  status: "pendente" | "cobrado" | "informativo";
+}) {
+  if (props.status === "cobrado") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+        Cobrado
+      </span>
+    );
+  }
+  if (props.status === "informativo") {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-700"
+        title="Vínculo 100% CLT — não cai na folha PJ do sistema. O desconto é feito pela contabilidade na folha CLT."
+      >
+        <Info className="h-3 w-3" />
+        Informativo
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+      <Clock className="h-3 w-3" />
+      Pendente
+    </span>
   );
 }
 

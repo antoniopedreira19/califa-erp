@@ -918,6 +918,8 @@ type RetroativoRaw = {
   updated_by: string | null;
   colaboradores: { nome: string; tipo_contratacao: TipoContratacao } | null;
   colaborador_beneficio: {
+    desconto_titular_em: "pj" | "clt";
+    desconto_deps_em: "pj" | "clt";
     beneficios: { nome: string; operadora: string } | null;
   } | null;
 };
@@ -940,29 +942,40 @@ async function montarRowsRetroativos(
       if (p.nome) nomes.set(p.id, p.nome);
     });
   }
-  return raws.map((r) => ({
-    id: r.id,
-    tenant_id: r.tenant_id,
-    colaborador_id: r.colaborador_id,
-    colaborador_beneficio_id: r.colaborador_beneficio_id,
-    competencia_origem_ano: r.competencia_origem_ano,
-    competencia_origem_mes: r.competencia_origem_mes,
-    competencia_cobranca_ano: r.competencia_cobranca_ano,
-    competencia_cobranca_mes: r.competencia_cobranca_mes,
-    valor: Number(r.valor),
-    motivo: r.motivo,
-    cobrado_em_folha_id: r.cobrado_em_folha_id,
-    created_at: r.created_at,
-    created_by: r.created_by,
-    updated_at: r.updated_at,
-    updated_by: r.updated_by,
-    colaborador_nome: r.colaboradores?.nome ?? "",
-    tipo_contratacao: r.colaboradores?.tipo_contratacao ?? "pj",
-    beneficio_nome: r.colaborador_beneficio?.beneficios?.nome ?? "",
-    operadora: r.colaborador_beneficio?.beneficios?.operadora ?? "",
-    status: r.cobrado_em_folha_id ? "cobrado" : "pendente",
-    created_by_nome: r.created_by ? nomes.get(r.created_by) ?? null : null,
-  }));
+  return raws.map((r) => {
+    const titEm = r.colaborador_beneficio?.desconto_titular_em;
+    const depsEm = r.colaborador_beneficio?.desconto_deps_em;
+    const informativo = titEm === "clt" && depsEm === "clt";
+    const status = informativo
+      ? ("informativo" as const)
+      : r.cobrado_em_folha_id
+        ? ("cobrado" as const)
+        : ("pendente" as const);
+    return {
+      id: r.id,
+      tenant_id: r.tenant_id,
+      colaborador_id: r.colaborador_id,
+      colaborador_beneficio_id: r.colaborador_beneficio_id,
+      competencia_origem_ano: r.competencia_origem_ano,
+      competencia_origem_mes: r.competencia_origem_mes,
+      competencia_cobranca_ano: r.competencia_cobranca_ano,
+      competencia_cobranca_mes: r.competencia_cobranca_mes,
+      valor: Number(r.valor),
+      motivo: r.motivo,
+      cobrado_em_folha_id: r.cobrado_em_folha_id,
+      created_at: r.created_at,
+      created_by: r.created_by,
+      updated_at: r.updated_at,
+      updated_by: r.updated_by,
+      colaborador_nome: r.colaboradores?.nome ?? "",
+      tipo_contratacao: r.colaboradores?.tipo_contratacao ?? "pj",
+      beneficio_nome: r.colaborador_beneficio?.beneficios?.nome ?? "",
+      operadora: r.colaborador_beneficio?.beneficios?.operadora ?? "",
+      status,
+      informativo,
+      created_by_nome: r.created_by ? nomes.get(r.created_by) ?? null : null,
+    };
+  });
 }
 
 /**
@@ -974,7 +987,7 @@ export async function listarRetroativos(args: {
   tenantId: string;
   ano?: number;
   colaboradorId?: string;
-  status?: "pendente" | "cobrado";
+  status?: "pendente" | "cobrado" | "informativo";
 }): Promise<BeneficioRetroativoRow[]> {
   const supabase = createClient();
   let query = supabase
@@ -987,6 +1000,7 @@ export async function listarRetroativos(args: {
        created_at, created_by, updated_at, updated_by,
        colaboradores!inner(nome, tipo_contratacao),
        colaborador_beneficio!inner(
+         desconto_titular_em, desconto_deps_em,
          beneficios!inner(nome, operadora)
        )`,
     )
@@ -1001,18 +1015,19 @@ export async function listarRetroativos(args: {
   if (args.colaboradorId) {
     query = query.eq("colaborador_id", args.colaboradorId);
   }
-  if (args.status === "pendente") {
-    query = query.is("cobrado_em_folha_id", null);
-  } else if (args.status === "cobrado") {
-    query = query.not("cobrado_em_folha_id", "is", null);
-  }
 
   const { data, error } = await query;
   if (error) {
     throw new Error(`Erro ao listar retroativos: ${error.message}`);
   }
   const raws = (data ?? []) as unknown as RetroativoRaw[];
-  return montarRowsRetroativos(raws);
+  const rows = await montarRowsRetroativos(raws);
+  // Filtro por status é em memória porque "informativo" depende de JOIN
+  // nos eixos do vínculo — mais simples que fazer na query.
+  if (args.status) {
+    return rows.filter((r) => r.status === args.status);
+  }
+  return rows;
 }
 
 /** Lista retros de 1 colaborador específico (histórico na página do colab). */

@@ -7033,7 +7033,15 @@ export interface BeneficioRetroativo {
   updated_by: string | null;
 }
 
-export type BeneficioRetroativoStatus = "pendente" | "cobrado";
+/**
+ * Status derivado do retroativo:
+ * - `pendente` — será cobrado na folha PJ assim que ela for atualizada.
+ * - `cobrado` — já entrou em folhas_pagamento.desconto_beneficios.
+ * - `informativo` — vínculo 100% CLT (titular+deps CLT): NÃO cai na folha PJ do
+ *   sistema. Serve só como rastro de que a operadora cobrou esse retroativo;
+ *   o desconto efetivo é feito pela contabilidade na folha CLT (por fora).
+ */
+export type BeneficioRetroativoStatus = "pendente" | "cobrado" | "informativo";
 
 /** Retroativo com joins resolvidos pra exibição em listas da UI. */
 export interface BeneficioRetroativoRow extends BeneficioRetroativo {
@@ -7042,6 +7050,8 @@ export interface BeneficioRetroativoRow extends BeneficioRetroativo {
   beneficio_nome: string;
   operadora: string;
   status: BeneficioRetroativoStatus;
+  /** True quando vínculo tem desconto_titular_em=clt AND desconto_deps_em=clt. */
+  informativo: boolean;
   created_by_nome: string | null;
 }
 

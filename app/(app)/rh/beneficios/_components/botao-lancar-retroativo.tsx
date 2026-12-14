@@ -580,10 +580,11 @@ function PreviewResumo(props: {
       </div>
 
       {props.vinculo100CLT && (
-        <div className="flex items-start gap-1.5 rounded-md bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-900">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+        <div className="flex items-start gap-1.5 rounded-md bg-sky-50 border border-sky-200 p-2.5 text-[11px] text-sky-900">
+          <Receipt className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
           <span>
-            Vínculo 100% CLT — não cai na folha PJ. Encaminhe pra contabilidade.
+            <strong>Lançamento informativo.</strong> Vínculo 100% CLT — o desconto
+            é feito pela contabilidade. Fica registrado aqui pra rastreabilidade.
           </span>
         </div>
       )}
