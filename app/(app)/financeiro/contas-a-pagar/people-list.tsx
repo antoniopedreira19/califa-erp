@@ -82,31 +82,36 @@ const NOMES_MES = [
 // Helpers de badge
 // ---------------------------------------------------------------------------
 
-type BadgeVariant = "azul" | "verde" | "amarelo" | "roxo" | "vermelho";
+// Decisão 14/12/2026: a aba People e a aba Títulos usam o MESMO vocabulário
+// de 5 badges (SALÁRIO/13°/FÉRIAS/ABONO/RESCISÃO). Antes, People tinha
+// "Folha" azul, "Férias" verde, "Abono" amarelo, "13º P1/P2/Adiantamento"
+// roxo, "Rescisão" vermelho — o financeiro trocava de aba na mesma tela e
+// via rótulos e cores diferentes pro mesmo título.
+type BadgeVariant = "rosa" | "ceu" | "verde" | "indigo" | "vermelho";
 
 function badgeVariantParaEscopo(
   escopo: PeopleAprovarItem["escopo_tipo"],
 ): BadgeVariant {
   switch (escopo) {
-    case "folha_mensal":       return "azul";
+    case "folha_mensal":       return "rosa";
     case "ferias_usufruto":    return "verde";
-    case "ferias_abono":       return "amarelo";
-    case "decimo_terceiro_p1": return "roxo";
-    case "decimo_terceiro_p2": return "roxo";
-    case "decimo_terceiro_adiantamento": return "roxo";
+    case "ferias_abono":       return "indigo";
+    case "decimo_terceiro_p1": return "ceu";
+    case "decimo_terceiro_p2": return "ceu";
+    case "decimo_terceiro_adiantamento": return "ceu";
     case "rescisao":           return "vermelho";
   }
 }
 
 function labelEscopoTipo(escopo: PeopleAprovarItem["escopo_tipo"]): string {
   switch (escopo) {
-    case "folha_mensal":       return "Folha";
-    case "ferias_usufruto":    return "Férias";
-    case "ferias_abono":       return "Abono";
-    case "decimo_terceiro_p1": return "13º P1";
-    case "decimo_terceiro_p2": return "13º P2";
-    case "decimo_terceiro_adiantamento": return "13º Adiantamento";
-    case "rescisao":           return "Rescisão";
+    case "folha_mensal":       return "SALÁRIO";
+    case "ferias_usufruto":    return "FÉRIAS";
+    case "ferias_abono":       return "ABONO";
+    case "decimo_terceiro_p1": return "13°";
+    case "decimo_terceiro_p2": return "13°";
+    case "decimo_terceiro_adiantamento": return "13°";
+    case "rescisao":           return "RESCISÃO";
   }
 }
 
@@ -118,10 +123,10 @@ function BadgeTipo({
   texto: string;
 }) {
   const cls: Record<BadgeVariant, string> = {
-    azul:    "bg-blue-100 text-blue-800",
-    verde:   "bg-emerald-100 text-emerald-800",
-    amarelo: "bg-amber-100 text-amber-800",
-    roxo:    "bg-violet-100 text-violet-800",
+    rosa:     "bg-rose-100 text-rose-800",
+    ceu:      "bg-sky-100 text-sky-800",
+    verde:    "bg-emerald-100 text-emerald-800",
+    indigo:   "bg-indigo-100 text-indigo-800",
     vermelho: "bg-red-100 text-red-800",
   };
   return (
