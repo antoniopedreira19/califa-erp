@@ -9986,3 +9986,13 @@ iguais); as duas contas são da mesma empresa contábil. Auditoria
 `lancamento_financeiro.conta_corrigida`. A ligação com as linhas do banco é feita
 depois, pela Conciliação.
 
+**14/12/2026 (OK do Tiago, "Sim, faça os 3"):** as migrations
+`20261214301002_ambicap_paga_a_menos_pontual.sql` e
+`20261214301003_remove_correcao_pontual_ambicap.sql` repetem a correção pontual
+de 12/12 só para a PP-01385 (paga 1.887,00 de 2.000,00) e a PP-01386 (1.471,45
+de 1.765,39), quitadas pelo valor cheio com a diferença como retenção
+NAO_DESTRINCHADO; a função foi usada uma vez pelo navegador e removida. No mesmo
+acerto: a PP-02076 fechou pelo arredondamento (decisão 307), as PPs em avaliação
+pagas foram aprovadas com a data real e as rejeitadas/canceladas foram refeitas
+(PP-02400 a 02408) e conciliadas nas linhas de 08/12.
+
