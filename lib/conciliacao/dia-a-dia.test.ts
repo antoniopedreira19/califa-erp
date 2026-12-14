@@ -74,15 +74,15 @@ test("os dias da conta: fechado, pronto, pendente e em andamento", () => {
 
 test("o saldo do dia que não bate é avisado na hora", () => {
   const saldos = [
-    { data: "2026-11-04", saldo_banco: 91358.08, saldo_sistema: 91348.08, diferenca: 10 },
-    { data: "2026-11-06", saldo_banco: null, saldo_sistema: 400, diferenca: null },
+    { data: "2026-11-04", saldo_banco: 91358.08, saldo_sistema: 91348.08, diferenca: 10, aplicacao: null },
+    { data: "2026-11-06", saldo_banco: null, saldo_sistema: 400, diferenca: null, aplicacao: null },
   ];
   const sem = (t: string | null) => (t ?? "").replace(/\u00a0/g, " ");
   assert.equal(sem(avisoDoSaldo(saldos, "2026-11-04")), "O saldo de 04/11 não bate: banco R$ 91.358,08, sistema R$ 91.348,08 (diferença de R$ 10,00).");
   // O extrato sem saldo também é recusado pelo servidor.
   assert.match(avisoDoSaldo(saldos, "2026-11-06") ?? "", /não informa o saldo do banco/);
   // Batendo (ou com diferença de arredondamento), nada a avisar; dia que o servidor não informou, também não.
-  assert.equal(avisoDoSaldo([{ data: "2026-11-04", saldo_banco: 100, saldo_sistema: 100, diferenca: 0 }], "2026-11-04"), null);
+  assert.equal(avisoDoSaldo([{ data: "2026-11-04", saldo_banco: 100, saldo_sistema: 100, diferenca: 0, aplicacao: null }], "2026-11-04"), null);
   assert.equal(avisoDoSaldo(saldos, "2026-11-10"), null);
 });
 
@@ -106,7 +106,7 @@ test("os meses: o que falta em cada um, em ordem, e o saldo por último", () => 
     "O extrato importado vai até 09/11: o mês fecha quando o extrato chegar a 30/11.",
   ]);
   // O saldo do último dia do mês que não bate segura o mês, depois das pendências.
-  const saldo = [{ data: "2026-10-30", saldo_banco: 500, saldo_sistema: 400, diferenca: 100 }];
+  const saldo = [{ data: "2026-10-30", saldo_banco: 500, saldo_sistema: 400, diferenca: 100, aplicacao: null }];
   assert.match(mesesDaConta(dias, saldo, "2026-11-09")[0].faltas.join(" "), /O saldo de 30\/10 não bate/);
   // Sem extrato do mês inteiro, não fecha.
   assert.deepEqual(mesesDaConta(diasDaConta([linha("2026-10-05", false)], null, "2026-10-29"), [], "2026-10-29")[0].faltas, [

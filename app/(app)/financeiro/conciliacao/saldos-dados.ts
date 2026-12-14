@@ -10,9 +10,14 @@
  *   só o que está ligado a linhas do extrato (baixas e linhas da planilha).
  * - A diferença se explica pelas linhas do banco pendentes e ignoradas; as
  *   baixas sem linha no banco ficam fora do conciliado e vêm à parte.
+ * - Decisão 310 (14/12/2026): na conta aberta vem junto a aplicação automática
+ *   do par (`saldo_da_aplicacao_do_par`), e a faixa mostra a conta inteira
+ *   (`saldos-da-conta.tsx`). Os campos daqui continuam sendo os da corrente:
+ *   a lista das contas usa o saldo do banco como antes.
  */
 
 import type { createClient } from "@/lib/supabase/server";
+import type { AplicacaoDoPar } from "@/lib/types";
 
 type Supabase = ReturnType<typeof createClient>;
 
@@ -32,6 +37,9 @@ export interface SaldosDoBanco {
   semLinha: { n: number; soma: number };
   /** O que sobra da diferença depois das pendentes e das ignoradas. */
   outras: number;
+  /** A aplicação automática do par (decisão 249) no mesmo dia; nula sem par
+   *  ou fora da conta aberta (decisão 310: a faixa soma a conta inteira). */
+  aplicacao: AplicacaoDoPar | null;
 }
 
 type Linha = {
@@ -56,10 +64,17 @@ export async function carregarSaldosDoBanco(
   supabase: Supabase,
   args: { tenantId: string; contaId?: string | null },
 ): Promise<Map<string, SaldosDoBanco>> {
-  const { data, error } = await supabase.rpc("saldos_banco_e_conciliado", {
-    p_tenant_id: args.tenantId,
-    p_conta_id: args.contaId ?? null,
-  });
+  // Decisão 310: na conta aberta, a aplicação do par no mesmo dia (o último
+  // completo dos extratos), pedida junto; na lista das contas, não.
+  const [{ data, error }, aplicacaoRes] = await Promise.all([
+    supabase.rpc("saldos_banco_e_conciliado", {
+      p_tenant_id: args.tenantId,
+      p_conta_id: args.contaId ?? null,
+    }),
+    args.contaId ? supabase.rpc("saldo_da_aplicacao_do_par", { p_conta_id: args.contaId }) : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (aplicacaoRes.error) console.error("[conciliacao.saldo_da_aplicacao_do_par]", aplicacaoRes.error.message);
+  const ap = aplicacaoRes.data as { ate: string; nome: string; banco: number | string; sistema: number | string } | null;
   if (error) {
     console.error("[conciliacao.saldos_do_banco]", error.message);
     return new Map();
@@ -82,6 +97,8 @@ export async function carregarSaldosDoBanco(
       ignoradas,
       semLinha: { n: l.sem_linha, soma: Number(l.sem_linha_soma) },
       outras: diferenca === null ? 0 : r2(diferenca - pendentes.soma - ignoradas.soma),
+      // Só no mesmo dia dos saldos da corrente (a função escolhe o dia igual).
+      aplicacao: ap && ap.ate === l.ate ? { nome: ap.nome, banco: Number(ap.banco), sistema: Number(ap.sistema) } : null,
     });
   }
   return mapa;

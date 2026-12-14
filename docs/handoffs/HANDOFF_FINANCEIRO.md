@@ -9956,3 +9956,67 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **O que acontecia:** a lista desenha até 300 lançamentos, e cada um montava 4 dicas (o texto inteiro ao passar o mouse): 1.200 dicas por abertura, desenhadas duas vezes. Em algumas linhas a lista levava mais de 1 s para abrir.
 - **Agora:** a dica só é montada quando o mouse chega no texto, e a largura das colunas da lista é medida uma vez. A lista de 300 lançamentos desenha em 35–85 ms (antes 250–480 ms) no servidor local. **Na tela, nada muda:** a dica aparece como antes.
 - **Para quem mexer:** `TxtPassivo` (em `dia-a-dia-tabela.tsx`) é a dica preguiçosa; as outras células usam a `Dica` compartilhada, que não foi mexida. Ver `docs/PERFORMANCE.md`, case study 17.
+
+**13/12/2026 (OK do Tiago):** a migration
+`20261213301001_apaga_lotes_duplicados_08_12_santander.sql` apagou 7 linhas
+provisórias de lote de 08/12 da California Santander (−R$ 1.291.232,55): o
+arquivo parcial do dia trouxe cada remessa numa linha ("TIT D - 000152") e o
+completo trouxe os mesmos pagamentos um a um. A importação reconhece a linha
+reescrita uma a uma (revisão da 198), mas não o lote. Sem elas, 08/12 fecha em
+zero. Auditoria `extrato.linhas_duplicadas_apagadas`.
+
+## ⚠️ Nota de 2026-12-13 — desconto do fornecedor, arredondamento e motivo da parcial (decisão 307)
+
+- **O que mudou:** a diferença entre o título e o que foi pago fica na própria baixa, e a PP nunca muda de valor.
+  - **Desconto do fornecedor:** caixa nova na baixa (Títulos a Pagar e "Completar" pela linha do banco) e opção no "Fechar a diferença": quita o título com menos, com motivo obrigatório.
+  - **Arredondamento:** na Conciliação automática, até R$ 2,00 para mais ou para menos, a linha já chega com "✓ Arredondamento" e concilia num clique, sem juros, sem valor a recuperar e sem motivo.
+  - **Baixa parcial com motivo:** combinado em partes, pago a menos por erro ou outro. Pela linha do banco, a parcial de um título só passa a ir pelo "Completar".
+  - **O pago na PP:** bloco "Pago" na tela da PP, linha embaixo do valor na aba de PPs, "No Realizado do item" no painel e a marca na sublinha da planilha. A produção vê só o pago e o desconto; o motivo é do financeiro.
+- **Realizado (regra B):** a soma das PPs menos o desconto e o arredondamento; juros fora; o que falta pagar dentro.
+- **Junto (achado no teste):** o acerto guardado da linha recusava "Pago a mais" e "Abater" desde a 290 ("Entrada inválida."). Agora aceita esses e os novos.
+- **Banco:** migrations `20261213900001` a `900003`. Conferido no Sandbox (Conta Teste 253); o extrato de teste foi retirado e o Sandbox voltou ao estado de antes.
+- **Em aberto:** a baixa pelo histórico (261) ainda não aceita desconto nem arredondamento; a PP-01100 e a PP-01130 continuam com os valores editados em 16/11 (voltar ao da produção pede o OK do Tiago).
+
+**14/12/2026 (OK do Tiago):** a migration
+`20261214301001_baixas_de_08_12_na_conta_certa.sql` passou para a California
+Santander 92 baixas de PP (R$ 313.892,73) que o financeiro lançou em 08/12 na
+"Santander ContaMax California", a conta da aplicação automática, de onde não sai
+pagamento a fornecedor. Muda só a conta (valor, data, forma, retenções e PP
+iguais); as duas contas são da mesma empresa contábil. Auditoria
+`lancamento_financeiro.conta_corrigida`. A ligação com as linhas do banco é feita
+depois, pela Conciliação.
+
+**14/12/2026 (OK do Tiago, "Sim, faça os 3"):** as migrations
+`20261214301002_ambicap_paga_a_menos_pontual.sql` e
+`20261214301003_remove_correcao_pontual_ambicap.sql` repetem a correção pontual
+de 12/12 só para a PP-01385 (paga 1.887,00 de 2.000,00) e a PP-01386 (1.471,45
+de 1.765,39), quitadas pelo valor cheio com a diferença como retenção
+NAO_DESTRINCHADO; a função foi usada uma vez pelo navegador e removida. No mesmo
+acerto: a PP-02076 fechou pelo arredondamento (decisão 307), as PPs em avaliação
+pagas foram aprovadas com a data real e as rejeitadas/canceladas foram refeitas
+(PP-02400 a 02408) e conciliadas nas linhas de 08/12.
+
+**14/12/2026 (decisão 307, entrega 2, aprovada pelo Tiago):** o arredondamento de até
+R$ 2,00 também no recebimento (NF a receber e recebimento avulso), pela linha de entrada
+da Conciliação. A receita do job (`vw_job_rentabilidade.faturamento_realizado`) passa ao
+valor recebido; imposto e `faturamento_realizado_bruto` continuam pela NF. Migration
+`20261214900001_arredondamento_no_recebimento.sql`. Conferido no Sandbox e desfeito.
+
+**14/12/2026 (decisão 307, entrega 3, aprovada pelo Tiago):** na Conciliação automática, a
+sugestão pelo arredondamento (passo 5b do motor, título a até R$ 2,00, já preenchido na
+linha) e o "Conciliar" no lugar do "Completar": motivo do pago a mais, do desconto e da
+parcial escrito na linha, juros num clique em qualquer forma (`juros_e_conciliar`), e a NF
+com o centro da nota ou o padrão pela origem (job 01·Geral, save 01·Save, BV 02·Geral). O
+"Completar" fica só na retenção. Migration `20261214900002_juros_e_diferenca_pela_linha.sql`.
+Conferido no Sandbox e desfeito.
+
+**14/12/2026 (decisão 310, aprovada pelo Tiago no protótipo):** na Conciliação, o saldo da
+conta inteira. A faixa virou "Saldo atual no banco · Saldo atual no sistema · Diferença"
+(o sistema é o conciliado mais as baixas sem linha). A conta com aplicação automática
+(ContaMax, Rende Fácil) soma a aplicação dos dois lados, com a divisão embaixo; a aplicação
+pelo banco sai das varreduras do extrato da corrente. A Conciliação automática ganhou o
+bloco "Saldo no fim do dia" à direita do quadro e abre no dia mais recente. Os dias de mês
+fechado ficam na barra, só para consulta. Migration
+`20261214960001_saldo_da_conta_com_a_aplicacao.sql` (funções novas de leitura). Conferido
+na produção só lendo (Santander e GoCrazy) e no Sandbox; o dia de mês fechado foi
+conferido com um fechamento simulado só no navegador, porque nenhuma conta tem mês fechado.

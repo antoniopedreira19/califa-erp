@@ -44,7 +44,9 @@ parcial e da retenção viram caixas de marcar).
 5. **O atraso conta do primeiro dia útil**: vencimento no sábado conta a
    partir da segunda (+2), no domingo também (+1). Feriados ficam de fora
    (`lib/financeiro/atraso-do-pagamento.ts`).
-6. **Os juros são um lançamento à parte**, de saída, na mesma conta, data e
+6. *(Revisto pela [309](309-juros-da-baixa-no-centro-do-titulo.md), 14/12/2026: os juros
+   ficam no mesmo tipo e subtipo da baixa, o do título; 11 · 999 só como reserva.)*
+   **Os juros são um lançamento à parte**, de saída, na mesma conta, data e
    forma da baixa, em **11 · Despesa com Juros · 999** (o mesmo plano da
    multa e dos juros do imposto), com a **origem nova `juros_baixa`** e
    ligado à baixa por `lancamentos_financeiros.juros_de_lancamento_id`. Ele

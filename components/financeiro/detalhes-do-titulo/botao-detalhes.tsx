@@ -198,7 +198,7 @@ export function BotaoDetalhes({
                       <span className="font-mono text-muted-foreground">{formatBRL(detalhes.saidaDaBaixa.principal)}</span>
                     </div>
                     <div className="flex items-baseline justify-between gap-4">
-                      <span>Juros e multa · 11 · Despesa com Juros</span>
+                      <span>Juros e multa · centro de custo do título</span>
                       <span className="font-mono text-muted-foreground">{formatBRL(detalhes.saidaDaBaixa.juros)}</span>
                     </div>
                     <div className="flex items-baseline justify-between gap-4 border-t border-border pt-0.5 font-semibold">

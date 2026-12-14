@@ -200,6 +200,9 @@ export type ResultadoDaLinha = ResultadoDoMotor<MovimentoDaLinha> & {
   resolvido: Resolucao | null;
   /** A linha sem correspondência que é um mútuo (decisão 230): a aba preenche. */
   mutuo?: MutuoDaLinha;
+  /** Decisão 307: o "Desconto do fornecedor" escolhido na linha — a baixa
+   *  abre com o desconto ligado. Só a tela da conciliação marca. */
+  descontoNaBaixa?: true;
 };
 
 function aspas(s: string) {

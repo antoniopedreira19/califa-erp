@@ -532,6 +532,7 @@ export function AbaBanco({
     arquivo: banco.ultima?.arquivo ?? "extrato do banco",
     parcial: b.retencao ? null : parcialPeloBanco(b.r, b.t),
     retencao: b.retencao,
+    desconto: !b.retencao && b.r.descontoNaBaixa === true,
   });
 
   /** "Baixar e conciliar": numa chamada só, ou, na remessa grande (a da

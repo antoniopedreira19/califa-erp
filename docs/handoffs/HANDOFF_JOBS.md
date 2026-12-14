@@ -7032,3 +7032,11 @@ sócio, documentos do RH e guias do fiscal. Conferido no Sandbox
   (291) e a prorrogação do 20/11 (245) ficam como estavam.
 - Código: `dataLimiteDeEnvio` em `lib/calculos/janelas-pagamento.ts`, por
   onde passam todas as travas da tela e do servidor. Sem migration.
+
+## ⚠️ Nota de 2026-12-13 — o que foi pago aparece na PP e o Realizado desconta o desconto do fornecedor (decisão 307)
+
+- **Aba de PPs:** embaixo do valor da PP paga diferente, uma linha curta ("− R$ 400,00 desconto", "pago R$ 1.540,13"), com a conta na dica.
+- **PP pelo olho (coluna Dados):** bloco "Pago" embaixo de "Valor da PP", com o desconto e "No Realizado do job".
+- **Painel de PPs do item:** "No Realizado do item" no topo (R$ X em PPs − desconto = Realizado) e a conta no cartão da PP.
+- **Sublinha da PP na planilha:** o total passa a ser o valor no Realizado, com a marca do desconto.
+- **Realizado:** a soma das PPs menos o desconto e o arredondamento das baixas (regra B). A produção não vê motivo, juros, arredondamento nem "falta pagar".

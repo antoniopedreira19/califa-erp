@@ -76,7 +76,8 @@ import { NaturezasContext, ValorComLetra, naturezasDoPlano } from "./valor-dc";
 import { combinacoesQueFecham, nomeCurto } from "./juntos-fecham";
 import { ROTULO_SEM_TITULO, type PPSemTitulo } from "./pp-sem-titulo-dados";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
-import { abaterPagoAMaisPelaLinha } from "./actions-dia-a-dia";
+import { abaterPagoAMaisPelaLinha, arredondarEConciliar, diferencaEConciliar, jurosEConciliar, registrarPagoAMaisPelaLinha } from "./actions-dia-a-dia";
+import { cabeNoArredondamento } from "@/lib/financeiro/diferenca-na-baixa";
 // Sem a página montada junto na resposta (`lib/releitura.ts`): o `p.rodar` relê no fim.
 import { trocarPlanilhaPelaBaixa } from "./actions-sem-releitura";
 import * as semReleitura from "./actions-sem-releitura";
@@ -192,7 +193,7 @@ export interface AcoesDoDia {
 
 /** O ajuste que fecha a conta quando a soma não é igual à do banco. "valor":
  *  o custo fixo com o valor estimado passa a valer o que o banco pagou. */
-type Ajuste = "juros" | "retencao" | "parcial" | "correcao" | "valor" | "amais" | "abater";
+type Ajuste = "juros" | "retencao" | "parcial" | "correcao" | "valor" | "amais" | "abater" | "desconto" | "arredondamento";
 /** O que o sistema resolve sem lançamento existente. */
 interface Especial {
   k: "regra" | "par" | "mutuo";
@@ -214,7 +215,7 @@ interface Edicao {
 // 16/11/2026: o Tiago escolheu a B; o código da A fica dormente até o porte.
 const opcao = (): "a" | "b" => "b";
 /** Como uma linha acertada vai para o banco no "Conciliar tudo". */
-type TipoDoAcerto = "regra" | "par" | "planilha" | "correcao" | "ligada" | "valor" | "juros" | "parcial" | "misto" | "planilha_e_sistema" | "baixa" | "abater";
+type TipoDoAcerto = "regra" | "par" | "planilha" | "correcao" | "ligada" | "valor" | "juros" | "parcial" | "misto" | "planilha_e_sistema" | "baixa" | "abater" | "arredondamento" | "amais" | "desconto";
 interface Chamada {
   nome: string;
   args: unknown[];
@@ -234,6 +235,10 @@ const ACOES_DO_ACERTO: Record<string, (...args: never[]) => Promise<ResultadoDaC
   conciliarLinha: acaoConciliarLinha,
   corrigirValorDoTituloEBaixar,
   abaterPagoAMaisPelaLinha,
+  arredondarEConciliar,
+  jurosEConciliar,
+  diferencaEConciliar,
+  registrarPagoAMaisPelaLinha,
 };
 /** As mesmas ações sem a página montada junto na resposta (10/12/2026,
  *  `lib/releitura.ts`): para o "Conciliar tudo", que relê a página uma vez no fim
@@ -248,6 +253,10 @@ const ACOES_DO_ACERTO_SEM_RELER: Record<keyof typeof ACOES_DO_ACERTO, (...args: 
   conciliarLinha: semReleitura.conciliarLinha,
   corrigirValorDoTituloEBaixar: semReleitura.corrigirValorDoTituloEBaixar,
   abaterPagoAMaisPelaLinha: semReleitura.abaterPagoAMaisPelaLinha,
+  arredondarEConciliar: semReleitura.arredondarEConciliar,
+  jurosEConciliar: semReleitura.jurosEConciliar,
+  diferencaEConciliar: semReleitura.diferencaEConciliar,
+  registrarPagoAMaisPelaLinha: semReleitura.registrarPagoAMaisPelaLinha,
 };
 /** `semReler`: quem chama relê a página no fim (`p.reler`), uma vez para todas as chamadas. */
 function executarChamada(ch: Chamada, semReler = false): Promise<ResultadoDaChamada> {
@@ -268,6 +277,9 @@ const ROTULO_DO_ACERTO: Record<TipoDoAcerto, string> = {
   regra: "Lançada pela regra do histórico",
   par: "PIX que saiu e voltou",
   abater: "Baixa do título com abatimento do valor a recuperar",
+  arredondamento: "Baixa do título com o arredondamento",
+  amais: "Baixa do título com o pago a mais, a recuperar",
+  desconto: "Baixa do título com o desconto do fornecedor",
 };
 /** A sugestão do sistema que ainda não foi usada. */
 interface Sugestao {
@@ -337,7 +349,7 @@ function creditosDoFornecedor(t: Extract<Candidato, { k: "titulo" }>, aRecuperar
 }
 
 const ROTULO_DO_TIPO: Record<Candidato["k"], string> = { baixa: "baixado", titulo: "em aberto", planilha: "planilha" };
-const ROTULO_DO_AJUSTE: Record<Ajuste, string> = { juros: "juros e multa", retencao: "retenção na fonte", parcial: "baixa parcial", correcao: "corrige a baixa", valor: "valor do banco", amais: "pago a mais, a recuperar", abater: "abatido do valor a recuperar" };
+const ROTULO_DO_AJUSTE: Record<Ajuste, string> = { juros: "juros e multa", retencao: "retenção na fonte", parcial: "baixa parcial", correcao: "corrige a baixa", valor: "valor do banco", amais: "pago a mais, a recuperar", abater: "abatido do valor a recuperar", desconto: "desconto do fornecedor", arredondamento: "arredondamento" };
 
 /** As siglas do Tipo, como a planilha do financeiro escreve (decisão 243). */
 const SIGLA_DO_TIPO: Record<string, string> = {
@@ -644,7 +656,9 @@ function CelulasDoCentro({ c, p, e, onAbrir, className }: { c: Candidato; p: Pro
       </td>
       <td onClick={parar} title={trocaSub ? undefined : dica} className={cn("text-[11px]", className, CEL, trocaSub && "!px-1 !py-1")}>
         {trocaSub ? (
-          <span onPointerDownCapture={() => abrir(idSub)}>
+          <span onPointerDownCapture={() => abrir(idSub)} className={cn(!subtipoId && "inline-flex items-center gap-1")}>
+            {/* Decisão 307, entrega 3: o subtipo vazio fica marcado, para a pessoa escolher antes do "Conciliar". */}
+            {!subtipoId && <AlertCircle aria-label="Falta o subtipo" className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
             <Combobox
               key={chaves.sub}
               items={itensDoSub}
@@ -848,7 +862,7 @@ function sugestaoDe(r: ResultadoDaLinha, nosGrupos: Set<string>, p: PropsDaLinha
     case "sugestao":
       return nosGrupos.has(r.mov.id) || !r.titulo ? vazio : { ...vazio, itens: ["t:" + r.titulo.id] };
     case "diferenca":
-      return { ...vazio, itens: r.titulo ? ["t:" + r.titulo.id] : [], ajuste: r.retencaoSugerida ? "retencao" : "juros" };
+      return { ...vazio, itens: r.titulo ? ["t:" + r.titulo.id] : [], ajuste: r.arredondamento ? "arredondamento" : r.retencaoSugerida ? "retencao" : "juros" };
     case "combinacao":
       return r.confianca === "alta" ? { ...vazio, itens: (r.titulos ?? []).map((t) => "t:" + t.id) } : vazio;
     case "soma":
@@ -861,7 +875,7 @@ function sugestaoDe(r: ResultadoDaLinha, nosGrupos: Set<string>, p: PropsDaLinha
 }
 
 /** O ajuste que cabe na composição (o que a diferença pode ser). */
-function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos">): Ajuste[] {
+function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos" | "ar">): Ajuste[] {
   if (!c.itens.length || cents(c.falta) === 0) return [];
   const baixas = c.itens.filter((i) => i.k === "baixa");
   const titulos = c.itens.filter((i) => i.k === "titulo");
@@ -871,9 +885,14 @@ function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos">): 
   if (baixas.length || !titulos.length || titulos.length !== c.itens.length) return [];
   // O custo fixo (avulso ou recorrência) com o valor estimado passa ao valor do banco.
   const t0 = titulos[0] as Extract<Candidato, { k: "titulo" }>;
+  // Decisão 307: até R$ 2,00, para mais ou para menos, a diferença é arredondamento (um clique).
+  const titulosComDiferenca = titulos.length === 1 && c.r.mov.valor < 0 && ["pp", "avulso", "recorrencia"].includes(String(t0.t.origem));
+  // Decisão 307, entrega 2: no recebimento também (NF a receber e recebimento avulso), só o arredondamento.
+  const recebimentoComDiferenca = titulos.length === 1 && c.r.mov.valor > 0 && !c.ar && ["nf", "recebimento_avulso"].includes(String(t0.t.origem));
+  const arred: Ajuste[] = (titulosComDiferenca || recebimentoComDiferenca) && cabeNoArredondamento(c.falta) ? ["arredondamento"] : [];
   const valor: Ajuste[] = titulos.length === 1 && c.r.mov.valor < 0 && ["avulso", "recorrencia"].includes(String(t0.t.origem)) ? ["valor"] : [];
   // Decisão 290: o pagamento a maior por erro, ao lado dos juros e multa.
-  if (bancoMaior) return titulos.length === 1 && c.r.mov.valor < 0 ? ["juros", "amais", ...valor] : valor;
+  if (bancoMaior) return [...arred, ...(titulos.length === 1 && c.r.mov.valor < 0 ? (["juros", "amais", ...valor] as Ajuste[]) : valor)];
   // Sobra: o último título pode ser pago só em parte, se a parte for positiva.
   const cabeParcial = Math.abs(titulos[titulos.length - 1].valor) - Math.abs(c.falta) > 0.004;
   const parcial: Ajuste[] = cabeParcial ? ["parcial"] : [];
@@ -883,8 +902,28 @@ function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos">): 
   // Decisão 290: o fornecedor com valor a recuperar que desconta do pagamento.
   const credito = c.creditos.reduce((t, v) => t + v.saldo, 0);
   const abater: Ajuste[] = credito > 0.004 && credito >= Math.abs(c.falta) - 0.004 ? ["abater"] : [];
-  return [...abater, ...retencao, ...parcial, ...valor];
+  // Decisão 307: o desconto do fornecedor quita o título com menos, com motivo.
+  const desconto: Ajuste[] = titulosComDiferenca && cabeParcial ? ["desconto"] : [];
+  return [...arred, ...abater, ...retencao, ...parcial, ...desconto, ...valor];
 }
+
+/** Decisão 307, entrega 3: o motivo escrito embaixo da linha. `tipo` é o da parcial. */
+interface MotivoDaLinha {
+  tipo: "" | "combinado" | "erro" | "outro";
+  texto: string;
+  previsao: string;
+}
+/** O ajuste que pede o motivo já está com ele escrito? */
+function motivoPronto(ajuste: Ajuste | null, m: MotivoDaLinha | null | undefined): boolean {
+  if (ajuste === "amais" || ajuste === "desconto") return (m?.texto.trim().length ?? 0) >= 5;
+  if (ajuste === "parcial") return m?.tipo === "combinado" || (!!m?.tipo && m.texto.trim().length >= 5);
+  return true;
+}
+/** O que falta na linha e se completa nela mesma (o subtipo, o motivo): o botão é "Conciliar". */
+const FALTA_NA_LINHA = /^(Falta o centro de custo|Falta o subtipo|Pago a mais:|Desconto do fornecedor:|Baixa parcial: diga embaixo)/;
+
+/** Decisão 307: a baixa parcial de um título só, de PP ou avulso a pagar, pede o motivo (abre a baixa). */
+const pedeMotivoDaParcial = (t: Candidato) => t.k === "titulo" && ["pp", "avulso", "recorrencia"].includes(String(t.t.origem));
 
 /** Quanto o último título paga na baixa parcial. */
 const parteDoUltimo = (c: Pick<Comp, "itens" | "falta">) => r2(Math.abs(c.itens[c.itens.length - 1]?.valor ?? 0) - Math.abs(c.falta));
@@ -1038,6 +1077,8 @@ const SEM_LINHAS: Comp[] = [];
 /** O que as linhas pedem à tabela. Um objeto só, o mesmo a vida toda: cada
  *  operação recebe a composição da linha e chama a função de agora da tabela. */
 interface OperacoesDaLinha {
+  /** Decisão 307, entrega 3: o motivo escrito embaixo da linha. */
+  motivo: (c: Comp, m: MotivoDaLinha) => void;
   alternar: (c: Comp) => void;
   retirar: (c: Comp, id: string) => void;
   adicionar: (c: Comp, id: string) => void;
@@ -1154,6 +1195,8 @@ function TabelaDeComposicoesSemMemo({
   const [centros, setCentros] = React.useState<Record<string, CentroEscolhido>>(() => ({ ...p.banco.centros }));
   const centrosCtx = React.useMemo(() => ({ centros, trocar: (id: string, centro: CentroEscolhido) => setCentros((m) => ({ ...m, [id]: centro })) }), [centros]);
   const [edicoes, setEdicoes] = React.useState<Record<string, Edicao>>(() => ({ ...p.banco.acertos }) as Record<string, Edicao>);
+  // Decisão 307, entrega 3: o motivo escrito embaixo da linha (pago a mais, desconto, parcial).
+  const [motivos, setMotivos] = React.useState<Record<string, MotivoDaLinha>>({});
   const [salvoEm, setSalvoEm] = React.useState<string | null>(null);
   // O que já está no banco: guarda só o que mudou desde a última vez.
   const noBanco = React.useRef({ edicoes: { ...p.banco.acertos } as Record<string, unknown>, centros: { ...p.banco.centros } as Record<string, unknown> });
@@ -1254,6 +1297,13 @@ function TabelaDeComposicoesSemMemo({
       ids.forEach((id) => sugeridos.add(id));
       const itens = ids.map((id) => porId.get(id) as Candidato);
       const titulo = itens.find((i) => i.k === "titulo" && comPlanilha.has(i.id));
+      // Decisão 307, entrega 3 (Tiago, 14/12/2026): a sugestão pelo arredondamento
+      // já chega na linha, com o título e o "✓ Arredondamento"; a pessoa confere e
+      // concilia. Não entra no "Conciliar tudo" (não é acerto da pessoa).
+      if (s.ajuste === "arredondamento" && itens.length === 1 && ids.length === s.itens.length && !daPlanilha) {
+        base.set(r.mov.id, { itens: ids, especial: null, ajuste: "arredondamento", editada: false });
+        continue;
+      }
       if (itens.length || s.especial)
         sugeridas.set(r.mov.id, {
           itens,
@@ -1273,7 +1323,9 @@ function TabelaDeComposicoesSemMemo({
       const ar = unico ? arDoTitulo(unico.t.id, p.banco.aRecuperar) : null;
       const creditos = unico && !ar && r.mov.valor < 0 ? creditosDoFornecedor(unico, p.banco.aRecuperar) : [];
       const c = { r, itens, especial: b.especial, ajuste: b.ajuste, editada: b.editada, soma, falta, centros: Object.fromEntries(itens.filter((i) => centros[i.id]).map((i) => [i.id, centros[i.id]])), ar, creditos };
-      const ajuste = b.ajuste && ajustesPossiveis(c).includes(b.ajuste) ? b.ajuste : null;
+      // Decisão 307: até o limite, a linha já chega com o arredondamento escolhido (um clique no Conciliar).
+      const possiveis = ajustesPossiveis(c);
+      const ajuste = b.ajuste && possiveis.includes(b.ajuste) ? b.ajuste : !b.ajuste && possiveis[0] === "arredondamento" ? "arredondamento" : null;
       const estado: Comp["estado"] = b.especial ? "bate" : !itens.length ? "vazio" : cents(falta) === 0 ? "bate" : ajuste ? "ajuste" : "difere";
       const mesmoValor = (x: Candidato) => !tomados.has(x.id) && cents(x.valor) === cents(r.mov.valor) && Math.sign(x.valor) === Math.sign(r.mov.valor);
       const iguaisNoDia = estado === "vazio" ? candidatos.filter((x) => mesmoValor(x) && x.data === r.mov.data).length : 0;
@@ -1424,13 +1476,28 @@ function TabelaDeComposicoesSemMemo({
     const finais = itens.map((i, k) => (parte !== null && k === itens.length - 1 ? { ...i!, aberto: parte } : i!));
     // "Corrigir o valor do título": o título avulso passa ao valor do banco e sai a baixa pela linha (decisão 262).
     if (c.ajuste === "valor") return titulos.length === 1 && !baixas.length ? { nome: "corrigirValorDoTituloEBaixar", args: [{ linhaId: r.mov.id, itens: [finais[0]] }], tipo: "valor" } : null;
-    // A retenção abre a baixa com os impostos; o juros sem boleto também.
+    // A retenção abre a baixa com os impostos (o único ajuste que pede o "Completar").
     if (c.ajuste === "retencao") return null;
-    // Decisão 290: o pago a mais pede o motivo (Completar); o abatimento sai num clique.
-    if (c.ajuste === "amais") return null;
+    // Decisão 290: o abatimento sai num clique. Decisão 307, entrega 3: o pago a
+    // mais também, com o motivo escrito embaixo da linha.
+    if (c.ajuste === "amais") {
+      const m = motivos[r.mov.id];
+      if (titulos.length !== 1 || baixas.length || !motivoPronto("amais", m)) return null;
+      return { nome: "registrarPagoAMaisPelaLinha", args: [{ linhaId: r.mov.id, itens: finais, motivo: m!.texto.trim(), previsao: m!.previsao || null }], tipo: "amais" };
+    }
+    // Decisão 307: o arredondamento sai num clique; o desconto e a parcial de um título pedem o motivo (Completar).
+    if (c.ajuste === "arredondamento") return titulos.length === 1 && !baixas.length ? { nome: "arredondarEConciliar", args: [{ linhaId: r.mov.id, itens: finais }], tipo: "arredondamento" } : null;
+    // Entrega 3: o desconto e a parcial de um título, com o motivo escrito na linha.
+    if (c.ajuste === "desconto" || (c.ajuste === "parcial" && r.mov.valor < 0 && titulos.length === 1 && !baixas.length && pedeMotivoDaParcial(titulos[0]))) {
+      const m = motivos[r.mov.id];
+      if (titulos.length !== 1 || baixas.length || !motivoPronto(c.ajuste, m)) return null;
+      const tipo = c.ajuste === "desconto" ? "desconto" : m!.tipo;
+      return { nome: "diferencaEConciliar", args: [{ linhaId: r.mov.id, itens: [finais[0]], tipo, motivo: m!.texto.trim() }], tipo: c.ajuste === "desconto" ? "desconto" : "parcial" };
+    }
     if (c.ajuste === "abater")
       return titulos.length === 1 && !baixas.length ? { nome: "abaterPagoAMaisPelaLinha", args: [{ linhaId: r.mov.id, itens: finais, recuperarIds: c.creditos.map((v) => v.avulsaId) }], tipo: "abater" } : null;
-    if (c.ajuste === "juros") return titulos.length === 1 && !baixas.length && /TITULO|BOLETO|CONCESSIONARIA/i.test(r.mov.historico) ? { nome: "baixarEConciliar", args: [{ linhaId: r.mov.id, itens: finais }], tipo: "juros" } : null;
+    // Entrega 3: os juros e a multa saem num clique em qualquer forma (antes, só no boleto).
+    if (c.ajuste === "juros") return titulos.length === 1 && !baixas.length ? { nome: "jurosEConciliar", args: [{ linhaId: r.mov.id, itens: finais }], tipo: "juros" } : null;
     if (baixas.length || parte !== null) return { nome: "conciliarMisto", args: [{ linhaId: r.mov.id, lancamentoIds: baixas.flatMap((b) => b.l.ids), itens: finais }], tipo: parte !== null ? "parcial" : "misto" };
     return { nome: "baixarEConciliar", args: [{ linhaId: r.mov.id, itens: finais }], tipo: "baixa" };
   };
@@ -1443,8 +1510,13 @@ function TabelaDeComposicoesSemMemo({
     if (c.itens.some((i) => i.k === "planilha") && (titulos.length || c.itens.some((i) => i.k === "baixa")) && c.ajuste)
       return "Planilha junto com título ou baixa não leva ajuste: faça a baixa completa do título antes e junte a linha da planilha depois.";
     if (c.ajuste === "retencao") return "Retenção na fonte: confira os impostos retidos antes de gravar.";
-    if (c.ajuste === "juros") return "Juros e multa pagos por PIX ou TED: lance os juros na baixa.";
-    if (c.ajuste === "amais") return "Pago a mais: diga o que aconteceu e quando o valor deve voltar.";
+    if (c.ajuste === "juros") return "Juros e multa: o título é de PP, avulso ou recorrência, um só.";
+    // Entrega 3: o motivo que ainda falta; escrito, a dica passa ao que vem depois (o centro).
+    const m = motivos[c.r.mov.id];
+    if (c.ajuste === "amais" && !motivoPronto("amais", m)) return "Pago a mais: escreva embaixo da linha o que aconteceu.";
+    if (c.ajuste === "desconto" && !motivoPronto("desconto", m)) return "Desconto do fornecedor: escreva o motivo embaixo da linha.";
+    if (c.ajuste === "parcial" && c.itens.length === 1 && c.itens[0].k === "titulo" && pedeMotivoDaParcial(c.itens[0]) && c.r.mov.valor < 0 && !motivoPronto("parcial", m))
+      return "Baixa parcial: diga embaixo da linha por que é parcial.";
     for (const t of titulos) {
       const l = p.contexto.linhaPorChave.get(t.t.id);
       if (!l || itemComCentro(l, c.centros[t.id])) continue;
@@ -1602,6 +1674,7 @@ function TabelaDeComposicoesSemMemo({
       const ret = c.ajuste === "retencao" ? retencaoQueExplica(ts[0], Math.abs(r.mov.valor)) : null;
       const aliquotas = ret ? RETENCOES_COMUNS.find((x) => x.nome === ret.nome)?.aliquotas : undefined;
       if (ret && aliquotas) return acoes.conferirTitulo({ ...base, retencaoSugerida: ret.retidos, retencaoAliquotas: aliquotas }, ts[0]);
+      if (c.ajuste === "desconto") return acoes.conferirTitulo({ ...base, retencaoSugerida: undefined, retencaoAliquotas: undefined, descontoNaBaixa: true }, ts[0]);
       return acoes.conferirTitulo(c.ajuste === "parcial" ? { ...base, retencaoSugerida: undefined, retencaoAliquotas: undefined } : base, ts[0]);
     }
     if (c.estado === "bate") return acoes.conciliarCombinacao({ ...r, estado: "combinacao", titulos: ts });
@@ -1681,6 +1754,7 @@ function TabelaDeComposicoesSemMemo({
   const pendentesAoVivo = useAoVivo(abertas2);
   const ops = React.useMemo<OperacoesDaLinha>(
     () => ({
+      motivo: (c, m) => setMotivos((x) => ({ ...x, [c.r.mov.id]: m })),
       alternar: (c) => setAbertas((a) => ({ ...a, [c.r.mov.id]: !(a[c.r.mov.id] ?? (c.estado === "difere" || c.estado === "vazio")) })),
       retirar: (c, id) => agora.current.editar(c, c.itens.filter((i) => i.id !== id).map((i) => i.id)),
       adicionar: (c, id) => agora.current.escolher(c, id, null),
@@ -1734,11 +1808,12 @@ function TabelaDeComposicoesSemMemo({
       key={c.r.mov.id}
       c={c}
       p={p}
-      aberta={abertas[c.r.mov.id] ?? (c.estado === "difere" || c.estado === "vazio")}
+      aberta={abertas[c.r.mov.id] ?? (c.estado === "difere" || c.estado === "vazio" || ["arredondamento", "amais", "desconto", "parcial"].includes(String(c.ajuste)))}
       candidatos={candidatos}
       ops={ops}
       pedeABaixa={semUmClique.has(c.r.mov.id)}
       motivoDoCompletar={semUmClique.has(c.r.mov.id) ? motivoDoCompletar(c) : null}
+      motivoDaLinha={motivos[c.r.mov.id] ?? null}
     />
   );
   const linhaLivre = (c: Candidato) => (
@@ -2157,6 +2232,8 @@ const NOME_DO_AJUSTE: Record<Ajuste, string> = {
   valor: "Corrigir o valor do título",
   amais: "Pago a mais",
   abater: "Abater do valor a recuperar",
+  desconto: "Desconto do fornecedor",
+  arredondamento: "Arredondamento",
 };
 /** O nome do ajuste (16/11/2026: o do "valor" virou "Corrigir o valor do título", escolha do Tiago). */
 /** Decisão 290: a baixa parcial de um valor a recuperar é a devolução parcial. */
@@ -2176,6 +2253,13 @@ function textoDoAjuste(a: Ajuste, c: Comp): string {
   if (a === "parcial" && c.ar) return `O fornecedor devolveu só uma parte do que recebeu a mais. Entram ${moeda(parteDoUltimo(c))} e continuam a recuperar ${dif}.`;
   if (a === "retencao")
     return `O banco pagou ${dif} a menos porque o imposto foi retido na fonte. A baixa abre com a retenção já preenchida, para conferir os impostos antes de gravar.`;
+  if (a === "arredondamento" && c.r.mov.valor > 0)
+    return `O cliente pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que o título, por arredondamento. O título fica recebido com ${banco}, o valor do banco, e a diferença fica registrada na baixa. A receita do job passa a ser o valor recebido; a NF e o imposto não mudam. Sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
+  if (a === "arredondamento")
+    return `O banco pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que o título, por arredondamento. O título fica quitado com ${banco}, o valor do banco, e a diferença fica registrada na baixa, no custo do próprio título (o Realizado do job passa a ser o valor pago). Sem juros, sem valor a recuperar e sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
+  if (a === "desconto") return `O fornecedor deu ${dif} de desconto. O título fica quitado com ${banco}, o valor do banco. A PP continua com o valor que a produção emitiu; o desconto aparece nela, e o motivo fica para o financeiro.`;
+  if (a === "parcial" && c.r.mov.valor < 0 && n === 1)
+    return `O banco pagou só uma parte. A baixa ${titulo} é de ${moeda(parteDoUltimo(c))}, e o resto continua a pagar. A baixa pede o motivo (combinado em partes ou erro), que fica registrado nela.`;
   if (a === "parcial") return `O banco pagou só uma parte. A baixa ${titulo} é de ${moeda(parteDoUltimo(c))}, e o resto continua em aberto, para o próximo pagamento.`;
   if (a === "correcao") return `A baixa já lançada no sistema está com valor diferente do banco. Ela passa a ${banco}, o valor que o banco mostra.`;
   return `O valor do título estava errado (por exemplo, a conta de consumo lançada com o valor estimado). O título passa a ${banco}, o que o banco pagou, e é baixado por esse valor, sem lançamento de juros.`;
@@ -2189,6 +2273,10 @@ function textoCurtoDoAjuste(a: Ajuste, c: Comp): string {
   if (a === "abater") return `O fornecedor descontou ${dif} do que recebeu a mais.`;
   if (a === "parcial" && c.ar) return `Devolveu só uma parte: ${dif} continuam a recuperar.`;
   if (a === "retencao") return `Imposto retido na fonte: ${dif}.`;
+  if (a === "arredondamento" && c.r.mov.valor > 0) return `Arredondamento de ${dif}: recebido com o valor do banco, num clique.`;
+  if (a === "arredondamento") return `Arredondamento de ${dif}: quitado com o valor do banco, num clique.`;
+  if (a === "desconto") return `Quitado com menos: ${dif} de desconto, com o motivo.`;
+  if (a === "parcial" && c.r.mov.valor < 0 && c.itens.length === 1) return `Pagou só uma parte: ${dif} ficam a pagar, com o motivo.`;
   if (a === "parcial") return `Pagou só uma parte: ${dif} ficam em aberto.`;
   if (a === "correcao") return `A baixa passa a ${moeda(Math.abs(c.r.mov.valor))}, o valor do banco.`;
   return `O título passa a ${moeda(Math.abs(c.r.mov.valor))}, o valor do banco.`;
@@ -3145,9 +3233,79 @@ function RecebidoAntesDaLinha({
   );
 }
 
+/** Decisão 307, entrega 3: o motivo da diferença escrito na própria linha. */
+function MotivoNaLinha({
+  ajuste,
+  motivo,
+  destaque,
+  onMotivo,
+}: {
+  ajuste: "amais" | "desconto" | "parcial";
+  motivo: MotivoDaLinha | null;
+  destaque: boolean;
+  onMotivo: (m: MotivoDaLinha) => void;
+}) {
+  const m: MotivoDaLinha = motivo ?? { tipo: "", texto: "", previsao: "" };
+  const mudar = (x: Partial<MotivoDaLinha>) => onMotivo({ ...m, ...x });
+  const campo = cn(
+    "h-7 rounded-md border bg-white px-2 text-[12px] outline-none focus:border-foreground/40",
+    destaque ? "border-california-red ring-1 ring-california-red/30" : "border-border",
+  );
+  if (ajuste === "parcial")
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <select aria-label="Por que a baixa é parcial" value={m.tipo} onChange={(e) => mudar({ tipo: e.target.value as MotivoDaLinha["tipo"] })} className={campo}>
+          <option value="">Por que é parcial?</option>
+          <option value="combinado">Combinado em partes</option>
+          <option value="erro">Pago a menos por erro</option>
+          <option value="outro">Outro</option>
+        </select>
+        {m.tipo && m.tipo !== "combinado" && (
+          <input aria-label="Motivo da baixa parcial" value={m.texto} onChange={(e) => mudar({ texto: e.target.value })} placeholder="Escreva o motivo" maxLength={500} className={cn(campo, "w-[260px]")} />
+        )}
+      </span>
+    );
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <input
+        aria-label={ajuste === "amais" ? "O que aconteceu no pagamento" : "Motivo do desconto"}
+        value={m.texto}
+        onChange={(e) => mudar({ texto: e.target.value })}
+        placeholder={ajuste === "amais" ? "O que aconteceu? (ex.: valor digitado errado)" : "Motivo do desconto (ex.: combinado pelo atraso)"}
+        maxLength={500}
+        className={cn(campo, "w-[300px]")}
+      />
+      {ajuste === "amais" && (
+        <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+          Volta em
+          <input type="date" aria-label="Quando o valor deve voltar" value={m.previsao} onChange={(e) => mudar({ previsao: e.target.value })} className={campo} />
+          <span>(opcional)</span>
+        </label>
+      )}
+    </span>
+  );
+}
+
 /** A Ação da linha: "Usar" a sugestão (opção A); "Completar" a linha que pede a
  *  baixa completa. A acertada não tem botão: vai no "Conciliar tudo". */
-function AcaoDaLinha({ c, onUsar, pedeABaixa, motivo, onCompletar, onConciliarUma }: { c: Comp; onUsar: () => void; pedeABaixa: boolean; motivo: string | null; onCompletar: () => void; onConciliarUma: () => void }) {
+function AcaoDaLinha({
+  c,
+  onUsar,
+  pedeABaixa,
+  motivo,
+  onCompletar,
+  onConciliarUma,
+  onFalta,
+}: {
+  c: Comp;
+  onUsar: () => void;
+  pedeABaixa: boolean;
+  motivo: string | null;
+  onCompletar: () => void;
+  onConciliarUma: () => void;
+  /** Decisão 307, entrega 3: o "Conciliar" sem o dado que se completa na linha avisa. */
+  onFalta: (m: string) => void;
+}) {
   // A aba ocupada, ou uma linha sendo gravada pelo "Conciliar" da Ação.
   const o = React.useContext(OcupadoCtx);
   const ocupado = o.aba || o.gravando;
@@ -3167,6 +3325,22 @@ function AcaoDaLinha({ c, onUsar, pedeABaixa, motivo, onCompletar, onConciliarUm
       </button>
     );
   if (c.editada && (c.estado === "bate" || c.estado === "ajuste")) {
+    // Decisão 307, entrega 3: o que se completa na própria linha (o subtipo, o
+    // motivo) é "Conciliar"; o clique sem o dado avisa e marca o campo.
+    if (pedeABaixa && motivo && FALTA_NA_LINHA.test(motivo))
+      return (
+        <button
+          type="button"
+          disabled={ocupado}
+          onClick={() => onFalta(motivo)}
+          title={motivo}
+          aria-label="Conciliar esta linha"
+          className={cn(VERDE, BOTAO_DA_ACAO, "disabled:opacity-50")}
+        >
+          <CheckCheck className="h-3 w-3" />
+          Conciliar
+        </button>
+      );
     if (pedeABaixa)
       return (
         <button
@@ -3215,6 +3389,7 @@ function LinhaDoBancoSemMemo({
   ops,
   pedeABaixa,
   motivoDoCompletar,
+  motivoDaLinha,
 }: {
   c: Comp;
   p: PropsDaLinha;
@@ -3225,6 +3400,8 @@ function LinhaDoBancoSemMemo({
   pedeABaixa: boolean;
   /** Por que pede (a dica do "Completar"). */
   motivoDoCompletar: string | null;
+  /** Decisão 307, entrega 3: o motivo escrito embaixo da linha. */
+  motivoDaLinha: MotivoDaLinha | null;
 }) {
   const alternar = () => ops.alternar(c);
   const onRetirar = (id: string) => ops.retirar(c, id);
@@ -3250,6 +3427,12 @@ function LinhaDoBancoSemMemo({
   const n = c.itens.length;
   // O lançamento com a lista de troca aberta (clicar em qualquer célula dele abre).
   const [trocando, setTrocando] = React.useState<string | null>(null);
+  // Decisão 307, entrega 3: o "Conciliar" que achou um dado faltando na própria linha.
+  const [faltaNaLinha, setFaltaNaLinha] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!motivoDoCompletar) setFaltaNaLinha(null);
+  }, [motivoDoCompletar]);
+  const faltaOCentro = !!faltaNaLinha && /^Falta o (centro|subtipo)/.test(faltaNaLinha);
   const resumida = !aberta && n > 1;
   const linhasDoSistema = c.especial ? 1 : resumida ? 1 : Math.max(n, aberta ? 0 : 1);
   const comRodape = aberta && !c.especial;
@@ -3300,7 +3483,18 @@ function LinhaDoBancoSemMemo({
       )}
       <td rowSpan={span} className={cn("align-top", CEL)}>
         <span className="flex items-center justify-end gap-1">
-          <AcaoDaLinha c={c} onUsar={onUsar} pedeABaixa={pedeABaixa} motivo={motivoDoCompletar} onCompletar={onConciliar} onConciliarUma={onConciliarUma} />
+          <AcaoDaLinha
+            c={c}
+            onUsar={onUsar}
+            pedeABaixa={pedeABaixa}
+            motivo={motivoDoCompletar}
+            onCompletar={onConciliar}
+            onConciliarUma={onConciliarUma}
+            onFalta={(m) => {
+              setFaltaNaLinha(m);
+              if (!aberta) alternar();
+            }}
+          />
           <Menu itens={menu} />
         </span>
       </td>
@@ -3315,7 +3509,16 @@ function LinhaDoBancoSemMemo({
           {(c.estado === "difere" || c.estado === "ajuste") && possiveis.length > 0 && !ajusteNoStatus() && (
             <EscolhaDoAjuste c={c} possiveis={possiveis} onAjuste={onAjuste} modo="menu" />
           )}
-          {n === 1 && c.itens[0].k === "titulo" && c.itens[0].t.origem === "pp" && r.mov.valor < 0 && Math.abs(r.mov.valor) < Math.abs(c.soma) && c.ajuste !== "abater" && (
+          {c.editada && n === 1 && (c.ajuste === "amais" || c.ajuste === "desconto" || (c.ajuste === "parcial" && r.mov.valor < 0)) && (
+            <MotivoNaLinha ajuste={c.ajuste} motivo={motivoDaLinha} destaque={!!faltaNaLinha && !faltaOCentro} onMotivo={(m) => ops.motivo(c, m)} />
+          )}
+          {faltaNaLinha && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-california-red">
+              <AlertCircle className="h-3.5 w-3.5" />
+              {faltaOCentro ? "Escolha o tipo e o subtipo na coluna Subtipo para conciliar." : "Escreva o motivo para conciliar."}
+            </span>
+          )}
+          {n === 1 && c.itens[0].k === "titulo" && c.itens[0].t.origem === "pp" && r.mov.valor < 0 && Math.abs(r.mov.valor) < Math.abs(c.soma) && c.ajuste !== "abater" && c.ajuste !== "desconto" && c.ajuste !== "arredondamento" && (
             <span className="text-[11px] text-muted-foreground">
               Se a diferença for retenção na fonte, ela precisa estar na aprovação da PP.
             </span>

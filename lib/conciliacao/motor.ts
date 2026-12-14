@@ -26,6 +26,8 @@
  *   4.  a remessa (lote) que soma centavo a centavo;
  *   4b. de 2 a 6 títulos da mesma contraparte, do dia, que somam a linha;
  *   5.  juros e multa no boleto e na guia;
+ *   5b. o título a até R$ 2,00 da linha, pelo arredondamento (decisão 307):
+ *       o último antes de desistir, só quando nada acima achou;
  *   7.  sem correspondência.
  *
  * Função pura: recebe o que o sistema tem e devolve, para cada linha, o
@@ -47,6 +49,7 @@
 import { normalizar } from "./ofx";
 import { combinacoesQueSomam } from "./combinacoes";
 import { reconhecerCustoFixo, type CustoFixoDoTitulo } from "./custo-fixo";
+import { LIMITE_DO_ARREDONDAMENTO } from "@/lib/financeiro/diferenca-na-baixa";
 
 export type LadoDoTitulo = "pagar" | "receber" | "imposto" | "transf";
 
@@ -164,8 +167,11 @@ export interface ResultadoDoMotor<M extends MovimentoDoMotor = MovimentoDoMotor>
   retencaoSugerida?: Record<string, number>;
   /** As alíquotas da retenção sugerida (em %), para a baixa abrir com elas. */
   retencaoAliquotas?: Record<string, number>;
-  /** Juros e multa: o banco pagou a mais. */
+  /** Juros e multa: o banco pagou a mais. No arredondamento (passo 5b), a
+   *  diferença com o sinal: positiva quando o banco movimentou mais. */
   diferenca?: number;
+  /** Passo 5b (decisão 307): a diferença para o título é arredondamento. */
+  arredondamento?: boolean;
   lote?: LoteDoMotor;
   titulos?: TituloDoMotor[];
   regra?: RegraDoMotor;
@@ -726,8 +732,44 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
       r.motivo =
         t.lado === "imposto"
           ? `Guia paga ${atraso} ${atraso === 1 ? "dia" : "dias"} depois do vencimento: os ${fmt(r.diferenca)} a mais entram como multa e juros (11 · Despesa com Juros).`
-          : `O banco pagou ${fmt(r.diferenca)} a mais que o título: entra como juros e multa (11 · Despesa com Juros).`;
+          : `O banco pagou ${fmt(r.diferenca)} a mais que o título: entra como juros e multa, no centro de custo do título.`;
     }
+  });
+
+  // 5b. Arredondamento (decisão 307, 14/12/2026): a linha que nada acima
+  //     casou procura, no mesmo dia e no mesmo sentido, o título a até
+  //     R$ 2,00 dela — PP, avulso ou recorrência na saída; NF ou recebimento
+  //     avulso na entrada. O de valor mais perto; confiança média (a linha
+  //     chega preenchida, mas a pessoa confere antes de conciliar).
+  const limiteCents = Math.round(LIMITE_DO_ARREDONDAMENTO * 100);
+  res.forEach((r) => {
+    if (r.estado !== "sem_par") return;
+    const aux = movPronto.get(r)!;
+    const entra = r.mov.valor >= 0;
+    const cands = titulosPorVencEntra.get(`${r.mov.data}|${entra ? 1 : 0}`);
+    if (!cands) return;
+    const cnpj = aux.cnpjDoHistorico;
+    const aceita = entra ? ["nf", "recebimento_avulso", "rec_avulso"] : ["pp", "avulso", "recorrencia"];
+    const perto = cands
+      .filter(
+        (tp) =>
+          !usados.has(tp.t.id) &&
+          !guardado(tp.t) &&
+          aceita.includes(tp.t.origem) &&
+          !(cnpj && tp.cnpjLimpo && tp.cnpjLimpo !== cnpj) &&
+          tp.centsLiquido !== aux.centsValor &&
+          Math.abs(tp.centsLiquido - aux.centsValor) <= limiteCents,
+      )
+      .sort((a, b) => Math.abs(a.centsLiquido - aux.centsValor) - Math.abs(b.centsLiquido - aux.centsValor));
+    if (!perto.length) return;
+    const t = perto[0].t;
+    usados.add(t.id);
+    r.estado = "diferenca";
+    r.titulo = t;
+    r.arredondamento = true;
+    r.diferenca = r2(Math.abs(r.mov.valor) - t.liquido);
+    r.confianca = "media";
+    r.motivo = `O título de ${fmt(t.liquido)} de ${t.contraparte} fica a ${fmt(Math.abs(r.diferenca))} do banco: arredondamento, até ${fmt(LIMITE_DO_ARREDONDAMENTO)}.${perto.length > 1 ? ` Há ${perto.length} títulos perto deste valor no dia: confira.` : ""}`;
   });
 
   // 7. O que sobrou.

@@ -188,6 +188,11 @@ import {
   reabrirItemParaNovaPP,
 } from "./actions-conclusao";
 import type { LiberacaoPagamentosAtrasados } from "@/lib/pagamentos-atrasados";
+import { AjusteDoItem, PagoNoCartaoDaPP, usePagoDasPPs } from "@/components/financeiro/pago-da-pp";
+import type { PagoDaPP } from "@/lib/financeiro/diferenca-na-baixa";
+
+/** Decisão 307: o pago das PPs do painel, para os cartões (a produção vê só o pago e o desconto). */
+const PagosDoPainel = React.createContext<{ pagos: Map<string, PagoDaPP>; moeda: string } | null>(null);
 import {
   BotaoNovaPPAtrasada,
   SeloDaPPAtrasada,
@@ -413,6 +418,8 @@ export function PainelPPsItem({
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
   const [erro, setErro] = React.useState<string | null>(null);
+  const pagos = usePagoDasPPs(React.useMemo(() => (open ? pps.filter((p) => p.status === "pago" || p.status === "aprovada").map((p) => p.id) : []), [open, pps]));
+  const pagosDoPainel = React.useMemo(() => ({ pagos, moeda }), [pagos, moeda]);
   const [visualizando, setVisualizando] = React.useState<{
     pp: PPRow;
     estabelecimentos: EstabelecimentoDaNota[];
@@ -743,7 +750,7 @@ export function PainelPPsItem({
   }
 
   return (
-    <>
+    <PagosDoPainel.Provider value={pagosDoPainel}>
     {/* Decisão 236: o custo do sócio abre num drawer próprio, como o da PP.
         O painel sai enquanto ele está aberto e volta quando ele fecha. */}
     {open && formSocio && socio && (
@@ -839,6 +846,7 @@ export function PainelPPsItem({
               conta={`${aEmitir.length} · fora do realizado`}
               corValor="text-muted-foreground"
             />
+            <AjusteDoItem pps={pps.filter((p) => p.status !== "cancelada")} pagos={pagos} producao moedaDoJob={moeda} />
             {socio !== null && (
               <div className="col-span-3 flex items-center justify-between gap-3 border-t border-border px-4 py-3">
                 <span className="flex flex-col gap-1">
@@ -1717,7 +1725,7 @@ export function PainelPPsItem({
         )}
       </DrawerContent>
     </Dialog>
-    </>
+    </PagosDoPainel.Provider>
   );
 }
 
@@ -1912,6 +1920,7 @@ function CartaoPP({
         <span />
         <span className="inline-flex items-center gap-1">{botoes}</span>
       </div>
+      <PagoDoCartao ppId={pp.id} />
       {aviso}
     </div>
   );
@@ -2090,4 +2099,10 @@ function ValorDoTrio({
       </span>
     </span>
   );
+}
+
+/** Decisão 307: no cartão da PP paga diferente, a conta e o peso no Realizado. */
+function PagoDoCartao({ ppId }: { ppId: string }) {
+  const c = React.useContext(PagosDoPainel);
+  return <PagoNoCartaoDaPP pago={c?.pagos.get(ppId)} producao moedaDoJob={c?.moeda ?? "BRL"} />;
 }

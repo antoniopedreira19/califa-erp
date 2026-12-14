@@ -34,6 +34,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import type { EntradaDaBaixaEmLote } from "@/lib/financeiro/baixa-em-lote";
 import { baixarEConciliar, baixarPelaLinha, cancelarBaixasDesfeitas, desfazerConciliacao } from "./actions-conciliacao";
+import { cabeNoArredondamento, LIMITE_DO_ARREDONDAMENTO } from "@/lib/financeiro/diferenca-na-baixa";
 
 type Resultado = { ok: true; mensagem?: string } | { ok: false; message: string };
 type ItensDaBaixa = EntradaDaBaixaEmLote["itens"];
@@ -421,7 +422,8 @@ export async function retirarExtrato(entrada: {
 // ---------------------------------------------------------------------------
 
 const ITEM = z.string().regex(/^[tlh]:.+/).max(300);
-const AJUSTE = z.enum(["juros", "retencao", "parcial", "correcao", "valor"]);
+// Decisão 307: os ajustes da 290 (amais, abater) e os da 307 (desconto, arredondamento) também se guardam.
+const AJUSTE = z.enum(["juros", "retencao", "parcial", "correcao", "valor", "amais", "abater", "desconto", "arredondamento"]);
 
 /** Guarda o acerto da linha (sem itens nem caso especial, tira). Rascunho: não revalida a página. */
 export async function salvarAcertoDaLinha(entrada: {
@@ -895,6 +897,160 @@ export async function abaterPagoAMaisPelaLinha(entrada: { linhaId: string; itens
   }
   const r = (data ?? {}) as { abatido?: number };
   return { ok: true, mensagem: `Título baixado pelo valor cheio e ${moedaBr(Number(r.abatido ?? 0))} abatidos do valor a recuperar do fornecedor. Linha conciliada.` };
+}
+
+/**
+ * Decisão 307: a linha de saída que difere do título em até R$ 2,00, para mais
+ * ou para menos, concilia num clique. A baixa sai pelos dados do banco (a
+ * menos: o título menos a diferença; a mais: o que falta) e
+ * `arredondar_baixa_e_conciliar` grava o arredondamento na baixa (no custo do
+ * próprio título, sem juros e sem valor a recuperar) e liga a linha.
+ */
+export async function arredondarEConciliar(entrada: { linhaId: string; itens: ItensDaBaixa }): Promise<Resultado> {
+  if (!UUID.safeParse(entrada.linhaId).success) return { ok: false, message: "Entrada inválida." };
+  if (!Array.isArray(entrada.itens) || entrada.itens.length !== 1) return { ok: false, message: "O arredondamento é num título só." };
+  const item = entrada.itens[0];
+  // Decisão 307, entrega 2: também no recebimento (NF a receber e recebimento avulso).
+  const recebe = item.alvo.modulo === "receber";
+  const aceita = recebe ? ["nf", "recebimento_avulso"] : ["pp", "avulso", "recorrencia"];
+  if (item.alvo.modulo === "imposto" || !aceita.includes(String(item.alvo.origem))) {
+    return { ok: false, message: "O arredondamento vale para o pagamento de PP, avulso ou recorrência, e para o recebimento de NF ou avulso." };
+  }
+  const g = await gate();
+  if (!g.ok) return g;
+  const { data: linha } = await g.supabase
+    .from("vw_extrato_linhas")
+    .select("id, valor")
+    .eq("tenant_id", g.session.activeTenant.id)
+    .eq("id", entrada.linhaId)
+    .maybeSingle<{ id: string; valor: number | string }>();
+  if (!linha) return { ok: false, message: "Linha do extrato não encontrada." };
+  if (recebe ? Number(linha.valor) <= 0 : Number(linha.valor) >= 0) {
+    return { ok: false, message: recebe ? "O recebimento é de uma linha de entrada do banco." : "O pagamento é de uma linha de saída do banco." };
+  }
+  // Positivo: o banco movimentou mais que o título (pagou ou recebeu a mais).
+  const dif = Math.round((Math.abs(Number(linha.valor)) - Number(item.aberto)) * 100) / 100;
+  if (!cabeNoArredondamento(dif)) {
+    return {
+      ok: false,
+      message: recebe
+        ? `A diferença passa de ${moedaBr(LIMITE_DO_ARREDONDAMENTO)}: use a baixa parcial ou a retenção.`
+        : `A diferença passa de ${moedaBr(LIMITE_DO_ARREDONDAMENTO)}: use o desconto do fornecedor, a baixa parcial, os juros ou o pago a mais.`,
+    };
+  }
+  const aBaixar = dif < 0 ? { ...item, aberto: Math.round((Number(item.aberto) + dif) * 100) / 100 } : item;
+  const baixa = await baixarOsTitulosDaLinha(g, entrada.linhaId, [aBaixar]);
+  if (!baixa.ok) return baixa;
+  const { error } = await g.supabase.rpc("arredondar_baixa_e_conciliar", {
+    p_linha_id: entrada.linhaId,
+    p_lancamento_id: baixa.ids[0],
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.arredondar]", error.message);
+    return {
+      ok: false,
+      message: `${mensagemDoBanco(error.message, "Não foi possível gravar o arredondamento.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+    };
+  }
+  return {
+    ok: true,
+    mensagem: recebe
+      ? `Título recebido pelo valor do banco e linha conciliada. Arredondamento de ${moedaBr(Math.abs(dif))} ${dif > 0 ? "a mais" : "a menos"}: a receita do job passa ao valor recebido.`
+      : `Título quitado pelo valor do banco e linha conciliada. Arredondamento de ${moedaBr(Math.abs(dif))} ${dif > 0 ? "a mais" : "a menos"}, no custo do próprio título.`,
+  };
+}
+
+/** Decisão 307, entrega 3: um título só de pagamento (PP, avulso, recorrência), linha de saída. */
+async function linhaDeSaidaDeUmTitulo(
+  entrada: { linhaId: string; itens: ItensDaBaixa },
+): Promise<{ ok: true; g: Extract<Awaited<ReturnType<typeof gate>>, { ok: true }>; item: ItensDaBaixa[number]; banco: number } | { ok: false; message: string }> {
+  if (!UUID.safeParse(entrada.linhaId).success) return { ok: false, message: "Entrada inválida." };
+  if (!Array.isArray(entrada.itens) || entrada.itens.length !== 1) return { ok: false, message: "Esta conciliação é de um título só." };
+  const item = entrada.itens[0];
+  if (item.alvo.modulo !== "pagar" || !["pp", "avulso", "recorrencia"].includes(String(item.alvo.origem))) {
+    return { ok: false, message: "Vale para o pagamento de PP, avulso ou recorrência." };
+  }
+  const g = await gate();
+  if (!g.ok) return g;
+  const { data: linha } = await g.supabase
+    .from("vw_extrato_linhas")
+    .select("id, valor")
+    .eq("tenant_id", g.session.activeTenant.id)
+    .eq("id", entrada.linhaId)
+    .maybeSingle<{ id: string; valor: number | string }>();
+  if (!linha) return { ok: false, message: "Linha do extrato não encontrada." };
+  if (Number(linha.valor) >= 0) return { ok: false, message: "O pagamento é de uma linha de saída do banco." };
+  return { ok: true, g, item, banco: Math.round(Math.abs(Number(linha.valor)) * 100) / 100 };
+}
+
+/**
+ * Decisão 307, entrega 3: juros e multa num clique, em qualquer forma de
+ * pagamento. O título é baixado pelo valor dele e a diferença para o banco
+ * entra como juros, no centro do título (decisão 309).
+ */
+export async function jurosEConciliar(entrada: { linhaId: string; itens: ItensDaBaixa }): Promise<Resultado> {
+  const v = await linhaDeSaidaDeUmTitulo(entrada);
+  if (!v.ok) return v;
+  const juros = Math.round((v.banco - Number(v.item.aberto)) * 100) / 100;
+  if (juros < 0.01) return { ok: false, message: "O banco não pagou mais que o título: não há juros a lançar." };
+  const baixa = await baixarOsTitulosDaLinha(v.g, entrada.linhaId, [v.item]);
+  if (!baixa.ok) return baixa;
+  const { error } = await v.g.supabase.rpc("juros_e_conciliar", { p_linha_id: entrada.linhaId, p_lancamento_id: baixa.ids[0] });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.juros]", error.message);
+    return {
+      ok: false,
+      message: `${mensagemDoBanco(error.message, "Não foi possível lançar os juros.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+    };
+  }
+  return { ok: true, mensagem: `Título baixado e linha conciliada, com ${moedaBr(juros)} de juros e multa no centro do título.` };
+}
+
+/**
+ * Decisão 307, entrega 3: o desconto do fornecedor ou a baixa parcial, com o
+ * motivo escrito na própria linha. A baixa sai pelo valor do banco; o desconto
+ * quita o título com menos, a parcial deixa o resto a pagar.
+ */
+export async function diferencaEConciliar(entrada: {
+  linhaId: string;
+  itens: ItensDaBaixa;
+  tipo: "desconto" | "combinado" | "erro" | "outro";
+  motivo: string;
+}): Promise<Resultado> {
+  if (!["desconto", "combinado", "erro", "outro"].includes(entrada.tipo)) return { ok: false, message: "Entrada inválida." };
+  const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
+  if (entrada.tipo !== "combinado" && motivo.length < 5) {
+    return { ok: false, message: entrada.tipo === "desconto" ? "Escreva o motivo do desconto." : "Escreva o motivo da baixa parcial." };
+  }
+  const v = await linhaDeSaidaDeUmTitulo(entrada);
+  if (!v.ok) return v;
+  const falta = Math.round((Number(v.item.aberto) - v.banco) * 100) / 100;
+  if (falta < 0.01) return { ok: false, message: "O banco não pagou menos que o título." };
+  const baixa = await baixarOsTitulosDaLinha(v.g, entrada.linhaId, [{ ...v.item, aberto: v.banco }]);
+  if (!baixa.ok) return baixa;
+  const { error } = await v.g.supabase.rpc("diferenca_e_conciliar", {
+    p_linha_id: entrada.linhaId,
+    p_lancamento_id: baixa.ids[0],
+    p_tipo: entrada.tipo,
+    p_motivo: motivo || null,
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.diferenca]", error.message);
+    return {
+      ok: false,
+      message: `${mensagemDoBanco(error.message, "Não foi possível gravar a diferença.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+    };
+  }
+  return {
+    ok: true,
+    mensagem:
+      entrada.tipo === "desconto"
+        ? `Título quitado por ${moedaBr(v.banco)}, com ${moedaBr(falta)} de desconto, e linha conciliada.`
+        : `Baixa parcial de ${moedaBr(v.banco)} com o motivo, e linha conciliada. ${moedaBr(falta)} continuam a pagar.`,
+  };
 }
 
 /** Os juros e multa já lançados numa linha conciliada eram pagamento a maior. */

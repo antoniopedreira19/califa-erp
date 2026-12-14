@@ -354,7 +354,7 @@ export function DialogoReclassificar({
           <Previsao valor={previsao} setValor={setPrevisao} />
           <Resumo
             linhas={[
-              ["Sai de", "11 · Despesa com Juros"],
+              ["Sai de", "Juros e multa, no centro de custo do título"],
               ["Vai para", "02 · Pagamento a maior, sem job"],
               ["Valor", <span key="v" className="font-mono">{formatBRL(juros)}</span>],
               linhaDaPrevisao(previsao),

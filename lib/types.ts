@@ -4040,7 +4040,7 @@ export type OrigemLancamento =
   // `imposto_a_pagar_id`. A conciliação as mostra como uma linha só.
   | "imposto_baixa"
   // Os juros e a multa pagos numa baixa de PP ou de avulsa (decisão 196):
-  // um lançamento à parte, em 11 · Despesa com Juros, ligado à baixa por
+  // um lançamento à parte, no centro do título (decisão 309), ligado à baixa por
   // `juros_de_lancamento_id`. Guarda as chaves do documento, mas nunca o
   // quita: toda soma do baixado filtra por `pp_baixa`/`avulsa_baixa`.
   | "juros_baixa"
@@ -4129,6 +4129,16 @@ export interface LancamentoFinanceiro {
    *  linha só (remessa, soma de títulos, guia com rateio, a baixa e os
    *  juros dela). Só a aba Banco da Conciliação grava. */
   extrato_linha_id: string | null;
+  /** Decisão 307: o que a baixa quita além do dinheiro, com o sinal.
+   *  Positivo: título quitado com menos (desconto do fornecedor ou
+   *  arredondamento a menos). Negativo: arredondamento a mais (o banco pagou
+   *  até R$ 2,00 a mais e o lançamento leva o valor do banco). Nulo sem ajuste. */
+  ajuste_valor: number | string | null;
+  /** Decisão 307: `desconto` | `arredondamento` (com ajuste) ou o motivo da
+   *  baixa parcial `combinado` | `erro` | `outro` (sem ajuste). */
+  diferenca_tipo: "desconto" | "arredondamento" | "combinado" | "erro" | "outro" | null;
+  /** Decisão 307: o motivo da diferença (só admin e financeiro veem). */
+  diferenca_motivo: string | null;
   origem: OrigemLancamento;
   criado_por: string;
   created_at: string;
@@ -4280,14 +4290,27 @@ export interface CondicoesDoFechamento {
 }
 
 /** O saldo de um dia em aberto (`saldos_dos_dias_em_aberto`, decisão 254),
- *  pela mesma conta do fechamento: o cadeado do dia avisa antes do clique. */
+ *  pela mesma conta do fechamento: o cadeado do dia avisa antes do clique.
+ *  Desde a decisão 310 vem de `saldos_dos_dias_da_conta`: todo dia do extrato
+ *  (também os de mês fechado e o em andamento), com a aplicação do par. */
 export interface SaldoDoDiaEmAberto {
   data: string;
-  /** Nulo quando o extrato não informou o saldo. */
+  /** Nulo quando o extrato não informou o saldo. Só a corrente. */
   saldo_banco: number | null;
+  /** Só a corrente. */
   saldo_sistema: number;
-  /** Banco menos sistema; nulo sem o saldo do banco. */
+  /** Banco menos sistema, da corrente; nulo sem o saldo do banco. */
   diferenca: number | null;
+  /** A aplicação automática do par (decisão 249) no fim do dia; nula sem par (decisão 310). */
+  aplicacao: AplicacaoDoPar | null;
+}
+
+/** A aplicação automática de uma conta corrente (ContaMax, Rende Fácil) num
+ *  dia: pelo banco (as varreduras do extrato da corrente) e pelo sistema. */
+export interface AplicacaoDoPar {
+  nome: string;
+  banco: number;
+  sistema: number;
 }
 
 // ---------- Decisão 211: o histórico da planilha financeira ----------

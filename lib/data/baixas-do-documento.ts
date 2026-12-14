@@ -20,6 +20,7 @@ import type { ImpostoDaRetencao, ImpostoRetido } from "@/lib/types";
  *  (`titulo_receber_id`, `pedido_compra_parcela_id`, `conta_avulsa_id`). */
 export const SELECT_BAIXA_DO_DOCUMENTO = `
   id, conta_bancaria_id, data_movimento, valor, created_at,
+  ajuste_valor, diferenca_tipo,
   conta:contas_bancarias(nome, banco),
   tipo:plano_contas_tipos(codigo, nome),
   subtipo:plano_contas_subtipos(nome),
@@ -33,6 +34,8 @@ type BaixaRaw = {
   data_movimento: string;
   valor: string | number;
   created_at: string;
+  ajuste_valor: string | number | null;
+  diferenca_tipo: string | null;
   conta: { nome: string; banco: string } | null;
   tipo: { codigo: string; nome: string } | null;
   subtipo: { nome: string } | null;
@@ -96,6 +99,8 @@ export function agruparBaixasPorDocumento(
           valor: Number(r.valor),
         }))
         .sort((a, b) => ORDEM_DOS_IMPOSTOS[a.imposto] - ORDEM_DOS_IMPOSTOS[b.imposto]),
+      ajuste: Number(l.ajuste_valor ?? 0),
+      diferencaTipo: l.diferenca_tipo,
       estornos: estornosPorBaixa.get(l.id) ?? [],
       antesDaNf: (l.antes_nf ?? []).length > 0,
     });
@@ -104,14 +109,16 @@ export function agruparBaixasPorDocumento(
   return porDocumento;
 }
 
-/** O que as baixas quitaram do documento: líquido + retidos. */
+/** O que as baixas quitaram do documento: líquido + retidos + a
+ *  diferença registrada na baixa (decisão 307), como `_bruto_baixado`. */
 export function totalBaixado(baixas: BaixaDoTitulo[]): number {
   return (
     baixas.reduce(
       (acc, b) =>
         acc +
         Math.round(b.movimentado * 100) +
-        b.retencoes.reduce((s, r) => s + Math.round(r.valor * 100), 0),
+        b.retencoes.reduce((s, r) => s + Math.round(r.valor * 100), 0) +
+        Math.round(b.ajuste * 100),
       0,
     ) / 100
   );

@@ -6,6 +6,9 @@ import { BarraDeDecisaoDoComite } from "@/app/(app)/comite/_componentes/barra-de
 import { linhasDoMotivoDaPP } from "@/app/(app)/comite/_componentes/motivo-do-caso";
 import { ConsultaDaPP } from "@/app/(app)/comite/_componentes/consulta-da-pp";
 import * as React from "react";
+import { usePathname } from "next/navigation";
+import { usePagoDasPPs } from "@/components/financeiro/pago-da-pp";
+import { textoDoAjusteDaPP, type PagoDaPP } from "@/lib/financeiro/diferenca-na-baixa";
 import { situacaoMidiaDaPP, type MidiaSystemDoJob } from "@/lib/calculos/midia-system";
 import { Ban, ChevronDown, ChevronRight, Lock, Plus, Trash2, Undo2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -830,6 +833,15 @@ export function JobItemRealizadoTable({
   nomeDaLinhaMidia = null,
   sugestaoDaPP = null,
 }: Props) {
+  // Decisão 307: o pago das PPs com baixa — a sublinha mostra quanto a PP pesa no
+  // Realizado (regra B) e a marca da diferença. O financeiro (a planilha na
+  // abertura do job) vê a conta inteira; a produção, só o pago e o desconto.
+  const vistaDoFinanceiro = (usePathname() ?? "").startsWith("/financeiro");
+  const idsComBaixa = React.useMemo(
+    () => [...ppsPorItemId.values()].flat().filter((p) => p.status === "pago" || p.status === "aprovada").map((p) => p.id),
+    [ppsPorItemId],
+  );
+  const pagosDasPPs = usePagoDasPPs(idsComBaixa);
   // Decisão 236: os custos pagos pelo sócio (a Robotech, nos jobs da
   // Ventura) abrem nas sublinhas da linha, depois das PPs.
   const { custos: custosDoSocio, socio: socioDoJob } = useCustosDoSocio();
@@ -2329,6 +2341,8 @@ export function JobItemRealizadoTable({
                       {ppsAbertas && (
                         <SublinhasDasPPs
                           pps={ppsDaLinha}
+                          pagos={pagosDasPPs}
+                          producao={!vistaDoFinanceiro}
                           doSocio={socioDaLinha}
                           moeda={moeda}
                           colunas={colunas}
@@ -3326,14 +3340,27 @@ export function JobItemRealizadoTable({
  * guarda só o total (`recalcular_realizado_do_item`). As células seguem as
  * mesmas colunas da linha do item, então a grade não desalinha.
  */
+/** Decisão 307: o unitário da PP no Realizado — com ajuste na baixa, o total dividido por QT × D/M. */
+function unitarioNoRealizado(pp: PedidoCompraNaLista, pago: PagoDaPP | undefined): number {
+  const unitario = Number(pp.valor_unitario ?? 0);
+  const fator = Number(pp.quantidade ?? 0) * Number(pp.dias_meses ?? 0);
+  if (!pago || Math.abs(pago.noRealizado - Number(pp.valor ?? 0)) < 0.005 || fator <= 0) return unitario;
+  return Math.round((pago.noRealizado / fator) * 100) / 100;
+}
+
 function SublinhasDasPPs({
   pps,
+  pagos,
+  producao,
   doSocio,
   moeda,
   colunas,
   onAbrirPainel,
 }: {
   pps: PedidoCompraNaLista[];
+  /** Decisão 307: o pago das PPs (o que mexeu no Realizado). */
+  pagos: Map<string, PagoDaPP>;
+  producao: boolean;
   /** Decisão 236: os custos pagos pelo sócio, depois das PPs. */
   doSocio: CustoDoSocio[];
   moeda: string;
@@ -3356,10 +3383,16 @@ function SublinhasDasPPs({
       codigo: pp.codigo,
       situacao: ppStatusLabel(pp.status),
       descricao: pp.servico,
-      unitario: Number(pp.valor_unitario ?? 0),
+      // Decisão 307: com desconto ou arredondamento, o unitário acompanha o total (como no banco).
+      unitario: unitarioNoRealizado(pp, pagos.get(pp.id)),
       quantidade: Number(pp.quantidade ?? 0),
       diasMeses: Number(pp.dias_meses ?? 0),
-      valor: Number(pp.valor ?? 0),
+      // Decisão 307: o quanto a PP pesa no Realizado (a PP menos o desconto e o arredondamento).
+      valor: pagos.get(pp.id)?.noRealizado ?? Number(pp.valor ?? 0),
+      ajuste: (() => {
+        const x = pagos.get(pp.id);
+        return x ? textoDoAjusteDaPP(x, producao) : null;
+      })(),
       // Decisão 259: a marca da PP de pagamento atrasado.
       pagamentoAtrasado: pp.pagamento_atrasado,
     })),
@@ -3372,6 +3405,7 @@ function SublinhasDasPPs({
       quantidade: c.quantidade,
       diasMeses: c.dias_meses,
       valor: c.valor,
+      ajuste: null,
       pagamentoAtrasado: null,
     })),
   ];
@@ -3403,6 +3437,7 @@ function SublinhasDasPPs({
                   <span className="font-mono text-[11px] not-italic text-foreground/70">{pp.codigo}</span>
                   {" · "}
                   {pp.situacao}
+                  {pp.ajuste ? <span className="not-italic font-semibold text-foreground/80"> · {pp.ajuste}</span> : null}
                   {pp.descricao ? ` — ${pp.descricao}` : null}
                 </span>
                 {pp.pagamentoAtrasado && <SeloDaPPAtrasada liberacao={pp.pagamentoAtrasado} className="flex-none" />}

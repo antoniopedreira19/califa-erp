@@ -36,7 +36,7 @@ export interface DetalhesDoTitulo {
    *  retenção vem da linha. */
   retido: Array<{ rotulo: string; valor: number }>;
   /** A baixa com juros e multa (o ⓘ do Extrato, decisão 196): o principal,
-   *  que quita o título, e os juros, em 11 · Despesa com Juros. A linha do
+   *  que quita o título, e os juros, no centro do título (decisão 309). A linha do
    *  Extrato mostra a soma. Nulo sem juros. */
   saidaDaBaixa: { principal: number; juros: number } | null;
   /** As correções da baixa pela conciliação com o banco (decisão 200): de →

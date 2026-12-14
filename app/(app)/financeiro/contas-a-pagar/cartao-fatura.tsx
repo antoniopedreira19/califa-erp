@@ -374,6 +374,8 @@ export function CartaoFatura({
                     movimentado: conferindo.valor,
                     retencoes: [],
                     estornos: conferindo.estornos_da_baixa,
+                    ajuste: 0,
+                    diferencaTipo: null,
                     antesDaNf: false,
                   },
                 ],

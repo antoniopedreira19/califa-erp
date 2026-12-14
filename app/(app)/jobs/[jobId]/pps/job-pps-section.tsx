@@ -107,6 +107,7 @@ import {
 import { SituacaoVerbaChip } from "@/components/financeiro/situacao-verba-chip";
 import { formatDataAsHoraBr, formatDiaBr } from "@/lib/formatar-data-hora";
 import { RelogioDaPPAtrasada } from "@/app/(app)/_pagamentos-atrasados/componentes";
+import { PagoEmbaixoDoValor, usePagoDasPPs } from "@/components/financeiro/pago-da-pp";
 import type { LiberacaoPagamentosAtrasados } from "@/lib/pagamentos-atrasados";
 
 /** A tela lado a lado do Contas a Pagar, em leitura — a mesma do
@@ -512,6 +513,8 @@ export function JobPPsSection({
     [noComite],
   );
   const ppsDoComite = React.useMemo(() => noComite.map(linhaDaPPNoComite), [noComite]);
+  // Decisão 307: o pago das PPs com baixa, embaixo do valor (a produção vê só o pago e o desconto).
+  const pagos = usePagoDasPPs(React.useMemo(() => pps.filter((p) => p.status === "pago" || p.status === "aprovada").map((p) => p.id), [pps]));
   // As PPs a emitir do Comitê vêm em cima: são as que pedem resposta.
   const linhasDaTabela = React.useMemo(
     () => [...ppsDoComite, ...pps],
@@ -1478,6 +1481,7 @@ export function JobPPsSection({
                     </td>
                     <td className="whitespace-nowrap px-3.5 py-2.5 align-middle text-right font-mono text-[12.5px] font-semibold">
                       {formatCurrency(valorLinha, "BRL")}
+                      {indice === total - 1 && <PagoEmbaixoDoValor pago={pagos.get(pp.id)} producao />}
                     </td>
                     <td className="px-3.5 py-2.5 align-middle">
                       {/* Verba paga: o chip diz onde a prestação está (081),

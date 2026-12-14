@@ -897,10 +897,16 @@ export async function carregarBancoDaConciliacao(
   // as do dia aberto na barra de dias, e dos outros o resumo
   // (`resumoDosDias`); a tela pede cada dia quando a pessoa chega nele
   // (`carregarLinhasDosDias`). "Todos os dias" lê tudo, como antes.
+  //
+  // Decisão 310 (14/12/2026): a barra de dias abre no dia mais recente e
+  // mostra também os dias dos meses fechados (só consulta). O resumo vem do
+  // começo da conta (`resumoDesde`), e o dia que vem com a página, sem pedido,
+  // é o último com linha no extrato (`ultimoDia`, lido junto com o período).
+  // "Todos os dias" continua sendo só os dias em aberto.
   type Periodo =
     | { modo: "periodo" }
-    | { modo: "todos"; abertoDesde: string }
-    | { modo: "dia"; abertoDesde: string; diaPedido: string | null };
+    | { modo: "todos"; abertoDesde: string; resumoDesde: string }
+    | { modo: "dia"; abertoDesde: string; resumoDesde: string; diaPedido: string | null };
   const periodoP: Promise<Periodo> = args.diasAbertos
     ? Promise.all([
         contaP,
@@ -911,15 +917,27 @@ export async function carregarBancoDaConciliacao(
           .eq("conta_bancaria_id", contaId)
           .eq("ativo", true)
           .maybeSingle<{ ate: string }>(),
-      ]).then(([inicio, fechado]): Periodo => {
+        // O último dia com linha no extrato: onde a barra de dias abre (decisão 310).
+        supabase
+          .from("extrato_linhas")
+          .select("data")
+          .eq("tenant_id", tenantId)
+          .eq("conta_bancaria_id", contaId)
+          .order("data", { ascending: false })
+          .limit(1)
+          .maybeSingle<{ data: string }>(),
+      ]).then(([inicio, fechado, ultimo]): Periodo => {
         const comeco = (inicio.data as { saldo_inicial_data: string | null } | null)?.saldo_inicial_data ?? null;
         const de = inicioDoPeriodoAberto(comeco, fechado.data?.ate ?? null);
         if (!de) return { modo: "periodo" };
         dataDe = de;
         dataAte = "9999-12-31";
-        if (args.dia === "todos") return { modo: "todos", abertoDesde: de };
-        // O dia de antes do período aberto não é da barra de dias: vale o primeiro.
-        return { modo: "dia", abertoDesde: de, diaPedido: args.dia && args.dia >= de ? args.dia : null };
+        const resumoDesde = comeco ?? de;
+        if (args.dia === "todos") return { modo: "todos", abertoDesde: de, resumoDesde };
+        // O dia de antes do começo da conta não é da barra de dias; sem pedido,
+        // o mais recente (o dia fechado vale: fica na barra, só para consulta).
+        const ultimoDia = ultimo.data?.data && ultimo.data.data >= resumoDesde ? ultimo.data.data : null;
+        return { modo: "dia", abertoDesde: de, resumoDesde, diaPedido: args.dia && args.dia >= resumoDesde ? args.dia : ultimoDia };
       })
     : Promise.resolve({ modo: "periodo" });
 
@@ -963,7 +981,7 @@ export async function carregarBancoDaConciliacao(
       : todasAsLinhas<{ data: string; linhas: number; resolvidas: number; soma: string | number }>(
           (de, ate) =>
             supabase
-              .rpc("conciliacao_resumo_dos_dias", { p_tenant: tenantId, p_conta: contaId, p_de: periodo.abertoDesde })
+              .rpc("conciliacao_resumo_dos_dias", { p_tenant: tenantId, p_conta: contaId, p_de: periodo.resumoDesde })
               .order("data", { ascending: true })
               .range(de, ate) as unknown as PromiseLike<{
               data: Array<{ data: string; linhas: number; resolvidas: number; soma: string | number }> | null;
@@ -1274,8 +1292,9 @@ export async function carregarBancoDaConciliacao(
     resumoP,
     linhasParaTrocaP,
   ]);
-  // O dia cujas linhas resolvidas vieram: o pedido; sem pedido, o que a função
-  // escolheu (o das resolvidas que chegaram, ou o primeiro do resumo).
+  // O dia cujas linhas resolvidas vieram: o pedido (sem cookie, o mais
+  // recente, decisão 310); sem nenhum, o que a função escolheu (o das
+  // resolvidas que chegaram, ou o primeiro do resumo).
   const diaCarregado =
     periodo.modo === "periodo"
       ? null
@@ -1394,8 +1413,10 @@ export async function carregarLinhasDosDias(
       : null,
   ]);
   if (!abertoDesde) return vazio;
-  // Só os dias do período aberto: os de antes não são da barra de dias.
-  const cruas = dosDias ? dosDias.filter((l) => l.data >= abertoDesde) : await todasAsPaginas<ExtratoLinhaComSituacao>(pagina(abertoDesde), "linhas_dos_dias");
+  // Os dias pedidos vão do começo da conta (os de mês fechado ficam na barra,
+  // só para consulta, decisão 310); "todos" são só os do período aberto.
+  const desdeDosPedidos = inicioDaConta ?? abertoDesde;
+  const cruas = dosDias ? dosDias.filter((l) => l.data >= desdeDosPedidos) : await todasAsPaginas<ExtratoLinhaComSituacao>(pagina(abertoDesde), "linhas_dos_dias");
   if (!cruas.length) return vazio;
   const dias = pedidos;
 

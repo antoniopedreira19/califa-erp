@@ -42,7 +42,7 @@
  *   documento, nunca muda) e Data prevista; a Data do pagamento é o campo;
  * - "+ Juros e multa" só no boleto (o banco cobra o atraso no próprio
  *   pagamento), com a dica do atraso contado do primeiro dia útil. Os juros
- *   vão num lançamento à parte, em 11 · Despesa com Juros, e não quitam o
+ *   vão num lançamento à parte, no centro do título (decisão 309), e não quitam o
  *   título;
  * - no cartão, o campo Fatura: vem a da data do pagamento, e dá para trocar
  *   por outra aberta ou por uma nova; fechada não recebe item.
@@ -101,6 +101,7 @@ import {
 } from "@/components/financeiro/retencao-da-aprovacao";
 import { contaAvulsaDaChave, parcelaDePPDaChave, type RetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
 import { NoFiscalDoPagamento, useFiscalDaParcela } from "@/components/financeiro/no-fiscal";
+import { TEXTO_DA_REGRA_DO_REALIZADO } from "@/lib/financeiro/diferenca-na-baixa";
 import type { CartaoOption } from "@/components/financeiro/forma-pagamento-field";
 import {
   AvisoAntesDoInicio,
@@ -188,6 +189,9 @@ export interface LinhaDoBancoNaBaixa {
   /** O banco pagou menos que o título e nenhuma retenção explica: a baixa
    *  abre parcial com este valor (decisão 200). */
   parcial?: number | null;
+  /** Decisão 307: o "Desconto do fornecedor" escolhido na conciliação — a
+   *  baixa abre com o valor do banco e o desconto ligado, pedindo o motivo. */
+  desconto?: boolean;
   /** A retenção na fonte que explica o banco ter menos (o passo 3b do
    *  motor): a baixa abre com estas alíquotas, editáveis. */
   retencao?: Partial<Record<ImpostoRetido, number>> | null;
@@ -212,6 +216,10 @@ export interface BaixaTituloPayload {
   /** A fatura escolhida no cartão (decisão 197): o dia 1 da competência.
    *  Nula fora do cartão. */
   fatura_competencia: string | null;
+  /** Decisão 307: o desconto do fornecedor ou o motivo da baixa parcial
+   *  (só no pagamento de PP e avulso). Nulo sem diferença. */
+  diferenca_tipo: "desconto" | "combinado" | "erro" | "outro" | null;
+  diferenca_motivo: string | null;
 }
 
 const MOTIVO_CARTAO = "No cartão, a baixa é sempre do valor inteiro: o item entra inteiro na fatura.";
@@ -371,6 +379,7 @@ function FormularioDaBaixa({
     alvo.ultimaRetencao,
     aprovacao.retencao ?? retencaoDaLinha,
     linhaDoBanco?.parcial ?? null,
+    linhaDoBanco?.desconto === true,
   );
   // Módulo fiscal (entrega 2): o bloco "No fiscal" — as guias que esta baixa
   // faz nascer na Apuração. A NF da PP é lida ao abrir, DEPOIS das retenções
@@ -456,8 +465,13 @@ function FormularioDaBaixa({
   // da PP é buscada, o aviso espera, para não piscar).
   const blocoNoFiscal =
     fiscal.estado === "buscando" || (fiscal.estado === "pronto" && fiscal.fiscal !== null);
+  // Decisão 307: o desconto do fornecedor e o motivo da parcial só no
+  // pagamento de PP e avulso (recorrência inclusive), fora do cartão.
+  // `aceitaJuros` marca exatamente PP, avulso e recorrência (o `origem` do alvo é o rótulo da tela).
+  const comDiferenca = !noCartao && !alvo.isDevolucao && alvo.aceitaJuros;
   React.useEffect(() => {
     if (motivoSemParcial !== null && v.parcial) v.setParcial(false);
+    if (motivoSemParcial !== null && v.desconto) v.setDesconto(false);
     if (!retencaoLiberada && v.retem) v.setRetem(false);
     // `v` muda a cada renderização; o que decide é a regra.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -519,11 +533,16 @@ function FormularioDaBaixa({
       setErroLocal("Selecione o centro de custo do pagamento.");
       return;
     }
-    const erroDoValor = v.erro();
+    const erroDoValor = v.erro(comDiferenca);
     if (erroDoValor) {
       setErroLocal(erroDoValor);
       return;
     }
+    if (comDiferenca && v.desconto && jurosDaBaixa > 0) {
+      setErroLocal("Juros e desconto não vão na mesma baixa: tire um dos dois.");
+      return;
+    }
+    const diferenca = v.diferenca(comDiferenca);
     if (naoBate && linhaDoBanco) {
       setErroLocal(
         `A baixa soma ${formatCurrency(saiDaConta, "BRL")} e a linha do banco é de ${formatCurrency(linhaDoBanco.valor, "BRL")}: ajuste o valor ou escolha outro título.`,
@@ -541,6 +560,8 @@ function FormularioDaBaixa({
       retencoes: v.retencoes(),
       juros: jurosDaBaixa,
       fatura_competencia: noCartao && faturaAlvo ? competenciaParaOBanco(faturaAlvo.competencia) : null,
+      diferenca_tipo: diferenca?.tipo ?? null,
+      diferenca_motivo: diferenca?.motivo ?? null,
     });
   }
 
@@ -556,7 +577,9 @@ function FormularioDaBaixa({
           {linhaDoBanco.retencao
             ? " O banco pagou menos que o título, e a diferença bate com retenção na fonte: a baixa abre com ela, editável."
             : linhaDoBanco.parcial
-              ? " O banco pagou menos que o título: a baixa abre parcial, com o valor do banco."
+              ? linhaDoBanco.desconto
+                ? " O banco pagou menos que o título: a baixa abre com o desconto do fornecedor, para você dizer o motivo."
+                : " O banco pagou menos que o título: a baixa abre parcial, com o valor do banco."
               : ""}{" "}
           Confira e confirme.
         </Nota>
@@ -780,6 +803,7 @@ function FormularioDaBaixa({
           }
           retencao={retencao}
           ajudaDaRetencao={aprovacao.ajuda}
+          comDiferenca={comDiferenca}
           rodape={
             jurosDisponivel ? (
               comJuros ? (
@@ -814,11 +838,11 @@ function FormularioDaBaixa({
                         Pago {textoDoAtraso(atraso, alvo.vencimento)}: informe os juros e a multa cobrados, se houver.
                       </span>
                     ) : jurosDoBanco > 0.004 ? (
-                      "O banco pagou mais que o título: a diferença entra em 11 · Despesa com Juros."
+                      "O banco pagou mais que o título: a diferença entra como juros e multa, no centro de custo do título."
                     ) : atraso.fimDeSemana && alvo.vencimento && atraso.vencimentoUtil && pagoEm > alvo.vencimento ? (
                       `O vencimento caiu num ${atraso.fimDeSemana} e passou para ${formatarData(atraso.vencimentoUtil)}: pago em dia, sem atraso.`
                     ) : (
-                      "Só quando o boleto vier com acréscimo. Entra em 11 · Despesa com Juros."
+                      "Só quando o boleto vier com acréscimo. Entra no centro de custo do título."
                     )}
                   </p>
                 </div>
@@ -908,7 +932,10 @@ function FormularioDaBaixa({
           </div>
           <p className="text-[11px] text-muted-foreground">
             Define onde o custo entra no DRE.
-            {jurosDaBaixa > 0 ? " Os juros e a multa entram em 11 · Despesa com Juros." : ""}
+            {jurosDaBaixa > 0 ? " Os juros e a multa entram no mesmo centro." : ""}
+            {alvo.chave.startsWith("pp-") && (jurosDaBaixa > 0 || v.desconto || (v.parcial && v.resta > 0.004))
+              ? ` No Realizado do job: ${TEXTO_DA_REGRA_DO_REALIZADO}.`
+              : ""}
           </p>
         </div>
 

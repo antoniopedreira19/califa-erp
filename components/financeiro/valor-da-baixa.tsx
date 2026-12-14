@@ -24,6 +24,11 @@
  *
  * O estado mora em `useValorDaBaixa`, e o componente que o usa deve ser
  * montado com `key` do título: trocar de título recomeça do zero.
+ *
+ * Decisão 307 (a pagar, PP e avulso): o "Desconto do fornecedor" quita o
+ * título com menos, com motivo, e a baixa parcial pede o motivo (combinado em
+ * partes, pago a menos por erro, outro). A diferença mora na baixa; o valor
+ * do título não muda.
  */
 
 import * as React from "react";
@@ -36,6 +41,7 @@ import {
   type RetencaoDaBaixa,
 } from "@/lib/types";
 import type { RetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
+import { OPCOES_DO_PARCIAL, type MotivoDaParcial } from "@/lib/financeiro/diferenca-na-baixa";
 
 export type LadoDaBaixa = "receber" | "pagar";
 
@@ -124,9 +130,15 @@ export function useValorDaBaixa(
    *  (decisão 200): abre parcial, com o valor do banco. `null` abre pelo
    *  que falta, como sempre. */
   parcialInicial: number | null = null,
+  /** Decisão 307: a baixa aberta pela linha do banco com o "Desconto do
+   *  fornecedor" escolhido na conciliação abre com o desconto ligado. */
+  abreComDesconto = false,
 ) {
   const abreParcial = parcialInicial !== null && parcialInicial > 0 && parcialInicial < aberto - 0.004;
-  const [parcial, setParcialBruto] = React.useState(abreParcial);
+  const [desconto, setDescontoBruto] = React.useState(abreParcial && abreComDesconto);
+  const [motivoTipo, setMotivoTipo] = React.useState<MotivoDaParcial | null>(null);
+  const [motivoTexto, setMotivoTexto] = React.useState("");
+  const [parcial, setParcialBruto] = React.useState(abreParcial && !abreComDesconto);
   const [editado, setEditado] = React.useState(abreParcial ? arredondar(parcialInicial) : aberto);
   const [partida] = React.useState(() => retencaoInicial(abreParcial ? arredondar(parcialInicial) : aberto, daAprovacao));
   const [retem, setRetemBruto] = React.useState(partida.retem);
@@ -139,7 +151,7 @@ export function useValorDaBaixa(
     aliquotaDoAjuste ? valorDaAliquota(abreParcial ? arredondar(parcialInicial ?? 0) : aberto, aliquotaDoAjuste) : 0,
   );
 
-  const valor = parcial ? editado : aberto;
+  const valor = parcial || desconto ? editado : aberto;
 
   // Módulo fiscal: as alíquotas da aprovação que chegam depois de o
   // formulário abrir ligam a chave, uma vez. Enquanto elas não chegam, a
@@ -183,7 +195,8 @@ export function useValorDaBaixa(
     ? arredondar(IMPOSTOS_RETIDOS.reduce((s, { imposto }) => s + valores[imposto], 0) + ajuste)
     : 0;
   const liquido = arredondar(valor - retido);
-  const resta = arredondar(aberto - valor);
+  const resta = desconto ? 0 : arredondar(aberto - valor);
+  const valorDoDesconto = desconto ? arredondar(aberto - valor) : 0;
 
   return {
     aberto,
@@ -196,6 +209,25 @@ export function useValorDaBaixa(
     liquido,
     resta,
     ultima,
+    desconto,
+    valorDoDesconto,
+    motivoTipo,
+    motivoTexto,
+    setMotivoTipo,
+    setMotivoTexto,
+    setDesconto(x: boolean) {
+      setDescontoBruto(x);
+      if (x) setParcialBruto(false);
+      setEditado(aberto);
+    },
+    /** Decisão 307: o que a baixa grava além do valor — o desconto ou o
+     *  motivo da parcial. Só no pagamento (`comDiferenca`). */
+    diferenca(comDiferenca: boolean): { tipo: "desconto" | MotivoDaParcial; motivo: string | null } | null {
+      if (!comDiferenca) return null;
+      if (desconto) return { tipo: "desconto", motivo: motivoTexto.trim() };
+      if (parcial && resta > 0.004 && motivoTipo) return { tipo: motivoTipo, motivo: motivoTexto.trim() || null };
+      return null;
+    },
     /** Decisão 286: o lançamento avulso trouxe o ajuste sem NF. */
     temAjuste: aliquotaDoAjuste !== null,
     ajuste,
@@ -204,6 +236,7 @@ export function useValorDaBaixa(
     },
     setParcial(x: boolean) {
       setParcialBruto(x);
+      if (x) setDescontoBruto(false);
       if (!x) setEditado(aberto);
     },
     setValor(x: number) {
@@ -264,10 +297,20 @@ export function useValorDaBaixa(
       if (ajuste > 0) lista.push({ imposto: "NAO_DESTRINCHADO", aliquota: null, valor: ajuste });
       return lista;
     },
-    erro(): string | null {
-      if (!valor || valor <= 0) return "Informe o valor a dar baixa.";
+    /** `comDiferenca`: o pagamento de PP ou avulso, que leva o desconto e o
+     *  motivo da parcial (decisão 307). */
+    erro(comDiferenca = false): string | null {
+      if (!valor || valor <= 0) return desconto ? "Informe quanto foi pago." : "Informe o valor a dar baixa.";
       if (valor > aberto + 0.004) {
         return `O valor a dar baixa passa do que falta (${formatCurrency(aberto, "BRL")}).`;
+      }
+      if (comDiferenca && desconto) {
+        if (valorDoDesconto <= 0.004) return "Com desconto, o valor pago fica abaixo do título: informe quanto foi pago.";
+        if (motivoTexto.trim().length < 5) return "Escreva o motivo do desconto.";
+      }
+      if (comDiferenca && parcial && resta > 0.004) {
+        if (!motivoTipo) return "Diga por que a baixa é parcial.";
+        if (motivoTipo !== "combinado" && motivoTexto.trim().length < 5) return "Escreva o motivo da baixa parcial.";
       }
       if (retem && retido <= 0) {
         return "Informe ao menos um imposto retido, ou desligue a retenção.";
@@ -431,6 +474,7 @@ export function BlocoValorDaBaixa({
   retencao,
   ajudaDaRetencao = null,
   rodape = null,
+  comDiferenca = false,
 }: {
   v: EstadoDoValorDaBaixa;
   lado: LadoDaBaixa;
@@ -449,6 +493,9 @@ export function BlocoValorDaBaixa({
   /** O que fecha o bloco, embaixo das caixas: o "+ Juros e multa" do título
    *  a pagar (decisão 196). */
   rodape?: React.ReactNode;
+  /** Decisão 307: o pagamento de PP ou avulso ganha o "Desconto do
+   *  fornecedor" e o motivo da baixa parcial. */
+  comDiferenca?: boolean;
 }) {
   const t = TEXTOS[lado];
   const jaBaixado = arredondar(valorDoTitulo - v.aberto);
@@ -459,7 +506,7 @@ export function BlocoValorDaBaixa({
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <div>
           <p className="text-xs font-semibold">
-            Valor a dar baixa <span className="text-california-red">*</span>
+            {v.desconto ? "Valor pago" : "Valor a dar baixa"} <span className="text-california-red">*</span>
           </p>
           <p className="text-[11px] text-muted-foreground">
             {jaBaixado > 0.004
@@ -467,12 +514,12 @@ export function BlocoValorDaBaixa({
               : parcelaRotulo}
           </p>
         </div>
-        {v.parcial ? (
+        {v.parcial || v.desconto ? (
           <div className="w-[200px]">
             <MoneyInput
               value={v.valor}
               onValueChange={v.setValor}
-              aria-label="Valor a dar baixa"
+              aria-label={v.desconto ? "Valor pago" : "Valor a dar baixa"}
               className="h-10 text-right"
             />
           </div>
@@ -497,6 +544,54 @@ export function BlocoValorDaBaixa({
             {restoTexto ?? "."}
           </span>
         </div>
+      )}
+      {comDiferenca && v.parcial && v.resta > 0.004 && (
+        <MotivoDaDiferenca
+          titulo="Por que a baixa é parcial?"
+          opcoes={OPCOES_DO_PARCIAL}
+          tipo={v.motivoTipo}
+          onTipo={v.setMotivoTipo}
+          texto={v.motivoTexto}
+          onTexto={v.setMotivoTexto}
+          placeholder={
+            v.motivoTipo === "erro"
+              ? "Ex.: digitado R$ 24.492,00 no lugar de R$ 24.941,18."
+              : v.motivoTipo === "combinado"
+                ? "Opcional: o que foi combinado."
+                : "Escreva o que aconteceu."
+          }
+          ajuda="O motivo fica na baixa e aparece na PP para o financeiro."
+        />
+      )}
+      {comDiferenca && (
+        <LinhaChave
+          id="baixa-desconto-pagar"
+          ligada={v.desconto}
+          onChange={v.setDesconto}
+          rotulo="Desconto do fornecedor"
+          ajuda={parcial.aceita ? "O título fica quitado com menos." : parcial.motivo}
+          desligada={!parcial.aceita}
+        />
+      )}
+      {comDiferenca && v.desconto && (
+        <>
+          {v.valorDoDesconto > 0.004 && (
+            <div className="flex items-start gap-2 border-t border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[12.5px] text-emerald-900">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Desconto de <b className="font-mono">{formatCurrency(v.valorDoDesconto, "BRL")}</b>: o título fica quitado com{" "}
+                <b className="font-mono">{formatCurrency(v.valor, "BRL")}</b>. O valor da PP não muda.
+              </span>
+            </div>
+          )}
+          <MotivoDaDiferenca
+            titulo="Motivo do desconto"
+            texto={v.motivoTexto}
+            onTexto={v.setMotivoTexto}
+            placeholder="Ex.: desconto combinado pelo atraso na entrega."
+            ajuda="O desconto aparece na PP; o motivo, só para o financeiro."
+          />
+        </>
       )}
 
       {retencao.mostra && (
@@ -582,6 +677,65 @@ export function BlocoValorDaBaixa({
         </div>
       )}
       {rodape}
+    </div>
+  );
+}
+
+/** Decisão 307: o motivo da diferença (o desconto, ou por que a baixa é parcial). */
+function MotivoDaDiferenca({
+  titulo,
+  opcoes,
+  tipo,
+  onTipo,
+  texto,
+  onTexto,
+  placeholder,
+  ajuda,
+}: {
+  titulo: string;
+  opcoes?: Array<{ id: MotivoDaParcial; nome: string }>;
+  tipo?: MotivoDaParcial | null;
+  onTipo?: (t: MotivoDaParcial) => void;
+  texto: string;
+  onTexto: (t: string) => void;
+  placeholder: string;
+  ajuda?: string;
+}) {
+  return (
+    <div className="space-y-2 border-t border-border bg-muted/20 px-4 py-3">
+      <p className="text-xs font-semibold">
+        {titulo} <span className="text-california-red">*</span>
+      </p>
+      {opcoes && (
+        <div className="flex flex-wrap gap-1.5">
+          {opcoes.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={tipo === o.id}
+              onClick={() => onTipo?.(o.id)}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                tipo === o.id
+                  ? "border-california-red bg-california-red/10 text-california-red"
+                  : "border-border bg-white text-muted-foreground hover:border-california-red/40",
+              )}
+            >
+              {o.nome}
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        value={texto}
+        onChange={(e) => onTexto(e.target.value)}
+        placeholder={placeholder}
+        rows={2}
+        maxLength={500}
+        aria-label={titulo}
+        className="w-full resize-none rounded-lg border border-border bg-white px-3 py-2 text-[13px] placeholder:text-muted-foreground/60 hover:border-california-red/40 focus-visible:border-california-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-california-red/15"
+      />
+      {ajuda && <p className="text-[11px] text-muted-foreground">{ajuda}</p>}
     </div>
   );
 }

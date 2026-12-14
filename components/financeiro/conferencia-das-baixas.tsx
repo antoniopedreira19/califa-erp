@@ -86,6 +86,8 @@ export function alvoDaConferenciaAPagar(t: TituloAPagar): BaixaRegistradaAlvo {
               movimentado: t.valor,
               retencoes: [],
               estornos: t.estornos_da_baixa,
+              ajuste: 0,
+              diferencaTipo: null,
               antesDaNf: false,
             },
           ],
