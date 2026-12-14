@@ -176,6 +176,35 @@ com R$ 3.000,00): o banco gravou certo, mas duas telas contavam só o que saiu d
 
 Conferida também a sublinha da planilha do job: unitário R$ 3.000,00 e total R$ 3.000,00.
 
+## Entrega 2: o arredondamento no recebimento (14/12)
+
+O Tiago aprovou a v6 do protótipo: o mesmo arredondamento, até R$ 2,00 para mais ou para
+menos, na linha de ENTRADA do banco, para a NF a receber e o recebimento avulso
+(rendimento e valor a recuperar ficam fora). Só o arredondamento: desconto e motivo da
+parcial continuam só no pagamento. A NF pede o subtipo da receita na linha antes do
+"Conciliar", como já pedia.
+
+**Receita do job = valor recebido** (escolha do Tiago). `vw_job_rentabilidade.faturamento_realizado`
+desconta o arredondamento das NFs do job (`_arredondamento_recebido_do_job`, rateado pelo
+valor de cada item da NF; a parte de um item de BV fica fora). O imposto realizado
+continua calculado sobre a NF, e `faturamento_realizado_bruto` (o do Relatório de
+Faturamento) não muda.
+
+Banco: migration `20261214900001_arredondamento_no_recebimento.sql`
+(`_falta_do_documento_da_baixa` e `_quitar_documento_da_baixa` com o título a receber,
+inclusive o BV recebido; `_registrar_diferenca_na_baixa` aceita a entrada só com o
+arredondamento e audita como `titulo_receber`; `arredondar_baixa_e_conciliar` aceita a linha
+de entrada; a view refeita a partir da definição atual). A tela: `ajustesPossiveis` e
+`arredondarEConciliar` liberam a entrada; o pop-up "Baixa registrada" diz "recebido a menos
+(ou a mais) que o título".
+
+Conferido no Sandbox (Conta Teste 253, extrato `teste-arred-recebimento.ofx` de 14/12):
+NF TESTE-275A (R$ 1.500,00) recebida com R$ 1.499,70 e NF 257 (R$ 1.000,00) com
+R$ 1.000,40, as duas pela linha, com "✓ Arredondamento" já escolhido. Títulos pagos,
+ajuste 0,30 e −0,40, auditoria gravada. Rentabilidade › Realizado: TES-1012/26 R$ 2.999,70
+(bruto R$ 3.000,00) e TES-1026/26 R$ 1.000,40, imposto sobre a NF. O extrato foi retirado e
+as duas NFs voltaram a em aberto.
+
 ## Em aberto
 
 - A baixa pelo histórico (decisão 261) não aceita desconto nem arredondamento. Com a 270, a
@@ -184,5 +213,5 @@ Conferida também a sublinha da planilha do job: unitário R$ 3.000,00 e total R
 - A PP-01100 e a PP-01130 ficam com as sessões do acerto da conciliação (Tiago, 14/12).
 - As PPs da SEFRA (PP-00226, banco R$ 0,80 a mais; PP-00236, R$ 0,01 a menos) esperavam
   este ajuste: agora fecham pelo arredondamento na linha do banco.
-- O recebimento (título a receber) não tem arredondamento: o protótipo dos centavos
-  previa, a v5 aprovada é só do pagamento.
+- A sugestão automática do título a até R$ 2,00 da linha (pedido do Tiago em 14/12): vai
+  primeiro ao protótipo.

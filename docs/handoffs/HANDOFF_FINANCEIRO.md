@@ -9996,3 +9996,8 @@ acerto: a PP-02076 fechou pelo arredondamento (decisão 307), as PPs em avaliaç
 pagas foram aprovadas com a data real e as rejeitadas/canceladas foram refeitas
 (PP-02400 a 02408) e conciliadas nas linhas de 08/12.
 
+**14/12/2026 (decisão 307, entrega 2, aprovada pelo Tiago):** o arredondamento de até
+R$ 2,00 também no recebimento (NF a receber e recebimento avulso), pela linha de entrada
+da Conciliação. A receita do job (`vw_job_rentabilidade.faturamento_realizado`) passa ao
+valor recebido; imposto e `faturamento_realizado_bruto` continuam pela NF. Migration
+`20261214900001_arredondamento_no_recebimento.sql`. Conferido no Sandbox e desfeito.

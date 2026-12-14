@@ -910,8 +910,11 @@ export async function arredondarEConciliar(entrada: { linhaId: string; itens: It
   if (!UUID.safeParse(entrada.linhaId).success) return { ok: false, message: "Entrada inválida." };
   if (!Array.isArray(entrada.itens) || entrada.itens.length !== 1) return { ok: false, message: "O arredondamento é num título só." };
   const item = entrada.itens[0];
-  if (item.alvo.modulo !== "pagar" || !["pp", "avulso", "recorrencia"].includes(String(item.alvo.origem))) {
-    return { ok: false, message: "O arredondamento vale para o pagamento de PP, avulso ou recorrência." };
+  // Decisão 307, entrega 2: também no recebimento (NF a receber e recebimento avulso).
+  const recebe = item.alvo.modulo === "receber";
+  const aceita = recebe ? ["nf", "recebimento_avulso"] : ["pp", "avulso", "recorrencia"];
+  if (item.alvo.modulo === "imposto" || !aceita.includes(String(item.alvo.origem))) {
+    return { ok: false, message: "O arredondamento vale para o pagamento de PP, avulso ou recorrência, e para o recebimento de NF ou avulso." };
   }
   const g = await gate();
   if (!g.ok) return g;
@@ -922,11 +925,18 @@ export async function arredondarEConciliar(entrada: { linhaId: string; itens: It
     .eq("id", entrada.linhaId)
     .maybeSingle<{ id: string; valor: number | string }>();
   if (!linha) return { ok: false, message: "Linha do extrato não encontrada." };
-  if (Number(linha.valor) >= 0) return { ok: false, message: "O arredondamento é de uma linha de saída do banco." };
-  // Positivo: o banco pagou a mais que o título.
+  if (recebe ? Number(linha.valor) <= 0 : Number(linha.valor) >= 0) {
+    return { ok: false, message: recebe ? "O recebimento é de uma linha de entrada do banco." : "O pagamento é de uma linha de saída do banco." };
+  }
+  // Positivo: o banco movimentou mais que o título (pagou ou recebeu a mais).
   const dif = Math.round((Math.abs(Number(linha.valor)) - Number(item.aberto)) * 100) / 100;
   if (!cabeNoArredondamento(dif)) {
-    return { ok: false, message: `A diferença passa de ${moedaBr(LIMITE_DO_ARREDONDAMENTO)}: use o desconto do fornecedor, a baixa parcial, os juros ou o pago a mais.` };
+    return {
+      ok: false,
+      message: recebe
+        ? `A diferença passa de ${moedaBr(LIMITE_DO_ARREDONDAMENTO)}: use a baixa parcial ou a retenção.`
+        : `A diferença passa de ${moedaBr(LIMITE_DO_ARREDONDAMENTO)}: use o desconto do fornecedor, a baixa parcial, os juros ou o pago a mais.`,
+    };
   }
   const aBaixar = dif < 0 ? { ...item, aberto: Math.round((Number(item.aberto) + dif) * 100) / 100 } : item;
   const baixa = await baixarOsTitulosDaLinha(g, entrada.linhaId, [aBaixar]);
@@ -945,7 +955,9 @@ export async function arredondarEConciliar(entrada: { linhaId: string; itens: It
   }
   return {
     ok: true,
-    mensagem: `Título quitado pelo valor do banco e linha conciliada. Arredondamento de ${moedaBr(Math.abs(dif))} ${dif > 0 ? "a mais" : "a menos"}, no custo do próprio título.`,
+    mensagem: recebe
+      ? `Título recebido pelo valor do banco e linha conciliada. Arredondamento de ${moedaBr(Math.abs(dif))} ${dif > 0 ? "a mais" : "a menos"}: a receita do job passa ao valor recebido.`
+      : `Título quitado pelo valor do banco e linha conciliada. Arredondamento de ${moedaBr(Math.abs(dif))} ${dif > 0 ? "a mais" : "a menos"}, no custo do próprio título.`,
   };
 }
 

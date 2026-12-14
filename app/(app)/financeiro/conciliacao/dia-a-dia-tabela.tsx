@@ -865,7 +865,7 @@ function sugestaoDe(r: ResultadoDaLinha, nosGrupos: Set<string>, p: PropsDaLinha
 }
 
 /** O ajuste que cabe na composição (o que a diferença pode ser). */
-function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos">): Ajuste[] {
+function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos" | "ar">): Ajuste[] {
   if (!c.itens.length || cents(c.falta) === 0) return [];
   const baixas = c.itens.filter((i) => i.k === "baixa");
   const titulos = c.itens.filter((i) => i.k === "titulo");
@@ -877,7 +877,9 @@ function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos">): 
   const t0 = titulos[0] as Extract<Candidato, { k: "titulo" }>;
   // Decisão 307: até R$ 2,00, para mais ou para menos, a diferença é arredondamento (um clique).
   const titulosComDiferenca = titulos.length === 1 && c.r.mov.valor < 0 && ["pp", "avulso", "recorrencia"].includes(String(t0.t.origem));
-  const arred: Ajuste[] = titulosComDiferenca && cabeNoArredondamento(c.falta) ? ["arredondamento"] : [];
+  // Decisão 307, entrega 2: no recebimento também (NF a receber e recebimento avulso), só o arredondamento.
+  const recebimentoComDiferenca = titulos.length === 1 && c.r.mov.valor > 0 && !c.ar && ["nf", "recebimento_avulso"].includes(String(t0.t.origem));
+  const arred: Ajuste[] = (titulosComDiferenca || recebimentoComDiferenca) && cabeNoArredondamento(c.falta) ? ["arredondamento"] : [];
   const valor: Ajuste[] = titulos.length === 1 && c.r.mov.valor < 0 && ["avulso", "recorrencia"].includes(String(t0.t.origem)) ? ["valor"] : [];
   // Decisão 290: o pagamento a maior por erro, ao lado dos juros e multa.
   if (bancoMaior) return [...arred, ...(titulos.length === 1 && c.r.mov.valor < 0 ? (["juros", "amais", ...valor] as Ajuste[]) : valor)];
@@ -2199,6 +2201,8 @@ function textoDoAjuste(a: Ajuste, c: Comp): string {
   if (a === "parcial" && c.ar) return `O fornecedor devolveu só uma parte do que recebeu a mais. Entram ${moeda(parteDoUltimo(c))} e continuam a recuperar ${dif}.`;
   if (a === "retencao")
     return `O banco pagou ${dif} a menos porque o imposto foi retido na fonte. A baixa abre com a retenção já preenchida, para conferir os impostos antes de gravar.`;
+  if (a === "arredondamento" && c.r.mov.valor > 0)
+    return `O cliente pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que o título, por arredondamento. O título fica recebido com ${banco}, o valor do banco, e a diferença fica registrada na baixa. A receita do job passa a ser o valor recebido; a NF e o imposto não mudam. Sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
   if (a === "arredondamento")
     return `O banco pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que o título, por arredondamento. O título fica quitado com ${banco}, o valor do banco, e a diferença fica registrada na baixa, no custo do próprio título (o Realizado do job passa a ser o valor pago). Sem juros, sem valor a recuperar e sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
   if (a === "desconto") return `O fornecedor deu ${dif} de desconto. O título fica quitado com ${banco}, o valor do banco. A PP continua com o valor que a produção emitiu; o desconto aparece nela, e o motivo fica para o financeiro.`;
@@ -2217,6 +2221,7 @@ function textoCurtoDoAjuste(a: Ajuste, c: Comp): string {
   if (a === "abater") return `O fornecedor descontou ${dif} do que recebeu a mais.`;
   if (a === "parcial" && c.ar) return `Devolveu só uma parte: ${dif} continuam a recuperar.`;
   if (a === "retencao") return `Imposto retido na fonte: ${dif}.`;
+  if (a === "arredondamento" && c.r.mov.valor > 0) return `Arredondamento de ${dif}: recebido com o valor do banco, num clique.`;
   if (a === "arredondamento") return `Arredondamento de ${dif}: quitado com o valor do banco, num clique.`;
   if (a === "desconto") return `Quitado com menos: ${dif} de desconto, com o motivo.`;
   if (a === "parcial" && c.r.mov.valor < 0 && c.itens.length === 1) return `Pagou só uma parte: ${dif} ficam a pagar, com o motivo.`;

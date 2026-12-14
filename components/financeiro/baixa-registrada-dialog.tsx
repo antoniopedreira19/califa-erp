@@ -342,7 +342,14 @@ export function BaixaRegistradaDialog({
                           {b.ajuste < 0 ? "+" : "−"} {formatCurrency(Math.abs(b.ajuste), "BRL")}
                         </b>{" "}
                         <span className="text-muted-foreground">
-                          · {b.ajuste < 0 ? "pago a mais que o título" : "quitado sem pagar"}
+                          ·{" "}
+                          {ehReceber
+                            ? b.ajuste < 0
+                              ? "recebido a mais que o título"
+                              : "recebido a menos que o título"
+                            : b.ajuste < 0
+                              ? "pago a mais que o título"
+                              : "quitado sem pagar"}
                         </span>
                       </span>
                     </>
