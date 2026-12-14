@@ -12,6 +12,7 @@ import {
   type RegionalOpcao,
 } from "./colaboradores-list";
 import { avaliarPendencias } from "@/lib/rh/pendencias";
+import { avaliarPeriodoExperiencia } from "@/lib/rh/periodo-experiencia";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,8 @@ export default async function ColaboradoresPage() {
   const agora = new Date();
   const anoAtual = agora.getFullYear();
   const mesAtual = agora.getMonth() + 1;
+  const diaAtual = agora.getDate();
+  const hojeISO = `${anoAtual}-${String(mesAtual).padStart(2, "0")}-${String(diaAtual).padStart(2, "0")}`;
   const prev = competenciaAnterior(anoAtual, mesAtual);
 
   const jAtual = janelaDoMes(anoAtual, mesAtual);
@@ -288,6 +291,10 @@ export default async function ColaboradoresPage() {
         temSalarioVigente: salarioPorColaborador.has(c.id),
         temAlocacaoVigente: alocacaoPorColaborador.has(c.id),
       });
+      const experiencia =
+        c.status === "ativo"
+          ? avaliarPeriodoExperiencia(c.tipo_contratacao, c.data_admissao, hojeISO)
+          : null;
       return {
         id: c.id,
         nome: c.nome,
@@ -296,6 +303,7 @@ export default async function ColaboradoresPage() {
         status: c.status,
         data_admissao: c.data_admissao,
         data_encerramento: c.data_encerramento,
+        experiencia,
         nivel_codigo: c.nivel?.codigo ?? null,
         salario_vigente: salarioPorColaborador.get(c.id) ?? null,
         empresa_id: aloc?.empresa_id ?? null,

@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  AlertTriangle,
   BadgeCheck,
   Check,
   ChevronDown,
@@ -19,6 +20,7 @@ import {
   Users,
   Plus,
   GraduationCap,
+  X,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import {
@@ -37,6 +39,7 @@ import type {
   CampoCritico,
   CampoParcial,
 } from "@/lib/rh/pendencias";
+import type { AvaliacaoExperiencia } from "@/lib/rh/periodo-experiencia";
 import {
   tipoContratacaoLabel,
   localizacaoLabel,
@@ -82,6 +85,8 @@ export type ColaboradorRow = {
   tem_acesso: boolean;
   /** Já preencheu o wizard de boas-vindas. */
   perfil_completado: boolean;
+  /** Avaliação do período de experiência (45°/90° dias); null se não se aplica ou fora da janela de alerta. */
+  experiencia: AvaliacaoExperiencia | null;
   // Campos adicionais usados apenas na exportação (não aparecem na tela).
   cpf: string | null;
   cnpj: string | null;
@@ -223,6 +228,25 @@ export function ColaboradoresList({
   // pra revelar.
   const [salariosOcultos, setSalariosOcultos] = React.useState(true);
 
+  // Filtro do banner "Período de experiência": quando ativo, mostra só os
+  // colaboradores com marco de 45°/90° na janela de 5 dias (ou já vencido
+  // dentro dos 90 dias de experiência).
+  const [apenasExperienciaVencendo, setApenasExperienciaVencendo] =
+    React.useState(false);
+
+  // Colaboradores dentro da janela de alerta de período de experiência.
+  // Ordenados pelo marco mais próximo de vencer (ou mais tempo vencido),
+  // pra o banner mostrar os casos mais urgentes primeiro.
+  const emExperienciaVencendo = React.useMemo(() => {
+    return colaboradores
+      .filter((c) => c.experiencia !== null)
+      .map((c) => {
+        const marco = c.experiencia!.marcos[0];
+        return { colaborador: c, marco };
+      })
+      .sort((a, b) => a.marco.diasAteVencimento - b.marco.diasAteVencimento);
+  }, [colaboradores]);
+
   // Regionais disponíveis no dropdown: quando pelo menos uma empresa está
   // filtrada (recorte efetivo), só mostra as regionais dela; Hub sempre.
   const empresaFiltroAtivo = empresas.length !== todasEmpresas.length;
@@ -245,6 +269,7 @@ export function ColaboradoresList({
     const filhosSet = new Set(filhos);
 
     return colaboradores.filter((c) => {
+      if (apenasExperienciaVencendo && !c.experiencia) return false;
       if (!statusSet.has(c.status)) return false;
       if (!tiposSet.has(c.tipo_contratacao)) return false;
       if (!cargosSet.has(c.funcao)) return false;
@@ -302,6 +327,7 @@ export function ColaboradoresList({
     localizacoes,
     generos,
     filhos,
+    apenasExperienciaVencendo,
   ]);
 
   const totalFiltrado = React.useMemo(
@@ -553,6 +579,16 @@ export function ColaboradoresList({
           tom={kpis.demMes > 0 ? "vermelho" : undefined}
         />
       </div>
+
+      {/* Banner condicional de período de experiência. Só renderiza quando
+          há CLT/estagiário com marco (45°/90°) na janela de 5 dias — ou já
+          vencido mas ainda nos 90 dias totais. Tom amarelo quando só há
+          "próximos"; vermelho quando há algum vencido. */}
+      <BannerExperiencia
+        itens={emExperienciaVencendo}
+        filtroAtivo={apenasExperienciaVencendo}
+        onToggleFiltro={() => setApenasExperienciaVencendo((v) => !v)}
+      />
 
       {/* Linha de filtros: busca + 8 multi-select em UMA linha só. Larguras
           enxutas pra caber em viewports de uns 1400 px pra cima sem scroll
@@ -1049,5 +1085,121 @@ function useReconciliarUniverso(
     setSelecionados([...sobreviventes, ...novas]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [universo]);
+}
+
+type ItemExperiencia = {
+  colaborador: ColaboradorRow;
+  marco: {
+    marco: 45 | 90;
+    diasAteVencimento: number;
+    vencido: boolean;
+  };
+};
+
+function textoDoMarco(m: ItemExperiencia["marco"]): string {
+  const prefixo = m.marco === 45 ? "45 dias" : "90 dias";
+  if (m.diasAteVencimento === 0) return `${prefixo} vence hoje`;
+  if (m.diasAteVencimento === 1) return `${prefixo} em 1 dia`;
+  if (m.diasAteVencimento > 1) return `${prefixo} em ${m.diasAteVencimento} dias`;
+  if (m.diasAteVencimento === -1) return `${prefixo} venceu há 1 dia`;
+  return `${prefixo} venceu há ${Math.abs(m.diasAteVencimento)} dias`;
+}
+
+function BannerExperiencia({
+  itens,
+  filtroAtivo,
+  onToggleFiltro,
+}: {
+  itens: ItemExperiencia[];
+  filtroAtivo: boolean;
+  onToggleFiltro: () => void;
+}) {
+  if (itens.length === 0) return null;
+
+  const temVencido = itens.some((i) => i.marco.vencido);
+  const visiveis = itens.slice(0, 3);
+  const extras = itens.length - visiveis.length;
+
+  const tomClasses = temVencido
+    ? "border-california-red/30 bg-california-red/5"
+    : "border-amber-300/60 bg-amber-50";
+  const tomIcone = temVencido ? "text-california-red" : "text-amber-700";
+  const tomTitulo = temVencido ? "text-california-red" : "text-amber-900";
+
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-3 text-sm",
+        tomClasses,
+      )}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-center gap-2">
+        {temVencido ? (
+          <AlertCircle className={cn("h-4 w-4 shrink-0", tomIcone)} />
+        ) : (
+          <AlertTriangle className={cn("h-4 w-4 shrink-0", tomIcone)} />
+        )}
+        <span className={cn("font-semibold", tomTitulo)}>
+          Período de experiência
+        </span>
+      </div>
+      <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-foreground/80">
+        {visiveis.map((item, idx) => (
+          <React.Fragment key={item.colaborador.id}>
+            {idx > 0 && (
+              <span className="text-muted-foreground/50" aria-hidden="true">
+                ·
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Link
+                href={`/rh/colaboradores/${item.colaborador.id}`}
+                prefetch={false}
+                className="font-medium text-foreground hover:text-california-red hover:underline underline-offset-2"
+              >
+                {item.colaborador.nome}
+              </Link>
+              <span
+                className={cn(
+                  "text-xs",
+                  item.marco.vencido ? "text-california-red" : "text-muted-foreground",
+                )}
+              >
+                {textoDoMarco(item.marco)}
+              </span>
+            </span>
+          </React.Fragment>
+        ))}
+        {extras > 0 && (
+          <span className="text-xs text-muted-foreground">
+            · e mais {extras}
+          </span>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onToggleFiltro}
+        className={cn(
+          "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs font-semibold transition-colors",
+          filtroAtivo
+            ? "border-foreground/20 bg-white text-foreground hover:border-foreground/40"
+            : temVencido
+              ? "border-california-red/30 bg-white text-california-red hover:bg-california-red/5"
+              : "border-amber-400/50 bg-white text-amber-900 hover:bg-amber-100",
+        )}
+      >
+        {filtroAtivo ? (
+          <>
+            <X className="h-3 w-3" />
+            Limpar filtro
+          </>
+        ) : (
+          <>Ver todos ({itens.length})</>
+        )}
+      </button>
+    </div>
+  );
 }
 

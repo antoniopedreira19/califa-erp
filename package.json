@@ -22,6 +22,7 @@
     "test:nf-janela": "node --import tsx --test lib/folha/janela-pagamento.test.ts",
     "test:nf-countdown": "node --import tsx --test lib/folha/countdown-nf.test.ts",
     "test:decimo-terceiro": "node --import tsx --test lib/decimo-terceiro/calc.test.ts",
+    "test:periodo-experiencia": "node --import tsx --test lib/rh/periodo-experiencia.test.ts",
     "atualizar:bancos": "tsx scripts/atualizar-bancos-febraban.ts"
   },
   "dependencies": {
