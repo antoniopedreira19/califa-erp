@@ -10042,3 +10042,10 @@ outros 21 eram pausadas). Agora ele conta só as sem fornecedor da aba escolhida
 Pausadas, Encerradas ou Todas), como os contadores do "Próximo título". Em
 `recorrentes-list.tsx` (`conta.semFornecedor` usa `passaStatus`). Conferido no Sandbox:
 Ativas 1, Encerradas 1, Todas 2, e a lista com o chip ligado mostra as mesmas 2.
+
+**14/12/2026 (pedido do Gustavo, na sequência):** o chip "Pago sem documento" das
+recorrências segue a mesma regra: conta só as recorrências da aba escolhida que têm
+pagamento sem o documento da cobrança (`conta.semDocumento` usa `passaStatus`). O quadro
+"Pagos sem documento" da faixa de resumo não mudou (ele conta títulos, de todas as
+recorrências). Conferido no Sandbox com a baixa do AV-00026 (REC-00003, sem anexo):
+Ativas 1, Encerradas 0, Todas 1.

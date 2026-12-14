@@ -177,7 +177,8 @@ export function RecorrentesList(props: Props) {
     pausadas: recs.filter((r) => r.situacao === "pausada").length,
     encerradas: recs.filter((r) => r.situacao === "encerrada").length,
     todas: recs.length,
-    semDocumento: recs.filter((r) => r.pendentes > 0).length,
+    // Como o "Sem fornecedor": só a aba escolhida (14/12/2026).
+    semDocumento: recs.filter((r) => r.pendentes > 0 && passaStatus(r)).length,
     // O chip conta o que ele vai mostrar: as sem fornecedor da aba escolhida
     // (Ativas, Pausadas, Encerradas ou Todas), como os contadores do
     // "Próximo título". Antes somava ativas e pausadas e não batia com a
