@@ -14,7 +14,8 @@ título de origem em si."
 **Relaciona-se com:** [307](307-diferenca-na-baixa-desconto-e-arredondamento.md)
 (o Realizado do job, que continua sem os juros), [290](290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md)
 (juros reclassificados como pagamento a maior).
-**Migration:** `20261214600001_juros_da_baixa_no_centro_do_titulo.sql`.
+**Migrations:** `20261214600001_juros_da_baixa_no_centro_do_titulo.sql` e
+`20261214600002_juros_de_pp_antigos_no_centro_do_titulo.sql`.
 
 ## O problema
 
@@ -57,7 +58,9 @@ ignorava a origem `juros_baixa`, e a tela dizia "ok" sem mudar nada.
 Em 14/12 eram 7 juros de PP, todos em 11 · 999, somando R$ 477,47: PP-00264
 (9,76), PP-00726 (1,77), PP-00727 (2,76), PP-00641 (29,39), PP-00692 (148,15),
 PP-00886 (2,24) e PP-01298 (283,40). Nenhum de avulsa ou recorrência.
-Reclassificá-los sobrescreve dado e espera o OK do Tiago.
+Com o OK do Tiago (14/12, "Sim, os dois"), os 7 passaram para 02 · Custo
+Operacional · 999 Geral (provisório), com uma linha em `audit_events` cada
+(migration `20261214600002_juros_de_pp_antigos_no_centro_do_titulo.sql`).
 
 ## Como ficou no código
 
