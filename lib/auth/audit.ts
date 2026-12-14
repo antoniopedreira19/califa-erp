@@ -363,6 +363,7 @@ export type AuditAction =
   | "conta_avulsa.editada"
   | "conta_avulsa.excluida"
   | "conta_avulsa.baixada"
+  | "colaborador.regime_consultado"
   | "conta_avulsa.baixa_estornada"
   | "conta_recorrente.criada"
   | "conta_recorrente.editada"

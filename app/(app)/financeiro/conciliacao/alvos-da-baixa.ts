@@ -53,8 +53,7 @@ function motivoSemParcialDa(r: TituloRow): string | null {
       return "Fatura de cartão só aceita a baixa do valor inteiro.";
     case "pp_devolucao_verba":
       return "Devolução de verba só aceita a baixa do valor inteiro.";
-    case "folha":
-      return "Folha só aceita a baixa do valor inteiro.";
+    // Decisão 311: a folha aceita a parcial (com o motivo), como a PP.
   }
   if (r.eh_verba) return "PP de verba só aceita a baixa do valor inteiro.";
   if (r.em_remessa)
@@ -103,7 +102,9 @@ export function alvoDaBaixaAPagar(
     retencao:
       (baixando.origem === "pp" && !baixando.eh_verba) ||
       baixando.origem === "avulso" ||
-      baixando.origem === "recorrencia"
+      baixando.origem === "recorrencia" ||
+      // Decisão 311: a folha retém só com a NF anexada (a retenção vem da NF).
+      (baixando.origem === "folha" && baixando.folha_com_nf)
         ? {
             mostra: true,
             motivo:

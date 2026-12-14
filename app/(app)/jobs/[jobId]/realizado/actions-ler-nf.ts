@@ -30,7 +30,8 @@ import { validarInputLeituraNF } from "./validar-input-ler-nf";
 type Err = { ok: false; message: string };
 
 /** Os buckets de onde a leitura do documento baixa o arquivo. */
-const BUCKETS_DA_LEITURA = ["pedidos-compra", "contas-avulsas"] as const;
+// Decisão 311: a NF do colaborador PJ, lida na aprovação da folha.
+const BUCKETS_DA_LEITURA = ["pedidos-compra", "contas-avulsas", "colaboradores-nf"] as const;
 type BucketDaLeitura = (typeof BUCKETS_DA_LEITURA)[number];
 
 /** Decisão 285: as retenções que a NF destaca, só com valor positivo e
@@ -206,7 +207,8 @@ export async function lerDocumentoPorIA(input: {
   anexo_path: string;
   mimetype: string;
   tomadores: Array<{ id: string; cnpj: string }>;
-  /** Decisão 285: o lançamento avulso guarda os arquivos no bucket dele. */
+  /** Decisão 285: o lançamento avulso guarda os arquivos no bucket dele.
+   *  Decisão 311: a folha lê a NF do colaborador no bucket da NF. */
   bucket?: BucketDaLeitura;
 }): Promise<{ ok: true; dados: DadosLidosDoDocumento; cache_hit: boolean } | Err> {
   const session = await requireSession();

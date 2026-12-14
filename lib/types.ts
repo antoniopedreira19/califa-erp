@@ -4959,6 +4959,8 @@ export interface RetencaoDaBaixa {
   /** Em %, com até 4 casas. Nula quando só o valor foi informado. */
   aliquota: number | null;
   valor: number;
+  /** Decisão 311: o motivo da retenção sem destrinchar na baixa da folha. */
+  motivo?: string;
 }
 
 /** Na ordem em que a baixa mostra. `nota` vai ao lado do nome. */
@@ -5310,6 +5312,14 @@ export interface Colaborador {
   /** Natureza jurídica do PJ. Ver lib/rh/naturezas-pj.ts pros textos
    *  usados no contrato. Obrigatório app-level quando é PJ. */
   pj_natureza: PjNatureza | null;
+  /** Decisão 311 (14/12/2026): o regime do CNPJ do PJ pela consulta na
+   *  Receita (`normal` = Lucro Presumido ou Real). Define o que a aprovação
+   *  da folha pode reter: Simples, só ISS; MEI, nada; sem regime, não retém. */
+  regime_tributario: RegimeTributarioFornecedor | null;
+  /** Desde quando no Simples ou no MEI, pela mesma consulta. */
+  regime_desde: string | null;
+  /** O dia da consulta do CNPJ que gravou o regime. */
+  regime_consultado_em: string | null;
   /** Endereço — 7 campos. Complemento é opcional; resto entra como
    *  pendência Nível 2. */
   cep: string | null;

@@ -37,7 +37,8 @@ export interface RetencaoDaAprovacao {
   ajuste?: { aliquota: number; motivo: string | null } | null;
   /** Decisão 285: de onde vem a retenção — a aprovação da PP (padrão) ou o
    *  lançamento avulso, com o código dele. */
-  origem?: { tipo: "avulsa"; codigo: string | null };
+  /** `folha`: o título é da folha (decisão 311: a retenção veio da aprovação da folha). */
+  origem?: { tipo: "avulsa"; codigo: string | null; folha?: boolean };
 }
 
 /**
@@ -60,7 +61,7 @@ export function parcelaDePPDaChave(chave: string): string | null {
  * ("recorrencia") são linhas de `contas_avulsas`; o id é o da conta.
  */
 const CHAVE_DE_CONTA_AVULSA =
-  /^(?:avulso|recorrencia)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d+$/i;
+  /^(?:avulso|recorrencia|folha)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d+$/i;
 
 export function contaAvulsaDaChave(chave: string): string | null {
   const m = CHAVE_DE_CONTA_AVULSA.exec(chave);
@@ -102,7 +103,7 @@ export function textoDaRetencaoDaAprovacao(r: RetencaoDaAprovacao): string {
   if (r.remessa)
     return `Retenção da aprovação, descontada na remessa: o banco pagou ${formatBRL(r.remessa.liquido)} · a baixa repete esse líquido`;
   if (r.origem?.tipo === "avulsa") {
-    const de = r.origem.codigo ? `no lançamento do ${r.origem.codigo}` : "no lançamento avulso";
+    const de = r.origem.folha ? "na aprovação da folha" : r.origem.codigo ? `no lançamento do ${r.origem.codigo}` : "no lançamento avulso";
     if (r.ajuste && Object.keys(r.aliquotas).length === 0)
       return r.data ? `Ajuste sem NF informado ${de} (${dataBr(r.data)}) · editável` : `Ajuste sem NF informado ${de} · editável`;
     return r.data ? `Retenções informadas ${de} (${dataBr(r.data)}) · editáveis` : `Retenções informadas ${de} · editáveis`;

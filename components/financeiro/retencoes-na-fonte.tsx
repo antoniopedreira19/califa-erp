@@ -141,6 +141,7 @@ export function GradeDeRetencoes({
   liquido,
   issTravadoPor = null,
   bancoPagou = null,
+  quemRecebe = "fornecedor",
 }: {
   aliquotas: Partial<Record<ImpostoRetido, number | null>>;
   valores: Partial<Record<ImpostoRetido, number>>;
@@ -156,6 +157,8 @@ export function GradeDeRetencoes({
   issTravadoPor?: string | null;
   /** Decisão 286: o avulso lançado pela linha do banco confere o líquido com o banco. */
   bancoPagou?: number | null;
+  /** Decisão 311: na folha, o líquido é ao colaborador. */
+  quemRecebe?: "fornecedor" | "colaborador";
 }) {
   const bate = bancoPagou != null && liquido != null && Math.abs(liquido - bancoPagou) <= 0.004;
   return (
@@ -206,7 +209,7 @@ export function GradeDeRetencoes({
           <span className="font-mono font-semibold text-california-red">− {formatCurrency(retido, "BRL")}</span>
         </div>
         <div className="flex justify-between">
-          <span className="font-semibold">Líquido ao fornecedor</span>
+          <span className="font-semibold">Líquido ao {quemRecebe}</span>
           <span className="font-mono font-bold">{liquido == null ? "—" : formatCurrency(liquido, "BRL")}</span>
         </div>
         {bancoPagou != null && liquido != null && (

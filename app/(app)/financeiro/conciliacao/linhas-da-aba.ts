@@ -223,7 +223,7 @@ export function linhaAPagar(t: TituloAPagar, ctx: ContextoDasLinhas): Linha {
   // O valor: o bruto; em aberto e sem baixa, a retenção da aprovação da PP
   // já sai do que vai para a conta (o título fica pelo líquido).
   // Decisão 286: também a do lançamento avulso (decisão 285).
-  const aliquotas = ((t.origem === "pp" && !t.eh_verba) || t.origem === "avulso") && t.baixas.length === 0 && !pago ? ctx.extras.retencaoDaAprovacao[t.id] : undefined;
+  const aliquotas = ((t.origem === "pp" && !t.eh_verba) || t.origem === "avulso" || t.origem === "folha") && t.baixas.length === 0 && !pago ? ctx.extras.retencaoDaAprovacao[t.id] : undefined;
   const daAprovacao = aliquotas
     ? (Object.entries(aliquotas) as Array<[ImpostoDaRetencao, number]>).map(([imposto, a]) => ({
         rotulo: imposto === "NAO_DESTRINCHADO" ? NOME_DO_IMPOSTO[imposto] : `${NOME_DO_IMPOSTO[imposto]} ${percentual(a)}`,

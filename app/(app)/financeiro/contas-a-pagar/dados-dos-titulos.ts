@@ -119,7 +119,7 @@ export const SELECT_PP_DO_FINANCEIRO = `
 export const SELECT_AVULSA_A_PAGAR = `
           id, descricao, valor, natureza, data_prevista_pagamento,
           data_pagamento, data_pagamento_primeira, status,
-          pago_em, created_at, empresa_id, recorrente_id, folha_id,
+          pago_em, created_at, empresa_id, recorrente_id, folha_id, folha_com_nf,
           plano_conta_tipo_id, plano_conta_subtipo_id,
           forma_pagamento, cartao_credito_id, fatura_cartao_id,
           estorno_de_avulsa_id, parcela_numero, parcela_total, parcela_de_avulsa_id,
@@ -708,6 +708,7 @@ export function montarTitulosAPagar(e: {
             ? { ...pp.notas_fiscais, notas: pp.notas_fiscais.notas.filter((n) => n.registrada) }
             : null,
         ),
+        folha_com_nf: false,
         estorno_de_avulsa_id: null,
         compra_id: "",
         compra_total: 0,
@@ -728,6 +729,7 @@ export function montarTitulosAPagar(e: {
     empresa_id: string;
     recorrente_id: string | null;
     folha_id: string | null;
+    folha_com_nf: boolean | null;
     plano_conta_tipo_id: string;
     plano_conta_subtipo_id: string;
     forma_pagamento: FormaPagamento | null;
@@ -811,6 +813,8 @@ export function montarTitulosAPagar(e: {
       fora_do_cadastro: null,
       // NF do fornecedor registrada na aprovação: só PP tem.
       nf_numero: null,
+      // Decisão 311: a linha da folha tem NF anexada (a retenção vem da NF).
+      folha_com_nf: a.folha_com_nf === true,
       estorno_de_avulsa_id: a.estorno_de_avulsa_id,
       // A parcela do meio pertence à cabeça; a cabeça e a compra à vista
       // pertencem a si mesmas.
@@ -946,6 +950,7 @@ export function montarTitulosAPagar(e: {
       fora_do_cadastro: null,
         // NF do fornecedor registrada na aprovação: só PP tem.
         nf_numero: null,
+        folha_com_nf: false,
         estorno_de_avulsa_id: null,
         compra_id: "",
         compra_total: 0,
@@ -1035,6 +1040,7 @@ export function montarTitulosAPagar(e: {
       fora_do_cadastro: null,
       // NF do fornecedor registrada na aprovação: só PP tem.
       nf_numero: null,
+      folha_com_nf: false,
       estorno_de_avulsa_id: null,
       compra_id: "",
       compra_total: 0,
@@ -1128,6 +1134,7 @@ export function montarTitulosAPagar(e: {
       fora_do_cadastro: null,
       // NF do fornecedor registrada na aprovação: só PP tem.
       nf_numero: null,
+      folha_com_nf: false,
       estorno_de_avulsa_id: null,
       compra_id: "",
       compra_total: 0,

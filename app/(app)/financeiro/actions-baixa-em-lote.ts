@@ -249,9 +249,12 @@ export async function darBaixaEmLote(input: unknown): Promise<ResultadoDaBaixaEm
   }
 
   // A retenção de cada parcela de PP, relida aqui (não vem da tela).
-  // Decisão 286: o avulso também (a retenção do lançamento).
+  // Decisão 286: o avulso também (a retenção do lançamento). Decisão 311:
+  // a folha também (a retenção da aprovação da folha).
   const parcelasDePP = parsed.data.itens.flatMap((i) =>
-    i.alvo.modulo === "pagar" && (i.alvo.origem === "pp" || i.alvo.origem === "avulso") ? [i.alvo.id] : [],
+    i.alvo.modulo === "pagar" && (i.alvo.origem === "pp" || i.alvo.origem === "avulso" || i.alvo.origem === "folha")
+      ? [i.alvo.id]
+      : [],
   );
   const aliquotas = await aliquotasDasParcelas(
     trava.supabase,

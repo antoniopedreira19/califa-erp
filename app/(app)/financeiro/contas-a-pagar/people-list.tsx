@@ -593,11 +593,13 @@ export function PeopleList({
     return (
       <tr
         key={item.linha_id}
-        className={`border-b border-border last:border-0 ${
+        // Decisão 311: a linha inteira abre a revisão, como a lista de PPs.
+        onClick={() => setRevisandoId(item.linha_id)}
+        className={`cursor-pointer border-b border-border last:border-0 hover:bg-muted/40 ${
           ehFilha ? "bg-muted/30" : ""
         }`}
       >
-        <td className="px-3 py-3 text-center">
+        <td className="px-3 py-3 text-center" onClick={(e) => e.stopPropagation()}>
           <input
             type="checkbox"
             checked={marcada}
@@ -646,7 +648,10 @@ export function PeopleList({
         <td className="px-4 py-3 text-center">
           <button
             type="button"
-            onClick={() => setRevisandoId(item.linha_id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setRevisandoId(item.linha_id);
+            }}
             className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
           >
             Revisar

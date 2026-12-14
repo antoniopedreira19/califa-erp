@@ -294,7 +294,7 @@ export async function carregarExtrasDaPlanilha(
     const ehNotas = ehCentroDasNotas(a.subtipo?.tipo?.codigo, a.subtipo?.codigo);
     extras.rateio[chave] = rateio.length ? rateio : daRegional(a.regional?.nome ?? (ehNotas ? REGIONAL_DAS_NOTAS : null));
     // Decisão 286: o avulso a pagar com retenção sai pelo líquido, como a PP.
-    if (chave.startsWith("pagar|avulso|")) {
+    if (chave.startsWith("pagar|avulso|") || chave.startsWith("pagar|folha|")) {
       const aliquotas: Partial<Record<ImpostoDaRetencao, number>> = {};
       for (const r of (a.retencoes ?? []) as Array<{ imposto: string; aliquota: number | string | null }>) {
         const x = Number(r.aliquota);

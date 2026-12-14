@@ -304,3 +304,14 @@ test("arredondamento: origem que não arredonda (imposto, desembolso) fica de fo
   const res = casar([mov(0, -500.2)], { ...vazio, titulos: [titulo("d", 500, { origem: "desembolso" })] });
   assert.equal(res[0].estado, "sem_par");
 });
+
+// Decisão 311: a diferença do banco na folha só é retenção com a NF anexada.
+test("retencaoQueExplica: folha com NF explica o ISS de 2%; sem NF, não", async () => {
+  const { retencaoQueExplica } = await import("./motor");
+  const base = { retencao: 0, baixado: 0, origem: "folha", valor: 5000 };
+  const comNf = retencaoQueExplica({ ...base, comNf: true }, 4900);
+  assert.ok(comNf);
+  assert.equal(comNf?.retidos.ISS, 100);
+  assert.equal(retencaoQueExplica({ ...base, comNf: false }, 4900), null);
+  assert.equal(retencaoQueExplica(base, 4900), null);
+});

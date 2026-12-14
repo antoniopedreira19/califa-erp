@@ -85,6 +85,9 @@ export interface TituloDoMotor {
   valor: number;
   /** O retido na aprovação (a PP com retenção já está pelo líquido). */
   retencao?: number;
+  /** Decisão 311: título da folha cuja linha tem NF anexada — só com ela a
+   *  diferença do banco pode ser retenção na fonte. Ausente = sem NF. */
+  comNf?: boolean;
   /** O que sai ou entra da conta: o aberto, pelo líquido. */
   liquido: number;
   /** O já baixado. */
@@ -301,11 +304,11 @@ export function valoresRetidos(valor: number, aliquotas: Record<string, number>,
  *  título (a mesma do passo 3b), para a busca manual. Só para título que
  *  pode ter retenção e que não a tem combinada na aprovação. */
 export function retencaoQueExplica(
-  t: Pick<TituloDoMotor, "retencao" | "baixado" | "origem" | "valor">,
+  t: Pick<TituloDoMotor, "retencao" | "baixado" | "origem" | "valor" | "comNf">,
   valorDoBanco: number,
 ): { nome: string; retidos: Record<string, number> } | null {
   if ((t.retencao ?? 0) > 0 || (t.baixado ?? 0) > 0) return null;
-  if (!["pp", "avulso", "recorrencia", "desembolso", "nf", "rec_avulso", "recebimento_avulso"].includes(t.origem)) return null;
+  if (!["pp", "avulso", "recorrencia", "desembolso", "nf", "rec_avulso", "recebimento_avulso"].includes(t.origem) && !(t.origem === "folha" && t.comNf === true)) return null;
   const combo = RETENCOES_COMUNS.find((c) => Math.abs(liquidoCom(t.valor, c.aliquotas) - valorDoBanco) <= 0.01);
   return combo ? { nome: combo.nome, retidos: valoresRetidos(t.valor, combo.aliquotas, valorDoBanco) } : null;
 }
