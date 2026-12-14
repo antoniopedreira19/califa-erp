@@ -42,7 +42,7 @@
  *   documento, nunca muda) e Data prevista; a Data do pagamento é o campo;
  * - "+ Juros e multa" só no boleto (o banco cobra o atraso no próprio
  *   pagamento), com a dica do atraso contado do primeiro dia útil. Os juros
- *   vão num lançamento à parte, em 11 · Despesa com Juros, e não quitam o
+ *   vão num lançamento à parte, no centro do título (decisão 309), e não quitam o
  *   título;
  * - no cartão, o campo Fatura: vem a da data do pagamento, e dá para trocar
  *   por outra aberta ou por uma nova; fechada não recebe item.
@@ -838,11 +838,11 @@ function FormularioDaBaixa({
                         Pago {textoDoAtraso(atraso, alvo.vencimento)}: informe os juros e a multa cobrados, se houver.
                       </span>
                     ) : jurosDoBanco > 0.004 ? (
-                      "O banco pagou mais que o título: a diferença entra em 11 · Despesa com Juros."
+                      "O banco pagou mais que o título: a diferença entra como juros e multa, no centro de custo do título."
                     ) : atraso.fimDeSemana && alvo.vencimento && atraso.vencimentoUtil && pagoEm > alvo.vencimento ? (
                       `O vencimento caiu num ${atraso.fimDeSemana} e passou para ${formatarData(atraso.vencimentoUtil)}: pago em dia, sem atraso.`
                     ) : (
-                      "Só quando o boleto vier com acréscimo. Entra em 11 · Despesa com Juros."
+                      "Só quando o boleto vier com acréscimo. Entra no centro de custo do título."
                     )}
                   </p>
                 </div>
@@ -932,7 +932,7 @@ function FormularioDaBaixa({
           </div>
           <p className="text-[11px] text-muted-foreground">
             Define onde o custo entra no DRE.
-            {jurosDaBaixa > 0 ? " Os juros e a multa entram em 11 · Despesa com Juros." : ""}
+            {jurosDaBaixa > 0 ? " Os juros e a multa entram no mesmo centro." : ""}
             {alvo.chave.startsWith("pp-") && (jurosDaBaixa > 0 || v.desconto || (v.parcial && v.resta > 0.004))
               ? ` No Realizado do job: ${TEXTO_DA_REGRA_DO_REALIZADO}.`
               : ""}

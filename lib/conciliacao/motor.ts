@@ -726,7 +726,7 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
       r.motivo =
         t.lado === "imposto"
           ? `Guia paga ${atraso} ${atraso === 1 ? "dia" : "dias"} depois do vencimento: os ${fmt(r.diferenca)} a mais entram como multa e juros (11 · Despesa com Juros).`
-          : `O banco pagou ${fmt(r.diferenca)} a mais que o título: entra como juros e multa (11 · Despesa com Juros).`;
+          : `O banco pagou ${fmt(r.diferenca)} a mais que o título: entra como juros e multa, no centro de custo do título.`;
     }
   });
 

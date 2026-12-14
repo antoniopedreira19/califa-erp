@@ -4040,7 +4040,7 @@ export type OrigemLancamento =
   // `imposto_a_pagar_id`. A conciliação as mostra como uma linha só.
   | "imposto_baixa"
   // Os juros e a multa pagos numa baixa de PP ou de avulsa (decisão 196):
-  // um lançamento à parte, em 11 · Despesa com Juros, ligado à baixa por
+  // um lançamento à parte, no centro do título (decisão 309), ligado à baixa por
   // `juros_de_lancamento_id`. Guarda as chaves do documento, mas nunca o
   // quita: toda soma do baixado filtra por `pp_baixa`/`avulsa_baixa`.
   | "juros_baixa"

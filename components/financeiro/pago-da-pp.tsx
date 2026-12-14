@@ -226,7 +226,7 @@ export function AjusteDoItem({
   if (desconto > 0.004) partes.push(`− ${f(desconto)} de desconto do fornecedor`);
   if (Math.abs(arred) > 0.004 && !producao) partes.push(`${arred > 0 ? "−" : "+"} ${f(Math.abs(arred))} de arredondamento`);
   const notas: string[] = [];
-  if (juros > 0.004 && !producao) notas.push(`juros de ${f(juros)} fora, em 11 · Despesa com Juros`);
+  if (juros > 0.004 && !producao) notas.push(`juros de ${f(juros)} fora do Realizado`);
   if (producao && desconto <= 0.004) notas.push(`${f(xs.reduce((t, x) => t + x.pago, 0))} pagos`);
   if (falta > 0.004 && !producao) notas.push(`${f(falta)} ainda a pagar, já no Realizado`);
   return (

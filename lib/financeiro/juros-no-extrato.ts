@@ -2,7 +2,7 @@
  * A baixa com juros e multa no Extrato (decisão 196): UMA linha, com o que
  * saiu da conta — o principal mais os juros —, e a nota "inclui R$ X de
  * juros". No banco são dois lançamentos (a baixa, que quita o título, e os
- * juros, em 11 · Despesa com Juros, ligados por `juros_de_lancamento_id`);
+ * juros, no centro do título (decisão 309), ligados por `juros_de_lancamento_id`);
  * no extrato do banco, um débito só. Como a guia de imposto (decisão 141).
  *
  * O saldo e os totais não mudam: a soma é a mesma. Os juros cuja baixa não

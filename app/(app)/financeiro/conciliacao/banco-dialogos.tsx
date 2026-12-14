@@ -175,8 +175,8 @@ export function CorrigirBaixaDialog({
             {antes.juros !== depois.juros && (
               <p>
                 {depois.juros < antes.juros
-                  ? `Saem ${moeda(r2(antes.juros - depois.juros))} de 11 · Despesa com Juros.`
-                  : `Entram ${moeda(r2(depois.juros - antes.juros))} em 11 · Despesa com Juros.`}
+                  ? `Saem ${moeda(r2(antes.juros - depois.juros))} de juros e multa do centro de custo do título.`
+                  : `Entram ${moeda(r2(depois.juros - antes.juros))} de juros e multa no centro de custo do título.`}
               </p>
             )}
             {ficaEmAberto > 0.004 && (

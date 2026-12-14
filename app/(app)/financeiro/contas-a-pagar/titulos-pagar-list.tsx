@@ -1437,7 +1437,7 @@ export function TitulosPagarList({
                 ? `Confirmado no cartão · ${formatMoney(alvo.valor)} entrou na fatura${competencia ? ` de ${rotuloCurto(competencia)}` : ""}${cartao ? ` do ${cartao.nome}` : ""} (${res.fatura.codigo}).`
                 : `Baixa registrada · ${formatMoney(liquido)} enviado para a conciliação.` +
                     (payload.juros > 0
-                      ? ` Mais ${formatMoney(payload.juros)} de juros e multa, em 11 · Despesa com Juros.`
+                      ? ` Mais ${formatMoney(payload.juros)} de juros e multa, no centro de custo do título.`
                       : "") +
                     (retidoNaBaixa > 0
                       ? ` ${formatMoney(retidoNaBaixa)} retidos, a recolher.`

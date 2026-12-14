@@ -2,7 +2,7 @@
  * Decisão 307: a diferença entre o título e o que foi pago mora na baixa.
  *
  * A PP (ou a avulsa) fica com o valor emitido. A baixa diz o que aconteceu:
- * - juros e multa (já existia, boleto, 11 · Despesa com Juros, fora do Realizado);
+ * - juros e multa (já existia, boleto, no centro do título pela decisão 309, fora do Realizado);
  * - desconto do fornecedor: quita o título com menos, com motivo;
  * - arredondamento: até `LIMITE_DO_ARREDONDAMENTO`, para mais ou para menos,
  *   num clique na conciliação, sem motivo;
@@ -143,4 +143,4 @@ export function textoDoAjusteDaPP(x: PagoDaPP, producao: boolean): string | null
 
 /** A regra do Realizado, para o rodapé da baixa. */
 export const TEXTO_DA_REGRA_DO_REALIZADO =
-  "valor da PP menos o desconto do fornecedor; os juros ficam em 11 · Despesa com Juros";
+  "valor da PP menos o desconto do fornecedor; os juros ficam fora";

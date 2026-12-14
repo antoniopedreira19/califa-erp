@@ -649,7 +649,7 @@ export function AbaTitulos({
               await concluirBaixa(
                 avisoDaBaixa(payload.conta_bancaria_id, payload.pago_em) +
                   (payload.juros > 0
-                    ? ` Mais ${formatBRL(payload.juros)} de juros e multa, em 11 · Despesa com Juros.`
+                    ? ` Mais ${formatBRL(payload.juros)} de juros e multa, no centro de custo do título.`
                     : "") +
                   (retido > 0 ? ` ${formatBRL(retido)} retidos, a recolher.` : "") +
                   (resta > 0.004 ? ` Faltam ${formatBRL(resta)}.` : ""),
