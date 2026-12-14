@@ -9956,3 +9956,12 @@ O Gustavo decidiu: nas listas com grupo, **a página conta linhas da tabela, nã
 - **O que acontecia:** a lista desenha até 300 lançamentos, e cada um montava 4 dicas (o texto inteiro ao passar o mouse): 1.200 dicas por abertura, desenhadas duas vezes. Em algumas linhas a lista levava mais de 1 s para abrir.
 - **Agora:** a dica só é montada quando o mouse chega no texto, e a largura das colunas da lista é medida uma vez. A lista de 300 lançamentos desenha em 35–85 ms (antes 250–480 ms) no servidor local. **Na tela, nada muda:** a dica aparece como antes.
 - **Para quem mexer:** `TxtPassivo` (em `dia-a-dia-tabela.tsx`) é a dica preguiçosa; as outras células usam a `Dica` compartilhada, que não foi mexida. Ver `docs/PERFORMANCE.md`, case study 17.
+
+**13/12/2026 (OK do Tiago):** a migration
+`20261213301001_apaga_lotes_duplicados_08_12_santander.sql` apagou 7 linhas
+provisórias de lote de 08/12 da California Santander (−R$ 1.291.232,55): o
+arquivo parcial do dia trouxe cada remessa numa linha ("TIT D - 000152") e o
+completo trouxe os mesmos pagamentos um a um. A importação reconhece a linha
+reescrita uma a uma (revisão da 198), mas não o lote. Sem elas, 08/12 fecha em
+zero. Auditoria `extrato.linhas_duplicadas_apagadas`.
+
