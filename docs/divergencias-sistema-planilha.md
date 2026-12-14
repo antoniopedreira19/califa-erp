@@ -118,6 +118,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-079 | Conciliação de outubro · Rendimento lançado na conta corrente do BB, que entrou na aplicação | Omissão da planilha com prova | R$ 21,17 | No só DRE (01/12, Tiago); o financeiro lança o rendimento na aba da aplicação |
 | DIV-080 | Extrato · Saldo de setembro da Santander California acima do movimento na Fin de 29/11 | Omissão da planilha com prova | R$ 12.369,61 no saldo de 30/09 | Corrigido na Fin de 01/12; recarregar o 3T com ela é decisão do Tiago |
 | DIV-081 | Fechamento 2025 · Gastos fixos da Hitlab no 2T, 3T e 4T | Omissão da planilha com prova | R$ 181.302,45 a menos de gastos fixos no ano (lucro da Hitlab maior na consolidada) | Vale o sistema (a DRE HIT); aguarda a correção na planilha, por quem a mantém |
+| DIV-082 | Conciliação de novembro · Retenção destacada na NF e não descontada no pagamento (5 NFs) | Pendência de conciliação | R$ 1.239,15 de imposto ainda a recolher | Vale o pagamento cheio (planilha, sistema e banco batem); a guia entra como avulso quando chegar (Tiago, 14/12) |
 
 ---
 
@@ -708,6 +709,25 @@ Achado pela sessão que mapeou os jobs do 4T, na planilha de 04/11 (ainda não c
 - **O que corrigir (para quem mantém a planilha):** pôr "TD" na coluna M (Reg CMH) das linhas de custo fixo (56504 e 56518 na planilha de 30/11) e "DOC" nas linhas 56542, 56550 e 56552; no 1T, 2T e 4T, o mesmo nas linhas citadas acima.
 
 ---
+
+### DIV-082 · Retenção destacada na NF e não descontada no pagamento
+
+- **O que é:** cinco notas fiscais de fornecedor trazem imposto retido destacado, mas foram pagas pelo valor cheio, sem o desconto da retenção. A agência pagou ao fornecedor o que deveria ter recolhido como imposto, e o imposto continua devido.
+- **Onde a planilha conta e onde não conta:** a planilha, o sistema e o banco registram o mesmo pagamento cheio; nenhum dos três mostra o imposto retido nem a guia a recolher. A diferença não é entre a planilha e o sistema, e sim entre os dois e a nota fiscal.
+- **Prova:** o PDF de cada nota, conferido em 05/12/2026, e a baixa de cada PP pelo valor cheio.
+
+| PP | NF | Valor da NF | Retenção destacada | Pago em |
+|---|---|---:|---|---|
+| PP-00239 | 5634 | 1.625,00 | IRRF 16,25 + PIS/COFINS/CSLL 75,56 = 91,81 | 09/11 |
+| PP-00441 | 2 | 6.125,00 | IRRF 91,88 + PIS/COFINS/CSLL 284,81 = 376,69 | 28/10 |
+| PP-00443 | 1 | 8.300,00 | IRRF 124,50 + PIS/COFINS/CSLL 385,95 = 510,45 | 28/10 |
+| PP-00898 | 1 | 2.000,00 | ISS (Salvador) 40,20 | 23/11 |
+| PP-00904 | 434 | 2.000,00 | INSS 11% 220,00 (o fornecedor devolveu em 30/11) | 26/11 |
+| Total | | | 1.239,15 | |
+
+- **Qual vale:** o pagamento cheio, como está. Decidido pelo Tiago em 14/12/2026: o caso fica como batido; quando cada guia chegar, ela é paga como lançamento avulso, sem previsão. Se a previsão já existir, pode ficar.
+- **Como zerar:** pagar as guias como avulso. As das PP-00441 e PP-00443 venceram por volta de 20/11 e terão multa e juros.
+- **Para a gestão:** a agência pagou R$ 1.239,15 de imposto retido aos fornecedores e ainda vai recolher esse valor. O custo aparece quando as guias forem pagas, fora da PP.
 
 ## NFs da Fin × nota real (30/11/2026)
 
