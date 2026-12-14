@@ -205,6 +205,50 @@ ajuste 0,30 e −0,40, auditoria gravada. Rentabilidade › Realizado: TES-1012/
 (bruto R$ 3.000,00) e TES-1026/26 R$ 1.000,40, imposto sobre a NF. O extrato foi retirado e
 as duas NFs voltaram a em aberto.
 
+## Entrega 3: a sugestão pelo arredondamento e o "Conciliar" no lugar do "Completar" (14/12)
+
+Aprovada pelo Tiago nas versões v7b e v8b do protótipo.
+
+**A sugestão pelo arredondamento.** O motor (`lib/conciliacao/motor.ts`) ganhou o passo 5b,
+o último antes de desistir: a linha que nenhum passo casou procura, no mesmo dia e no mesmo
+sentido, o título a até R$ 2,00 dela (PP, avulso ou recorrência na saída; NF ou recebimento
+avulso na entrada), o de valor mais perto, e o CNPJ do histórico tem de bater quando existe.
+Confiança média. A linha já chega preenchida, com o título e o "✓ Arredondamento", e
+mostra "Conciliar"; não entra no "Conciliar tudo o que foi acertado" sem a pessoa olhar.
+
+**O "Conciliar" no lugar do "Completar".** O "Completar" fica só para a retenção na fonte.
+- Pago a mais, desconto do fornecedor e baixa parcial: escolhido o ajuste no "Fechar a
+  diferença", o motivo se escreve embaixo da linha (no pago a mais, também a data em que o
+  valor volta, opcional; na parcial, "Combinado em partes" dispensa o texto). Sem o motivo,
+  o "Conciliar" avisa e marca o campo. Desconto e parcial gravam pela
+  `diferenca_e_conciliar`; o pago a mais, pela `registrar_pago_a_mais_pela_linha` (290).
+- Juros e multa: num clique em qualquer forma de pagamento, pela `juros_e_conciliar`
+  (`_lancar_juros_da_baixa`, no centro do título, decisão 309). Antes, a tela só deixava o
+  boleto ir num clique, e esse caminho chamava a baixa em lote, que não lança juros: a soma
+  não batia com a linha.
+- A NF a receber chega com o centro de custo: a avulsa, com o da própria nota; a de job, a de
+  save e a de BV não gravam centro na nota (decisão do Tiago de 17/08/2026, comentário da
+  migration `20260817000005`), e a conciliação usa o padrão pela origem
+  (`centroPadraoDaNota` em `lib/data/planilha-de-titulos.ts`): job `01 · Receita · Geral
+  (provisório)`, só save `01 · Receita · Save`, BV `02 · Custo Operacional · Geral
+  (provisório)`, porque o BV é redutor do custo e não receita (Tiago, 14/12). Na produção, as
+  63 baixas de NF de job usaram `01 · Receita · Geral (provisório)`. A pessoa troca na linha;
+  o subtipo vazio fica marcado com o ícone, e o "Conciliar" avisa para escolher.
+- A receita por serviço do job (Ativação, Fee, Always On…) e o save que vira job quando é
+  consumido já estão no plano de contas novo (decisão 304): ficam para a ligação dele.
+
+Banco: migration `20261214900002_juros_e_diferenca_pela_linha.sql`.
+
+Conferido no Sandbox (Conta Teste 253, extrato `teste-307-entrega3.ofx`, 5 linhas): o
+aluguel AV-00009 (R$ 1.650,00 × R$ 1.649,40) chegou sugerido e preenchido e conciliou num
+clique; a PP-00956 (R$ 1.800,00 × R$ 1.830,00 num PIX) com "Juros e multa" conciliou num
+clique, com R$ 30,00 de juros no centro do título; a NF TESTE-275A (job, R$ 1.500,00) chegou
+com "REC · Geral (provisório)" e conciliou; a PP-00079 (R$ 4.000,00 × R$ 3.600,00) com o
+desconto: sem o motivo, o aviso; com o motivo e sem o centro da PP, o aviso do subtipo; com
+os dois, conciliou com R$ 400,00 de desconto; a PP-00576 (R$ 800,00 × R$ 1.000,00) com o
+pago a mais e o motivo na linha conciliou, com R$ 200,00 a recuperar. O extrato foi retirado
+e tudo voltou ao estado de antes.
+
 ## Em aberto
 
 - A baixa pelo histórico (decisão 261) não aceita desconto nem arredondamento. Com a 270, a
@@ -213,5 +257,5 @@ as duas NFs voltaram a em aberto.
 - A PP-01100 e a PP-01130 ficam com as sessões do acerto da conciliação (Tiago, 14/12).
 - As PPs da SEFRA (PP-00226, banco R$ 0,80 a mais; PP-00236, R$ 0,01 a menos) esperavam
   este ajuste: agora fecham pelo arredondamento na linha do banco.
-- A sugestão automática do título a até R$ 2,00 da linha (pedido do Tiago em 14/12): vai
-  primeiro ao protótipo.
+- A ligação do plano de contas novo (decisão 304) com a receita por serviço do job e o save
+  que vira job.

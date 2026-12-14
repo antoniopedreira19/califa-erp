@@ -146,6 +146,21 @@ async function emLotes(
   };
 }
 
+/**
+ * Decisão 307, entrega 3: o centro padrão da nota a receber que não grava
+ * centro, pela origem dos itens. BV é redutor do custo (02 · Custo
+ * Operacional), não receita; a nota só de save, 01 · Receita · Save; a de job,
+ * 01 · Receita · Geral (provisório). A nota avulsa grava o centro dela e não
+ * passa por aqui (`null`).
+ */
+export function centroPadraoDaNota(origensDosItens: string[]): "02|999" | "01|001" | "01|999" | null {
+  if (!origensDosItens.length) return null;
+  if (origensDosItens.every((o) => o === "bv")) return "02|999";
+  if (origensDosItens.every((o) => o === "save")) return "01|001";
+  if (origensDosItens.some((o) => o === "job" || o === "save")) return "01|999";
+  return null;
+}
+
 export async function carregarExtrasDaPlanilha(
   supabase: Supabase,
   tenantId: string,
@@ -153,7 +168,7 @@ export async function carregarExtrasDaPlanilha(
 ): Promise<ExtrasDaPlanilha> {
   const idsAvulsas = [...ids.avulsasPagar.map((a) => a.id), ...ids.avulsasReceber.map((a) => a.id)];
 
-  const [ppsRes, avulsasRes, desembolsosRes, verbasRes, titulosRes, transferenciasRes, faturas, codigosRes] = await Promise.all([
+  const [ppsRes, avulsasRes, desembolsosRes, verbasRes, titulosRes, transferenciasRes, faturas, codigosRes, centrosPadraoRes] = await Promise.all([
     emLotes(ids.ppParcelas, (lote) =>
       supabase
         .from("pedidos_compra_parcelas")
@@ -218,6 +233,15 @@ export async function carregarExtrasDaPlanilha(
     emLotes([...new Set(ids.faturasDosItens)], (lote) =>
       supabase.from("faturas_cartao").select("id, codigo").eq("tenant_id", tenantId).in("id", lote),
     ),
+    // Decisão 307, entrega 3: os centros padrão da nota sem centro gravado
+    // (01 · 999, 01 · 001 Save, 02 · 999), só quando há nota a receber.
+    ids.titulosReceber.length
+      ? supabase
+          .from("plano_contas_subtipos")
+          .select("id, codigo, tipo:plano_contas_tipos!tipo_id(id, codigo)")
+          .eq("tenant_id", tenantId)
+          .in("codigo", ["001", "999"])
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   for (const [nome, res] of [
@@ -228,6 +252,7 @@ export async function carregarExtrasDaPlanilha(
     ["titulos_receber", titulosRes],
     ["transferencias", transferenciasRes],
     ["faturas_dos_itens", codigosRes],
+    ["centros_padrao", centrosPadraoRes],
   ] as const) {
     if (res.error) console.error(`[planilha-de-titulos.${nome}]`, res.error.message);
   }
@@ -291,6 +316,12 @@ export async function carregarExtrasDaPlanilha(
     extras.rateio[`pagar|pp_devolucao_verba|${v.id}`] = daRegional(v.pp?.job?.regional?.nome);
   }
 
+  // Os centros padrão da nota, por "tipo|subtipo" (os códigos do plano).
+  const centrosPadrao = new Map<string, { tipoId: string; subtipoId: string }>();
+  for (const sub of (centrosPadraoRes.data ?? []) as unknown as Array<{ id: string; codigo: string; tipo: { id: string; codigo: string } | null }>) {
+    if (sub.tipo) centrosPadrao.set(`${sub.tipo.codigo}|${sub.codigo}`, { tipoId: sub.tipo.id, subtipoId: sub.id });
+  }
+
   // ---- Nota a receber: as regionais dos jobs, pesadas pelo valor; sem
   //      job, o rateio da nota avulsa; e o centro de custo da nota ----
   const titulos = (titulosRes.data ?? []) as any[];
@@ -329,6 +360,13 @@ export async function carregarExtrasDaPlanilha(
         tipoId: t.faturamento.plano_conta_tipo_id,
         subtipoId: t.faturamento.plano_conta_subtipo_id ?? null,
       };
+    } else {
+      // Decisão 307, entrega 3 (Tiago, 14/12/2026): a nota de job, de save e de
+      // BV não grava centro (decisão de 17/08/2026: ele se escolhe na baixa).
+      // A conciliação chega com o padrão pela origem; a pessoa troca na linha.
+      const padrao = centroPadraoDaNota(itens.map((i) => i.origem_tipo));
+      const centro = padrao ? centrosPadrao.get(padrao) : undefined;
+      if (centro) extras.centroDaNota[t.id] = centro;
     }
   }
 

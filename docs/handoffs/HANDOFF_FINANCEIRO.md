@@ -10001,3 +10001,11 @@ R$ 2,00 também no recebimento (NF a receber e recebimento avulso), pela linha d
 da Conciliação. A receita do job (`vw_job_rentabilidade.faturamento_realizado`) passa ao
 valor recebido; imposto e `faturamento_realizado_bruto` continuam pela NF. Migration
 `20261214900001_arredondamento_no_recebimento.sql`. Conferido no Sandbox e desfeito.
+
+**14/12/2026 (decisão 307, entrega 3, aprovada pelo Tiago):** na Conciliação automática, a
+sugestão pelo arredondamento (passo 5b do motor, título a até R$ 2,00, já preenchido na
+linha) e o "Conciliar" no lugar do "Completar": motivo do pago a mais, do desconto e da
+parcial escrito na linha, juros num clique em qualquer forma (`juros_e_conciliar`), e a NF
+com o centro da nota ou o padrão pela origem (job 01·Geral, save 01·Save, BV 02·Geral). O
+"Completar" fica só na retenção. Migration `20261214900002_juros_e_diferenca_pela_linha.sql`.
+Conferido no Sandbox e desfeito.

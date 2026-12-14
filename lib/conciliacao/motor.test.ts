@@ -266,3 +266,41 @@ test("a correção da baixa só cabe com o banco igual ou menor, ou no boleto de
   // Os juros já lançados não contam no principal.
   assert.equal(correcaoDaBaixaCabe({ valor: -850, juros: 50, forma: "pix", origem: "pp_baixa" }, { valor: -810 }), false);
 });
+
+// --- Passo 5b: o arredondamento (decisão 307, 14/12/2026) -----------------------
+
+test("arredondamento: sem nada exato, o título a até R$ 2,00 vira sugestão média, nos dois sentidos", () => {
+  const res = casar(
+    [mov(0, -2449.85), mov(1, 4200.35, "TED RECEBIDA")],
+    { ...vazio, titulos: [titulo("pp", 2450), titulo("nf", 4200, { lado: "receber", origem: "nf" })] },
+  );
+  assert.deepEqual(
+    res.map((r) => [r.estado, r.confianca, r.arredondamento, r.titulo?.id, r.diferenca]),
+    [
+      ["diferenca", "media", true, "pp", -0.15],
+      ["diferenca", "media", true, "nf", 0.35],
+    ],
+  );
+});
+
+test("arredondamento: passa de R$ 2,00 ou é de outro dia, não sugere", () => {
+  const res = casar(
+    [mov(0, -2447.5), mov(1, -1000.5)],
+    { ...vazio, titulos: [titulo("a", 2450), titulo("b", 1000, { vencimento: "2026-10-20" })] },
+  );
+  assert.deepEqual(res.map((r) => r.estado), ["sem_par", "sem_par"]);
+});
+
+test("arredondamento: o valor exato vem antes, e entre dois perto fica o mais perto", () => {
+  const exato = casar([mov(0, -1000)], { ...vazio, titulos: [titulo("perto", 1000.4), titulo("exato", 1000)] });
+  assert.equal(exato[0].estado, "sugestao");
+  assert.equal(exato[0].titulo?.id, "exato");
+  const dois = casar([mov(0, -1000)], { ...vazio, titulos: [titulo("longe", 1001.5), titulo("perto", 1000.3)] });
+  assert.equal(dois[0].titulo?.id, "perto");
+  assert.match(dois[0].motivo ?? "", /Há 2 títulos perto/);
+});
+
+test("arredondamento: origem que não arredonda (imposto, desembolso) fica de fora", () => {
+  const res = casar([mov(0, -500.2)], { ...vazio, titulos: [titulo("d", 500, { origem: "desembolso" })] });
+  assert.equal(res[0].estado, "sem_par");
+});

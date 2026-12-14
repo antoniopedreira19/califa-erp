@@ -103,6 +103,12 @@ export async function abaterPagoAMaisPelaLinha(...a: Args<typeof diaADia.abaterP
 export async function arredondarEConciliar(...a: Args<typeof diaADia.arredondarEConciliar>) {
   return semRevalidar(() => diaADia.arredondarEConciliar(...a));
 }
+export async function jurosEConciliar(...a: Args<typeof diaADia.jurosEConciliar>) {
+  return semRevalidar(() => diaADia.jurosEConciliar(...a));
+}
+export async function diferencaEConciliar(...a: Args<typeof diaADia.diferencaEConciliar>) {
+  return semRevalidar(() => diaADia.diferencaEConciliar(...a));
+}
 
 // ---- actions-fechamento.ts ----
 export async function fecharConciliacao(...a: Args<typeof fechamento.fecharConciliacao>) {
@@ -135,4 +141,7 @@ export async function cancelarBaixa(...a: Args<typeof baixaRegistrada.cancelarBa
 }
 export async function cancelarBaixaImposto(...a: Args<typeof impostos.cancelarBaixaImposto>) {
   return semRevalidar(() => impostos.cancelarBaixaImposto(...a));
+}
+export async function registrarPagoAMaisPelaLinha(...a: Args<typeof diaADia.registrarPagoAMaisPelaLinha>) {
+  return semRevalidar(() => diaADia.registrarPagoAMaisPelaLinha(...a));
 }

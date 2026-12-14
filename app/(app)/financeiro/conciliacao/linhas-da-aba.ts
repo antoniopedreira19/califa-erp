@@ -114,6 +114,16 @@ function centroDoPlano(ctx: ContextoDasLinhas, tipoId: string | null, subtipoId:
   return { tipo: "plano", rotulo, completo: sub ? `${rotulo} · ${sub}` : rotulo };
 }
 
+/** Decisão 307, entrega 3: a nota entra no lote (o "Conciliar" de um clique)
+ *  com o centro dela ou o padrão pela origem (`centroDaNota`), quando completo. */
+function loteComOCentroDaNota<L extends { centroDeCusto: { tipoId: string; subtipoId: string } | null }>(
+  lote: L | null,
+  daNota: { tipoId: string; subtipoId: string | null } | undefined,
+): L | null {
+  if (!lote || lote.centroDeCusto || !daNota?.subtipoId) return lote;
+  return { ...lote, centroDeCusto: { tipoId: daNota.tipoId, subtipoId: daNota.subtipoId } };
+}
+
 /** O centro que a baixa gravou ("04 · Custo Fixo" + o subtipo). */
 function centroDaBaixa(centro: string | null, subtipo: string | null): CentroDaLinha | null {
   if (!centro || centro === "—") return null;
@@ -436,7 +446,7 @@ export function linhaAReceber(t: TituloAReceber, ctx: ContextoDasLinhas): Linha 
     rateioPelaReceita: false,
     busca: minusculas([descricao, t.fat_descricao, t.contraparte_nome, empresa, ...t.jobs_cobertos, t.codigo_avulsa]),
     motivoForaDoLote: transferencia ? "Transferência tem baixa própria: dê baixa nela sozinha." : motivoForaDoLoteAReceber(t),
-    lote: transferencia ? null : paraOLoteAReceber(t),
+    lote: transferencia ? null : loteComOCentroDaNota(paraOLoteAReceber(t), nota ? ctx.extras.centroDaNota[t.id] : undefined),
   };
 }
 

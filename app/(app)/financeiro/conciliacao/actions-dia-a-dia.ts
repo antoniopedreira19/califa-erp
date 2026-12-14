@@ -961,6 +961,98 @@ export async function arredondarEConciliar(entrada: { linhaId: string; itens: It
   };
 }
 
+/** Decisão 307, entrega 3: um título só de pagamento (PP, avulso, recorrência), linha de saída. */
+async function linhaDeSaidaDeUmTitulo(
+  entrada: { linhaId: string; itens: ItensDaBaixa },
+): Promise<{ ok: true; g: Extract<Awaited<ReturnType<typeof gate>>, { ok: true }>; item: ItensDaBaixa[number]; banco: number } | { ok: false; message: string }> {
+  if (!UUID.safeParse(entrada.linhaId).success) return { ok: false, message: "Entrada inválida." };
+  if (!Array.isArray(entrada.itens) || entrada.itens.length !== 1) return { ok: false, message: "Esta conciliação é de um título só." };
+  const item = entrada.itens[0];
+  if (item.alvo.modulo !== "pagar" || !["pp", "avulso", "recorrencia"].includes(String(item.alvo.origem))) {
+    return { ok: false, message: "Vale para o pagamento de PP, avulso ou recorrência." };
+  }
+  const g = await gate();
+  if (!g.ok) return g;
+  const { data: linha } = await g.supabase
+    .from("vw_extrato_linhas")
+    .select("id, valor")
+    .eq("tenant_id", g.session.activeTenant.id)
+    .eq("id", entrada.linhaId)
+    .maybeSingle<{ id: string; valor: number | string }>();
+  if (!linha) return { ok: false, message: "Linha do extrato não encontrada." };
+  if (Number(linha.valor) >= 0) return { ok: false, message: "O pagamento é de uma linha de saída do banco." };
+  return { ok: true, g, item, banco: Math.round(Math.abs(Number(linha.valor)) * 100) / 100 };
+}
+
+/**
+ * Decisão 307, entrega 3: juros e multa num clique, em qualquer forma de
+ * pagamento. O título é baixado pelo valor dele e a diferença para o banco
+ * entra como juros, no centro do título (decisão 309).
+ */
+export async function jurosEConciliar(entrada: { linhaId: string; itens: ItensDaBaixa }): Promise<Resultado> {
+  const v = await linhaDeSaidaDeUmTitulo(entrada);
+  if (!v.ok) return v;
+  const juros = Math.round((v.banco - Number(v.item.aberto)) * 100) / 100;
+  if (juros < 0.01) return { ok: false, message: "O banco não pagou mais que o título: não há juros a lançar." };
+  const baixa = await baixarOsTitulosDaLinha(v.g, entrada.linhaId, [v.item]);
+  if (!baixa.ok) return baixa;
+  const { error } = await v.g.supabase.rpc("juros_e_conciliar", { p_linha_id: entrada.linhaId, p_lancamento_id: baixa.ids[0] });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.juros]", error.message);
+    return {
+      ok: false,
+      message: `${mensagemDoBanco(error.message, "Não foi possível lançar os juros.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+    };
+  }
+  return { ok: true, mensagem: `Título baixado e linha conciliada, com ${moedaBr(juros)} de juros e multa no centro do título.` };
+}
+
+/**
+ * Decisão 307, entrega 3: o desconto do fornecedor ou a baixa parcial, com o
+ * motivo escrito na própria linha. A baixa sai pelo valor do banco; o desconto
+ * quita o título com menos, a parcial deixa o resto a pagar.
+ */
+export async function diferencaEConciliar(entrada: {
+  linhaId: string;
+  itens: ItensDaBaixa;
+  tipo: "desconto" | "combinado" | "erro" | "outro";
+  motivo: string;
+}): Promise<Resultado> {
+  if (!["desconto", "combinado", "erro", "outro"].includes(entrada.tipo)) return { ok: false, message: "Entrada inválida." };
+  const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
+  if (entrada.tipo !== "combinado" && motivo.length < 5) {
+    return { ok: false, message: entrada.tipo === "desconto" ? "Escreva o motivo do desconto." : "Escreva o motivo da baixa parcial." };
+  }
+  const v = await linhaDeSaidaDeUmTitulo(entrada);
+  if (!v.ok) return v;
+  const falta = Math.round((Number(v.item.aberto) - v.banco) * 100) / 100;
+  if (falta < 0.01) return { ok: false, message: "O banco não pagou menos que o título." };
+  const baixa = await baixarOsTitulosDaLinha(v.g, entrada.linhaId, [{ ...v.item, aberto: v.banco }]);
+  if (!baixa.ok) return baixa;
+  const { error } = await v.g.supabase.rpc("diferenca_e_conciliar", {
+    p_linha_id: entrada.linhaId,
+    p_lancamento_id: baixa.ids[0],
+    p_tipo: entrada.tipo,
+    p_motivo: motivo || null,
+  });
+  revalidar();
+  if (error) {
+    console.error("[conciliacao.diferenca]", error.message);
+    return {
+      ok: false,
+      message: `${mensagemDoBanco(error.message, "Não foi possível gravar a diferença.")} O título já foi baixado e aparece em “Só no sistema” deste dia.`,
+    };
+  }
+  return {
+    ok: true,
+    mensagem:
+      entrada.tipo === "desconto"
+        ? `Título quitado por ${moedaBr(v.banco)}, com ${moedaBr(falta)} de desconto, e linha conciliada.`
+        : `Baixa parcial de ${moedaBr(v.banco)} com o motivo, e linha conciliada. ${moedaBr(falta)} continuam a pagar.`,
+  };
+}
+
 /** Os juros e multa já lançados numa linha conciliada eram pagamento a maior. */
 export async function reclassificarJurosComoPagoAMais(entrada: { linhaId: string; motivo: string; previsao?: string | null }): Promise<Resultado> {
   const previsao = previsaoOuNula(entrada.previsao);
