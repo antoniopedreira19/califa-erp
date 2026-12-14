@@ -21,9 +21,10 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { Combobox } from "@/components/ui/combobox";
-import { cn, formatDocumento } from "@/lib/utils";
+import { cn, formatDocumento, onlyDigits } from "@/lib/utils";
 import type { Fornecedor } from "@/lib/types";
 import { NovoFornecedorDialog, type ContextoCadastro } from "./novo-fornecedor-dialog";
+import { CadastroPeloCnpjDialog } from "./cadastro-pelo-cnpj-dialog";
 import { carregarFornecedor, type FornecedorResumo } from "./actions";
 import { juntarFornecedores, useBuscaDeFornecedores } from "./use-busca-de-fornecedores";
 
@@ -76,6 +77,29 @@ export function CampoFornecedor({
     string | null
   >(null);
   const [nomeSugerido, setNomeSugerido] = React.useState("");
+  /** Decisão 312: na recorrência, o cadastro novo começa só pelo CNPJ.
+   *  "Cadastro completo" de lá abre o de sempre com o CNPJ digitado. */
+  const peloCnpj = contexto === "recorrente";
+  const [peloCnpjOpen, setPeloCnpjOpen] = React.useState(false);
+  const [cnpjSugerido, setCnpjSugerido] = React.useState("");
+  const [documentoInicial, setDocumentoInicial] = React.useState("");
+
+  /** Cadastro novo: o pelo CNPJ na recorrência, o completo nas outras. */
+  function abrirCadastroNovo(busca: string) {
+    setFornecedorEditando(null);
+    setDocumentoInicial("");
+    const digitos = onlyDigits(busca);
+    if (peloCnpj) {
+      // A busca com o CNPJ inteiro já consulta a Receita ao abrir; a busca
+      // por nome fica guardada para o cadastro completo.
+      setCnpjSugerido(digitos.length === 14 ? digitos : "");
+      setNomeSugerido(digitos.length === 14 ? "" : busca);
+      setPeloCnpjOpen(true);
+      return;
+    }
+    setNomeSugerido(busca);
+    setNovoFornecedorOpen(true);
+  }
   const [fornecedorParaEditar, setFornecedorParaEditar] =
     React.useState<Fornecedor | null>(null);
   /** O recém-cadastrado, que ainda não está na lista do servidor. Fica
@@ -151,11 +175,7 @@ export function CampoFornecedor({
                 : {
                     rotulo: (busca) =>
                       `Cadastrar “${busca}” como novo fornecedor`,
-                    onClick: (busca) => {
-                      setNomeSugerido(busca);
-                      setFornecedorEditando(null);
-                      setNovoFornecedorOpen(true);
-                    },
+                    onClick: abrirCadastroNovo,
                   }
             }
           />
@@ -167,7 +187,12 @@ export function CampoFornecedor({
           <button
             type="button"
             onClick={() => {
+              if (!value) {
+                abrirCadastroNovo("");
+                return;
+              }
               setNomeSugerido("");
+              setDocumentoInicial("");
               setFornecedorEditando(value);
               setNovoFornecedorOpen(true);
             }}
@@ -201,10 +226,12 @@ export function CampoFornecedor({
           if (!aberto) {
             setFornecedorEditando(null);
             setNomeSugerido("");
+            setDocumentoInicial("");
           }
         }}
         fornecedor={fornecedorParaEditar ?? undefined}
         nomeInicial={nomeSugerido || undefined}
+        documentoInicial={documentoInicial || undefined}
         contexto={contexto}
         onCriado={adotar}
         onSelecionarExistente={adotar}
@@ -215,6 +242,22 @@ export function CampoFornecedor({
           router.refresh();
         }}
       />
+
+      {peloCnpj && (
+        <CadastroPeloCnpjDialog
+          open={peloCnpjOpen}
+          onOpenChange={setPeloCnpjOpen}
+          cnpjInicial={cnpjSugerido || undefined}
+          onCriado={adotar}
+          onSelecionarExistente={adotar}
+          onCadastroCompleto={(cnpj) => {
+            setPeloCnpjOpen(false);
+            setDocumentoInicial(cnpj);
+            setFornecedorEditando(null);
+            setNovoFornecedorOpen(true);
+          }}
+        />
+      )}
     </>
   );
 }

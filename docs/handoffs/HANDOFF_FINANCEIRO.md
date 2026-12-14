@@ -10020,3 +10020,15 @@ fechado ficam na barra, só para consulta. Migration
 `20261214960001_saldo_da_conta_com_a_aplicacao.sql` (funções novas de leitura). Conferido
 na produção só lendo (Santander e GoCrazy) e no Sandbox; o dia de mês fechado foi
 conferido com um fechamento simulado só no navegador, porque nenhuma conta tem mês fechado.
+
+## ⚠️ Nota de 2026-12-14 — fornecedor só pelo CNPJ, de dentro da recorrência (decisão 312)
+
+**14/12/2026 (decisão 312, aprovada pelo Gustavo no protótipo):** na recorrência
+(Contas a Pagar → Recorrências), o "+" do campo Fornecedor abre "Novo fornecedor pelo
+CNPJ": com o CNPJ, a Receita preenche razão social, endereço, regime e CNAE; e-mail e
+telefone vêm dela quando houver e são opcionais; conta e PIX ficam para depois, pelo
+lápis. "Cadastro completo" abre o formulário de sempre com o CNPJ digitado. Com
+fornecedor sem conta nem PIX, a recorrência avisa que o título não sai pela remessa.
+Só na recorrência: PP, conta avulsa, desembolso, BV e a página de fornecedores seguem
+no cadastro completo, e a PP continua recusando o cadastro incompleto (decisão 255).
+Sem migration. Conferido no Sandbox (REC-00003, Telefônica Brasil pelo CNPJ da matriz).

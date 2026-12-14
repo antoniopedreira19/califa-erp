@@ -45,6 +45,10 @@ export interface RespostaDoCnpj {
   /** Decisão 166: o CNAE principal (a BrasilAPI manda número: 5911102). */
   cnae_fiscal?: number | string | null;
   cnaes_secundarios?: Array<{ codigo?: number | string | null }> | null;
+  /** Decisão 312: o contato que a Receita tem (às vezes o do contador). A
+   *  BrasilAPI manda o telefone com o DDD junto ("1133334444"). */
+  email?: string | null;
+  ddd_telefone_1?: string | null;
 }
 
 export type ConsultaDoCnpj =
@@ -95,6 +99,9 @@ export function respostaDoCnpjWs(resposta: unknown): RespostaDoCnpj | null {
     data_opcao_pelo_mei: simples ? data(simples.data_opcao_mei) : null,
     // Decisão 166: o CNPJ.ws manda o CNAE como `id` ("5911102").
     cnae_fiscal: texto(objeto(estabelecimento.atividade_principal)?.id) || null,
+    // Decisão 312: o CNPJ.ws separa o DDD do número.
+    email: texto(estabelecimento.email),
+    ddd_telefone_1: `${texto(estabelecimento.ddd1)}${texto(estabelecimento.telefone1)}`,
     cnaes_secundarios: Array.isArray(estabelecimento.atividades_secundarias)
       ? (estabelecimento.atividades_secundarias as unknown[]).map((a) => ({ codigo: texto(objeto(a)?.id) || null }))
       : [],

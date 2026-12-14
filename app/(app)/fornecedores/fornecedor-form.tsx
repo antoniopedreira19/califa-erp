@@ -370,6 +370,10 @@ interface Props {
   /** Nome já preenchido na abertura. Vem da busca do campo de fornecedor
    *  que não achou ninguém: "Cadastrar «Fulano»" abre com o nome pronto. */
   nomeInicial?: string;
+  /** CNPJ já digitado na abertura (decisão 312: o "Cadastro completo" do
+   *  cadastro pelo CNPJ). Consulta a Receita ao abrir, como ao sair do
+   *  campo. Só no cadastro novo de pessoa jurídica. */
+  documentoInicial?: string;
   onCancelar?: () => void;
   onCriado?: (fornecedor: FornecedorResumo) => void;
   /** O documento já é de outro cadastro: em vez de criar, selecionar. */
@@ -400,6 +404,7 @@ export function FornecedorForm({
   tipoPessoa: tipoPessoaDeFora,
   onTipoPessoaChange,
   nomeInicial,
+  documentoInicial,
   onCancelar,
   onCriado,
   onSelecionarExistente,
@@ -856,7 +861,21 @@ export function FornecedorForm({
   const initialDoc =
     fornecedor?.cpf_cnpj && fornecedor.tipo_pessoa === tipoPessoa
       ? fornecedor.cpf_cnpj
-      : "";
+      : !fornecedor && tipoPessoa === "juridica"
+        ? documentoInicial ?? ""
+        : "";
+
+  // Decisão 312: o CNPJ que veio do cadastro pelo CNPJ consulta ao abrir —
+  // o mesmo caminho de quem sai do campo (repetido e Receita).
+  const consultouDocumentoInicial = React.useRef(false);
+  React.useEffect(() => {
+    if (consultouDocumentoInicial.current) return;
+    consultouDocumentoInicial.current = true;
+    if (!fornecedor && documentoInicial && onlyDigits(documentoInicial).length === 14) {
+      void handleDocumentoBlur();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // -------------------------------------------------------------------------
   // O que falta — a conta do rodapé

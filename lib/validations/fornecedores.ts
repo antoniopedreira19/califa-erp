@@ -61,8 +61,43 @@ const nullIfEmpty = (v: unknown) =>
  * fornecedor de sempre e o veículo de mídia (decisão 147): o veículo nasce
  * sem conta, que só vai ser exigida para gerar a PP do repasse. Os dois
  * schemas exportados estão no fim do arquivo.
+ *
+ * `exigirContato` (decisão 312): o cadastro só pelo CNPJ, da recorrência,
+ * deixa e-mail e telefone opcionais — vêm da Receita quando ela tem. O
+ * formato continua valendo para o que vier preenchido.
  */
-function montarFornecedorSchema(exigirPagamento: boolean) {
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const emailObrigatorio = z
+  .string({ required_error: "E-mail obrigatório." })
+  .trim()
+  .min(1, "E-mail obrigatório.")
+  .max(200)
+  .refine((v) => EMAIL_RE.test(v), "E-mail inválido.");
+
+const emailOpcional = z.preprocess(
+  nullIfEmpty,
+  z.string().trim().max(200).refine((v) => EMAIL_RE.test(v), "E-mail inválido.").nullable().optional(),
+);
+
+const telefoneObrigatorio = z.preprocess(
+  (v) => (typeof v === "string" ? onlyDigits(v) : v),
+  z.string().min(1, "Telefone obrigatório."),
+).refine(
+  (v) => v.length === 10 || v.length === 11,
+  "Telefone deve ter 10 ou 11 dígitos.",
+);
+
+const telefoneOpcional = z.preprocess(
+  (v) => (typeof v === "string" ? nullIfEmpty(onlyDigits(v)) : v),
+  z
+    .string()
+    .refine((v) => v.length === 10 || v.length === 11, "Telefone deve ter 10 ou 11 dígitos.")
+    .nullable()
+    .optional(),
+);
+
+function montarFornecedorSchema(exigirPagamento: boolean, exigirContato = true) {
   return z
   .object({
     // === campos existentes ===
@@ -76,22 +111,8 @@ function montarFornecedorSchema(exigirPagamento: boolean) {
       (v) => (typeof v === "string" ? onlyDigits(v) : v),
       z.string().min(1, "Documento obrigatório."),
     ),
-    email: z
-      .string({ required_error: "E-mail obrigatório." })
-      .trim()
-      .min(1, "E-mail obrigatório.")
-      .max(200)
-      .refine(
-        (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
-        "E-mail inválido.",
-      ),
-    telefone: z.preprocess(
-      (v) => (typeof v === "string" ? onlyDigits(v) : v),
-      z.string().min(1, "Telefone obrigatório."),
-    ).refine(
-      (v) => v.length === 10 || v.length === 11,
-      "Telefone deve ter 10 ou 11 dígitos.",
-    ),
+    email: exigirContato ? emailObrigatorio : emailOpcional,
+    telefone: exigirContato ? telefoneObrigatorio : telefoneOpcional,
     observacoes: z.preprocess(nullIfEmpty, z.string().trim().max(2000).nullable().optional()),
 
     // === endereço (opcional desde 09/09/2026; formato ainda vale) ===
@@ -210,6 +231,11 @@ function montarFornecedorSchema(exigirPagamento: boolean) {
     ),
   })
   .superRefine((data, ctx) => {
+    // --- Decisão 312: o cadastro só pelo CNPJ é de pessoa jurídica ---
+    if (!exigirContato && data.tipo_pessoa !== "juridica") {
+      ctx.addIssue({ code: "custom", path: ["tipo_pessoa"], message: "O cadastro pelo CNPJ é só de pessoa jurídica." });
+    }
+
     // --- Decisão 166: regime e CNAE da pessoa jurídica ---
     if (data.tipo_pessoa === "juridica") {
       if (!data.regime_tributario) {
@@ -349,6 +375,12 @@ export const fornecedorSchema = montarFornecedorSchema(true);
  *  o pagamento opcional. Só as actions do veículo o usam, e elas gravam o
  *  veículo junto — fornecedor sem conta é sempre um veículo. */
 export const fornecedorVeiculoSchema = montarFornecedorSchema(false);
+
+/** O cadastro só pelo CNPJ, de dentro da recorrência (decisão 312): pessoa
+ *  jurídica, com regime e CNAE da Receita; e-mail, telefone e pagamento
+ *  opcionais. A PP continua recusando esse cadastro até ele ser completado
+ *  (decisão 255), e a remessa recusa o título sem conta nem PIX. */
+export const fornecedorPeloCnpjSchema = montarFornecedorSchema(false, false);
 
 export type FornecedorInput = z.infer<typeof fornecedorSchema>;
 

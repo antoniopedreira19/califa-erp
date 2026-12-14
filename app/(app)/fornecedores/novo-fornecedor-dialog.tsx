@@ -75,6 +75,7 @@ export function NovoFornecedorDialog({
   fornecedor,
   onSalvo,
   nomeInicial,
+  documentoInicial,
   contexto = "pp",
   preMarcarSemConta = false,
 }: {
@@ -90,6 +91,9 @@ export function NovoFornecedorDialog({
   onSalvo?: () => void;
   /** Nome já preenchido — vem do "Cadastrar «…»" da busca. */
   nomeInicial?: string;
+  /** CNPJ já digitado — vem do cadastro pelo CNPJ da recorrência
+   *  (decisão 312), pelo "Cadastro completo". */
+  documentoInicial?: string;
   /** Qual formulário ficou atrás — só o texto do cabeçalho muda. */
   contexto?: ContextoCadastro;
   /** Quem abriu o cadastro não vai pagar pela conta do cadastro — PP por
@@ -159,9 +163,10 @@ export function NovoFornecedorDialog({
             guardaria o que foi digitado da vez anterior. */}
         {open && (
           <FornecedorForm
-            key={fornecedor?.id ?? `novo:${nomeInicial ?? ""}`}
+            key={fornecedor?.id ?? `novo:${nomeInicial ?? ""}:${documentoInicial ?? ""}`}
             fornecedor={fornecedor}
             nomeInicial={nomeInicial}
+            documentoInicial={documentoInicial}
             modo="dialog"
             tipoPessoa={tipoPessoa}
             onTipoPessoaChange={setTipoPessoa}

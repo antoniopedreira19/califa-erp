@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Combobox, COMBOBOX_COMO_SELECT } from "@/components/ui/combobox";
 import { CampoFornecedor } from "@/app/(app)/fornecedores/campo-fornecedor";
+import { pendenciasDoCadastroDoFornecedor } from "@/app/(app)/fornecedores/actions";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FormaPagamentoField, type CartaoOption } from "@/components/financeiro/forma-pagamento-field";
 import type { FormaPagamento, PlanoContaSubtipo, PlanoContaTipo } from "@/lib/types";
@@ -87,6 +88,20 @@ export function FormularioDaRecorrencia({
   const [descricao, setDescricao] = React.useState(rec?.descricao ?? "");
   const [valor, setValor] = React.useState(rec ? String(rec.valor) : "");
   const [fornecedorId, setFornecedorId] = React.useState<string | null>(rec?.fornecedor_id ?? null);
+  // Decisão 312: o fornecedor cadastrado só pelo CNPJ nasce sem conta nem
+  // PIX. A tela avisa, porque a remessa do banco recusa o título dele.
+  const [fornecedorSemConta, setFornecedorSemConta] = React.useState(false);
+  React.useEffect(() => {
+    setFornecedorSemConta(false);
+    if (!fornecedorId) return;
+    let vivo = true;
+    pendenciasDoCadastroDoFornecedor(fornecedorId).then((r) => {
+      if (vivo && r.ok) setFornecedorSemConta(r.faltaPagandoPeloCadastro.includes("a conta ou o PIX"));
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [fornecedorId]);
   const [clienteId, setClienteId] = React.useState<string>(rec?.cliente_id ?? "__none__");
   const [tipoId, setTipoId] = React.useState(rec?.tipo_id ?? "");
   const [subtipoId, setSubtipoId] = React.useState(rec?.subtipo_id ?? "");
@@ -213,6 +228,9 @@ export function FormularioDaRecorrencia({
           placeholder="Quem recebe (opcional)"
         />
         {!fornecedorId && <p className="text-xs text-amber-700">Sem fornecedor, o título não sai pela remessa do banco.</p>}
+        {fornecedorId && fornecedorSemConta && forma !== "boleto" && forma !== "cartao_credito" && forma !== "debito_automatico" && (
+          <p className="text-xs text-amber-700">O cadastro não tem conta nem PIX: o título não sai pela remessa do banco. Complete pelo lápis.</p>
+        )}
       </div>
     </Secao>
   );

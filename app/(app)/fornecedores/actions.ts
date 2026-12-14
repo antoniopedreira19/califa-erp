@@ -11,6 +11,7 @@ import {
   fornecedorSchema,
   fornecedorCompletoSchema,
   fornecedorVeiculoSchema,
+  fornecedorPeloCnpjSchema,
 } from "@/lib/validations/fornecedores";
 import { getBancoByCodigo } from "@/lib/dados/bancos-febraban";
 import type { Fornecedor } from "@/lib/types";
@@ -230,8 +231,9 @@ async function inserirFornecedor(
   schema:
     | typeof fornecedorSchema
     | typeof fornecedorCompletoSchema
-    | typeof fornecedorVeiculoSchema,
-  origem: "cadastro" | "pp" | "midia",
+    | typeof fornecedorVeiculoSchema
+    | typeof fornecedorPeloCnpjSchema,
+  origem: "cadastro" | "pp" | "midia" | "recorrencia_pelo_cnpj",
 ): Promise<ActionResult> {
   const session = await requireSession();
   // Cobre os dois callers do miolo: a tela /fornecedores/novo (criarFornecedor)
@@ -383,6 +385,19 @@ export async function criarFornecedorRapido(
   formData: FormData,
 ): Promise<ActionResult> {
   return inserirFornecedor(formData, fornecedorCompletoSchema, "pp");
+}
+
+/**
+ * O cadastro só pelo CNPJ, de dentro da recorrência (decisão 312,
+ * 14/12/2026): pessoa jurídica, com o que a Receita trouxe. E-mail,
+ * telefone e conta ficam opcionais (`fornecedorPeloCnpjSchema`); regime e
+ * CNAE continuam obrigatórios. Devolve o registro sem redirecionar, como o
+ * cadastro rápido da PP.
+ */
+export async function criarFornecedorPeloCnpj(
+  formData: FormData,
+): Promise<ActionResult> {
+  return inserirFornecedor(formData, fornecedorPeloCnpjSchema, "recorrencia_pelo_cnpj");
 }
 
 /**
