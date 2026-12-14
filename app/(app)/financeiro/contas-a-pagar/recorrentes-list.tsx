@@ -178,7 +178,11 @@ export function RecorrentesList(props: Props) {
     encerradas: recs.filter((r) => r.situacao === "encerrada").length,
     todas: recs.length,
     semDocumento: recs.filter((r) => r.pendentes > 0).length,
-    semFornecedor: recs.filter((r) => !r.fornecedor_id && r.situacao !== "encerrada").length,
+    // O chip conta o que ele vai mostrar: as sem fornecedor da aba escolhida
+    // (Ativas, Pausadas, Encerradas ou Todas), como os contadores do
+    // "Próximo título". Antes somava ativas e pausadas e não batia com a
+    // lista (14/12/2026).
+    semFornecedor: recs.filter((r) => !r.fornecedor_id && passaStatus(r)).length,
   };
 
   const doTopo = React.useMemo(() => {

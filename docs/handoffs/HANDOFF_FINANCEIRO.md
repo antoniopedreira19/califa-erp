@@ -10032,3 +10032,13 @@ fornecedor sem conta nem PIX, a recorrência avisa que o título não sai pela r
 Só na recorrência: PP, conta avulsa, desembolso, BV e a página de fornecedores seguem
 no cadastro completo, e a PP continua recusando o cadastro incompleto (decisão 255).
 Sem migration. Conferido no Sandbox (REC-00003, Telefônica Brasil pelo CNPJ da matriz).
+
+## ⚠️ Nota de 2026-12-14 — o chip "Sem fornecedor" das recorrências segue a aba escolhida
+
+**14/12/2026 (pedido do Gustavo):** o número do chip "Sem fornecedor" (Contas a Pagar →
+Recorrências) somava as ativas e as pausadas sem fornecedor, qualquer que fosse a aba, e
+não batia com a lista: na aba Ativas da produção mostrava 116, e a lista tinha 95 (os
+outros 21 eram pausadas). Agora ele conta só as sem fornecedor da aba escolhida (Ativas,
+Pausadas, Encerradas ou Todas), como os contadores do "Próximo título". Em
+`recorrentes-list.tsx` (`conta.semFornecedor` usa `passaStatus`). Conferido no Sandbox:
+Ativas 1, Encerradas 1, Todas 2, e a lista com o chip ligado mostra as mesmas 2.
