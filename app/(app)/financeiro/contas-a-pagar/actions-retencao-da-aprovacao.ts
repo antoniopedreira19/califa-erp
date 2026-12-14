@@ -147,11 +147,12 @@ export async function lerRetencaoDoLancamentoAvulso(contaAvulsaId: unknown): Pro
 
   const { data, error } = await createClient()
     .from("contas_avulsas")
-    .select("codigo, retencoes:contas_avulsas_retencoes(imposto, aliquota, motivo, created_at)")
+    .select("codigo, folha_id, retencoes:contas_avulsas_retencoes(imposto, aliquota, motivo, created_at)")
     .eq("id", id.data)
     .eq("tenant_id", session.activeTenant.id)
     .maybeSingle<{
       codigo: string | null;
+      folha_id: string | null;
       retencoes: Array<{ imposto: string; aliquota: number | string; motivo: string | null; created_at: string }> | null;
     }>();
   if (error) {
@@ -177,7 +178,7 @@ export async function lerRetencaoDoLancamentoAvulso(contaAvulsaId: unknown): Pro
       aliquotas,
       ajuste,
       remessa: null,
-      origem: { tipo: "avulsa", codigo: data?.codigo ?? null },
+      origem: { tipo: "avulsa", codigo: data?.codigo ?? null, folha: !!data?.folha_id },
     },
   };
 }

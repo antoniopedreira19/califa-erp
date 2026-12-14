@@ -250,6 +250,9 @@ export interface TituloRow {
    * explícito. Obrigatório pelo mesmo motivo do asterisco acima.
    */
   nf_numero: string | null;
+  /** Decisão 311: título da folha cuja linha tem NF anexada. A baixa e a
+   *  conciliação só oferecem a retenção na fonte da folha com ela. */
+  folha_com_nf: boolean;
   estorno_de_avulsa_id: string | null;
   /**
    * A COMPRA a que esta linha pertence — ela mesma, se for compra à vista

@@ -632,7 +632,7 @@ export function montarChamadas(
       let retencoes: RetencaoDaBaixa[] = [];
       // No cartão a baixa é do valor inteiro, sem retenção (decisão 125).
       // Decisão 286: o avulso com a retenção decidida no lançamento (decisão 285).
-      if ((item.alvo.origem === "pp" || item.alvo.origem === "avulso") && !noCartao) {
+      if ((item.alvo.origem === "pp" || item.alvo.origem === "avulso" || item.alvo.origem === "folha") && !noCartao) {
         if (!aliquotasPorParcela.has(item.alvo.id)) {
           return {
             ok: false,

@@ -143,6 +143,8 @@ export function useValorDaBaixa(
   const [partida] = React.useState(() => retencaoInicial(abreParcial ? arredondar(parcialInicial) : aberto, daAprovacao));
   const [retem, setRetemBruto] = React.useState(partida.retem);
   const [aliquotas, setAliquotas] = React.useState(partida.aliquotas);
+  const [ajusteManual, setAjusteManualBruto] = React.useState(false);
+  const [motivoDoAjuste, setMotivoDoAjuste] = React.useState("");
   const [valores, setValores] = React.useState(partida.valores);
   // Decisão 286: o ajuste sem NF do lançamento avulso (só o valor, sem
   // destrinchar; grava sem alíquota, fora do fiscal).
@@ -229,7 +231,19 @@ export function useValorDaBaixa(
       return null;
     },
     /** Decisão 286: o lançamento avulso trouxe o ajuste sem NF. */
-    temAjuste: aliquotaDoAjuste !== null,
+    temAjuste: aliquotaDoAjuste !== null || ajusteManual,
+    ajusteManual,
+    motivoDoAjuste,
+    setMotivoDoAjuste,
+    /** Decisão 311: na folha com NF, liga ou desliga a retenção sem
+     *  destrinchar (o total retido vira o valor, com o motivo). */
+    setAjusteManual(x: boolean) {
+      const total = arredondar(IMPOSTOS_RETIDOS.reduce((t, { imposto }) => t + valores[imposto], 0) + ajuste);
+      setAjusteManualBruto(x);
+      setAliquotas(SEM_ALIQUOTA);
+      setValores(SEM_VALOR);
+      setAjuste(x ? total : 0);
+    },
     ajuste,
     setAjuste(x: number) {
       setAjuste(arredondar(x));
@@ -294,7 +308,14 @@ export function useValorDaBaixa(
         }),
       );
       // Decisão 286: o ajuste sem NF vai pelo valor, sem alíquota.
-      if (ajuste > 0) lista.push({ imposto: "NAO_DESTRINCHADO", aliquota: null, valor: ajuste });
+      if (ajuste > 0) {
+        lista.push({
+          imposto: "NAO_DESTRINCHADO",
+          aliquota: null,
+          valor: ajuste,
+          ...(ajusteManual ? { motivo: motivoDoAjuste.trim() } : {}),
+        });
+      }
       return lista;
     },
     /** `comDiferenca`: o pagamento de PP ou avulso, que leva o desconto e o
@@ -311,6 +332,9 @@ export function useValorDaBaixa(
       if (comDiferenca && parcial && resta > 0.004) {
         if (!motivoTipo) return "Diga por que a baixa é parcial.";
         if (motivoTipo !== "combinado" && motivoTexto.trim().length < 5) return "Escreva o motivo da baixa parcial.";
+      }
+      if (retem && ajusteManual && motivoDoAjuste.trim().length < 10) {
+        return "Escreva o motivo da retenção sem destrinchar (10 caracteres ou mais).";
       }
       if (retem && retido <= 0) {
         return "Informe ao menos um imposto retido, ou desligue a retenção.";
@@ -475,6 +499,7 @@ export function BlocoValorDaBaixa({
   ajudaDaRetencao = null,
   rodape = null,
   comDiferenca = false,
+  ehFolha = false,
 }: {
   v: EstadoDoValorDaBaixa;
   lado: LadoDaBaixa;
@@ -496,6 +521,9 @@ export function BlocoValorDaBaixa({
   /** Decisão 307: o pagamento de PP ou avulso ganha o "Desconto do
    *  fornecedor" e o motivo da baixa parcial. */
   comDiferenca?: boolean;
+  /** Decisão 311: o título é da folha (textos ao colaborador e a retenção
+   *  sem destrinchar, com motivo). */
+  ehFolha?: boolean;
 }) {
   const t = TEXTOS[lado];
   const jaBaixado = arredondar(valorDoTitulo - v.aberto);
@@ -560,7 +588,7 @@ export function BlocoValorDaBaixa({
                 ? "Opcional: o que foi combinado."
                 : "Escreva o que aconteceu."
           }
-          ajuda="O motivo fica na baixa e aparece na PP para o financeiro."
+          ajuda={ehFolha ? "O motivo fica na baixa e aparece no título para o financeiro." : "O motivo fica na baixa e aparece na PP para o financeiro."}
         />
       )}
       {comDiferenca && (
@@ -568,7 +596,7 @@ export function BlocoValorDaBaixa({
           id="baixa-desconto-pagar"
           ligada={v.desconto}
           onChange={v.setDesconto}
-          rotulo="Desconto do fornecedor"
+          rotulo={ehFolha ? "Desconto" : "Desconto do fornecedor"}
           ajuda={parcial.aceita ? "O título fica quitado com menos." : parcial.motivo}
           desligada={!parcial.aceita}
         />
@@ -580,7 +608,7 @@ export function BlocoValorDaBaixa({
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Desconto de <b className="font-mono">{formatCurrency(v.valorDoDesconto, "BRL")}</b>: o título fica quitado com{" "}
-                <b className="font-mono">{formatCurrency(v.valor, "BRL")}</b>. O valor da PP não muda.
+                <b className="font-mono">{formatCurrency(v.valor, "BRL")}</b>. {ehFolha ? "O valor da folha não muda." : "O valor da PP não muda."}
               </span>
             </div>
           )}
@@ -589,7 +617,7 @@ export function BlocoValorDaBaixa({
             texto={v.motivoTexto}
             onTexto={v.setMotivoTexto}
             placeholder="Ex.: desconto combinado pelo atraso na entrega."
-            ajuda="O desconto aparece na PP; o motivo, só para o financeiro."
+            ajuda={ehFolha ? "O desconto e o motivo ficam no título, para o financeiro." : "O desconto aparece na PP; o motivo, só para o financeiro."}
           />
         </>
       )}
@@ -623,7 +651,7 @@ export function BlocoValorDaBaixa({
             <span className="text-right">Alíquota</span>
             <span className="text-right">Valor retido</span>
           </div>
-          {IMPOSTOS_RETIDOS.map(({ imposto, dica, nota }) => (
+          {!v.ajusteManual && IMPOSTOS_RETIDOS.map(({ imposto, dica, nota }) => (
             <div key={imposto} className="grid grid-cols-[1fr_110px_170px] items-center gap-3">
               <span className="text-[13px]" title={dica}>
                 <b className="font-semibold">{imposto}</b>
@@ -645,7 +673,7 @@ export function BlocoValorDaBaixa({
           {v.temAjuste && (
             <div className="grid grid-cols-[1fr_110px_170px] items-center gap-3">
               <span className="text-[13px]" title="Decisão 286: a retenção sem NF, só pelo total. Não gera guia nem entra na Apuração.">
-                <b className="font-semibold">Ajuste sem NF</b>
+                <b className="font-semibold">{v.ajusteManual ? "Retido sem destrinchar" : "Ajuste sem NF"}</b>
                 <span className="text-[11px] text-muted-foreground"> · sem destrinchar, fora do fiscal</span>
               </span>
               <span className="text-right text-[12px] text-muted-foreground">—</span>
@@ -655,6 +683,25 @@ export function BlocoValorDaBaixa({
                 aria-label="Valor do ajuste sem NF"
                 className="h-9 text-right"
               />
+            </div>
+          )}
+          {ehFolha && !(v.temAjuste && !v.ajusteManual) && (
+            <div className="space-y-1.5 rounded-lg border border-dashed border-border px-3 py-2">
+              <label className="flex cursor-pointer items-center gap-2 text-[12.5px]">
+                <input type="checkbox" checked={v.ajusteManual} onChange={(e) => v.setAjusteManual(e.target.checked)} className="h-4 w-4 accent-california-red" />
+                <span className="font-semibold">Reter sem destrinchar</span>
+                <span className="text-[11.5px] text-muted-foreground">só o total, com o motivo (casos passados); fora do fiscal</span>
+              </label>
+              {v.ajusteManual && (
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={v.motivoDoAjuste}
+                  onChange={(e) => v.setMotivoDoAjuste(e.target.value)}
+                  placeholder="Ex.: 13º de 30/11 pago com 2% a menos pela planilha; a NF não destaca a retenção"
+                  className="w-full rounded-lg border border-border px-2.5 py-1.5 text-[12.5px] focus-visible:border-california-red focus-visible:outline-none"
+                />
+              )}
             </div>
           )}
           <div className="grid grid-cols-[1fr_auto] gap-y-1 border-t border-border pt-2.5 text-[13px]">
@@ -669,7 +716,7 @@ export function BlocoValorDaBaixa({
             <span className="text-right font-mono text-california-red">
               − {formatCurrency(v.retido, "BRL")}
             </span>
-            <span className="font-semibold">{t.liquido}</span>
+            <span className="font-semibold">{ehFolha ? "(=) Valor líquido pago ao colaborador" : t.liquido}</span>
             <span className="text-right font-mono text-[15px] font-bold">
               {formatCurrency(v.liquido, "BRL")}
             </span>

@@ -67,6 +67,16 @@ import {
   completarNomeDoBanco,
   pagamentoInicial,
 } from "./pagamento-da-folha";
+import {
+  carregarAprovacaoDaFolha,
+  lerNfDaFolhaPorIA,
+  type AprovacaoDaFolhaContexto,
+} from "./actions-aprovacao-da-folha";
+import type { AprovacaoDaFolhaInput } from "./actions-folhas";
+import { ResumoDoColaborador } from "./aprovacao-da-folha/resumo-do-colaborador";
+import { NfDaFolhaNoPainel } from "./aprovacao-da-folha/nf-da-folha";
+import { ConferenciaDaAprovacaoDaFolha } from "./aprovacao-da-folha/conferencia-da-aprovacao";
+import { linhaComNfDePj, type NfDaFolha } from "@/lib/financeiro/retencao-da-folha";
 
 type AlocEdit = {
   key: string;
@@ -148,6 +158,13 @@ export function RevisarFolhaDrawer({
   const [urlNf, setUrlNf] = React.useState<string | null>(null);
   const [carregandoNf, setCarregandoNf] = React.useState(false);
   const [expandido, setExpandido] = React.useState<Expandido>(null);
+  // Decisão 311: o cartão de quem recebe, a NF lida pela IA e a conferência.
+  const [contexto, setContexto] = React.useState<AprovacaoDaFolhaContexto | null>(null);
+  const [carregandoContexto, setCarregandoContexto] = React.useState(false);
+  const [nfDaFolha, setNfDaFolha] = React.useState<NfDaFolha | null>(null);
+  const [lendoNf, setLendoNf] = React.useState(false);
+  const [avisoLeitura, setAvisoLeitura] = React.useState<string | null>(null);
+  const [conferindo, setConferindo] = React.useState(false);
 
   // Reinicia só quando abre ou troca de linha. Depender do objeto `linha`
   // apagaria o que foi digitado a cada router.refresh() — e salvar o
@@ -214,6 +231,57 @@ export function RevisarFolhaDrawer({
       cancelado = true;
     };
   }, [open, nfId, reciboFolhaUrl, folhaId]);
+
+  // Decisão 311: ao abrir, o contexto da aprovação e a leitura da NF pela
+  // IA (uma linha por vez; a lista continua leve).
+  const parteDePj = linhaComNfDePj(linha.origem, linha.colaborador.tipo_contratacao);
+  const temNfDePj = parteDePj && nfId != null;
+  React.useEffect(() => {
+    if (!open) return;
+    let cancelado = false;
+    setContexto(null);
+    setNfDaFolha(null);
+    setAvisoLeitura(null);
+    setConferindo(false);
+    setCarregandoContexto(true);
+    setLendoNf(temNfDePj);
+    (async () => {
+      const [ctx, lida] = await Promise.all([
+        carregarAprovacaoDaFolha(folhaId),
+        temNfDePj ? lerNfDaFolhaPorIA(folhaId) : Promise.resolve(null),
+      ]);
+      if (cancelado) return;
+      const c = ctx.ok ? ctx : null;
+      if (!ctx.ok) setError(ctx.message);
+      setContexto(c);
+      setCarregandoContexto(false);
+      if (temNfDePj) {
+        const tomadorPadrao = c?.tomador_padrao ?? "";
+        if (lida && lida.ok) {
+          setNfDaFolha({
+            numero: lida.numero ?? "",
+            emissao: lida.emissao ?? "",
+            valor: lida.valor,
+            tomador: lida.tomador_estabelecimento_id ?? tomadorPadrao,
+            retidas: lida.retidas,
+            lida: true,
+          });
+        } else {
+          setNfDaFolha({ numero: "", emissao: "", valor: null, tomador: tomadorPadrao, retidas: {}, lida: false });
+          setAvisoLeitura(
+            lida && !lida.ok
+              ? `${lida.message} Preencha os dados da NF conferindo com a nota ao lado.`
+              : "Preencha os dados da NF conferindo com a nota ao lado.",
+          );
+        }
+        setLendoNf(false);
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, folhaId, temNfDePj]);
 
   const podeAgir = linha.status === "enviada";
   const ehFerias =
@@ -291,7 +359,28 @@ export function RevisarFolhaDrawer({
     });
   }
 
-  function handleAprovar() {
+  /** Confere o que a coluna da direita tem antes de abrir a conferência
+   *  (decisão 311) ou de aprovar. Devolve false com o erro na tela. */
+  function conferirAntesDeAprovar(): boolean {
+    setError(null);
+    setErrosPagamento({});
+    if (!podeAgir) return false;
+    if (!somaOk) {
+      setError(`Soma precisa dar 100 (atual: ${soma.toFixed(2)}).`);
+      return false;
+    }
+    if (alocacoes.some((a) => !a.empresa_id || !a.regional_id)) {
+      setError("Toda alocação precisa de empresa e regional.");
+      return false;
+    }
+    if (!salarioBase) {
+      setError("Informe o valor a pagar.");
+      return false;
+    }
+    return true;
+  }
+
+  function handleAprovar(aprovacao?: AprovacaoDaFolhaInput) {
     setError(null);
     setErrosPagamento({});
     if (!podeAgir) return;
@@ -324,6 +413,7 @@ export function RevisarFolhaDrawer({
         },
         // Pagamento aberto para edição vai junto: aprovar grava os dois.
         editandoPagamento ? completarNomeDoBanco(pagamento) : undefined,
+        aprovacao,
       );
       if (!res.ok) {
         setError(res.message);
@@ -543,6 +633,16 @@ export function RevisarFolhaDrawer({
                 </div>
               )}
 
+              <ResumoDoColaborador
+                colaborador={linha.colaborador}
+                origem={linha.origem}
+                contexto={contexto}
+                carregando={carregandoContexto}
+                onRegimeGravado={(regime) =>
+                  setContexto((c) => (c ? { ...c, regime_tributario: regime, regime_consultado_em: new Date().toISOString().slice(0, 10) } : c))
+                }
+              />
+
               <div className="space-y-2">
                 <Label htmlFor="salario_base">Valor a pagar</Label>
                 <MoedaInput
@@ -567,6 +667,20 @@ export function RevisarFolhaDrawer({
                   O salário do cadastro não muda.
                 </p>
               </div>
+
+              {parteDePj && (
+                <NfDaFolhaNoPainel
+                  linhaId={linha.id}
+                  temNf={nfId != null}
+                  nf={nfDaFolha}
+                  onNf={setNfDaFolha}
+                  lendo={lendoNf}
+                  avisoLeitura={avisoLeitura}
+                  valor={salarioBase}
+                  tomadores={contexto?.tomadores ?? []}
+                  desabilitado={!podeAgir || modoReprova}
+                />
+              )}
 
               <PagamentoDaFolha
                 colaborador={linha.colaborador}
@@ -763,16 +877,14 @@ export function RevisarFolhaDrawer({
                       </button>
                       <button
                         type="button"
-                        onClick={handleAprovar}
-                        disabled={pending || salvandoPagamento || !somaOk}
+                        onClick={() => {
+                          if (conferirAntesDeAprovar()) setConferindo(true);
+                        }}
+                        disabled={pending || salvandoPagamento || !somaOk || carregandoContexto}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
                       >
                         <CheckCircle2 className="h-4 w-4" />
-                        {pending
-                          ? "Aprovando..."
-                          : salarioBase
-                            ? `Aprovar ${formatBRL(salarioBase)}`
-                            : "Aprovar"}
+                        {pending ? "Aprovando..." : "Seguir para a aprovação"}
                       </button>
                     </>
                   )}
@@ -781,6 +893,23 @@ export function RevisarFolhaDrawer({
             </div>
           </div>
         </div>
+        {contexto && (
+          <ConferenciaDaAprovacaoDaFolha
+            open={conferindo}
+            onOpenChange={setConferindo}
+            colaborador={linha.colaborador}
+            rotulo={contexto.o_que_esta_sendo_pago}
+            valor={salarioBase}
+            dataPadrao={contexto.data_pagamento_padrao}
+            centroDeCusto={contexto.centro_de_custo}
+            comRetencao={temNfDePj}
+            nf={nfDaFolha}
+            regime={contexto.regime_tributario}
+            erro={conferindo ? error : null}
+            pendente={pending}
+            onAprovar={(aprovacao) => handleAprovar(aprovacao)}
+          />
+        )}
       </FullscreenContent>
     </Dialog>
   );

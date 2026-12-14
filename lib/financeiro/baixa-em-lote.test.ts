@@ -577,7 +577,8 @@ function itemFolha(n: number): EntradaDaBaixaEmLote["itens"][number] {
 
 test("folha entra no lote: baixa como avulso, pelo valor inteiro e com o centro de custo dela", () => {
   const d = baixaEmLoteSchema.parse(entrada({ itens: [itemFolha(1), itemFolha(2)] }));
-  const m = montarChamadas(d, new Map());
+  // Decisão 311: a folha também traz a retenção da aprovação (aqui, nenhuma).
+  const m = montarChamadas(d, new Map(d.itens.map((i) => [i.alvo.id, null])));
   assert.ok(m.ok);
   if (!m.ok) return;
   assert.equal(m.chamadas.length, 2);
@@ -600,6 +601,23 @@ test("folha entra no lote: baixa como avulso, pelo valor inteiro e com o centro 
       retencoes: [],
     },
   });
+});
+
+test("folha com retenção na aprovação: o lote baixa com ela (decisão 311)", () => {
+  const d = baixaEmLoteSchema.parse(entrada({ itens: [itemFolha(1)] }));
+  const m = montarChamadas(d, new Map<string, AliquotasDaAprovacao | null>([[d.itens[0].alvo.id, { ISS: 2 }]]));
+  assert.ok(m.ok);
+  if (!m.ok) return;
+  const e = m.chamadas[0].entrada as { retencoes: Array<{ imposto: string; valor: number }>; valor_baixa: number };
+  assert.equal(e.retencoes.length, 1);
+  assert.equal(e.retencoes[0].imposto, "ISS");
+  assert.equal(e.retencoes[0].valor, Math.round(e.valor_baixa * 2) / 100);
+});
+
+test("folha sem a retenção relida: o lote não baixa (decisão 311)", () => {
+  const d = baixaEmLoteSchema.parse(entrada({ itens: [itemFolha(1)] }));
+  const m = montarChamadas(d, new Map());
+  assert.equal(m.ok, false);
 });
 
 test("folha não vai para o cartão, nem no lote", () => {

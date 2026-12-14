@@ -15,6 +15,8 @@ export const retencaoDaBaixaSchema = z
     imposto: z.enum(["ISS", "PIS", "COFINS", "CSLL", "IRRF", "NAO_DESTRINCHADO"]),
     aliquota: z.number().positive().lt(100).nullable(),
     valor: z.number().positive("Informe o valor retido."),
+    // Decisão 311: o porquê da retenção sem destrinchar na baixa da folha.
+    motivo: z.string().trim().max(500).optional(),
   })
   .refine((r) => r.imposto !== "NAO_DESTRINCHADO" || r.aliquota === null, {
     message: "O ajuste sem NF vai só pelo valor, sem alíquota.",

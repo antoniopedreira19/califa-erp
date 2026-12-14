@@ -124,6 +124,8 @@ export function titulosDoMotor(
       // A retenção da aprovação da PP: o título já está pelo líquido.
       retencao: semBaixa ? r2(l.valor.retencoes.reduce((s, x) => s + x.valor, 0)) : 0,
       liquido: Math.abs(efeito),
+      // Decisão 311: a folha só tem a diferença como retenção com a NF anexada.
+      comNf: l.lado === "pagar" ? l.t.folha_com_nf : false,
       baixado: l.valor.baixado,
       forma: formaDoTitulo(l),
       centro: centroDoTitulo(l),
@@ -643,6 +645,6 @@ export function parcialPeloBanco(
 ): number | null {
   const banco = r2(Math.abs(r.mov.valor));
   if (r.retencaoAliquotas || (t.retencao ?? 0) > 0) return null;
-  if (!["pp", "avulso", "recorrencia", "nf", "recebimento_avulso"].includes(t.origem)) return null;
+  if (!["pp", "avulso", "recorrencia", "nf", "recebimento_avulso", "folha"].includes(t.origem)) return null;
   return banco < t.liquido - 0.004 ? banco : null;
 }

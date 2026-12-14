@@ -15,79 +15,52 @@ import { normalizarChavePix } from "@/lib/pix";
 import { carregarColaboradoresPagamento } from "@/lib/financeiro/colaboradores-pagamento";
 import type { FolhaOrigem, TipoContratacao } from "@/lib/types";
 import { resolverEscopoDaFolha } from "@/lib/nf/escopo-da-folha";
+import {
+  dataDePagamentoDaFolha,
+  linhaComNfDePj,
+  subtipoCodigoParaContratacao,
+  type RetencaoParaGravar,
+} from "@/lib/financeiro/retencao-da-folha";
 
 type ActionResult<T = Record<string, unknown>> =
   | ({ ok: true } & T)
   | { ok: false; message: string; fieldErrors?: Record<string, string[]> };
 
-/** Data do título da linha (decisão 218): a data prevista de pagamento da
- *  linha; vazia, o dia 03 do mês seguinte à competência, como a planilha
- *  paga o pessoal. É a mesma data da "Folha prevista" do fluxo de caixa
- *  (`vw_fluxo_caixa`), para a previsão virar o título sem mudar de dia. */
-function dataDePagamentoDaFolha(
-  ano: number,
-  mes: number,
-  dataPrevista: string | null,
-): string {
-  if (dataPrevista) return dataPrevista;
-  const anoSeguinte = mes === 12 ? ano + 1 : ano;
-  const mesSeguinte = mes === 12 ? 1 : mes + 1;
-  return `${anoSeguinte}-${String(mesSeguinte).padStart(2, "0")}-03`;
-}
+/** Decisão 311: o que a conferência da aprovação manda (o pop-up "Aprovar"
+ *  da PP, para a folha). A aprovação em lote não manda nada disso. */
+export type AprovacaoDaFolhaInput = {
+  data_pagamento: string;
+  forma_pagamento: "pix" | "transferencia";
+  nf: {
+    numero: string;
+    emissao: string;
+    valor: number;
+    tomador_estabelecimento_id: string;
+  } | null;
+  retencoes: RetencaoParaGravar[];
+};
 
-/** Mapeia (tipo de contratação, origem da linha, tipo da folha) → código do
- *  subtipo de "Despesa com Pessoal" (categoria 05).
- *
- *  Prioridade: se tipoFolha é 13º (1ª ou 2ª parcela), vai sempre pra 05.004
- *  "13° Salário", independente de tipo_contratacao ou origem.
- *
- *  Fluxo mensal: linhas de origem='california' (fluxo PJ gerado pela
- *  California) vão para 05.015 Serviços de Terceiros (PJ) — pj, mei e a
- *  parte Recibo do híbrido. Linhas de origem='contabilidade' (fluxo CLT
- *  importado do PDF) vão para 05.001 Salário (clt / parte CLT do híbrido),
- *  05.005 Estagiário, 05.011 ProLabore (sócio).
- *
- *  Spec D6 + Fase A da integração do 13º (21/10/2026).
- */
-function subtipoCodigoParaContratacao(
-  tipo: TipoContratacao,
-  origem: FolhaOrigem,
-  tipoFolha?: string,
-): string {
-  if (
-    tipoFolha === "decimo_terceiro_1a_parcela" ||
-    tipoFolha === "decimo_terceiro_2a_parcela" ||
-    tipoFolha === "decimo_terceiro_adiantamento"
-  ) {
-    return "004"; // 13° Salário
+function validarAprovacao(
+  a: AprovacaoDaFolhaInput,
+): ({ ok: true } & AprovacaoDaFolhaInput) | { ok: false; message: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a?.data_pagamento ?? "")) {
+    return { ok: false, message: "Informe a data de pagamento." };
   }
-
-  if (origem === "california") {
-    switch (tipo) {
-      case "pj":
-      case "mei":
-      case "clt_recibo":
-        return "015"; // Serviços de Terceiros (PJ) — inclui RPA
-      default:
-        throw new Error(
-          `tipo_contratacao '${tipo}' não é compatível com origem 'california'`,
-        );
-    }
+  if (a.forma_pagamento !== "pix" && a.forma_pagamento !== "transferencia") {
+    return { ok: false, message: "Escolha como vai ser pago." };
   }
-  // origem === "contabilidade"
-  switch (tipo) {
-    case "clt":
-    case "clt_recibo":
-      return "001"; // Salário
-    case "estagio":
-      return "005"; // Estagiário
-    case "socio":
-      return "011"; // ProLabore
-    default:
-      throw new Error(
-        `tipo_contratacao '${tipo}' não é compatível com origem 'contabilidade'`,
-      );
+  if (!Array.isArray(a.retencoes)) return { ok: false, message: "Retenções inválidas." };
+  if (a.nf) {
+    if (!a.nf.numero?.trim()) return { ok: false, message: "Informe o número da NF." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a.nf.emissao ?? "")) return { ok: false, message: "Informe a data de emissão da NF." };
+    if (!(Number(a.nf.valor) > 0)) return { ok: false, message: "Informe o valor da NF." };
+    if (!a.nf.tomador_estabelecimento_id) return { ok: false, message: "Escolha o CNPJ tomador da NF." };
   }
+  const destrinchada = a.retencoes.some((r) => r.imposto !== "NAO_DESTRINCHADO");
+  if (destrinchada && !a.nf) {
+    return { ok: false, message: "A retenção destrinchada precisa dos dados da NF (número, emissão, valor e CNPJ tomador)." };
+  }
+  return { ok: true, ...a };
 }
 
 /**
@@ -371,6 +344,7 @@ export async function aprovarLinhaFolha(
     }[];
   },
   pagamento?: PagamentoDaFolhaInput,
+  aprovacao?: AprovacaoDaFolhaInput,
 ): Promise<ActionResult<{ contas_criadas: number }>> {
   const session = await requireSession();
   const gate = await checarPermissao(session, "rh.folhas.aprovar_financeiro");
@@ -397,6 +371,11 @@ export async function aprovarLinhaFolha(
       message: `Linha em status "${folha.status}" não pode ser aprovada agora.`,
     };
   }
+
+  // Decisão 311: a conferência da aprovação (data, forma, NF e retenções).
+  // Sem ela (aprovação em lote), tudo segue como antes, sem retenção.
+  const conferida = aprovacao ? validarAprovacao(aprovacao) : null;
+  if (conferida && !conferida.ok) return conferida;
 
   // Captura o valor original logo após o SELECT, antes de qualquer edição,
   // para que um refactor que adicione refresh do objeto não silenciosamente
@@ -547,9 +526,11 @@ export async function aprovarLinhaFolha(
   // claro o que falta, e cobrar o anexo vira trabalho de follow-up em vez
   // de travar o pagamento.
   let nfAnexoId: string | null = null;
-  const temEscopoNf =
-    folha.origem === "california" &&
-    (colab.tipo_contratacao === "pj" || colab.tipo_contratacao === "mei");
+  let nfAnexoPath: string | null = null;
+  let nfAnexoNome: string | null = null;
+  let nfAnexoTamanho = 0;
+  // Decisão 311: o Híbrido também (a parte PJ dele tem NF).
+  const temEscopoNf = linhaComNfDePj(folha.origem as FolhaOrigem, colab.tipo_contratacao);
   if (temEscopoNf) {
     const escopo = resolverEscopoDaFolha({
       id: folha.id,
@@ -562,14 +543,27 @@ export async function aprovarLinhaFolha(
     if (escopo) {
       const { data: nf } = await supabase
         .from("colaboradores_nf_anexos")
-        .select("id")
+        .select("id, arquivo_path, arquivo_nome, arquivo_tamanho_bytes")
         .eq("tenant_id", tenantId)
         .eq("colaborador_id", folha.colaborador_id)
         .eq("escopo_tipo", escopo.escopo_tipo)
         .eq("escopo_id", escopo.escopo_id)
         .maybeSingle();
       nfAnexoId = (nf?.id as string | null) ?? null;
+      nfAnexoPath = (nf?.arquivo_path as string | null) ?? null;
+      nfAnexoNome = (nf?.arquivo_nome as string | null) ?? null;
+      nfAnexoTamanho = Number(nf?.arquivo_tamanho_bytes ?? 0);
     }
+  }
+
+  // Decisão 311: a NF e a retenção só na linha de PJ, e só com NF anexada.
+  const querNfOuRetencao =
+    conferida?.ok === true && (conferida.nf !== null || conferida.retencoes.length > 0);
+  if (querNfOuRetencao && !temEscopoNf) {
+    return { ok: false, message: "A NF e a retenção na fonte valem só para a linha de PJ, MEI e a parte PJ do Híbrido." };
+  }
+  if (querNfOuRetencao && (!nfAnexoId || !nfAnexoPath)) {
+    return { ok: false, message: "A retenção vem da NF: esta linha não tem NF anexada." };
   }
 
   // 6) Plano de contas — depende do tipo do colaborador, da origem da linha
@@ -712,11 +706,15 @@ export async function aprovarLinhaFolha(
   }
   const grupos = [...porEmpresa.entries()];
   const totalCentavos = centavos(salarioFinal);
-  const dataPrevistaPagamento = dataDePagamentoDaFolha(
-    folha.competencia_ano,
-    folha.competencia_mes,
-    folha.data_pagamento_prevista as string | null,
-  );
+  // Decisão 311: a data vem da folha; a conferência pode trocar só para
+  // este título.
+  const dataPrevistaPagamento =
+    (conferida?.ok ? conferida.data_pagamento : null) ??
+    dataDePagamentoDaFolha(
+      folha.competencia_ano,
+      folha.competencia_mes,
+      folha.data_pagamento_prevista as string | null,
+    );
   const competencia = competenciaLabel(folha.competencia_ano, folha.competencia_mes);
   const { data: empresasRows } = grupos.length > 1
     ? await supabase
@@ -791,6 +789,7 @@ export async function aprovarLinhaFolha(
           aprovada_em: new Date().toISOString(),
           aprovada_por: session.profile.id,
           criado_por: session.profile.id,
+          ...(conferida?.ok ? { forma_pagamento: conferida.forma_pagamento } : {}),
         },
         p_rateio: rateio,
       },
@@ -816,6 +815,57 @@ export async function aprovarLinhaFolha(
       return { ok: false, message: "Falha ao criar título a pagar." };
     }
     contasCriadas.push(contaCriadaId as string);
+  }
+
+  // Decisão 311: a NF no cadastro fiscal (pelo fornecedor de mesmo CNPJ) e
+  // as retenções nos títulos. O PDF vai para o bucket dos títulos, onde a
+  // tela do avulso e o cadastro de notas o procuram; o caminho não leva o
+  // nome do arquivo (que costuma ter o nome da pessoa).
+  if (querNfOuRetencao && conferida?.ok) {
+    let caminhoCopiado: string | null = null;
+    const desfazer = async () => {
+      const service = createServiceClient();
+      await service.from("contas_avulsas").delete().in("id", contasCriadas);
+      if (caminhoCopiado) await service.storage.from("contas-avulsas").remove([caminhoCopiado]);
+    };
+    let nfParaGravar: Record<string, unknown> | null = null;
+    if (conferida.nf) {
+      const { data: blob, error: errBaixar } = await supabase.storage
+        .from("colaboradores-nf")
+        .download(nfAnexoPath!);
+      if (errBaixar || !blob) {
+        await desfazer();
+        return { ok: false, message: "Não consegui copiar a NF anexada para o título. Tente de novo." };
+      }
+      const nomeArquivo = nfAnexoNome ?? "nf.pdf";
+      const ehPdf = /\.pdf$/i.test(nomeArquivo);
+      caminhoCopiado = `${tenantId}/${crypto.randomUUID()}${ehPdf ? ".pdf" : ""}`;
+      const { error: errSubir } = await supabase.storage
+        .from("contas-avulsas")
+        .upload(caminhoCopiado, blob, { upsert: false, contentType: ehPdf ? "application/pdf" : blob.type || undefined });
+      if (errSubir) {
+        caminhoCopiado = null;
+        await desfazer();
+        return { ok: false, message: "Não consegui copiar a NF anexada para o título. Tente de novo." };
+      }
+      nfParaGravar = {
+        ...conferida.nf,
+        arquivo_path: caminhoCopiado,
+        arquivo_nome: nomeArquivo,
+        arquivo_tamanho: nfAnexoTamanho || blob.size,
+        arquivo_mimetype: ehPdf ? "application/pdf" : blob.type || "application/octet-stream",
+      };
+    }
+    const { error: errNf } = await supabase.rpc("registrar_nf_e_retencoes_da_folha", {
+      p_folha_id: folhaId,
+      p_nf: nfParaGravar,
+      p_retencoes: conferida.retencoes,
+    });
+    if (errNf) {
+      console.error("[folha.aprovar.nf_retencoes]", errNf.message);
+      await desfazer();
+      return { ok: false, message: errNf.message || "Falha ao gravar a NF e a retenção." };
+    }
   }
 
   // Back-fill: se é adiantamento de 13°, grava conta_avulsa_id no registro
@@ -868,6 +918,16 @@ export async function aprovarLinhaFolha(
       valor_editado: valorEditado,
       nf_anexo_id: nfAnexoId,
       contas_criadas: contasCriadas.length,
+      ...(conferida?.ok
+        ? {
+            conferencia: {
+              data_pagamento: dataPrevistaPagamento,
+              forma_pagamento: conferida.forma_pagamento,
+              nf_registrada: conferida.nf ? conferida.nf.numero : null,
+              retencoes: conferida.retencoes,
+            },
+          }
+        : {}),
       regionais: alocacoesParaGrupo.length,
       pagamento_informado: !!pagamentoValidado?.ok,
       ...(folha.tipo === "decimo_terceiro_adiantamento" && contasCriadas.length > 0

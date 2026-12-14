@@ -886,7 +886,7 @@ function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos" | "
   // O custo fixo (avulso ou recorrência) com o valor estimado passa ao valor do banco.
   const t0 = titulos[0] as Extract<Candidato, { k: "titulo" }>;
   // Decisão 307: até R$ 2,00, para mais ou para menos, a diferença é arredondamento (um clique).
-  const titulosComDiferenca = titulos.length === 1 && c.r.mov.valor < 0 && ["pp", "avulso", "recorrencia"].includes(String(t0.t.origem));
+  const titulosComDiferenca = titulos.length === 1 && c.r.mov.valor < 0 && ["pp", "avulso", "recorrencia", "folha"].includes(String(t0.t.origem));
   // Decisão 307, entrega 2: no recebimento também (NF a receber e recebimento avulso), só o arredondamento.
   const recebimentoComDiferenca = titulos.length === 1 && c.r.mov.valor > 0 && !c.ar && ["nf", "recebimento_avulso"].includes(String(t0.t.origem));
   const arred: Ajuste[] = (titulosComDiferenca || recebimentoComDiferenca) && cabeNoArredondamento(c.falta) ? ["arredondamento"] : [];
@@ -898,7 +898,7 @@ function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos" | "
   const parcial: Ajuste[] = cabeParcial ? ["parcial"] : [];
   // A retenção na fonte só quando as alíquotas de sempre explicam a diferença (o mesmo critério do motor e da lupa).
   const unico = titulos.length === 1 && titulos[0].k === "titulo" ? titulos[0].t : null;
-  const retencao: Ajuste[] = unico && c.r.mov.valor > 0 && retencaoQueExplica(unico, Math.abs(c.r.mov.valor)) ? ["retencao"] : [];
+  const retencao: Ajuste[] = unico && (c.r.mov.valor > 0 || String(unico.origem) === "folha") /* decisão 311 */ && retencaoQueExplica(unico, Math.abs(c.r.mov.valor)) ? ["retencao"] : [];
   // Decisão 290: o fornecedor com valor a recuperar que desconta do pagamento.
   const credito = c.creditos.reduce((t, v) => t + v.saldo, 0);
   const abater: Ajuste[] = credito > 0.004 && credito >= Math.abs(c.falta) - 0.004 ? ["abater"] : [];
@@ -923,7 +923,7 @@ function motivoPronto(ajuste: Ajuste | null, m: MotivoDaLinha | null | undefined
 const FALTA_NA_LINHA = /^(Falta o centro de custo|Falta o subtipo|Pago a mais:|Desconto do fornecedor:|Baixa parcial: diga embaixo)/;
 
 /** Decisão 307: a baixa parcial de um título só, de PP ou avulso a pagar, pede o motivo (abre a baixa). */
-const pedeMotivoDaParcial = (t: Candidato) => t.k === "titulo" && ["pp", "avulso", "recorrencia"].includes(String(t.t.origem));
+const pedeMotivoDaParcial = (t: Candidato) => t.k === "titulo" && ["pp", "avulso", "recorrencia", "folha"].includes(String(t.t.origem));
 
 /** Quanto o último título paga na baixa parcial. */
 const parteDoUltimo = (c: Pick<Comp, "itens" | "falta">) => r2(Math.abs(c.itens[c.itens.length - 1]?.valor ?? 0) - Math.abs(c.falta));

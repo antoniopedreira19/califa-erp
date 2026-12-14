@@ -468,11 +468,16 @@ function FormularioDaBaixa({
   // Decisão 307: o desconto do fornecedor e o motivo da parcial só no
   // pagamento de PP e avulso (recorrência inclusive), fora do cartão.
   // `aceitaJuros` marca exatamente PP, avulso e recorrência (o `origem` do alvo é o rótulo da tela).
-  const comDiferenca = !noCartao && !alvo.isDevolucao && alvo.aceitaJuros;
+  // Decisão 311: a folha ganha o desconto e o motivo da parcial, como a PP.
+  const ehFolha = alvo.origem === "Folha de pagamento";
+  const comDiferenca = !noCartao && !alvo.isDevolucao && (alvo.aceitaJuros || ehFolha);
   React.useEffect(() => {
     if (motivoSemParcial !== null && v.parcial) v.setParcial(false);
     if (motivoSemParcial !== null && v.desconto) v.setDesconto(false);
-    if (!retencaoLiberada && v.retem) v.setRetem(false);
+    // Enquanto a retenção da aprovação é buscada, a chave fica como está: antes
+    // ela desligava a retenção que a linha do banco sugeriu, e ela não voltava
+    // (achado no protótipo da decisão 311).
+    if (!retencaoLiberada && v.retem && !aprovacao.buscando) v.setRetem(false);
     // `v` muda a cada renderização; o que decide é a regra.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [motivoSemParcial, retencaoLiberada, v.parcial, v.retem]);
@@ -804,6 +809,7 @@ function FormularioDaBaixa({
           retencao={retencao}
           ajudaDaRetencao={aprovacao.ajuda}
           comDiferenca={comDiferenca}
+          ehFolha={ehFolha}
           rodape={
             jurosDisponivel ? (
               comJuros ? (
@@ -885,8 +891,9 @@ function FormularioDaBaixa({
           <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12px] text-muted-foreground">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              Os impostos retidos ficam para a agência recolher (guia do ISS e DARF),
-              registrados imposto por imposto para o módulo fiscal.
+              {v.ajusteManual
+                ? "Retido sem destrinchar: fica registrado na baixa, com o motivo, mas não gera guia nem entra na Apuração."
+                : "Os impostos retidos ficam para a agência recolher (guia do ISS e DARF), registrados imposto por imposto para o módulo fiscal."}
             </span>
           </div>
         )}
