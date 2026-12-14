@@ -113,7 +113,8 @@ export type TomDaEtiqueta =
   | "ardosia"
   | "vermelho"
   | "verde"
-  | "ceu";
+  | "ceu"
+  | "indigo";
 
 /**
  * A linha da planilha. Todos os campos são obrigatórios de propósito

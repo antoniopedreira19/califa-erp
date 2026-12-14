@@ -69,6 +69,7 @@ export const TOM_DA_ETIQUETA: Record<TomDaEtiqueta, string> = {
   vermelho: "border-red-200 bg-red-50 text-california-red",
   verde: "border-emerald-200 bg-emerald-50 text-emerald-700",
   ceu: "border-sky-200 bg-sky-50 text-sky-700",
+  indigo: "border-indigo-200 bg-indigo-50 text-indigo-700",
 };
 
 /** A etiqueta de cada tipo de item da fatura (a planilha e o extrato da

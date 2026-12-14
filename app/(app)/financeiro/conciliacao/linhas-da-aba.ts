@@ -189,15 +189,62 @@ function minusculas(partes: Array<string | null | undefined>): string {
 // A pagar
 // ---------------------------------------------------------------------------
 
-const ETIQUETA_A_PAGAR: Record<TituloAPagar["origem"], LinhaDaPlanilha["etiqueta"]> = {
+/**
+ * As 7 categorias de folha_id em `contas_avulsas`, cada uma com seu badge
+ * próprio (14/12/2026). Antes, todo título vindo de folha usava o único
+ * `FOLHA` rosa — rescisão, 13° e abono ficavam indistinguíveis do salário
+ * mensal na lista. Esses sete literais reusam o enum `folhas_pagamento.tipo`
+ * + `tipo_folha_ferias` (sem tradução cliente↔banco).
+ */
+export type FolhaTipoBadge =
+  | "salario"
+  | "ferias_usufruto"
+  | "ferias_abono"
+  | "rescisao"
+  | "decimo_terceiro_1a_parcela"
+  | "decimo_terceiro_2a_parcela"
+  | "decimo_terceiro_adiantamento";
+
+/**
+ * O texto e o tom de cada badge, resolvidos no cliente a partir de
+ * `TituloRow.folha_tipo` — que o servidor popula via embed em
+ * `folhas_pagamento`. Indigo é o único tom novo (ver
+ * `lib/financeiro/planilha-de-titulos.ts`).
+ */
+export function etiquetaDaFolha(tipo: FolhaTipoBadge): LinhaDaPlanilha["etiqueta"] {
+  switch (tipo) {
+    case "salario":
+      return { texto: "SALÁRIO", tom: "rosa" };
+    case "decimo_terceiro_1a_parcela":
+    case "decimo_terceiro_2a_parcela":
+    case "decimo_terceiro_adiantamento":
+      return { texto: "13°", tom: "ceu" };
+    case "ferias_usufruto":
+      return { texto: "FÉRIAS", tom: "verde" };
+    case "ferias_abono":
+      return { texto: "ABONO", tom: "indigo" };
+    case "rescisao":
+      return { texto: "RESCISÃO", tom: "vermelho" };
+  }
+}
+
+/**
+ * Badges das origens não-folha. A origem `folha` é resolvida dinamicamente
+ * em `linhaAPagar` via `etiquetaDaFolha(t.folha_tipo)` — não cabe num mapa
+ * estático porque depende de dados de `folhas_pagamento`.
+ */
+const ETIQUETA_A_PAGAR: Record<Exclude<TituloAPagar["origem"], "folha">, LinhaDaPlanilha["etiqueta"]> = {
   pp: { texto: "PP", tom: "neutro" },
   avulso: { texto: "AVULSO", tom: "violeta" },
   recorrencia: { texto: "RECORRÊNCIA", tom: "azul" },
-  folha: { texto: "FOLHA", tom: "rosa" },
   desembolso: { texto: "DESEMBOLSO", tom: "ambar" },
   pp_devolucao_verba: { texto: "ESTORNO DE VERBA", tom: "verde_agua" },
   fatura_cartao: { texto: "FATURA", tom: "ardosia" },
 };
+
+/** Fallback pra título de folha cujo `folha_tipo` não carregou (null): mantém
+ *  o rótulo antigo. Vida: curtíssima — Task 4 passa a popular o campo. */
+const ETIQUETA_FOLHA_FALLBACK: LinhaDaPlanilha["etiqueta"] = { texto: "FOLHA", tom: "rosa" };
 
 const ORIGEM_A_PAGAR: Record<TituloAPagar["origem"], LinhaDaPlanilha["origem"]> = {
   pp: "pp",
@@ -264,10 +311,14 @@ export function linhaAPagar(t: TituloAPagar, ctx: ContextoDasLinhas): Linha {
       : t.origem === "desembolso" || fatura
         ? `${t.origem_label} · ${t.descricao}${parcela}`
         : `${t.descricao}${parcela}`;
-  const etiqueta =
-    t.origem === "desembolso" || fatura
-      ? { texto: t.origem_label, tom: ETIQUETA_A_PAGAR[t.origem].tom }
-      : ETIQUETA_A_PAGAR[t.origem];
+  const etiqueta: LinhaDaPlanilha["etiqueta"] =
+    t.origem === "desembolso"
+      ? { texto: t.origem_label, tom: ETIQUETA_A_PAGAR.desembolso.tom }
+      : fatura
+        ? { texto: t.origem_label, tom: ETIQUETA_A_PAGAR.fatura_cartao.tom }
+        : t.origem === "folha"
+          ? (t.folha_tipo ? etiquetaDaFolha(t.folha_tipo) : ETIQUETA_FOLHA_FALLBACK)
+          : ETIQUETA_A_PAGAR[t.origem];
   const codigoDaFatura = t.fatura_cartao_id ? ctx.extras.codigoDaFatura[t.fatura_cartao_id] : undefined;
   const complementos = [
     ...(t.origem === "pp" && t.nf_numero ? [`NF ${t.nf_numero}`] : []),
