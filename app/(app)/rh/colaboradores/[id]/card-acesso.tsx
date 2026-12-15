@@ -4,12 +4,18 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, Clock, CheckCircle2, UserX, Pencil } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { AppRole } from "@/lib/types";
+import type {
+  AppRole,
+  Empresa,
+  EscopoColaboradorAtual,
+  Regional,
+} from "@/lib/types";
 import {
   reenviarConviteColaborador,
   desvincularColaborador,
 } from "../actions-acesso";
 import type { AcessoColaborador } from "@/lib/auth/acesso-colaborador";
+import type { EscopoDefault } from "@/lib/auth/escopo-default-colaborador";
 import { ModalConvidarAcesso } from "./modal-convidar-acesso";
 import { ModalVincularExistente } from "./modal-vincular-existente";
 import { ModalAlterarRole } from "./modal-alterar-role";
@@ -24,6 +30,10 @@ type Props = {
   acesso: AcessoColaborador | null;
   roleAtual: AppRole | null;
   profileNome: string | null;
+  empresas: Pick<Empresa, "id" | "razao_social" | "nome_fantasia">[];
+  regionais: Pick<Regional, "id" | "nome" | "empresa_id">[];
+  escopoInicial: EscopoDefault;
+  escopoAtual: EscopoColaboradorAtual | null;
 };
 
 type EstadoAcesso = "sem_acesso" | "convite_pendente" | "vinculado";
@@ -57,7 +67,16 @@ function fmtDataHora(iso: string | null): string {
   );
 }
 
-export function CardAcesso({ colaborador, acesso, roleAtual, profileNome }: Props) {
+export function CardAcesso({
+  colaborador,
+  acesso,
+  roleAtual,
+  profileNome,
+  empresas,
+  regionais,
+  escopoInicial,
+  escopoAtual: _escopoAtual,
+}: Props) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
   const [modalConvidar, setModalConvidar] = React.useState(false);
@@ -141,6 +160,9 @@ export function CardAcesso({ colaborador, acesso, roleAtual, profileNome }: Prop
         <ModalConvidarAcesso
           colaboradorId={colaborador.id}
           emailInicial={colaborador.email ?? ""}
+          empresas={empresas}
+          regionais={regionais}
+          escopoInicial={escopoInicial}
           onFechar={() => setModalConvidar(false)}
           onSucesso={() => {
             setModalConvidar(false);

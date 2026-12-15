@@ -81,6 +81,9 @@ export function ModalVincularExistente({
         colaborador_id: colaboradorId,
         profile_id: selecionado.id,
         role,
+        escopo: "todas",
+        empresas_escolhidas: [],
+        preservar_escopo_existente: true,
       });
       if (!res.ok) {
         setErro(res.message);

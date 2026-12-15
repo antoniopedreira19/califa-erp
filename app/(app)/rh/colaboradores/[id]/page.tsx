@@ -2,6 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { buscarAlocacaoVigente } from "@/lib/alocacao/montar-snapshot";
+import { inferirEscopoDeSnapshot } from "@/lib/auth/escopo-default-colaborador";
+import { carregarEscopoColaborador } from "../actions-acesso";
+import type { EscopoColaboradorAtual } from "@/lib/types";
 import type {
   Colaborador,
   ColaboradorAlocacao,
@@ -109,7 +112,7 @@ export default async function ColaboradorDetalhePage({
       .order("created_at", { ascending: false }),
     supabase
       .from("empresas")
-      .select("id, nome_fantasia")
+      .select("id, nome_fantasia, razao_social")
       .eq("tenant_id", session.activeTenant.id)
       .eq("ativo", true)
       .order("nome_fantasia"),
@@ -224,6 +227,8 @@ export default async function ColaboradorDetalhePage({
     colab.id,
     session.activeTenant.id,
   );
+
+  const escopoInicial = inferirEscopoDeSnapshot(snapshotAlocacaoVigente);
 
   const nfsExistentesChaves = new Set(
     (nfsExistentesRes.data ?? []).map(
@@ -401,7 +406,7 @@ export default async function ColaboradorDetalhePage({
 
   const empresas = (empresasRes.data ?? []) as Pick<
     Empresa,
-    "id" | "nome_fantasia"
+    "id" | "nome_fantasia" | "razao_social"
   >[];
   const regionais = (regionaisRes.data ?? []) as {
     id: string;
@@ -469,26 +474,30 @@ export default async function ColaboradorDetalhePage({
   let acesso = null;
   let roleAtual: AppRole | null = null;
   let profileNome: string | null = null;
+  let escopoAtual: EscopoColaboradorAtual | null = null;
   if (colab.user_id) {
     const service = createServiceClient();
-    const [acessoRes, membershipRes, profileRes] = await Promise.all([
-      carregarAcessoColaborador(colab.user_id),
-      service
-        .from("tenant_members")
-        .select("role")
-        .eq("tenant_id", session.activeTenant.id)
-        .eq("user_id", colab.user_id)
-        .maybeSingle(),
-      service
-        .from("profiles")
-        .select("nome")
-        .eq("id", colab.user_id)
-        .maybeSingle(),
-    ]);
+    const [acessoRes, membershipRes, profileRes, escopoAtualRes] =
+      await Promise.all([
+        carregarAcessoColaborador(colab.user_id),
+        service
+          .from("tenant_members")
+          .select("role")
+          .eq("tenant_id", session.activeTenant.id)
+          .eq("user_id", colab.user_id)
+          .maybeSingle(),
+        service
+          .from("profiles")
+          .select("nome")
+          .eq("id", colab.user_id)
+          .maybeSingle(),
+        carregarEscopoColaborador({ colaborador_id: colab.id }),
+      ]);
     acesso = acessoRes;
     roleAtual =
       (membershipRes.data?.role as AppRole | undefined) ?? null;
     profileNome = (profileRes.data?.nome as string | null | undefined) ?? null;
+    escopoAtual = escopoAtualRes.ok ? escopoAtualRes.escopo : null;
   }
 
   // Rescisão ativa + NF anexada (escopo='rescisao'). A NF só é buscada
@@ -581,6 +590,10 @@ export default async function ColaboradorDetalhePage({
             acesso={acesso}
             roleAtual={roleAtual}
             profileNome={profileNome}
+            empresas={empresas}
+            regionais={regionais}
+            escopoInicial={escopoInicial}
+            escopoAtual={escopoAtual}
           />
         }
         documentos={
