@@ -200,6 +200,7 @@ test("antes da ligação vale o que a produção informou; depois, a nota do cad
       tomador: "ssa",
       valor_na_pp: null,
       registrada: null,
+      leitura_divergente: false,
       outras_pps: [],
     },
   );
@@ -226,6 +227,8 @@ test("antes da ligação vale o que a produção informou; depois, a nota do cad
           iss_retido_aliquota: "5.0000",
           credito_pis_cofins_retirado: true,
           credito_pis_cofins_motivo: "Reembolso de despesa do cliente",
+          leitura_divergencias: ["valor"],
+          divergencia_confirmada_em: null,
           registrada_na_pp: { codigo: "PP-00140" },
           anexos: [
             { pedido_compra_id: "pp", nf_valor_na_pp: "6000.00", pp: { codigo: "PP-00139", status: "em_avaliacao" } },
@@ -250,6 +253,7 @@ test("antes da ligação vale o que a produção informou; depois, a nota do cad
     credito_motivo: "Reembolso de despesa do cliente",
   });
   assert.deepEqual(n.outras_pps, [{ codigo: "PP-00140", valor_na_pp: 4000 }]);
+  assert.equal(n.leitura_divergente, true);
   assert.equal(ligada!.conferidas_em, "2026-10-02T14:00:00Z");
 });
 
@@ -367,6 +371,7 @@ const NOTA_VAZIA: NotaDaLinhaPP = {
   tomador: null,
   valor_na_pp: null,
   registrada: null,
+  leitura_divergente: false,
   outras_pps: [],
 };
 
@@ -443,6 +448,7 @@ test("a parte da nota nesta PP: a nota inteira, salvo quando cobre outra PP (dec
       emissao: "2026-09-28",
       valor: 10000,
       tomador: "ssa",
+      leitura_divergente: false,
       outras_pps: [{ codigo: "PP-00140", valor_na_pp: 4000 }],
     },
     null,

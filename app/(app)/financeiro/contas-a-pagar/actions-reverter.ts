@@ -13,7 +13,7 @@
  * `devolverFolhaParaAprovacao`, que já apagava o título dela.
  */
 
-import { revalidatePath } from "next/cache";
+import { revalidarCaminho as revalidatePath } from "@/lib/releitura";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";

@@ -115,6 +115,9 @@ export interface NotaDaLinhaPP {
   valor_na_pp: number | null;
   /** Null enquanto a nota não foi registrada pelo financeiro. */
   registrada: RegistroDaNota | null;
+  /** A leitura do PDF não bate com o que foi informado, e ninguém confirmou
+   *  a divergência (decisão 271). A PP não vai em lote (decisão 313). */
+  leitura_divergente: boolean;
   /** As outras PPs (não canceladas) que esta nota cobre. */
   outras_pps: Array<{ codigo: string; valor_na_pp: number }>;
 }
@@ -155,6 +158,8 @@ export interface AnexoComNotaDoBanco {
     iss_retido_aliquota: string | number | null;
     credito_pis_cofins_retirado: boolean | null;
     credito_pis_cofins_motivo: string | null;
+    leitura_divergencias: string[] | null;
+    divergencia_confirmada_em: string | null;
     registrada_na_pp: { codigo: string } | null;
     anexos: Array<{
       pedido_compra_id: string;
@@ -177,6 +182,7 @@ export const SELECT_ANEXOS_COM_NOTA = `anexos:pedidos_compra_anexos(
             id, numero, data_emissao, valor, tomador_estabelecimento_id,
             registrada_em, iss_retido_aliquota,
             credito_pis_cofins_retirado, credito_pis_cofins_motivo,
+            leitura_divergencias, divergencia_confirmada_em,
             registrada_na_pp:pedidos_compra!registrada_na_pp_id(codigo),
             anexos:pedidos_compra_anexos(pedido_compra_id, nf_valor_na_pp, pp:pedidos_compra(codigo, status))
           )
@@ -223,6 +229,7 @@ export function notasFiscaisDaLinhaPP(r: ColunasDaNfNaPP): NotasFiscaisDaLinhaPP
             credito_motivo: n.credito_pis_cofins_motivo ?? null,
           }
         : null,
+      leitura_divergente: (n?.leitura_divergencias ?? []).length > 0 && !n?.divergencia_confirmada_em,
       outras_pps: (n?.anexos ?? [])
         .filter((x) => x.pedido_compra_id !== r.id && x.pp && x.pp.status !== "cancelada")
         .map((x) => ({ codigo: x.pp!.codigo, valor_na_pp: numeroOuNull(x.nf_valor_na_pp) ?? 0 }))

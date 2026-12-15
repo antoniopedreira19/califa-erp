@@ -3,9 +3,10 @@
 /**
  * Sticky de aprovação em lote de PPs — mesmo desenho da `BarraDeSelecao` de
  * Títulos a Pagar (fundo #282828, rounded-2xl, shadow-elevated, grudada no
- * pé). Aqui o verbo é "Seguir para aprovação": a barra mostra o total das
- * selecionadas e abre a PRIMEIRA PP; o restante vira fila dentro da PP tela,
- * que avança sozinha a cada aprovação.
+ * pé). Com duas ou mais PPs, o botão aprova de vez, depois da confirmação
+ * (decisão 313); "Conferir uma a uma" abre a PRIMEIRA PP, e o restante vira
+ * fila dentro da PP tela, que avança sozinha a cada aprovação. Com uma PP só,
+ * "Seguir para aprovação" abre a PP. Nas Aprovadas, o botão reverte.
  *
  * A barra não reusa `BarraDeSelecao` de `baixa-em-lote` porque aquela carrega
  * o vocabulário de títulos (Saem/Entram, conta, saldo depois). Aqui é só
@@ -22,11 +23,13 @@ export function CaixaDoCabecalhoPPs({
   algumas,
   onAlternar,
   desabilitada,
+  rotulo = "PPs em avaliação",
 }: {
   todas: boolean;
   algumas: boolean;
   onAlternar: () => void;
   desabilitada?: boolean;
+  rotulo?: string;
 }) {
   const ref = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => {
@@ -38,13 +41,13 @@ export function CaixaDoCabecalhoPPs({
       type="checkbox"
       checked={todas}
       disabled={desabilitada}
-      aria-label="Selecionar todas as PPs em avaliação"
+      aria-label={`Selecionar todas as ${rotulo}`}
       title={
         desabilitada
-          ? "Nenhuma PP em avaliação visível"
+          ? `Não há ${rotulo} na lista`
           : todas
             ? "Tirar todas da seleção"
-            : "Selecionar todas as PPs em avaliação"
+            : `Selecionar todas as ${rotulo}`
       }
       onChange={onAlternar}
       className="h-4 w-4 cursor-pointer accent-california-red disabled:cursor-not-allowed disabled:opacity-40"
@@ -86,12 +89,17 @@ export function BarraDeSelecaoPPs({
   total,
   onLimpar,
   onSeguir,
+  onAprovarEmLote,
+  onReverterEmLote,
 }: {
   quantidade: number;
   /** Soma do valor bruto das PPs selecionadas (antes de retenções). */
   total: number;
   onLimpar: () => void;
   onSeguir: () => void;
+  onAprovarEmLote?: () => void;
+  /** Na lista das aprovadas: abre a confirmação da reversão. */
+  onReverterEmLote?: () => void;
 }) {
   if (quantidade === 0) return null;
   return (
@@ -112,13 +120,27 @@ export function BarraDeSelecaoPPs({
         >
           Limpar seleção
         </button>
-        <button
-          type="button"
-          onClick={onSeguir}
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
-        >
-          Seguir para aprovação
-        </button>
+        {onReverterEmLote ? (
+          <button type="button" onClick={onReverterEmLote}
+            className="inline-flex items-center gap-2 rounded-xl bg-california-red px-4 py-2 font-semibold text-white shadow-sm transition-colors hover:bg-california-red/90">
+            Reverter {quantidade === 1 ? "aprovação" : `${quantidade} aprovações`}
+          </button>
+        ) : onAprovarEmLote ? (
+          <>
+            <button type="button" onClick={onSeguir} className="text-white/75 underline-offset-2 hover:text-white hover:underline">
+              Conferir uma a uma
+            </button>
+            <button type="button" onClick={onAprovarEmLote}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700">
+              Aprovar {quantidade} PPs
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={onSeguir}
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700">
+            Seguir para aprovação
+          </button>
+        )}
       </div>
     </div>
   );

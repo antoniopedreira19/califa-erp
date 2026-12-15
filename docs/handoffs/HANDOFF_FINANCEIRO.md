@@ -9861,7 +9861,7 @@ Com 700+ títulos a lista virava rolagem infinita. A aba **Títulos a Pagar** ga
 
 A paginação de Títulos a Pagar (25, 50, 75, 100 por página; padrão 50) foi para mais quatro listas. O componente saiu de `contas-a-pagar/` para `components/financeiro/paginacao-da-lista.tsx`, e as cinco listas usam o mesmo.
 
-- **Contas a Pagar → PPs:** pagina a lista inteira, urgentes primeiro. A faixa **Urgentes · N** abre a página que começa no meio delas, e **Demais PPs** aparece só na página em que elas terminam. Contagens dos chips, "marcar todas" e a fila da aprovação seguem sobre todas as filtradas.
+- **Contas a Pagar → PPs:** pagina a lista inteira, urgentes primeiro. A faixa **Urgentes · N** abre a página que começa no meio delas, e **Demais PPs** aparece só na página em que elas terminam. Contagens dos chips, "marcar todas", o lote e a fila da aprovação seguem sobre todas as filtradas.
 - **Notas fiscais → Tomadas e Emitidas:** o "Mostrar mais 200" (`MaisLinhas` / `useLimiteDeLinhas`, apagados de `notas-fiscais/comum.tsx`) virou paginação, nas visões Notas e Impostos. O total do pé da visão Impostos, o resumo e o Exportar Excel seguem somando todas as notas do filtro.
 - **Contas a Receber → Títulos a Receber:** como Títulos a Pagar. Chips, seleção e "marcar todos" do lote seguem sobre todos os filtrados.
 - **Correção no hook `usePaginacao`** (vale também para Títulos a Pagar): voltar a um filtro já usado trazia de volta a página em que se estava nele. Agora qualquer troca de filtro leva à página 1.
@@ -10079,3 +10079,11 @@ recorrências de storage. Os cadastros, a REC-00007, a REC-00118 e os 2 títulos
 foram pela tela; os 3 já baixados e a REC-00011 (inativa) foram pela migration
 `20261215900005_ogunja_e_yellow_storage.sql` (só preenche `fornecedor_id` vazio, com o
 histórico de cada título).
+
+## ⚠️ Nota de 2026-12-15 — aprovar e reverter PPs em lote (decisão 313)
+
+- **Em avaliação:** com duas ou mais PPs marcadas, **Aprovar N PPs** abre uma confirmação (data de pagamento, lista, o que fica de fora e por quê) e aprova todas. A fila de 20/11/2026 ficou em **Conferir uma a uma**.
+- **Com nota fiscal:** entra com o que a produção informou, sem retenção. Cartão corporativo, pagamento fora do cadastro, nota incompleta ou com leitura divergente e nota com ISS já retido em outra PP ficam de fora.
+- **Aprovadas:** ganhou as caixas de seleção e **Reverter N aprovações** (volta para Em avaliação, um motivo só). O aviso depois de aprovar traz **Desfazer** por 10 segundos.
+- **Código:** regra em `lib/financeiro/aprovacao-em-lote.ts`, usada pela tela e pelo servidor; actions em `actions-pps-em-lote.ts`, que reaproveitam as individuais, de 10 em 10 e com uma releitura só no fim.
+- **Conferido no Sandbox:** 13 PPs num lote (12 aprovadas em 8,5 s; a PP-00258 falha porque a nota dela aponta para um usuário que não existe mais, caso que só há no Sandbox), reversão pela lista e pelo Desfazer, e as PPs devolvidas ao estado inicial.
