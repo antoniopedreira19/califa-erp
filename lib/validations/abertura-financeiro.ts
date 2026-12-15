@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRIBUTOS_DA_PREVISAO } from "@/lib/calculos/impostos-por-tributo";
 
 /**
  * Registro financeiro da abertura do job.
@@ -75,9 +76,20 @@ export const previsaoImpostosSchema = z
       valor: z
         .number({ invalid_type_error: "Informe o valor do recolhimento." })
         .positive("Cada recolhimento de impostos precisa de um valor maior que zero."),
+      // Decisão 318: o tributo, a cota do IRPJ/CSLL, a nota de onde a
+      // linha nasceu e o mês de faturamento previsto. Opcionais: linha
+      // incluída à mão, ou de job anterior a 15/12/2026, vem sem eles.
+      tributo: z.enum(TRIBUTOS_DA_PREVISAO).nullable().optional(),
+      cota: z.number().int().min(1).max(3).nullable().optional(),
+      nota: z.number().int().min(1).max(60).nullable().optional(),
+      mes_faturamento: z
+        .string()
+        .regex(/^\d{4}-\d{2}-01$/, "Mês de faturamento inválido.")
+        .nullable()
+        .optional(),
     }),
   )
-  .max(60, "Máximo de 60 datas de recolhimento.");
+  .max(120, "Máximo de 120 datas de recolhimento.");
 
 /**
  * Tolerância da soma do rateio de competência. Existe pelo centésimo de

@@ -471,8 +471,8 @@ test("não duplica com o cronograma da abertura: a nota emitida já tirou a part
   const hoje = "2026-11-04";
   // Job de R$ 2 mi com o cronograma da decisão 100 (19,53%); a NF 1204 faturou R$ 1,6 mi dele.
   const linhas = [
-    { id: "c1", ordem: 1, data_prevista: "2026-11-25", valor: 195300 },
-    { id: "c2", ordem: 2, data_prevista: "2026-12-24", valor: 195300 },
+    { id: "c1", ordem: 1, data_prevista: "2026-11-25", valor: 195300, tributo: null, cota: null },
+    { id: "c2", ordem: 2, data_prevista: "2026-12-24", valor: 195300, tributo: null, cota: null },
   ];
   const cronograma = saidasDoCronogramaDeImpostos(
     [{ id: "j1107", codigo: "TES-1107/26", empresa_id: "hitlab-g", regional_id: "hitlab-g:Hitlab", faturamento_previsto: 2000000, faturado: 1600000, linhas }],

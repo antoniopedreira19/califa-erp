@@ -936,7 +936,16 @@ export async function abrirJobNoFinanceiro(
       ? Promise.resolve({ error: null })
       : supabase
           .from("jobs_previsao_impostos")
-          .insert(parsed.data.impostos.map(linhaPrevisao)),
+          .insert(
+            parsed.data.impostos.map((l, i) => ({
+              ...linhaPrevisao(l, i),
+              // Decisão 318: o tributo, a cota, a nota e o mês.
+              tributo: l.tributo ?? null,
+              cota: l.cota ?? null,
+              nota: l.nota ?? null,
+              mes_faturamento: l.mes_faturamento ?? null,
+            })),
+          ),
   ]);
 
   const curvaErro = curvaRes.error;
@@ -2315,7 +2324,16 @@ export async function editarRegistroDaAbertura(
       ? Promise.resolve({ error: null })
       : supabase
           .from("jobs_previsao_impostos")
-          .insert(parsed.data.impostos.map(linhaPrevisao)),
+          .insert(
+            parsed.data.impostos.map((l, i) => ({
+              ...linhaPrevisao(l, i),
+              // Decisão 318: o tributo, a cota, a nota e o mês.
+              tributo: l.tributo ?? null,
+              cota: l.cota ?? null,
+              nota: l.nota ?? null,
+              mes_faturamento: l.mes_faturamento ?? null,
+            })),
+          ),
   ]);
 
   if (curvaRes.error || recebRes.error || impRes.error) {

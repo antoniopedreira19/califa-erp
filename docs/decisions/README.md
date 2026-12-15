@@ -321,6 +321,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 315 | [O Resumo no topo da Central Financeira](315-resumo-no-topo-da-central-financeira.md) | 2026-12-15 |
 | 316 | [O histórico dos cartões de crédito](316-historico-dos-cartoes.md) | 2026-12-15 |
 | 317 | [Previsto x Realizado](317-previsto-x-realizado.md) | 2026-12-15 |
+| 318 | [A previsão de impostos da abertura nasce destrinchada por tributo](318-impostos-por-tributo-na-abertura.md) | 2026-12-15 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

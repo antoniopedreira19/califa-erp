@@ -35,6 +35,17 @@ export interface RecebimentoLinha extends CurvaLinha {
   mes: string | null;
 }
 
+/** Linha gravada do cronograma de impostos. Desde a decisão 318
+ *  (15/12/2026) ela diz o tributo, a cota (IRPJ/CSLL), de qual nota
+ *  nasceu e o mês de faturamento previsto; nas linhas anteriores os
+ *  quatro vêm nulos. */
+export interface ImpostoLinhaGravada extends CurvaLinha {
+  tributo: string | null;
+  cota: number | null;
+  nota: number | null;
+  mes_faturamento: string | null;
+}
+
 const DIA_MS = 86_400_000;
 
 // As datas e as janelas de pagamento moram em `lib/calculos/janelas-pagamento.ts`

@@ -10149,3 +10149,13 @@ para administrador e financeiro (`app/(app)/relatorios/previsto-realizado/`). As
 ficam em `lib/relatorios/previsto-realizado.ts`, com testes; a soma do dinheiro, na função
 `_previsto_realizado_itens`, que a grade e o painel leem. Título ou baixa de origem nova entra
 nela. Ainda sem digitar o orçamento (entrega 3) e sem "Com previsões".
+
+## ⚠️ Nota de 2026-12-15 — a previsão de impostos da abertura por tributo (decisão 318)
+
+- **Abertura e Editar registro:** o bloco "Impostos · cronograma de recolhimento" nasce com cada nota prevista (parcela de recebimento) destrinchada em ISS, PIS, COFINS, IRPJ e CSLL, pela composição dos 19,53% das abas de faturamento da Planilha Fin. O IRPJ e a CSLL mostram as 3 cotas lado a lado na mesma linha (o modo C do protótipo).
+- **Vencimentos:** pelo mês de faturamento da nota (faixa "Faturada em"): ISS no dia de Salvador, PIS/COFINS no dia 25 e IRPJ/CSLL no último dia útil dos 3 meses do trimestre seguinte. A 2ª nota em diante nasce sem mês. Sem CNPJ nenhum: o título do Faturar substitui a previsão.
+- **Internacional:** IR (int. taxes) e IOF em linhas próprias, com data à mão. Alíquota fora dos 19,53: a diferença sai do ISS.
+- **Dado:** `jobs_previsao_impostos.tributo`, `cota`, `nota` e `mes_faturamento` (migration `20261215950001`, aplicada ainda como "314"; a `20261215950002` só troca o número nos comentários). Jobs antigos continuam com as linhas como estavam; **Refazer pelas notas** as destrincha.
+- **Fluxo de caixa:** "Recolhimento de impostos · ISS · <job>", "… · IRPJ 1/3 · …".
+- **Conferido no Sandbox:** TES-1004/26 refeito e salvo (tributos, cotas e mês voltaram do banco; fluxo do job com IRPJ + CSLL de jan a mar/2027) e TES-1036/26 (internacional e 2ª nota sem mês), sem salvar.
+

@@ -232,6 +232,16 @@ export interface LinhaDoCronograma {
   ordem: number;
   data_prevista: string;
   valor: number;
+  /** Decisão 318: o tributo e a cota da linha; nulos nas anteriores a 15/12/2026. */
+  tributo: string | null;
+  cota: number | null;
+}
+
+/** "ISS", "IRPJ 1/3", "IR (int. taxes)" — o tributo da linha no fluxo. */
+function nomeDoTributo(l: LinhaDoCronograma): string | null {
+  if (!l.tributo) return null;
+  const nome = l.tributo === "IR_INT" ? "IR (int. taxes)" : l.tributo;
+  return l.cota ? `${nome} ${l.cota}/3` : nome;
 }
 
 /**
@@ -266,7 +276,8 @@ export interface JobDoCronograma {
   linhas: LinhaDoCronograma[];
 }
 
-/** "Recolhimento de impostos · TES-1001/26 1/2" — o mesmo formato do "Cronograma de desembolsos" da view. */
+/** "Recolhimento de impostos · TES-1001/26 1/2" — o mesmo formato do "Cronograma de desembolsos" da view.
+ *  Desde a decisão 318, com o tributo: "Recolhimento de impostos · ISS · TES-1001/26". */
 export function saidasDoCronogramaDeImpostos(jobs: JobDoCronograma[], hoje: string): SaidaFiscalDoFluxo[] {
   const out: SaidaFiscalDoFluxo[] = [];
   for (const j of jobs) {
@@ -283,7 +294,9 @@ export function saidasDoCronogramaDeImpostos(jobs: JobDoCronograma[], hoje: stri
         data_evento: rolar(l.data_prevista, hoje),
         valor: l.resta,
         natureza: "saida",
-        descricao: `Recolhimento de impostos · ${j.codigo} ${l.posicao}/${l.total}`,
+        descricao: nomeDoTributo(l)
+          ? `Recolhimento de impostos · ${nomeDoTributo(l)} · ${j.codigo}`
+          : `Recolhimento de impostos · ${j.codigo} ${l.posicao}/${l.total}`,
       });
     }
   }

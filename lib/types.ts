@@ -1654,6 +1654,12 @@ export interface LinhaPrevisaoFoto {
   valor: number;
 }
 
+/** Linha de imposto da foto, com o tributo para a tela ("ISS", "IRPJ 1/3"),
+ *  nulo nas fotos anteriores à decisão 318 e na linha incluída à mão. */
+export interface LinhaImpostoFoto extends LinhaPrevisaoFoto {
+  rotulo: string | null;
+}
+
 /** Uma foto, já com os nomes resolvidos para a tela. */
 export interface FotoDaAbertura {
   id: string;
@@ -1689,7 +1695,7 @@ export interface FotoDaAbertura {
   recebimento: LinhaPrevisaoFoto[];
   /** Cronograma de impostos. Nulo = foto anterior à previsão de impostos
    *  (decisão 100, 23/09/2026); vazio = job sem imposto a recolher. */
-  impostos: LinhaPrevisaoFoto[] | null;
+  impostos: LinhaImpostoFoto[] | null;
   valorJob: number | null;
   faturamentoPrevisto: number | null;
   custoPrevisto: number | null;

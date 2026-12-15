@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emCentavos } from "./curva";
-import type { CurvaLinha, RecebimentoLinha } from "./curva";
+import type { CurvaLinha, ImpostoLinhaGravada, RecebimentoLinha } from "./curva";
 import type { JobCompetencia } from "@/lib/types";
 import { notasEmitidasDosJobs } from "@/lib/data/faturamento-por-job";
 
@@ -81,7 +81,7 @@ export async function previsoesGravadas(
 ): Promise<{
   curva: CurvaLinha[];
   recebimento: RecebimentoLinha[];
-  impostos: CurvaLinha[];
+  impostos: ImpostoLinhaGravada[];
 }> {
   const [curvaRes, recebRes, impRes] = await Promise.all([
     supabase
@@ -100,7 +100,8 @@ export async function previsoesGravadas(
     // é a ordem I01, I02… da tela.
     supabase
       .from("jobs_previsao_impostos")
-      .select("id, data_prevista, valor")
+      // Decisão 318: o tributo, a cota, a nota e o mês de faturamento.
+      .select("id, data_prevista, valor, tributo, cota, nota, mes_faturamento")
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
       .order("ordem", { ascending: true }),
@@ -125,7 +126,15 @@ export async function previsoesGravadas(
 
   return {
     curva: paraLinhas(curvaRes.data ?? []),
-    impostos: paraLinhas(impRes.data ?? []),
+    impostos: ((impRes.data ?? []) as any[]).map((l) => ({
+      id: l.id as string,
+      data: l.data_prevista as string,
+      valor: Number(l.valor ?? 0),
+      tributo: (l.tributo as string | null) ?? null,
+      cota: l.cota === null || l.cota === undefined ? null : Number(l.cota),
+      nota: l.nota === null || l.nota === undefined ? null : Number(l.nota),
+      mes_faturamento: (l.mes_faturamento as string | null) ?? null,
+    })),
     // O mês de referência (job mensal, decisão 078) segue junto: é por ele
     // que o formulário casa cada linha com o mês.
     recebimento: ((recebRes.data ?? []) as any[]).map((l) => ({

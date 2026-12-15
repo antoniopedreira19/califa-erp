@@ -560,7 +560,7 @@ function TabelaPrevisao({
   vazio,
 }: {
   titulo: string;
-  linhas: LinhaPrevisaoFoto[];
+  linhas: Array<LinhaPrevisaoFoto & { rotulo?: string | null }>;
   total: number;
   vazio: string;
 }) {
@@ -589,6 +589,9 @@ function TabelaPrevisao({
               <span className="font-mono text-[11px] text-muted-foreground">
                 {String(i + 1).padStart(2, "0")}
               </span>
+              {l.rotulo && (
+                <span className="w-[96px] text-[12px] font-semibold">{l.rotulo}</span>
+              )}
               <span className="flex-1 font-mono text-[12px]">
                 {formatDataBr(l.data_prevista)}
               </span>

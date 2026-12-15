@@ -41,6 +41,8 @@ interface LinhaDoCronogramaDoBanco {
   ordem: number;
   data_prevista: string;
   valor: number | string;
+  tributo: string | null;
+  cota: number | null;
   job: {
     codigo: string;
     empresa_id: string | null;
@@ -65,7 +67,7 @@ export async function carregarCronogramaDeImpostos(
   if (jobIds && jobIds.length === 0) return [];
   let q = supabase
     .from("jobs_previsao_impostos")
-    .select("id, job_id, ordem, data_prevista, valor, job:jobs(codigo, empresa_id, regional_id, status, faturamento_previsto)")
+    .select("id, job_id, ordem, data_prevista, valor, tributo, cota, job:jobs(codigo, empresa_id, regional_id, status, faturamento_previsto)")
     .eq("tenant_id", tenantId);
   if (jobIds) q = q.in("job_id", jobIds);
   const { data, error } = await q;
@@ -97,7 +99,14 @@ export async function carregarCronogramaDeImpostos(
       };
       porJob.set(l.job_id, j);
     }
-    j.linhas.push({ id: l.id, ordem: Number(l.ordem), data_prevista: l.data_prevista, valor: Number(l.valor) });
+    j.linhas.push({
+      id: l.id,
+      ordem: Number(l.ordem),
+      data_prevista: l.data_prevista,
+      valor: Number(l.valor),
+      tributo: l.tributo ?? null,
+      cota: l.cota === null || l.cota === undefined ? null : Number(l.cota),
+    });
   }
   return [...porJob.values()];
 }

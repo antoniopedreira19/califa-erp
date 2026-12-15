@@ -98,8 +98,23 @@ import {
   somaCurva,
   sugerirImpostos,
   type CurvaLinha,
+  type ImpostoLinhaGravada,
   type RecebimentoLinha,
 } from "../curva";
+import {
+  destrincharImpostos,
+  vencimentosDaNota,
+  type CalendarioFiscal,
+  type TributoDaPrevisao,
+} from "@/lib/calculos/impostos-por-tributo";
+import {
+  FaixaDaNota,
+  LinhaDasCotas,
+  RegraDoTributo,
+  RotuloDoTributo,
+  linhaDentroDaCota,
+  numeroDaLinhaDeImposto,
+} from "./impostos-por-tributo-ui";
 import {
   abrirJobNoFinanceiro,
   conferirNomeDeProjetoFinanceiro,
@@ -247,6 +262,15 @@ interface LinhaPrevisaoForm {
  *  nasceu vai junto, para a tela dizer "Nota da parcela R01". */
 interface LinhaImpostoForm extends LinhaPrevisaoForm {
   origem: string | null;
+  /** Decisão 318: o tributo, a cota (IRPJ/CSLL) e a nota de onde a linha
+   *  nasceu; a regra e a data que ela dá, para a tela explicar. Nulos na
+   *  linha incluída à mão e nas gravadas antes de 15/12/2026. */
+  tributo?: TributoDaPrevisao | null;
+  cota?: number | null;
+  nota?: number | null;
+  regra?: string | null;
+  motivo?: string | null;
+  dataDaRegra?: string | null;
 }
 
 /**
@@ -331,7 +355,14 @@ interface Props {
   /** O cronograma de impostos gravado (decisão 100). Vazio na abertura e
    *  nos jobs abertos antes de 23/09/2026 — aí o cronograma nasce seguindo
    *  as parcelas de recebimento. */
-  impostosIniciais: CurvaLinha[];
+  impostosIniciais: ImpostoLinhaGravada[];
+  /** Decisão 318: os dias de vencimento (ISS no dia de Salvador, PIS/COFINS
+   *  e os feriados) para o cronograma nascer por tributo. Nulo: volta a ser
+   *  uma linha por parcela, sem tributo, como antes de 15/12/2026. */
+  calendarioFiscal: CalendarioFiscal | null;
+  /** A parte do imposto previsto que é int. taxes (internacional); 0 nos
+   *  outros. Vira as linhas "IR (int. taxes)" e "IOF". */
+  intTaxesPrevisto: number;
   /**
    * Fee e Always On (decisão 078): o faturamento de cada mês. Quando vem,
    * a previsão de recebimento é uma linha por mês com faturamento, no
@@ -514,6 +545,8 @@ export function AberturaForm({
   curvaInicial,
   recebimentoInicial,
   impostosIniciais,
+  calendarioFiscal,
+  intTaxesPrevisto,
   faturamentoPorMes: faturamentoPorMesDoServidor,
   trimestreSugerido,
   anoSugerido,
@@ -852,7 +885,61 @@ export function AberturaForm({
   const [datasImposto, setDatasImposto] = React.useState<
     Record<string, string>
   >({});
-  const impostosSugeridos: LinhaImpostoForm[] = sugerirImpostos(
+  // Decisão 318: o mês de faturamento de cada nota prevista. A 1ª vem da
+  // data prevista de faturamento do job e, no job mensal, cada nota é a do
+  // mês dela; as outras nascem sem mês, e o financeiro escolhe (Tiago,
+  // 15/12/2026). O que foi gravado volta como estava.
+  const mesesGravados = (): Record<number, string | null> => {
+    const out: Record<number, string | null> = {};
+    for (const l of impostosIniciais) {
+      if (l.nota && out[l.nota] === undefined) out[l.nota] = l.mes_faturamento;
+    }
+    return out;
+  };
+  const [mesesDasNotas, setMesesDasNotas] = React.useState<
+    Record<number, string | null>
+  >(mesesGravados);
+  const origemDaParcela = (l: LinhaPrevisaoForm, i: number) =>
+    l.mes ? mesCurto(l.mes) : `R${String(i + 1).padStart(2, "0")}`;
+  const mesDaNota = (nota: number): string | null => {
+    if (mesesDasNotas[nota] !== undefined) return mesesDasNotas[nota];
+    const parcela = recebimento[nota - 1];
+    if (parcela?.mes) return parcela.mes;
+    if (nota === 1 && job.data_prevista_faturamento) {
+      return `${job.data_prevista_faturamento.slice(0, 7)}-01`;
+    }
+    return null;
+  };
+  const porTributo = calendarioFiscal !== null;
+  const sugestaoPorTributo = calendarioFiscal
+    ? destrincharImpostos({
+        notas: recebimento.map((l, i) => ({
+          nota: i + 1,
+          origem: origemDaParcela(l, i),
+          valor: parseMoeda(l.valorTexto),
+          mes: mesDaNota(i + 1),
+        })),
+        impostoBR: Math.max(impostoPrevisto - intTaxesPrevisto, 0),
+        intTaxes: Math.min(Math.max(intTaxesPrevisto, 0), impostoPrevisto),
+        aliquotaBR: aliquotaImposto,
+        calendario: calendarioFiscal,
+      })
+    : [];
+  const regraPorChave = new Map(sugestaoPorTributo.map((l) => [l.chave, l]));
+  const chaveDaLinha = (l: LinhaImpostoForm) =>
+    l.nota && l.tributo ? `n${l.nota}-${l.tributo}${l.cota ? `-${l.cota}` : ""}` : null;
+  const impostosSugeridos: LinhaImpostoForm[] = calendarioFiscal
+    ? sugestaoPorTributo.map((l) => ({
+        id: l.chave,
+        data: datasImposto[l.chave] ?? l.data,
+        valorTexto: formatMoedaTexto(l.valor),
+        mes: null,
+        origem: l.origem,
+        tributo: l.tributo,
+        cota: l.cota,
+        nota: l.nota,
+      }))
+    : sugerirImpostos(
     recebimento.map((l, i) => ({
       valor: parseMoeda(l.valorTexto),
       origem: l.mes ? mesCurto(l.mes) : `R${String(i + 1).padStart(2, "0")}`,
@@ -870,12 +957,32 @@ export function AberturaForm({
   // recebimento.
   const impostosDoServidor = (): LinhaImpostoForm[] | null =>
     impostosIniciais.length > 0
-      ? paraForm(impostosIniciais).map((l) => ({ ...l, origem: null }))
+      ? impostosIniciais.map((l) => ({
+          id: l.id,
+          data: l.data,
+          valorTexto: formatMoedaTexto(l.valor),
+          mes: null,
+          origem:
+            l.nota && recebimento[l.nota - 1]
+              ? origemDaParcela(recebimento[l.nota - 1], l.nota - 1)
+              : null,
+          tributo: (l.tributo as TributoDaPrevisao | null) ?? null,
+          cota: l.cota,
+          nota: l.nota,
+        }))
       : null;
   const [impostosSoltos, setImpostosSoltos] = React.useState<
     LinhaImpostoForm[] | null
   >(impostosDoServidor);
-  const impostos = impostosSoltos ?? impostosSugeridos;
+  // A regra e a data que ela dá vêm sempre da sugestão do momento (pela
+  // chave nota-tributo-cota): o mês da nota pode ter mudado.
+  const impostos = (impostosSoltos ?? impostosSugeridos).map((l) => {
+    const chave = chaveDaLinha(l);
+    const s = chave ? regraPorChave.get(chave) : undefined;
+    return s
+      ? { ...l, regra: s.regra, motivo: s.motivo, dataDaRegra: s.data || null }
+      : l;
+  });
   const impostosSeguem = impostosSoltos === null;
   const linhasImp = impostos.map((l) => ({
     data: l.data,
@@ -885,6 +992,18 @@ export function AberturaForm({
   const impostosBate = curvaFecha(linhasImp, impostoPrevisto);
   const difImpostos = emCentavos(somaDosImpostos - impostoPrevisto);
   const impDatasOk = impostos.every((l) => l.data.length === 10);
+  // A nota sem mês de faturamento (decisão 318), com linha ainda sem data.
+  const notaSemMes = porTributo
+    ? (impostos.find(
+        (l) =>
+          l.nota &&
+          l.tributo &&
+          l.data.length !== 10 &&
+          l.tributo !== "IR_INT" &&
+          l.tributo !== "IOF" &&
+          !mesDaNota(l.nota),
+      )?.origem ?? null)
+    : null;
   const impValoresOk = linhasImp.every((l) => l.valor > 0 || (ehRevisao && l.valor === 0));
 
   // ---------- Linha zerada na revisão (30/10/2026) ----------
@@ -975,11 +1094,8 @@ export function AberturaForm({
           : paraForm(recebimentoInicial),
       );
       setDiaRecebimento(diaComumDoRecebimento(recebimentoInicial));
-      setImpostosSoltos(
-        impostosIniciais.length > 0
-          ? paraForm(impostosIniciais).map((l) => ({ ...l, origem: null }))
-          : null,
-      );
+      setImpostosSoltos(impostosDoServidor());
+      setMesesDasNotas(mesesGravados());
       setDatasImposto({});
       setRodadaDoDia((r) => r + 1);
       return;
@@ -1018,6 +1134,9 @@ export function AberturaForm({
           : acompanharTotal(atual, impostoPrevisto - antes.imposto),
       );
     }
+    // `impostosDoServidor` e `mesesGravados` leem `impostosIniciais`, que já
+    // está na `chaveDoServidor`; como funções, mudariam a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     chaveDoServidor,
     previaInterno,
@@ -1292,6 +1411,8 @@ export function AberturaForm({
                 ? "Cada data da curva precisa de um valor maior que zero."
                 : !semDesembolso && !curvaBate
                   ? "A curva precisa somar o custo previsto."
+                  : !semImposto && notaSemMes
+                    ? `Escolha o mês de faturamento da nota ${notaSemMes} nos impostos.`
                   : !semImposto && !impDatasOk
                     ? "Preencha a data de todos os recolhimentos de impostos."
                     : !semImposto && !impValoresOk
@@ -1442,6 +1563,33 @@ export function AberturaForm({
     mexerNosImpostos((atual) =>
       atual.map((l) => (l.id === id ? { ...l, ...patch } : l)),
     );
+  }
+
+  /** Decisão 318: o mês de faturamento de uma nota mudou. As datas da nota
+   *  voltam à regra do mês novo (também no cronograma ajustado à mão); os
+   *  valores ficam. */
+  function escolherMesDaNota(nota: number, mes: string) {
+    setMesesDasNotas((m) => ({ ...m, [nota]: mes }));
+    setDatasImposto((d) =>
+      Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith(`n${nota}-`))),
+    );
+    if (impostosSoltos !== null && calendarioFiscal) {
+      const v = vencimentosDaNota(mes.slice(0, 7), calendarioFiscal);
+      setImpostosSoltos(
+        impostos.map((l) => {
+          if (l.nota !== nota || !l.tributo) return l;
+          const data =
+            l.tributo === "ISS"
+              ? v.iss.data
+              : l.tributo === "PIS" || l.tributo === "COFINS"
+                ? v.pisCofins.data
+                : (l.tributo === "IRPJ" || l.tributo === "CSLL") && l.cota
+                  ? v.cotas[l.cota - 1].data
+                  : l.data;
+          return { ...l, data };
+        }),
+      );
+    }
   }
 
   function distribuirImpostos() {
@@ -1609,10 +1757,18 @@ export function AberturaForm({
           })),
       impostos: semImposto
         ? []
-        : linhasImp.map((l) => ({
-            data_prevista: l.data,
-            valor: l.valor,
-          })),
+        : linhasImp.map((l, i) => {
+            const linha = impostos[i];
+            return {
+              data_prevista: l.data,
+              valor: l.valor,
+              // Decisão 318: o tributo, a cota, a nota e o mês da nota.
+              tributo: linha.tributo ?? null,
+              cota: linha.cota ?? null,
+              nota: linha.nota ?? null,
+              mes_faturamento: linha.nota ? mesDaNota(linha.nota) : null,
+            };
+          }),
     };
   }
 
@@ -1819,6 +1975,7 @@ export function AberturaForm({
     setRegionalId(regionalDoJob());
     setMidiaSystem(job.midia_system);
     setImpostosSoltos(impostosDoServidor());
+    setMesesDasNotas(mesesGravados());
     setDatasImposto({});
     setCategoriaId(
       job.categoria_id && categorias.some((c) => c.id === job.categoria_id)
@@ -3591,8 +3748,12 @@ export function AberturaForm({
                           </p>
                           <span className="text-[11.5px] text-muted-foreground">
                             {impostosSeguem
-                              ? "Um por parcela de recebimento · informe a data de cada um"
-                              : "Cronograma ajustado à mão — não segue mais as parcelas de recebimento"}
+                              ? porTributo
+                                ? "Por imposto, em cada nota · vencimentos pelo cadastro fiscal"
+                                : "Um por parcela de recebimento · informe a data de cada um"
+                              : porTributo && impostos.some((l) => l.tributo)
+                                ? "Ajustado à mão — não segue mais as notas e os vencimentos"
+                                : "Cronograma ajustado à mão — não segue mais as parcelas de recebimento"}
                           </span>
                           {!semImposto && (
                             <span className="ml-auto inline-flex items-center gap-2">
@@ -3619,11 +3780,15 @@ export function AberturaForm({
                                 <button
                                   type="button"
                                   onClick={() => setImpostosSoltos(null)}
-                                  title="Refaz o cronograma a partir das parcelas de recebimento"
+                                  title={
+                                    porTributo
+                                      ? "Refaz os impostos de cada nota, com os vencimentos do cadastro fiscal"
+                                      : "Refaz o cronograma a partir das parcelas de recebimento"
+                                  }
                                   className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-muted-foreground transition-colors hover:border-[#d7d7d7] hover:text-foreground"
                                 >
                                   <RotateCcw className="h-3 w-3" />
-                                  Seguir as parcelas
+                                  {porTributo ? "Refazer pelas notas" : "Seguir as parcelas"}
                                 </button>
                               )}
                               {!travado && (
@@ -3664,6 +3829,48 @@ export function AberturaForm({
                     ) : (
                       <>
                         {impostos.map((linha, i) => {
+                          // Decisão 318: a faixa de cada nota, e as cotas do IRPJ e da
+                          // CSLL juntas na linha da 1ª.
+                          if (linhaDentroDaCota(linha)) return null;
+                          const faixa = (
+                            <FaixaDaNota
+                              linhas={impostos}
+                              i={i}
+                              travado={travado}
+                              mes={linha.nota ? mesDaNota(linha.nota) : null}
+                              valorDaNota={
+                                linha.nota && recebimento[linha.nota - 1]
+                                  ? parseMoeda(recebimento[linha.nota - 1].valorTexto)
+                                  : null
+                              }
+                              hojeIso={hojeIso}
+                              onMes={(mes) => linha.nota && escolherMesDaNota(linha.nota, mes)}
+                            />
+                          );
+                          if (linha.tributo && linha.cota) {
+                            return (
+                              <React.Fragment key={linha.id}>
+                                {faixa}
+                                <LinhaDasCotas
+                                  linhas={impostos}
+                                  i={i}
+                                  travado={travado}
+                                  impostoPrevisto={impostoPrevisto}
+                                  onValores={(valores) =>
+                                    mexerNosImpostos((atual) =>
+                                      atual.map((x) => (valores[x.id] ? { ...x, valorTexto: valores[x.id] } : x)),
+                                    )
+                                  }
+                                  onData={(id, data) => atualizarImposto(id, { data })}
+                                  onRemover={(ids) =>
+                                    mexerNosImpostos((atual) =>
+                                      atual.length > ids.length ? atual.filter((x) => !ids.includes(x.id)) : atual,
+                                    )
+                                  }
+                                />
+                              </React.Fragment>
+                            );
+                          }
                           const valor = parseMoeda(linha.valorTexto);
                           const pct =
                             impostoPrevisto > 0
@@ -3671,14 +3878,15 @@ export function AberturaForm({
                               : 0;
 
                           return (
-                            <tr
-                              key={linha.id}
-                              className="border-b border-b-[#f4f2f2]"
-                            >
+                            <React.Fragment key={linha.id}>
+                            {faixa}
+                            <tr className="border-b border-b-[#f4f2f2]">
                               <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
-                                {`I${String(i + 1).padStart(2, "0")}`}
+                                {numeroDaLinhaDeImposto(impostos, i)}
                               </td>
                               <td className="px-4 py-2.5">
+                                <div className="flex items-start gap-3">
+                                <RotuloDoTributo linha={linha} />
                                 <div className="w-[190px]">
                                   {travado ? (
                                     <LinhaTravada texto={formatDataBr(linha.data)} />
@@ -3687,7 +3895,7 @@ export function AberturaForm({
                                        origem das datas: a key remonta o
                                        seletor, que não é controlado. */
                                     <DatePicker
-                                      key={`${linha.id}-${impostosSeguem ? "segue" : "solto"}`}
+                                      key={`${linha.id}-${impostosSeguem ? "segue" : "solto"}-${linha.data}`}
                                       name={`imposto-data-${linha.id}`}
                                       defaultValue={linha.data}
                                       className="h-9 text-[13px]"
@@ -3700,11 +3908,13 @@ export function AberturaForm({
                                       }
                                     />
                                   )}
-                                  {linha.origem && (
+                                  {linha.origem && !linha.tributo && (
                                     <span className="mt-1 block text-[10.5px] font-medium text-muted-foreground">
                                       {`Referente à parcela ${linha.origem}`}
                                     </span>
                                   )}
+                                  <RegraDoTributo linha={linha} />
+                                </div>
                                 </div>
                               </td>
                               <td className="px-4 py-2.5">
@@ -3762,6 +3972,7 @@ export function AberturaForm({
                                 )}
                               </td>
                             </tr>
+                            </React.Fragment>
                           );
                         })}
                         <tr className="bg-muted/40">
@@ -3853,9 +4064,9 @@ export function AberturaForm({
                   faturamento do orçamento e a soma tem que fechar com o
                   faturamento previsto; as datas de custo seguem as janelas de
                   pagamento (dias 08 e 20, ou o dia útil seguinte) e fecham com
-                  o custo previsto; o recolhimento de impostos nasce de cada
-                  parcela de recebimento e fecha com os impostos da versão
-                  aprovada, com a data escolhida à mão. Nada disso trava o
+                  o custo previsto; {porTributo
+                    ? "o recolhimento de impostos nasce de cada nota, destrinchado em ISS, PIS, COFINS, IRPJ e CSLL (em 3 cotas) pela composição dos 19,53%, com o vencimento de cada um pelo mês de faturamento, e fecha com os impostos da versão aprovada. É só previsão: o título do faturamento a substitui."
+                    : "o recolhimento de impostos nasce de cada parcela de recebimento e fecha com os impostos da versão aprovada, com a data escolhida à mão."} Nada disso trava o
                   realizado — a nota emitida abate a previsão de recebimento,
                   e cada PP emitida abate a de custos. A de impostos ainda não
                   é abatida por nada: isso chega com o módulo fiscal. Datas de
