@@ -10068,3 +10068,8 @@ os citam na descrição. Os cadastros, as recorrências e os 11 títulos em aber
 tela; os 3 já baixados foram pela migration
 `20261215900003_cepedi_e_sabesp_nos_titulos_baixados.sql` (só preenche `fornecedor_id`
 vazio, com o histórico de cada título).
+
+**15/12/2026 (pedido do Gustavo):** EDP SP como fornecedor na REC-00128. O cadastro, a
+recorrência e os 2 títulos em aberto foram pela tela; o já baixado (AV-00133) foi pela
+migration `20261215900004_edp_no_titulo_baixado.sql` (só preenche `fornecedor_id` vazio,
+com o histórico do título).
