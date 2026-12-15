@@ -10133,8 +10133,9 @@ jan/2023, por fatura ou todos juntos, com Tipo e Subtipo do plano de contas edit
 em lote. A planilha entra por Financeiro › Cadastros › Histórico dos cartões. **Fica fora da DRE,
 do fluxo de caixa e da conciliação**: o pagamento dessas faturas já está em
 `historico_movimentos`, e somar os itens duplicaria a despesa. Tabelas `historico_cartoes_*`,
-leitura e conferência em `lib/historico-cartoes`. Falta carregar a planilha real na produção; ela
-tem nomes de pessoas e só entra pela tela.
+leitura e conferência em `lib/historico-cartoes`. A planilha real entrou na produção em
+15/12/2026 (9.989 lançamentos, R$ 9.433.171,28); ela tem nomes de pessoas e só entra pela tela.
+A data da compra também se corrige no lançamento, com o filtro "Sem data" (`historico_cartoes_datas`).
 
 ⚠️ **O banco do Previsto x Realizado (2026-12-15), decisão 317, entrega 1 de 3.** Três tabelas
 novas (`orcamento_financeiro_versoes`, `_valores`, `_justificativas`), que só administrador e

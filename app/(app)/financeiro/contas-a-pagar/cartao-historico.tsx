@@ -42,6 +42,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Dica } from "@/components/ui/dica";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -76,6 +77,7 @@ import type { CargaDoHistorico } from "@/lib/historico-cartoes/buscar";
 import {
   chaveDoCartao,
   faltaClassificar,
+  limitesDaData,
   somarLancamentos,
   type CartaoDoHistorico,
   type LancamentoDoHistorico,
@@ -206,12 +208,32 @@ export type Classificar = (
   subtipo: SubtipoDoHistorico | null,
 ) => Promise<string | null>;
 
+/** O que muda num lançamento: só o que veio preenchido. */
+export interface MudancaNoLancamento {
+  /** `tipo: null` devolve a conta para "Verificar". */
+  conta?: { tipo: TipoDoHistorico | null; subtipo: SubtipoDoHistorico | null };
+  /** `null` volta à data da planilha. */
+  data?: string | null;
+}
+
+/** O que falta no lançamento. A data não depende da conta: os dois podem faltar. */
+type Pendencia = "tipo" | "subtipo" | "data";
+const PENDENCIAS: Array<[Pendencia, string]> = [
+  ["tipo", "Sem tipo"],
+  ["subtipo", "Sem subtipo"],
+  ["data", "Sem data"],
+];
+function temPendencia(l: LancamentoDoHistorico, p: Pendencia): boolean {
+  return p === "data" ? l.data === null : faltaClassificar(l) === p;
+}
+
 export function CartaoHistorico({
   cartoes,
   lancamentos,
   carga,
   plano,
   onClassificar,
+  onSalvarLancamento,
   onVoltar,
 }: {
   /** Nunca vazia: sem carga, quem responde é a `CartaoHistoricoTela`. */
@@ -221,6 +243,8 @@ export function CartaoHistorico({
   plano: TipoDoHistorico[];
   /** `null` devolve o campo para "Verificar". Devolve a mensagem quando falha. */
   onClassificar: Classificar;
+  /** Salva um lançamento; `null` quando deu certo, a mensagem de erro quando não. */
+  onSalvarLancamento: (codigo: string, mudanca: MudancaNoLancamento) => Promise<string | null>;
   onVoltar: () => void;
 }) {
   const [marcados, setMarcados] = React.useState<ReadonlySet<string>>(new Set());
@@ -238,7 +262,7 @@ export function CartaoHistorico({
   const [cartaoDosTodos, setCartaoDosTodos] = React.useState<string>("todos");
   const [competencia, setCompetencia] = React.useState(() => ultimaFatura(lancamentos, cartoes[0].chave));
   const [busca, setBusca] = React.useState("");
-  const [verificar, setVerificar] = React.useState<null | "tipo" | "subtipo">(null);
+  const [verificar, setVerificar] = React.useState<null | Pendencia>(null);
   const [mostrar, setMostrar] = React.useState(PAGINA);
 
   const porId = React.useMemo(() => new Map(cartoes.map((c) => [c.chave, c])), [cartoes]);
@@ -282,10 +306,10 @@ export function CartaoHistorico({
   // O que falta classificar, do que está à vista. O lançamento entra na
   // fatura e nos totais do mesmo jeito.
   const pendencias = React.useMemo(() => {
-    const p = { tipo: { n: 0, v: 0 }, subtipo: { n: 0, v: 0 } };
+    const p = { tipo: { n: 0, v: 0 }, subtipo: { n: 0, v: 0 }, data: { n: 0, v: 0 } };
     for (const l of doPeriodo) {
-      const k = faltaClassificar(l);
-      if (k) {
+      for (const [k] of PENDENCIAS) {
+        if (!temPendencia(l, k)) continue;
         p[k].n += 1;
         p[k].v += l.valor;
       }
@@ -293,7 +317,7 @@ export function CartaoHistorico({
     return p;
   }, [doPeriodo]);
   const base = React.useMemo(
-    () => (verificar ? doPeriodo.filter((l) => faltaClassificar(l) === verificar) : doPeriodo),
+    () => (verificar ? doPeriodo.filter((l) => temPendencia(l, verificar)) : doPeriodo),
     [doPeriodo, verificar],
   );
 
@@ -457,7 +481,7 @@ export function CartaoHistorico({
                   &ldquo;{carga.arquivo}&rdquo;, carregadas em {formatDiaBr(carga.carregadaEm)}
                   {carga.quem && ` por ${carga.quem}`}.
                 </span>
-                <span className="block">Clique no lançamento para mudar o tipo e o subtipo.</span>
+                <span className="block">Clique no lançamento para mudar o tipo, o subtipo e a data da compra.</span>
                 <span className="block">Não entra na DRE, no fluxo de caixa nem na conciliação.</span>
               </span>
             }
@@ -485,10 +509,10 @@ export function CartaoHistorico({
         </div>
       )}
 
-      {(pendencias.tipo.n > 0 || pendencias.subtipo.n > 0 || verificar) && (
+      {(verificar || PENDENCIAS.some(([k]) => pendencias[k].n > 0)) && (
         <div className="flex w-fit flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">A verificar:</span>
-          {(["tipo", "subtipo"] as const).map((k) => (
+          {PENDENCIAS.filter(([k]) => k !== "data" || pendencias.data.n > 0 || verificar === "data").map(([k, rotulo]) => (
             <button
               key={k}
               type="button"
@@ -501,7 +525,7 @@ export function CartaoHistorico({
                   : "border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-400",
               )}
             >
-              {k === "tipo" ? "Sem tipo" : "Sem subtipo"}
+              {rotulo}
               <span className="font-mono font-normal">
                 {pendencias[k].n.toLocaleString("pt-BR")} · {formatCurrency(pendencias[k].v)}
               </span>
@@ -598,7 +622,17 @@ export function CartaoHistorico({
                       className="h-4 w-4 cursor-pointer align-middle accent-california-red"
                     />
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{l.data ? formatDiaBr(l.data) : "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
+                    {l.dataNaTela ? (
+                      <Dica conteudo={`Corrigida na tela. Na planilha: ${l.dataDaPlanilha ? formatDiaBr(l.dataDaPlanilha) : "sem data válida"}.`}>
+                        <span className="underline decoration-dotted underline-offset-2">{l.data ? formatDiaBr(l.data) : "—"}</span>
+                      </Dica>
+                    ) : l.data ? (
+                      formatDiaBr(l.data)
+                    ) : (
+                      <SeloVerificar />
+                    )}
+                  </td>
                   {modo === "todos" && (
                     <td className="px-3 py-2 text-xs">
                       <CelulaDoCartao c={porId.get(chaveDoCartao(l))} />
@@ -761,11 +795,11 @@ export function CartaoHistorico({
         cartoes={porId}
         plano={plano}
         onFechar={() => setAbertoId(null)}
-        onSalvar={async (id, tipo, subtipo) => {
-          const erro = await onClassificar([id], tipo, subtipo);
+        onSalvar={async (id, mudanca) => {
+          const erro = await onSalvarLancamento(id, mudanca);
           if (erro) return erro;
           setAbertoId(null);
-          setToast(tipo ? `Classificado em ${tipo.nome}${subtipo ? ` › ${subtipo.nome}` : ""}.` : "Lançamento voltou para Verificar.");
+          setToast(resumoDaMudanca(mudanca));
           return null;
         }}
       />
@@ -966,6 +1000,19 @@ function ClassificarEmLoteDialog({
   );
 }
 
+function resumoDaMudanca({ conta, data }: MudancaNoLancamento): string {
+  const partes: string[] = [];
+  if (conta) {
+    partes.push(
+      conta.tipo
+        ? `Classificado em ${conta.tipo.nome}${conta.subtipo ? ` › ${conta.subtipo.nome}` : ""}.`
+        : "Conta voltou para Verificar.",
+    );
+  }
+  if (data !== undefined) partes.push(data ? `Data da compra: ${formatDiaBr(data)}.` : "Data voltou à da planilha.");
+  return partes.join(" ");
+}
+
 function LancamentoDialog({
   lancamento: l,
   cartoes,
@@ -977,10 +1024,11 @@ function LancamentoDialog({
   cartoes: Map<string, CartaoDoHistorico>;
   plano: TipoDoHistorico[];
   onFechar: () => void;
-  onSalvar: (id: string, tipo: TipoDoHistorico | null, subtipo: SubtipoDoHistorico | null) => Promise<string | null>;
+  onSalvar: (id: string, mudanca: MudancaNoLancamento) => Promise<string | null>;
 }) {
   const [sigla, setSigla] = React.useState(VERIFICAR);
   const [subtipo, setSubtipo] = React.useState(VERIFICAR);
+  const [data, setData] = React.useState("");
   const [salvando, setSalvando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
   const id = l?.codigo ?? null;
@@ -988,15 +1036,20 @@ function LancamentoDialog({
     if (!l) return;
     setSigla(l.tipoCodigo ?? VERIFICAR);
     setSubtipo(l.subtipoCodigo ?? VERIFICAR);
+    setData(l.data ?? "");
     setErro(null);
     // Só ao abrir outro lançamento: o que a pessoa escolheu não se perde.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const tipo = plano.find((t) => t.codigo === sigla) ?? null;
-  const mudou =
+  const mudouConta =
     !!l && (sigla !== (l.tipoCodigo ?? VERIFICAR) || subtipo !== (l.subtipoCodigo ?? VERIFICAR));
+  const mudouData = !!l && data !== (l.data ?? "");
+  const mudou = mudouConta || mudouData;
+  // Só a data: a sugestão de conta continua esperando confirmação.
   const confirma = !!l?.sugerido && !mudou;
+  const limites = l ? limitesDaData(l.vencimento) : null;
 
   return (
     <Dialog open={l !== null} onOpenChange={(o) => !o && !salvando && onFechar()}>
@@ -1015,6 +1068,44 @@ function LancamentoDialog({
             </DialogHeader>
 
             <CamposDaConta plano={plano} sigla={sigla} subtipo={subtipo} onSigla={setSigla} onSubtipo={setSubtipo} />
+
+            <div className="space-y-1.5">
+              <Label htmlFor="data_da_compra">Data da compra</Label>
+              <div className="flex items-center gap-3">
+                <DatePicker
+                  id="data_da_compra"
+                  name="data_da_compra"
+                  value={data}
+                  placeholder="Sem data"
+                  className="w-[248px]"
+                  mesInicial={`${l.fechamento}-01`}
+                  comSeletorAnoMes
+                  fromYear={2015}
+                  toYear={Number(l.vencimento.slice(0, 4))}
+                  dateDisabled={(dia) => {
+                    const iso = `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, "0")}-${String(dia.getDate()).padStart(2, "0")}`;
+                    return limites !== null && (iso < limites.de || iso > limites.ate);
+                  }}
+                  onDateChange={(dia) =>
+                    // Limpar é voltar ao que a planilha diz: a tela não apaga uma data que existe.
+                    setData(
+                      dia
+                        ? `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, "0")}-${String(dia.getDate()).padStart(2, "0")}`
+                        : l.dataDaPlanilha ?? "",
+                    )
+                  }
+                />
+                {(l.dataNaTela || mudouData) && data !== (l.dataDaPlanilha ?? "") && (
+                  <button
+                    type="button"
+                    onClick={() => setData(l.dataDaPlanilha ?? "")}
+                    className="text-xs font-semibold text-california-red hover:underline"
+                  >
+                    {l.dataDaPlanilha ? `Voltar para ${formatDiaBr(l.dataDaPlanilha)}, da planilha` : "Tirar a data"}
+                  </button>
+                )}
+              </div>
+            </div>
 
             <dl className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-2 rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs">
               <Linha rotulo="Cartão">{nomeDoCartao(cartoes.get(chaveDoCartao(l)))}</Linha>
@@ -1042,7 +1133,12 @@ function LancamentoDialog({
                 disabled={salvando || !(mudou || confirma)}
                 onClick={async () => {
                   setSalvando(true);
-                  setErro(await onSalvar(l.codigo, tipo, tipo?.escolhas.find((s) => s.codigo === subtipo) ?? null));
+                  const mudanca: MudancaNoLancamento = {};
+                  if (mudouConta || confirma) {
+                    mudanca.conta = { tipo, subtipo: tipo?.escolhas.find((s) => s.codigo === subtipo) ?? null };
+                  }
+                  if (mudouData) mudanca.data = data === (l.dataDaPlanilha ?? "") ? null : data;
+                  setErro(await onSalvar(l.codigo, mudanca));
                   setSalvando(false);
                 }}
                 className="inline-flex items-center rounded-lg bg-california-red px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-45"

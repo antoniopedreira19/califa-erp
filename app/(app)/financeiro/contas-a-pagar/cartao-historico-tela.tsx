@@ -12,8 +12,8 @@ import { ChevronLeft, Loader2 } from "lucide-react";
 import { buscarHistoricoDosCartoes, type HistoricoDosCartoes } from "@/lib/historico-cartoes/buscar";
 import { planoDoHistorico } from "@/lib/historico-cartoes/lancamento";
 import type { PlanoContaSubtipo, PlanoContaTipo } from "@/lib/types";
-import { classificarLancamentosDosCartoes } from "../cadastros/historico-cartoes/actions";
-import { CartaoHistorico, type Classificar } from "./cartao-historico";
+import { classificarLancamentosDosCartoes, salvarLancamentoDosCartoes } from "../cadastros/historico-cartoes/actions";
+import { CartaoHistorico, type Classificar, type MudancaNoLancamento } from "./cartao-historico";
 
 type Estado =
   | { fase: "buscando" }
@@ -69,6 +69,42 @@ export function CartaoHistoricoTela({
     return null;
   };
 
+  async function salvarLancamento(codigo: string, { conta, data }: MudancaNoLancamento): Promise<string | null> {
+    try {
+      const r = await salvarLancamentoDosCartoes({
+        codigo,
+        conta: conta && { tipoId: conta.tipo?.id ?? null, subtipoId: conta.subtipo?.id ?? null },
+        data,
+      });
+      if (!r.ok) return r.message;
+    } catch (erro) {
+      console.error("[historico-cartoes.salvar]", erro);
+      return "Não foi possível salvar o lançamento. Confira a conexão e tente de novo.";
+    }
+    setEstado((e) =>
+      e.fase !== "pronto"
+        ? e
+        : {
+            ...e,
+            lancamentos: e.lancamentos.map((l) =>
+              l.codigo !== codigo
+                ? l
+                : {
+                    ...l,
+                    ...(conta && {
+                      tipoCodigo: conta.tipo?.codigo ?? null,
+                      subtipoCodigo: conta.subtipo?.codigo ?? null,
+                      sugerido: false,
+                      naTela: true,
+                    }),
+                    ...(data !== undefined && { data: data ?? l.dataDaPlanilha, dataNaTela: data !== null }),
+                  },
+            ),
+          },
+    );
+    return null;
+  }
+
   if (estado.fase === "pronto" && estado.carga && estado.lancamentos.length > 0) {
     return (
       <CartaoHistorico
@@ -77,6 +113,7 @@ export function CartaoHistoricoTela({
         carga={estado.carga}
         plano={plano}
         onClassificar={classificar}
+        onSalvarLancamento={salvarLancamento}
         onVoltar={onVoltar}
       />
     );

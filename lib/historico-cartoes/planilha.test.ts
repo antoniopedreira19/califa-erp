@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contaEmTexto, lerLinhaDaLista, planoDoHistorico, somarLancamentos, type LancamentoDoHistorico } from "./lancamento";
+import { contaEmTexto, lerLinhaDaLista, limitesDaData, planoDoHistorico, somarLancamentos, type LancamentoDoHistorico } from "./lancamento";
 import { compararComAtiva, lerPlanilhaDosCartoes, type Celula } from "./planilha";
 
 const tipo = (id: string, codigo: string, nome: string, natureza: "entrada" | "saida" = "saida") => ({
@@ -137,7 +137,7 @@ test("outra planilha e coluna que falta dão mensagens diferentes", () => {
 const naAtiva = (t: Partial<LancamentoDoHistorico> = {}): LancamentoDoHistorico => ({
   ...lerLinhaDaLista([
     "CC000001", "1001", "TITULAR 001 EXEMPLO", "2022-12-01", "2023-01-01", "2022-12-10", "GOL LINHAS AEREAS", null, null, null,
-    10.1, "a_vista", "DC", "passagem", "08", "007", false, false, "Base", 2, null, null,
+    10.1, "a_vista", "DC", "passagem", "08", "007", false, false, "Base", 2, null, null, "2022-12-10", false,
   ]),
   ...t,
 });
@@ -166,4 +166,15 @@ test("planilha em branco não diverge do que foi classificado na tela", () => {
   const l = ler(linha({ TIPO: null, SUBTIPO: null }), linha({ ID_LANCAMENTO: "CC000002", SUBTIPO: null }));
   const m = compararComAtiva(l.linhas, [naAtiva({ naTela: true }), naAtiva({ codigo: "CC000002", naTela: true })], PLANO);
   assert.deepEqual([m.naTela, m.conflitos.length, m.iguais], [2, 0, 2]);
+});
+
+test("a data corrigida na tela não conta como mudança da planilha", () => {
+  const l = ler(linha());
+  const m = compararComAtiva(l.linhas, [naAtiva({ data: "2022-12-05", dataNaTela: true })], PLANO);
+  assert.deepEqual([m.alterados, m.iguais], [0, 1]);
+});
+
+test("a data da compra vai até o último dia do mês do vencimento", () => {
+  assert.equal(limitesDaData("2024-02").ate, "2024-02-29");
+  assert.equal(limitesDaData("2023-12").ate, "2023-12-31");
 });

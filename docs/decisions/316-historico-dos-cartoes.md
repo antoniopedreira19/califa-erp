@@ -1,7 +1,8 @@
 # 316 — O histórico dos cartões de crédito
 
 **Data:** 2026-12-15
-**Status:** aceita e implementada em 15/12/2026. A planilha real ainda não foi carregada.
+**Status:** aceita e implementada em 15/12/2026; a data da compra editável entrou no mesmo dia. A
+planilha real foi carregada em 15/12/2026, e os totais bateram.
 **Quem decidiu:** Gustavo, pelo protótipo "Histórico do cartão"
 (https://claude.ai/artifact/8i7yPLGnM1c379oqMjFCPE, versão 6), aprovado em 15/12/2026. O OK do Tiago, dono do módulo, foi confirmado pelo Gustavo em
 15/12/2026.
@@ -9,7 +10,8 @@
 [165](165-filtro-por-coluna-nas-listas.md) (o filtro por coluna),
 [211](211-importacao-do-historico-da-planilha-financeira.md) (o histórico da planilha financeira, de
 onde vem o modelo da carga).
-**Migration:** `20261215970001_historico_dos_cartoes.sql`.
+**Migrations:** `20261215970001_historico_dos_cartoes.sql` e
+`20261215970002_historico_dos_cartoes_data_da_compra.sql`.
 
 ## O que é
 
@@ -33,8 +35,12 @@ lançamentos, R$ 9.433.171,28, nas faturas que vencem de janeiro de 2023 a dezem
    "Observação" e não define a conta.
 5. **Falta de classificação não barra nada.** O lançamento entra como "Verificar" e conta nos
    totais. O tipo que saiu de regra automática aparece como "sugerido" até alguém confirmar.
-6. **Classifica-se na tela**, um lançamento ou vários de uma vez. Valor, data e textos não mudam.
-7. **A tela prevalece sobre a planilha.** Numa carga nova, o que foi classificado na tela fica, e
+6. **Classifica-se na tela**, um lançamento ou vários de uma vez. Valor, fatura e textos não mudam.
+   A **data da compra** se corrige num lançamento por vez (protótipo
+   https://claude.ai/artifact/UitdZdbHJRJr2vQWRFnpQM, aprovado pelo Gustavo em 15/12/2026, com o
+   Tiago ciente; até ali a data também não mudava). Vai até o fim do mês em que a fatura vence, e
+   corrigir só a data não confirma a sugestão de tipo.
+7. **A tela prevalece sobre a planilha.** Numa carga nova, a conta e a data mudadas na tela ficam, e
    a conferência mostra onde as duas divergem. Planilha em branco não é divergência.
 8. **O `ID_LANCAMENTO` reconhece o lançamento** de uma carga para outra. Não pode ser reaproveitado:
    a classificação iria para o lançamento errado. A conferência avisa quando o estabelecimento ou o
@@ -73,7 +79,8 @@ decisão 211. Conferido contra os pagamentos de cartão do histórico, por ano:
   Pagar não ficou mais pesada. A tabela desenha 100 por vez.
 - `historico_cartoes_lista` devolve arrays, e a ordem das colunas é contrato com `LinhaDaLista`:
   coluna nova, só no fim.
-- As classificações moram em tabela própria, fora da carga.
+- As classificações e as datas corrigidas moram em tabelas próprias, fora da carga. São duas
+  porque a linha em `historico_cartoes_classificacoes` quer dizer "a conta foi definida na tela".
 
 ## Conferido em 15/12/2026
 

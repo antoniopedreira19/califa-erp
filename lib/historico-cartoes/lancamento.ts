@@ -18,8 +18,12 @@ export interface LancamentoDoHistorico {
   fechamento: string;
   /** `AAAA-MM`: é o mês que identifica a fatura no histórico. */
   vencimento: string;
-  /** `null` quando a data da planilha não era válida. */
+  /** A data que vale: a corrigida na tela; senão, a da planilha. `null` = sem data. */
   data: string | null;
+  /** `null` quando a data da planilha não era válida. */
+  dataDaPlanilha: string | null;
+  /** A data foi corrigida na tela, e prevalece sobre a planilha. */
+  dataNaTela: boolean;
   estabelecimento: string;
   original: string;
   parcelaAtual: number | null;
@@ -68,6 +72,8 @@ export type LinhaDaLista = [
   linha: number,
   bloco: string | null,
   alerta: string | null,
+  dataDaPlanilha: string | null,
+  dataNaTela: boolean,
 ];
 
 export function lerLinhaDaLista(l: LinhaDaLista): LancamentoDoHistorico {
@@ -78,6 +84,8 @@ export function lerLinhaDaLista(l: LinhaDaLista): LancamentoDoHistorico {
     fechamento: l[3].slice(0, 7),
     vencimento: l[4].slice(0, 7),
     data: l[5],
+    dataDaPlanilha: l[22],
+    dataNaTela: l[23],
     estabelecimento: l[6],
     // O banco só manda o texto original quando ele difere do estabelecimento.
     original: l[7] ?? l[6],
@@ -239,6 +247,14 @@ export function faltaClassificar(
 ): "tipo" | "subtipo" | null {
   if (!l.tipoCodigo) return "tipo";
   return l.subtipoCodigo ? null : "subtipo";
+}
+
+/** O intervalo que a data da compra aceita: até o fim do mês em que a fatura
+ *  vence. Depois disso a compra não poderia estar nela. */
+export function limitesDaData(vencimento: string): { de: string; ate: string } {
+  const [ano, mes] = vencimento.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  return { de: "2015-01-01", ate: `${vencimento}-${String(ultimo).padStart(2, "0")}` };
 }
 
 /** Os quatro números da tela. A conta é em centavos: 10 mil somas em ponto

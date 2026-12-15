@@ -360,7 +360,7 @@ export function CargaDosCartoes({ cargas, plano }: { cargas: CargaNaLista[]; pla
         open={desfazer !== null}
         onOpenChange={(aberto) => !aberto && !desfazendo && setDesfazer(null)}
         title={`Desfazer a carga “${desfazer?.arquivo ?? ""}”?`}
-        description={`Os ${numero(desfazer?.linhas ?? 0)} lançamentos saem do histórico dos cartões, que fica vazio até a próxima carga. O que foi classificado na tela fica guardado e volta com ela.`}
+        description={`Os ${numero(desfazer?.linhas ?? 0)} lançamentos saem do histórico dos cartões, que fica vazio até a próxima carga. O que foi alterado na tela fica guardado e volta com ela.`}
         confirmLabel="Desfazer"
         variant="destructive"
         pending={desfazendo}

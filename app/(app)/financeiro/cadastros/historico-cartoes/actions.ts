@@ -136,3 +136,35 @@ export async function classificarLancamentosDosCartoes(
   }
   return { ok: true };
 }
+
+const ESQUEMA_DO_LANCAMENTO = z
+  .object({
+    codigo: z.string().min(1).max(40),
+    conta: z.object({ tipoId: UUID.nullable(), subtipoId: UUID.nullable() }).optional(),
+    /** `null` tira a correção e volta à data da planilha. */
+    data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  })
+  .refine((l) => l.conta !== undefined || l.data !== undefined);
+
+/** A conta e a data da compra de UM lançamento: só o que veio preenchido muda,
+ *  e as duas gravam juntas ou nenhuma grava. */
+export async function salvarLancamentoDosCartoes(entrada: z.infer<typeof ESQUEMA_DO_LANCAMENTO>): Promise<Resultado> {
+  const g = await gate();
+  if (!g.ok) return g;
+  const lido = ESQUEMA_DO_LANCAMENTO.safeParse(entrada);
+  if (!lido.success) return { ok: false, message: "A conta ou a data escolhida não é válida." };
+  const { codigo, conta, data } = lido.data;
+  const { error } = await g.supabase.rpc("historico_cartoes_salvar", {
+    p_tenant_id: g.tenantId,
+    p_codigo: codigo,
+    p_mudanca: {
+      ...(conta && { conta: { tipo_id: conta.tipoId, subtipo_id: conta.subtipoId } }),
+      ...(data !== undefined && { data }),
+    },
+  });
+  if (error) {
+    console.error("[historico-cartoes.salvar]", error.message);
+    return { ok: false, message: mensagemDoBanco(error, "Não foi possível salvar o lançamento. Tente de novo.") };
+  }
+  return { ok: true };
+}

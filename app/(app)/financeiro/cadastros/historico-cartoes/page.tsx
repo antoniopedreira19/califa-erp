@@ -44,7 +44,7 @@ export default async function HistoricoDosCartoesPage() {
         <PageHeader
           eyebrow="FINANCEIRO"
           title="Histórico dos cartões"
-          description="As cargas da planilha dos cartões de crédito. Cada carga substitui a anterior, e o que foi classificado na tela é mantido."
+          description="As cargas da planilha dos cartões de crédito. Cada carga substitui a anterior, e o que foi alterado na tela é mantido."
           icon={History}
         />
       </div>

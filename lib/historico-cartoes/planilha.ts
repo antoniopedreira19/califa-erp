@@ -372,7 +372,7 @@ export function compararComAtiva(
       mesmaCompra &&
       a.vencimento === n.fatura_vencimento.slice(0, 7) &&
       a.fechamento === n.fatura_fechamento.slice(0, 7) &&
-      a.data === n.data_compra &&
+      a.dataDaPlanilha === n.data_compra &&
       a.cartaoFinal === n.cartao_final &&
       a.titular === n.titular &&
       a.centro === n.centro_custo &&
