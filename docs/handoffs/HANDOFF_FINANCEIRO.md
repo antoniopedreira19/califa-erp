@@ -10120,3 +10120,9 @@ A fatura entra com o cartão embutido (`!inner`) na lista, no Resumo e na Home: 
 cartão que a RLS não mostra fica fora dos três. Há uma assim na produção, a FC-00004, sobra
 de teste: o cartão é da California e a empresa dele, do Sandbox. O aviso "Faturas de cartão
 aguardando pagamento" da Home ainda a conta.
+
+⚠️ **Projetos proprietários no plano novo (2026-12-15), decisão 304.** Entraram 01.008
+(faturamento) e 04.003 (custo) em `plano_novo_subtipos`, e a coluna `subgrupo` ("Faturamento
+de jobs", "Custo de jobs"), que nenhuma tela mostra ainda. É só a referência: não há marca de
+projeto proprietário no projeto, no job nem na nota, e as duas linhas não recebem valor. No
+histórico, a marca é `historico_jobs.regional_planilha` (COPA ou CMH).

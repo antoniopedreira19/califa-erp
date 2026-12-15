@@ -3923,6 +3923,8 @@ export interface PlanoNovoSubtipo {
   nome: string;
   /** A linha da DRE gerencial em que o subtipo soma: a do tipo. */
   linha_dre: LinhaDreDoPlanoNovo;
+  /** A abertura dentro do tipo ("Faturamento de jobs"); nula quando o subtipo fica direto no tipo. */
+  subgrupo: string | null;
   /** Observação curta do cadastro. */
   nota: string | null;
   /** O código na versão de 08/12/2026 do plano novo; só para a validação. */
