@@ -436,9 +436,9 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
         {fluxoTermoDuasPaginas ? (
           <>
             <CardAnexo
-              titulo="Termo de quitação · página 1"
+              titulo="Termo de Quitação"
               icone={<FileText className="h-4 w-4 text-california-red" />}
-              descricao="Primeira página do termo de quitação assinado pelas duas partes."
+              descricao="TQRCT assinado pelas duas partes."
               anexo={rescisao.distrato}
               podeEditar={podeAnexar}
               onUpload={async (file) => {
@@ -462,9 +462,9 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
             />
 
             <CardAnexo
-              titulo="Termo de quitação · página 2"
+              titulo="Termo de Rescisão"
               icone={<FileText className="h-4 w-4 text-california-red" />}
-              descricao="Segunda página do termo de quitação assinado pelas duas partes."
+              descricao="TRCT assinado pelas duas partes."
               anexo={rescisao.distrato_pagina2}
               podeEditar={podeAnexar}
               onUpload={async (file) => {

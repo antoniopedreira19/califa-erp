@@ -51,6 +51,7 @@ export default async function RescisoesPage() {
       enviada_em,
       paga_em,
       termo_quitacao_path,
+      termo_quitacao_pagina2_path,
       avos_decimo,
       colaborador:colaboradores!colaborador_id(
         id, nome, cpf, tipo_contratacao, data_admissao
@@ -83,6 +84,7 @@ export default async function RescisoesPage() {
     enviada_em: string | null;
     paga_em: string | null;
     termo_quitacao_path: string | null;
+    termo_quitacao_pagina2_path: string | null;
     avos_decimo: number | null;
     colaborador: {
       id: string;
@@ -104,6 +106,7 @@ export default async function RescisoesPage() {
       enviada_em: r.enviada_em,
       paga_em: r.paga_em,
       distrato_anexado: r.termo_quitacao_path != null,
+      termo_rescisao_anexado: r.termo_quitacao_pagina2_path != null,
       nf_anexada: nfsAnexadas.has(r.id),
       colaborador: r.colaborador!,
     }));

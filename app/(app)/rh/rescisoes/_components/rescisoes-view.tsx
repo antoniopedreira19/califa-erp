@@ -21,6 +21,7 @@ export type RescisaoLinha = {
   enviada_em: string | null;
   paga_em: string | null;
   distrato_anexado: boolean;
+  termo_rescisao_anexado: boolean;
   nf_anexada: boolean;
   colaborador: {
     id: string;
@@ -219,8 +220,18 @@ export function RescisoesView({ linhas }: { linhas: RescisaoLinha[] }) {
                       prefetch={false}
                       className="flex items-center justify-center gap-1.5 px-5 py-3"
                     >
-                      <DocBadge ok={l.distrato_anexado} label="Distrato" />
-                      <DocBadge ok={l.nf_anexada} label="NF" />
+                      {l.colaborador.tipo_contratacao === "clt" ||
+                      l.colaborador.tipo_contratacao === "estagio" ? (
+                        <>
+                          <DocBadge ok={l.distrato_anexado} label="TQRCT" />
+                          <DocBadge ok={l.termo_rescisao_anexado} label="TRCT" />
+                        </>
+                      ) : (
+                        <>
+                          <DocBadge ok={l.distrato_anexado} label="Distrato" />
+                          <DocBadge ok={l.nf_anexada} label="NF" />
+                        </>
+                      )}
                     </Link>
                   </td>
                   <td className="p-0">
