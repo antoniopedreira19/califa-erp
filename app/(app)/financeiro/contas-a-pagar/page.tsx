@@ -81,6 +81,8 @@ export default async function PedidosCompraFinanceiroPage({
     tab?: string;
     cartao?: string;
     competencia?: string;
+    /** `historico=1`: a aba Cartão no histórico da planilha (decisão 316). */
+    historico?: string;
     /** O pedido de desembolso que a aba Desembolsos abre (decisão 264). */
     abrir?: string;
     /** A recorrência que a aba Recorrências abre no pop-up (decisão 272). */
@@ -1100,6 +1102,7 @@ export default async function PedidosCompraFinanceiroPage({
               tela={tela}
               faturasDoCartao={faturasDoCartao}
               titulos={titulosCartao}
+              abrirHistorico={searchParams?.historico === "1"}
               tipos={tiposRes.data ?? []}
               subtipos={subtiposRes.data ?? []}
               tenantId={session.activeTenant.id}

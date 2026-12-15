@@ -4360,6 +4360,27 @@ export interface HistoricoCarga {
   substituida_por: string | null;
 }
 
+/** Uma carga da planilha dos cartões (`historico_cartoes_cargas`, decisão 316). */
+export interface HistoricoCartoesCarga {
+  id: string;
+  tenant_id: string;
+  arquivo: string;
+  arquivo_sha256: string;
+  linhas: number;
+  soma: number;
+  /** Lançamentos de faturas que venceram antes de jan/2023: ficaram de fora. */
+  ignorados: number;
+  /** A primeira e a última fatura, pelo vencimento. Nulas até concluir. */
+  vencimento_de: string | null;
+  vencimento_ate: string | null;
+  situacao: SituacaoDaCargaHistorico;
+  criada_por: string;
+  created_at: string;
+  concluida_em: string | null;
+  encerrada_em: string | null;
+  encerrada_por: string | null;
+}
+
 /** Um movimento do extrato de uma conta na planilha (`historico_movimentos`). */
 export interface HistoricoMovimento {
   id: string;

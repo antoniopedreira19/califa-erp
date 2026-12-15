@@ -21,7 +21,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { History, Plus } from "lucide-react";
 import type { CartaoOption } from "@/components/financeiro/forma-pagamento-field";
 import type { PlanoContaTipo, PlanoContaSubtipo } from "@/lib/types";
 import type { ExtratoDaFatura, StatusFatura } from "@/lib/data/fatura-cartao-extrato";
@@ -30,6 +30,7 @@ import type { FaturaDoCartao } from "./fechar-fatura-dialog";
 import { ContaAvulsaDrawer } from "./conta-avulsa-drawer";
 import { CartaoCapa, FILTRO_DA_CAPA_VAZIO, type FiltroDaCapa } from "./cartao-capa";
 import { CartaoFatura } from "./cartao-fatura";
+import { CartaoHistoricoTela } from "./cartao-historico-tela";
 
 /** A fatura que o card da capa mostra: a aberta mais antiga do cartão
  *  (é a que o financeiro fecha primeiro), ou a fechada que espera baixa. */
@@ -77,6 +78,8 @@ export interface CartaoTabProps {
   /** Os títulos de cartão (a pagar + pagos): é por eles que a linha do
    *  extrato ganha as ações de estornar compra e ver a baixa. */
   titulos: TituloRow[];
+  /** `?historico=1`: abre no histórico da planilha (decisão 316). */
+  abrirHistorico: boolean;
   tipos: PlanoContaTipo[];
   subtipos: PlanoContaSubtipo[];
   /** Daqui para baixo, o que o drawer de conta avulsa precisa para o
@@ -94,6 +97,18 @@ export function CartaoTab(props: CartaoTabProps) {
   // O filtro da capa sobrevive à ida e volta da fatura: esta aba continua
   // montada no `router.push`, a capa não (decisão 108).
   const [filtroDaCapa, setFiltroDaCapa] = React.useState<FiltroDaCapa>(FILTRO_DA_CAPA_VAZIO);
+
+  const [noHistorico, setNoHistorico] = React.useState(props.abrirHistorico);
+
+  // O histórico não depende do servidor da página: troca na hora, e a URL
+  // acompanha para o recarregar e o voltar acharem a mesma tela.
+  function mostrarHistorico(sim: boolean) {
+    setNoHistorico(sim);
+    const url = new URL(window.location.href);
+    if (sim) url.searchParams.set("historico", "1");
+    else url.searchParams.delete("historico");
+    window.history.replaceState(null, "", url.toString());
+  }
 
   function irPara(cartaoId: string | null, competencia?: string) {
     const params = new URLSearchParams({ tab: "cartao" });
@@ -132,13 +147,31 @@ export function CartaoTab(props: CartaoTabProps) {
     />
   );
 
+  if (!props.tela && noHistorico) {
+    return (
+      <CartaoHistoricoTela tipos={props.tipos} subtipos={props.subtipos} onVoltar={() => mostrarHistorico(false)} />
+    );
+  }
+
   if (!props.tela) {
     return (
       <CartaoCapa
         capa={props.capa}
         pending={pending}
         onAbrir={(id) => irPara(id)}
-        lancarPagamento={lancarPagamento}
+        lancarPagamento={
+          <>
+            <button
+              type="button"
+              onClick={() => mostrarHistorico(true)}
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-white px-3.5 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:border-california-red hover:text-california-red"
+            >
+              <History className="h-4 w-4" />
+              Histórico
+            </button>
+            {lancarPagamento}
+          </>
+        }
         filtro={filtroDaCapa}
         onFiltro={setFiltroDaCapa}
       />

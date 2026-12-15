@@ -10126,3 +10126,12 @@ aguardando pagamento" da Home ainda a conta.
 de jobs", "Custo de jobs"), que nenhuma tela mostra ainda. É só a referência: não há marca de
 projeto proprietário no projeto, no job nem na nota, e as duas linhas não recebem valor. No
 histórico, a marca é `historico_jobs.regional_planilha` (COPA ou CMH).
+
+⚠️ **Histórico dos cartões de crédito (2026-12-15), decisão 316.** A aba Cartão ganhou o botão
+"Histórico" (`?tab=cartao&historico=1`): os lançamentos das faturas que vencem a partir de
+jan/2023, por fatura ou todos juntos, com Tipo e Subtipo do plano de contas editáveis um a um ou
+em lote. A planilha entra por Financeiro › Cadastros › Histórico dos cartões. **Fica fora da DRE,
+do fluxo de caixa e da conciliação**: o pagamento dessas faturas já está em
+`historico_movimentos`, e somar os itens duplicaria a despesa. Tabelas `historico_cartoes_*`,
+leitura e conferência em `lib/historico-cartoes`. Falta carregar a planilha real na produção; ela
+tem nomes de pessoas e só entra pela tela.

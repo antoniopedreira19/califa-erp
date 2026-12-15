@@ -145,7 +145,7 @@ export function CartaoCapa({
   if (capa.length === 0) {
     return (
       <div className="space-y-4">
-        <div className="flex justify-end">{lancarPagamento}</div>
+        <div className="flex justify-end gap-3">{lancarPagamento}</div>
         <div className="rounded-2xl border border-dashed border-border py-16 text-center">
           <CreditCard className="mx-auto h-6 w-6 text-muted-foreground" />
           <p className="mt-3 text-sm text-muted-foreground">
