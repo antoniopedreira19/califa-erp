@@ -1,7 +1,7 @@
 # 174 — O job não se edita depois da abertura, o botão "Equipe" e o Produtor Responsável que envia PP com a chave do GP
 
 **Data:** 2026-10-14
-**Status:** aceita e implementada (14/10/2026).
+**Status:** aceita e implementada (14/10/2026). Revista pela 319 em 15/12/2026: além do Produtor Responsável, cada produtor da equipe pode ter a chave do job.
 **Quem decidiu:** Tiago, em 13 e 14/10/2026, sobre o protótipo "Equipe do
 job" (versão 2; a versão 1, com o "Editar" centralizado e a escolha de quem
 GERA PP, foi recusada).

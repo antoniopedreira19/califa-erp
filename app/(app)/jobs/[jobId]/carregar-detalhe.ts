@@ -593,8 +593,9 @@ export async function carregarDetalheDoJob(
     jobFechado(raw.status)
       ? supabase.rpc("job_ja_faturado", { p_job_id: raw.id })
       : Promise.resolve({ data: false, error: null }),
-    // Decisão 282: no job de pagamentos, os produtores da equipe com a
-    // chave "Envia PP" — enviam como o GP.
+    // Os produtores da equipe com a chave — enviam como o GP: no job de
+    // pagamentos, os da equipe dele com "Envia PP" (decisão 282); no job
+    // comum, os da equipe do projeto com a chave do Equipe (decisão 319).
     raw.de_pagamentos === true
       ? supabase
           .from("jobs_equipe_de_pagamentos")
@@ -602,10 +603,14 @@ export async function carregarDetalheDoJob(
           .eq("job_id", raw.id)
           .eq("tenant_id", session.activeTenant.id)
           .eq("envia_pp", true)
-      : Promise.resolve({ data: [], error: null }),
+      : supabase
+          .from("jobs_produtores_que_enviam_pp")
+          .select("profile_id")
+          .eq("job_id", raw.id)
+          .eq("tenant_id", session.activeTenant.id),
   ]);
 
-  if (enviamPelaEquipeRes.error) console.error("[job.equipe_de_pagamentos]", enviamPelaEquipeRes.error.message);
+  if (enviamPelaEquipeRes.error) console.error("[job.enviam_pela_equipe]", enviamPelaEquipeRes.error.message);
   const enviamPelaEquipe = ((enviamPelaEquipeRes.data ?? []) as Array<{ profile_id: string }>).map(
     (l) => l.profile_id,
   );

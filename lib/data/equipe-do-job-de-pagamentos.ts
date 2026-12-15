@@ -133,6 +133,29 @@ export async function carregarEquipeDoJobDePagamentos(
  * ligada — o `enviam_pela_equipe` de `JobParaEnvioDePP` (decisão 282).
  * Só se chama para job de pagamentos; nos outros a lista é vazia.
  */
+/**
+ * Os produtores que enviam PP do job pela chave da equipe — o
+ * `enviam_pela_equipe` de `JobParaEnvioDePP`: no job de pagamentos, os da
+ * equipe dele com "Envia PP" (decisão 282); no job comum, os da equipe do
+ * projeto com a chave do pop-up Equipe (decisão 319). A mesma regra de
+ * `produtor_envia_pp_do_job`.
+ */
+export async function quemEnviaPelaEquipe(
+  supabase: Supabase,
+  jobId: string,
+  tenantId: string,
+  dePagamentos: boolean,
+): Promise<string[]> {
+  if (dePagamentos) return quemEnviaPelaEquipeDePagamentos(supabase, jobId, tenantId);
+  const { data, error } = await supabase
+    .from("jobs_produtores_que_enviam_pp")
+    .select("profile_id")
+    .eq("job_id", jobId)
+    .eq("tenant_id", tenantId);
+  if (error) console.error("[equipe.enviam]", error.message);
+  return ((data ?? []) as Array<{ profile_id: string }>).map((l) => l.profile_id);
+}
+
 export async function quemEnviaPelaEquipeDePagamentos(
   supabase: Supabase,
   jobId: string,

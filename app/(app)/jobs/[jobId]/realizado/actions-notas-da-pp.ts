@@ -18,7 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { checarPermissao } from "@/lib/permissoes-server";
 import { pode, produtorComAChave } from "@/lib/permissoes";
-import { quemEnviaPelaEquipeDePagamentos } from "@/lib/data/equipe-do-job-de-pagamentos";
+import { quemEnviaPelaEquipe } from "@/lib/data/equipe-do-job-de-pagamentos";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { seguirDocumentosDaNotaCorrigida, type TrocaDeEmissora } from "./actions-pp";
 
@@ -166,11 +166,13 @@ async function checarCorrecaoDeNf(
     produtorComAChave(session.profile.id, {
       produtor_id: data.jobs.produtor_id,
       produtor_envia_pp: data.jobs.produtor_envia_pp === true,
-      // Decisão 282: no job de pagamentos, o produtor da equipe com a chave.
-      enviam_pela_equipe:
-        data.jobs.de_pagamentos === true
-          ? await quemEnviaPelaEquipeDePagamentos(createClient(), data.job_id, session.activeTenant.id)
-          : [],
+      // Decisões 282 e 319: o produtor da equipe com a chave.
+      enviam_pela_equipe: await quemEnviaPelaEquipe(
+        createClient(),
+        data.job_id,
+        session.activeTenant.id,
+        data.jobs.de_pagamentos === true,
+      ),
     })
   ) {
     return { ok: true };

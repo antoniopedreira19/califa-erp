@@ -30,7 +30,7 @@ import { LINK_DA_COMPRA, LINK_DA_COMPRA_MAX, PLATAFORMA_MAX } from "@/lib/valida
 import { checarPermissao } from "@/lib/permissoes-server";
 import { formatCurrency } from "@/lib/utils";
 import { cancelaPPNoPapel, enviaPPNoJob, pode, type JobParaEnvioDePP } from "@/lib/permissoes";
-import { quemEnviaPelaEquipeDePagamentos } from "@/lib/data/equipe-do-job-de-pagamentos";
+import { quemEnviaPelaEquipe } from "@/lib/data/equipe-do-job-de-pagamentos";
 import {
   DOCUMENTO_TIPOS,
   DOCUMENTO_TIPOS_FISCAIS,
@@ -1060,12 +1060,14 @@ async function checarGatesRealizado(itemRealizadoId: string): Promise<
   if (jobErr || !jobRow) {
     return { ok: false, message: "Job não encontrado." };
   }
-  // Decisão 282: só o job de pagamentos tem a equipe com a chave — uma
-  // leitura a mais só nele.
-  const enviamPelaEquipe =
-    (jobRow as any).de_pagamentos === true
-      ? await quemEnviaPelaEquipeDePagamentos(supabase, item.job_id, session.activeTenant.id)
-      : [];
+  // Decisões 282 e 319: os produtores da equipe com a chave (a do job de
+  // pagamentos ou a do Equipe do job comum).
+  const enviamPelaEquipe = await quemEnviaPelaEquipe(
+    supabase,
+    item.job_id,
+    session.activeTenant.id,
+    (jobRow as any).de_pagamentos === true,
+  );
   const job = {
     ...jobRow,
     abertura_em_revisao: (jobRow as any).abertura_em_revisao === true,
@@ -2482,12 +2484,14 @@ export async function cancelarPedidoCompra(pp_id: string): Promise<Result> {
     enviaPPNoJob(session.activeRole, session.profile.id, {
       produtor_id: job.produtor_id,
       produtor_envia_pp: job.produtor_envia_pp === true,
-      // Decisão 282: no job de pagamentos, o produtor da equipe com a chave
-      // cancela a em avaliação como o GP.
-      enviam_pela_equipe:
-        job.de_pagamentos === true
-          ? await quemEnviaPelaEquipeDePagamentos(supabase, pp.job_id as string, session.activeTenant.id)
-          : [],
+      // Decisões 282 e 319: o produtor da equipe com a chave cancela a em
+      // avaliação como o GP.
+      enviam_pela_equipe: await quemEnviaPelaEquipe(
+        supabase,
+        pp.job_id as string,
+        session.activeTenant.id,
+        job.de_pagamentos === true,
+      ),
     }),
   );
   if (!podeCancelar) {

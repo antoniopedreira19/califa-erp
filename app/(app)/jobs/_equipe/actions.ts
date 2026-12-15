@@ -21,7 +21,11 @@ import { jobEstaCongelado, type JobStatus } from "@/lib/types";
  *    projeto, e a troca do produtor desliga a chave;
  *  - a chave do envio de PP pelo Produtor Responsável de cada job: só GP e
  *    administrador (`jobs.liberar_envio_pp_produtor`), e o banco confere de
- *    novo (`definir_envio_de_pp_do_produtor`).
+ *    novo (`definir_envio_de_pp_do_produtor`);
+ *  - a chave de cada produtor da equipe no job aberto pelo pop-up (decisão
+ *    319): a mesma porta (`jobs.liberar_envio_pp_produtor`), e o banco
+ *    confere de novo (`definir_envio_de_pp_do_membro`). Quem sai da equipe
+ *    perde as chaves pelo gatilho do banco.
  *
  * Só o que mudou passa pelo portão: um produtor que salva sem mexer na
  * chave nem nos responsáveis não é barrado por eles.
@@ -42,9 +46,20 @@ const entradaSchema = z.object({
       }),
     )
     .max(400),
+  // Decisão 319: os produtores da equipe que enviam PP, por job (só o job
+  // aberto no pop-up manda a lista; a visão agregada manda vazio).
+  enviam: z
+    .array(
+      z.object({
+        jobId: z.string().uuid(),
+        profileIds: z.array(z.string().uuid()).max(200),
+      }),
+    )
+    .max(50)
+    .default([]),
 });
 
-export type EntradaDaEquipe = z.infer<typeof entradaSchema>;
+export type EntradaDaEquipe = z.input<typeof entradaSchema>;
 export type ResultadoDaEquipe = { ok: true } | { ok: false; message: string };
 
 export async function salvarEquipeDoProjeto(
@@ -63,7 +78,7 @@ export async function salvarEquipeDoProjeto(
   const tenantId = session.activeTenant.id;
   const supabase = createClient();
 
-  const [projetoRes, vinculosRes, jobsRes, membrosRes] = await Promise.all([
+  const [projetoRes, vinculosRes, jobsRes, membrosRes, enviamRes] = await Promise.all([
     supabase
       .from("projetos")
       .select("id, codigo, de_pagamentos")
@@ -84,7 +99,13 @@ export async function salvarEquipeDoProjeto(
       .eq("tenant_id", tenantId)
       .neq("status", "cancelado"),
     supabase.rpc("membros_ativos_com_papel", { p_tenant_id: tenantId }),
+    supabase
+      .from("jobs_produtores_que_enviam_pp")
+      .select("job_id, profile_id, jobs!inner(projeto_id)")
+      .eq("jobs.projeto_id", projetoId)
+      .eq("tenant_id", tenantId),
   ]);
+  if (enviamRes.error) console.error("[equipe.enviam]", enviamRes.error.message);
   const projeto = projetoRes.data;
   if (!projeto) return { ok: false, message: "Projeto não encontrado." };
   // Decisão 282: a equipe do projeto escondido dos jobs de pagamentos é a
@@ -168,8 +189,30 @@ export async function salvarEquipeDoProjeto(
       message: "Um dos jobs não é deste projeto. Recarregue a página.",
     };
   }
+  // Decisão 319: as chaves dos produtores da equipe que mudaram. Quem sai
+  // da equipe agora perde a chave pelo gatilho do banco: não vira pedido.
+  if (parsed.data.enviam.some((e) => !jobPorId.has(e.jobId))) {
+    return {
+      ok: false,
+      message: "Um dos jobs não é deste projeto. Recarregue a página.",
+    };
+  }
+  const chavesAtuais = new Map<string, Set<string>>();
+  for (const l of (enviamRes.data ?? []) as Array<{ job_id: string; profile_id: string }>) {
+    chavesAtuais.set(l.job_id, (chavesAtuais.get(l.job_id) ?? new Set()).add(l.profile_id));
+  }
+  const saemSet = new Set(saem);
+  const mudancasDeMembro: Array<{ jobId: string; profileId: string; liga: boolean }> = [];
+  for (const e of parsed.data.enviam) {
+    const antes = chavesAtuais.get(e.jobId) ?? new Set<string>();
+    const depois = new Set(e.profileIds.filter((id) => !saemSet.has(id)));
+    for (const id of depois) if (!antes.has(id)) mudancasDeMembro.push({ jobId: e.jobId, profileId: id, liga: true });
+    for (const id of antes)
+      if (!depois.has(id) && !saemSet.has(id)) mudancasDeMembro.push({ jobId: e.jobId, profileId: id, liga: false });
+  }
+
   // Encerrado ou finalizado não envia mais PP: a chave fica como está.
-  const parado = mudancasDeChave.find((c) =>
+  const parado = [...mudancasDeChave, ...mudancasDeMembro].find((c) =>
     jobEstaCongelado(jobPorId.get(c.jobId)!.status),
   );
   if (parado) {
@@ -203,7 +246,7 @@ export async function salvarEquipeDoProjeto(
         message: "Só o GP ou o administrador troca os responsáveis do job.",
       };
   }
-  if (mudancasDeChave.length > 0) {
+  if (mudancasDeChave.length + mudancasDeMembro.length > 0) {
     const gate = await checarPermissao(
       session,
       "jobs.liberar_envio_pp_produtor",
@@ -359,6 +402,40 @@ export async function salvarEquipeDoProjeto(
         produtor_nome: trocaDeProdutor.has(job.id)
           ? (nomes.get(produtorFinal(job)!) ?? null)
           : (job.profiles?.nome ?? null),
+      },
+    });
+  }
+
+  // Decisão 319: as chaves dos produtores da equipe.
+  for (const c of mudancasDeMembro) {
+    const job = jobPorId.get(c.jobId)!;
+    const { error } = await supabase.rpc("definir_envio_de_pp_do_membro", {
+      p_job_id: c.jobId,
+      p_profile_id: c.profileId,
+      p_liga: c.liga,
+    });
+    if (error) {
+      console.error("[equipe.chave_do_membro]", error.message);
+      return {
+        ok: false,
+        message: mensagemDoBanco(
+          error.message,
+          `Não foi possível mudar a chave de ${nomes.get(c.profileId) ?? "um produtor"} no ${job.codigo}.`,
+        ),
+      };
+    }
+    await logAuditEvent({
+      acao: c.liga
+        ? "job.envio_de_pp_do_membro_ligado"
+        : "job.envio_de_pp_do_membro_desligado",
+      tenantId,
+      entidadeTipo: "job",
+      entidadeId: c.jobId,
+      metadata: {
+        decisao: "319",
+        job_codigo: job.codigo,
+        produtor_id: c.profileId,
+        produtor_nome: nomes.get(c.profileId) ?? null,
       },
     });
   }

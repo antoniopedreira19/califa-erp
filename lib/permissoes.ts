@@ -386,15 +386,17 @@ export function pode(role: AppRole, recurso: Recurso): boolean {
 export interface JobParaEnvioDePP {
   produtor_id: string | null;
   produtor_envia_pp: boolean;
-  /** Decisão 282: no job de pagamentos, os produtores da equipe com a chave
-   *  "Envia PP" (`jobs_equipe_de_pagamentos`). Vazio nos outros jobs — quem
-   *  monta o objeto manda `[]` explícito, nunca omite. */
+  /** Os produtores da equipe com a chave: no job de pagamentos, os de
+   *  `jobs_equipe_de_pagamentos` com "Envia PP" (decisão 282); no job comum,
+   *  os de `jobs_produtores_que_enviam_pp` (decisão 319). Quem monta o
+   *  objeto manda a lista explícita (`quemEnviaPelaEquipe`), nunca omite. */
   enviam_pela_equipe: string[];
 }
 
 /** Quem tem a chave: o Produtor Responsável com a chave ligada pelo GP
- *  (decisão 174) ou, no job de pagamentos, o produtor da equipe com a chave
- *  "Envia PP" (decisão 282). A mesma regra de `produtor_envia_pp_do_job`. */
+ *  (decisão 174) ou o produtor da equipe com a chave — a do job de
+ *  pagamentos (decisão 282) ou a do Equipe do job comum (decisão 319). A
+ *  mesma regra de `produtor_envia_pp_do_job`. */
 export function produtorComAChave(profileId: string, job: JobParaEnvioDePP): boolean {
   return (
     (job.produtor_envia_pp && job.produtor_id === profileId) ||
