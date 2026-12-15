@@ -10073,3 +10073,9 @@ vazio, com o histórico de cada título).
 recorrência e os 2 títulos em aberto foram pela tela; o já baixado (AV-00133) foi pela
 migration `20261215900004_edp_no_titulo_baixado.sql` (só preenche `fornecedor_id` vazio,
 com o histórico do título).
+
+**15/12/2026 (pedido do Gustavo):** Ogunjá e Yellow Self Storage como fornecedores nas
+recorrências de storage. Os cadastros, a REC-00007, a REC-00118 e os 2 títulos em aberto
+foram pela tela; os 3 já baixados e a REC-00011 (inativa) foram pela migration
+`20261215900005_ogunja_e_yellow_storage.sql` (só preenche `fornecedor_id` vazio, com o
+histórico de cada título).
