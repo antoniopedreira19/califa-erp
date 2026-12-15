@@ -4,15 +4,18 @@
  * "Reverter aprovação" (decisão 253): o mesmo pop-up para PP, desembolso e
  * folha. Duas saídas, escolhidas na hora: voltar para avaliação ou
  * rejeitar. Motivo obrigatório. Só antes da baixa (a regra mora no banco).
+ * A PP que está numa remessa pede uma confirmação a mais (decisão 314).
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Ban, Undo2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Ban, Undo2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { reverterAprovacao, type DestinoDaReversao, type OrigemDaReversao } from "./actions-reverter";
+import { nomesDosArquivos, type RemessaDaPP } from "@/lib/financeiro/remessa-da-pp";
+import { lerRemessasDasPPs, reverterAprovacao, type DestinoDaReversao, type OrigemDaReversao } from "./actions-reverter";
 
 const TEXTO: Record<OrigemDaReversao, { avaliacao: string; rejeitar: string; titulo: string }> = {
   pp: {
@@ -56,6 +59,9 @@ export function ReverterAprovacaoDialog({
   const [destino, setDestino] = React.useState<DestinoDaReversao | null>(null);
   const [motivo, setMotivo] = React.useState("");
   const [erro, setErro] = React.useState<string | null>(null);
+  // Decisão 314: as remessas em que a PP está; null = ainda conferindo.
+  const [remessas, setRemessas] = React.useState<RemessaDaPP[] | null>(null);
+  const [naoEnviado, setNaoEnviado] = React.useState(false);
 
   React.useEffect(() => {
     if (open) {
@@ -64,6 +70,30 @@ export function ReverterAprovacaoDialog({
       setErro(null);
     }
   }, [open]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setNaoEnviado(false);
+    if (origem !== "pp") {
+      setRemessas([]);
+      return;
+    }
+    setRemessas(null);
+    let vivo = true;
+    lerRemessasDasPPs({ pp_ids: id ? [id] : undefined, titulo_id: id ? undefined : tituloId })
+      .then((res) => {
+        if (!vivo) return;
+        if (res.ok) setRemessas(res.todas);
+        else setErro(res.message);
+      })
+      .catch(() => {
+        if (vivo) setErro("Não foi possível conferir se a PP está numa remessa. Feche e tente de novo.");
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [open, origem, id, tituloId]);
+  const naRemessa = remessas !== null && remessas.length > 0;
 
   function confirmar(e: React.FormEvent) {
     e.preventDefault();
@@ -77,8 +107,19 @@ export function ReverterAprovacaoDialog({
       setErro("Escreva o motivo (mínimo 10 caracteres).");
       return;
     }
+    if (naRemessa && !naoEnviado) {
+      setErro("Confirme que o arquivo não foi nem será enviado ao banco.");
+      return;
+    }
     startTransition(async () => {
-      const res = await reverterAprovacao({ origem, id, titulo_id: tituloId, destino, motivo: motivo.trim() });
+      const res = await reverterAprovacao({
+        origem,
+        id,
+        titulo_id: tituloId,
+        destino,
+        motivo: motivo.trim(),
+        arquivo_nao_enviado: naRemessa && naoEnviado,
+      });
       if (!res.ok) {
         setErro(res.message);
         return;
@@ -110,6 +151,33 @@ export function ReverterAprovacaoDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={confirmar} className="space-y-4">
+          {naRemessa && (
+            <div className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Esta PP está na remessa <strong className="font-mono">{nomesDosArquivos(remessas)}</strong>
+                  {remessas.length === 1 ? `, gerada em ${remessas[0].gerada_em}` : ""}. Se o arquivo for ao banco,{" "}
+                  <strong>o pagamento sai mesmo com a aprovação revertida</strong>.
+                </span>
+              </div>
+              <label className="flex cursor-pointer items-start gap-2 pl-6 font-medium">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={naoEnviado}
+                  onCheckedChange={(v) => {
+                    setNaoEnviado(v === true);
+                    setErro(null);
+                  }}
+                />
+                <span>
+                  {remessas.length === 1
+                    ? "Confirmo que este arquivo não foi enviado ao banco e não será."
+                    : "Confirmo que estes arquivos não foram enviados ao banco e não serão."}
+                </span>
+              </label>
+            </div>
+          )}
           <div className="space-y-2">
             {opcoes.map(([valorOpcao, rotulo, dica, Icone]) => (
               <button
@@ -171,11 +239,11 @@ export function ReverterAprovacaoDialog({
             </button>
             <button
               type="submit"
-              disabled={pending}
+              disabled={pending || remessas === null}
               className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white hover:bg-california-red/90 disabled:opacity-50"
             >
               <Undo2 className="h-4 w-4" />
-              {pending ? "Revertendo..." : "Reverter"}
+              {pending ? "Revertendo..." : remessas === null && !erro ? "Conferindo..." : "Reverter"}
             </button>
           </div>
         </form>

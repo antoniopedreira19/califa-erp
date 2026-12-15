@@ -3,7 +3,8 @@
 /**
  * Reverter a aprovação de várias PPs de uma vez (decisão 313): todas voltam para "Em
  * avaliação", com um motivo só. Rejeitar continua uma a uma. A PP com baixa
- * não entra (decisão 253, D1).
+ * não entra (decisão 253, D1), nem a que está numa remessa: essa pede a
+ * confirmação na tela dela (decisão 314).
  */
 import * as React from "react";
 import { Loader2, Undo2 } from "lucide-react";
@@ -11,10 +12,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Label } from "@/components/ui/label";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { cn } from "@/lib/utils";
+import { nomesDosArquivos, type RemessasPorPP } from "@/lib/financeiro/remessa-da-pp";
 import { PPS_POR_ENVIO, temBaixa } from "@/lib/financeiro/aprovacao-em-lote";
 import { quemRecebeAPP } from "./aprovar-em-lote-dialog";
 import type { PPRow } from "./pedidos-compra-list";
 import { reverterPPsEmLote } from "./actions-pps-em-lote";
+import { lerRemessasDasPPs } from "./actions-reverter";
 
 const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const br = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—");
@@ -53,8 +56,31 @@ function Conteudo({ linhas: iniciais, ocupado, setOcupado, onConcluido, onCancel
   const [andamento, setAndamento] = React.useState(0);
   const [erro, setErro] = React.useState<string | null>(null);
 
-  const comBaixa = linhas.filter(temBaixa);
-  const pendentes = linhas.filter((p) => !temBaixa(p) && !feitas.has(p.id));
+  /** Por PP, as remessas em que ela está; null = ainda conferindo. */
+  const [remessas, setRemessas] = React.useState<RemessasPorPP | null>(null);
+  React.useEffect(() => {
+    let vivo = true;
+    lerRemessasDasPPs({ pp_ids: linhas.map((p) => p.id) })
+      .then((res) => {
+        if (!vivo) return;
+        if (res.ok) setRemessas(res.porPP);
+        else setErro(res.message);
+      })
+      .catch(() => {
+        if (vivo) setErro("Não foi possível conferir as remessas. Feche e tente de novo.");
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [linhas]);
+
+  const motivoDeFora = (p: PPRow): string | null => {
+    if (temBaixa(p)) return "Já tem baixa: cancele a baixa antes.";
+    const r = remessas?.[p.id];
+    return r ? `Está na remessa ${nomesDosArquivos(r)}: reverta pela PP, confirmando que o arquivo não vai ao banco.` : null;
+  };
+  const fora = linhas.filter((p) => motivoDeFora(p) !== null);
+  const pendentes = linhas.filter((p) => motivoDeFora(p) === null && !feitas.has(p.id));
   const total = pendentes.reduce((s, p) => s + p.valor, 0);
   const tentouAntes = !ocupado && (feitas.size > 0 || Object.keys(falhas).length > 0);
 
@@ -101,7 +127,7 @@ function Conteudo({ linhas: iniciais, ocupado, setOcupado, onConcluido, onCancel
               : `Reverter a aprovação de ${pps(pendentes.length)}?`}
           </DialogTitle>
           <DialogDescription>
-            {pendentes.length === 0 ? "Cancele as baixas antes de reverter."
+            {pendentes.length === 0 ? "Veja o motivo de cada uma."
               : <>Total de <strong className="font-mono font-semibold text-foreground">{moeda(total)}</strong>. {pendentes.length === 1 ? "Ela sai" : "Elas saem"} de Títulos a Pagar e {pendentes.length === 1 ? "volta" : "voltam"} para “Em avaliação”.</>}
           </DialogDescription>
         </DialogHeader>
@@ -145,10 +171,19 @@ function Conteudo({ linhas: iniciais, ocupado, setOcupado, onConcluido, onCancel
           </>
         )}
 
-        {comBaixa.length > 0 && (
+        {fora.length > 0 && (
           <div className="rounded-xl border border-border bg-muted/30 p-4">
-            <p className="text-sm font-medium">{comBaixa.length === 1 ? "1 PP fica de fora" : `${comBaixa.length} PPs ficam de fora`}: já {comBaixa.length === 1 ? "tem" : "têm"} baixa</p>
-            <p className="mt-1 max-h-[88px] overflow-y-auto font-mono text-xs font-bold leading-6 text-california-red">{comBaixa.map((p) => p.codigo).join("  ·  ")}</p>
+            <p className="text-sm font-medium">
+              {fora.length === 1 ? "1 PP fica de fora e continua aprovada" : `${fora.length} PPs ficam de fora e continuam aprovadas`}
+            </p>
+            <ul className="mt-2 max-h-[132px] space-y-1.5 overflow-y-auto text-[13px]">
+              {fora.map((p) => (
+                <li key={p.id} className="flex gap-3">
+                  <span className="w-[76px] shrink-0 font-mono text-xs font-bold leading-5 text-california-red">{p.codigo}</span>
+                  <span className="text-muted-foreground">{motivoDeFora(p)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </div>
@@ -158,7 +193,7 @@ function Conteudo({ linhas: iniciais, ocupado, setOcupado, onConcluido, onCancel
           {pendentes.length === 0 || feitas.size > 0 ? "Fechar" : "Cancelar"}
         </button>
         {pendentes.length > 0 && (
-          <button type="button" onClick={confirmar} disabled={ocupado} className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-california-red px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-california-red/90 disabled:opacity-70">
+          <button type="button" onClick={confirmar} disabled={ocupado || remessas === null} className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-california-red px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-california-red/90 disabled:opacity-70">
             {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : <Undo2 className="h-4 w-4" />}
             {ocupado ? `Revertendo… ${andamento} de ${pendentes.length}` : `${tentouAntes ? "Tentar de novo" : "Sim, reverter"} ${pps(pendentes.length)}`}
           </button>

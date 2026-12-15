@@ -10087,3 +10087,10 @@ histórico de cada título).
 - **Aprovadas:** ganhou as caixas de seleção e **Reverter N aprovações** (volta para Em avaliação, um motivo só). O aviso depois de aprovar traz **Desfazer** por 10 segundos.
 - **Código:** regra em `lib/financeiro/aprovacao-em-lote.ts`, usada pela tela e pelo servidor; actions em `actions-pps-em-lote.ts`, que reaproveitam as individuais, de 10 em 10 e com uma releitura só no fim.
 - **Conferido no Sandbox:** 13 PPs num lote (12 aprovadas em 8,5 s; a PP-00258 falha porque a nota dela aponta para um usuário que não existe mais, caso que só há no Sandbox), reversão pela lista e pelo Desfazer, e as PPs devolvidas ao estado inicial.
+
+## ⚠️ Nota de 2026-12-15 — trava da remessa na reversão da PP (decisão 314)
+
+- **Uma a uma** (tela da PP e ↺ de Títulos a Pagar): a PP numa remessa não cancelada mostra o arquivo e só se reverte marcando que ele não foi nem será enviado ao banco. A confirmação vai no histórico, junto do motivo, e na auditoria.
+- **Em lote:** a PP em remessa fica de fora, com o motivo. O servidor recusa sem a confirmação.
+- **Desembolso** continua sem a trava (253, D1). A folha já bloqueava.
+- **Sandbox:** ganhou a conta "Santander Teste 314" e a remessa PE000011 (PP-00952 e PP-00953), criadas pela tela para o teste. As PPs voltaram para Em avaliação.

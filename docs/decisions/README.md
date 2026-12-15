@@ -317,6 +317,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 310 | [O saldo da conta inteira na Conciliação, e a barra de dias no dia mais recente](310-saldo-da-conta-inteira-na-conciliacao.md) | 2026-12-14 |
 | 312 | [Fornecedor cadastrado só pelo CNPJ, de dentro da recorrência](312-fornecedor-so-pelo-cnpj-na-recorrencia.md) | 2026-12-14 |
 | 313 | [Aprovar e reverter PPs em lote, com uma confirmação só](313-aprovar-e-reverter-pps-em-lote.md) | 2026-12-15 |
+| 314 | [A PP que está numa remessa só se reverte com confirmação](314-trava-da-remessa-na-reversao-da-pp.md) | 2026-12-15 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

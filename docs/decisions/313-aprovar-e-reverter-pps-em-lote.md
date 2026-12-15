@@ -31,7 +31,7 @@ confirmação. O financeiro chega a aprovar 184 PPs num dia (05 e 14/12/2026), e
 | D5 | Cadastro que mudou | A PP entra, e a confirmação avisa (o asterisco da 067 e uma frase) |
 | D6 | Forma de pagamento | O lote não pergunta: fica para a baixa |
 | D7 | Uma falha | Não interrompe as outras. A que falhou fica na confirmação com o motivo e "Tentar de novo" |
-| D8 | Reverter em lote | No filtro **Aprovadas**, a barra mostra **Reverter N aprovações**. Todas voltam para **Em avaliação**, com um motivo só (mínimo 10 caracteres), gravado em cada uma. PP com parcela paga fica de fora. **Rejeitar continua uma a uma** |
+| D8 | Reverter em lote | No filtro **Aprovadas**, a barra mostra **Reverter N aprovações**. Todas voltam para **Em avaliação**, com um motivo só (mínimo 10 caracteres), gravado em cada uma. PP com parcela paga ou numa remessa (314) fica de fora. **Rejeitar continua uma a uma** |
 | D9 | Desfazer | O aviso depois de aprovar traz **Desfazer** por 10 segundos: abre a mesma confirmação da reversão com as PPs daquele lote |
 
 ## Números da decisão (produção, 15/12/2026)
@@ -60,5 +60,6 @@ confirmação. O financeiro chega a aprovar 184 PPs num dia (05 e 14/12/2026), e
 
 - A nota vai sem conferência: um dado errado da produção, ou uma retenção devida, só
   aparece depois (Notas fiscais) ou na baixa.
-- O risco da 253 (D1) vale para o lote: a reversão não olha se o título já está num
-  arquivo de remessa. Se o arquivo for ao banco, o pagamento sai.
+- ~~O risco da 253 (D1) vale para o lote: a reversão não olha se o título já está num
+  arquivo de remessa.~~ Resolvido no mesmo dia pela
+  [314](314-trava-da-remessa-na-reversao-da-pp.md): a PP em remessa fica fora do lote.
