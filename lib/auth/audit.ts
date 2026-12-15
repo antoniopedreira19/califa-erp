@@ -458,6 +458,7 @@ export type AuditAction =
   | "colaborador.vinculado_a_usuario"
   | "colaborador.desvinculado"
   | "colaborador.role_alterada"
+  | "colaborador.escopo_alterado"
   // Rescisão (/rh/rescisoes). Nasce em rascunho junto com o
   // `colaborador.inativado`; o RH ajusta descontos e envia ao financeiro
   // como avulsa (`contas_avulsas` plano 05.013 Rescisão).

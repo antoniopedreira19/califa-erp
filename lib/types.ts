@@ -8010,3 +8010,13 @@ export interface SociosFamiliaComBeneficiarios extends SociosFamilia {
   total_familia_premio: number;
   total_familia_cobrado: number;
 }
+
+/**
+ * Escopo de acesso a empresas/regionais de um colaborador vinculado,
+ * derivado de empresa_members + empresas ativas do tenant. Formato idêntico
+ * ao usado pelo AcessoEmpresasEditor — camelCase nas chaves.
+ */
+export type EscopoColaboradorAtual = {
+  escopo: "todas" | "personalizado";
+  empresas: Array<{ empresaId: string; regionais: "all" | string[] }>;
+};

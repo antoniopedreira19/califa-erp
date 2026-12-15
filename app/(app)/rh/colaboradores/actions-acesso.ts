@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
@@ -13,7 +13,7 @@ import {
   garantirMembershipTenant,
 } from "@/lib/auth/convidar";
 import { substituirEscopoEmpresaDoUsuario } from "@/lib/auth/empresa-members";
-import type { AppRole } from "@/lib/types";
+import type { AppRole, EscopoColaboradorAtual } from "@/lib/types";
 
 const escopoSchema = z.enum(["todas", "personalizado"], {
   errorMap: () => ({ message: "Escopo inválido." }),
@@ -796,4 +796,194 @@ export async function vincularColaboradorPorBusca(input: {
 }): Promise<Result> {
   // A lógica é idêntica — delega.
   return vincularColaboradorAProfileExistente(input);
+}
+
+// -------------------------------------------------------------------------
+// 8. Carregar escopo atual de empresas do colaborador
+// -------------------------------------------------------------------------
+
+/**
+ * Retorna o escopo atual de empresa_members do colaborador vinculado. Se
+ * `user_id IS NULL`, retorna `escopo: null` — colaborador ainda não tem
+ * conta, portanto não tem escopo materializado.
+ *
+ * Simétrico ao `carregarPermissoes` do admin, mas com gate RH e short-circuit
+ * quando sem vínculo.
+ */
+export async function carregarEscopoColaborador(input: {
+  colaborador_id: string;
+}): Promise<
+  | { ok: true; escopo: EscopoColaboradorAtual | null }
+  | { ok: false; message: string }
+> {
+  const ctx = await carregarColaboradorEValidarGate({
+    colaboradorId: input.colaborador_id,
+  });
+  if (!ctx.ok) return ctx;
+
+  const { tenantId, colaborador } = ctx;
+
+  if (!colaborador.user_id) {
+    return { ok: true, escopo: null };
+  }
+
+  const service = createServiceClient();
+
+  const [{ data: rows, error: rowsErr }, { data: empresasTenant }] =
+    await Promise.all([
+      service
+        .from("empresa_members")
+        .select("empresa_id, regional_id")
+        .eq("user_id", colaborador.user_id)
+        .eq("tenant_id", tenantId)
+        .eq("status", "ativo"),
+      service
+        .from("empresas")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq("ativo", true),
+    ]);
+
+  if (rowsErr) {
+    console.error("[carregarEscopoColaborador]", rowsErr.message);
+    return { ok: false, message: "Não foi possível carregar o escopo." };
+  }
+
+  const empresaIdsDoTenant = new Set(
+    (empresasTenant ?? []).map((e) => e.id as string),
+  );
+
+  const porEmpresa: Record<string, "all" | Set<string>> = {};
+  for (const r of rows ?? []) {
+    const empresaId = r.empresa_id as string;
+    if (r.regional_id === null) {
+      porEmpresa[empresaId] = "all";
+    } else {
+      const atual = porEmpresa[empresaId];
+      if (atual === "all") continue;
+      if (atual instanceof Set) atual.add(r.regional_id as string);
+      else porEmpresa[empresaId] = new Set([r.regional_id as string]);
+    }
+  }
+
+  const empresas = Object.entries(porEmpresa).map(([empresaId, regs]) => ({
+    empresaId,
+    regionais: (regs === "all" ? "all" : Array.from(regs)) as "all" | string[],
+  }));
+
+  const todasCobertas =
+    empresas.length === empresaIdsDoTenant.size &&
+    empresas.every((e) => e.regionais === "all");
+
+  return {
+    ok: true,
+    escopo: {
+      escopo: todasCobertas ? "todas" : "personalizado",
+      empresas,
+    },
+  };
+}
+
+// -------------------------------------------------------------------------
+// 9. Atualizar escopo de empresas do colaborador (edição pós-convite)
+// -------------------------------------------------------------------------
+
+/**
+ * Substitui o escopo de empresa_members do colaborador vinculado.
+ * Bloqueia quando a role no tenant é administrador (bypass natural do RLS
+ * — mexer em linhas que não têm efeito só confunde).
+ */
+export async function atualizarEscopoColaborador(input: {
+  colaborador_id: string;
+  escopo: "todas" | "personalizado";
+  empresas_escolhidas: Array<{
+    empresa_id: string;
+    regionais: "all" | string[];
+  }>;
+}): Promise<Result> {
+  const escopoParsed = escopoSchema.safeParse(input.escopo);
+  if (!escopoParsed.success) {
+    return { ok: false, message: escopoParsed.error.errors[0]?.message ?? "Escopo inválido." };
+  }
+  const entradasParsed = z
+    .array(empresaEscolhidaSchema)
+    .safeParse(input.empresas_escolhidas);
+  if (!entradasParsed.success) {
+    return { ok: false, message: "Lista de empresas inválida." };
+  }
+
+  const ctx = await carregarColaboradorEValidarGate({
+    colaboradorId: input.colaborador_id,
+  });
+  if (!ctx.ok) return ctx;
+
+  const { session, tenantId, colaborador } = ctx;
+
+  if (!colaborador.user_id) {
+    return {
+      ok: false,
+      message: "Colaborador sem vínculo — convide antes de editar o escopo.",
+    };
+  }
+
+  const service = createServiceClient();
+
+  const { data: member, error: memberErr } = await service
+    .from("tenant_members")
+    .select("role")
+    .eq("tenant_id", tenantId)
+    .eq("user_id", colaborador.user_id)
+    .maybeSingle();
+
+  if (memberErr) {
+    console.error("[atualizarEscopoColaborador.member]", memberErr.message);
+    return { ok: false, message: "Falha ao verificar o vínculo." };
+  }
+  if (!member) {
+    return { ok: false, message: "Vínculo não encontrado no tenant." };
+  }
+  if ((member.role as AppRole) === "administrador") {
+    return {
+      ok: false,
+      message:
+        "Administradores têm acesso a todas as empresas por padrão.",
+    };
+  }
+
+  // Snapshot antes, pra audit.
+  const snapshotAntes = await carregarEscopoColaborador({
+    colaborador_id: input.colaborador_id,
+  });
+  const de =
+    snapshotAntes.ok && snapshotAntes.escopo ? snapshotAntes.escopo : null;
+
+  const res = await substituirEscopoEmpresaDoUsuario({
+    service,
+    tenantId,
+    userId: colaborador.user_id,
+    actorId: session.profile.id,
+    escopo: escopoParsed.data,
+    entradas: entradasParsed.data,
+  });
+  if (!res.ok) return { ok: false, message: res.message };
+
+  await logAuditEvent({
+    acao: "colaborador.escopo_alterado",
+    tenantId,
+    entidadeTipo: "colaborador",
+    entidadeId: colaborador.id,
+    metadata: {
+      user_id: colaborador.user_id,
+      de,
+      para: {
+        escopo: escopoParsed.data,
+        empresas_escolhidas: entradasParsed.data,
+      },
+      actor_user_id: session.profile.id,
+    },
+  });
+
+  revalidateTag(`user-permissions:${colaborador.user_id}`);
+  revalidatePath(`/rh/colaboradores/${colaborador.id}`);
+  return { ok: true, message: "Acesso a empresas atualizado." };
 }
