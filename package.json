@@ -23,6 +23,8 @@
     "test:nf-countdown": "node --import tsx --test lib/folha/countdown-nf.test.ts",
     "test:decimo-terceiro": "node --import tsx --test lib/decimo-terceiro/calc.test.ts",
     "test:periodo-experiencia": "node --import tsx --test lib/rh/periodo-experiencia.test.ts",
+    "test:escopo-default-colaborador": "node --import tsx --test lib/auth/escopo-default-colaborador.test.ts",
+    "test:empresa-members": "node --import tsx --test lib/auth/empresa-members.test.ts",
     "atualizar:bancos": "tsx scripts/atualizar-bancos-febraban.ts"
   },
   "dependencies": {
