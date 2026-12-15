@@ -10098,7 +10098,7 @@ histórico de cada título).
 ⚠️ **O Resumo no topo da Central Financeira (2026-12-15), decisão 315.** A Central abre com
 o saldo, os próximos 10 dias, o a pagar e o a receber de hoje e os maiores atrasos
 (`app/(app)/financeiro/_resumo/`). Cada nome e valor leva à lista já recortada
-(`?vence=`, `?grupo=`, `?titulo=`), com a barra "Do Resumo" e o "Ver todos". O Resumo e
+(`?vence=`, `?grupo=`, `?titulo=`), com a barra "Mostrando" e o "Ver todos". O Resumo e
 as listas filtram pela mesma função, `casaRecorte` (`lib/financeiro/resumo.ts`): mudar a
 regra num lado só faria o total da lista divergir do número clicado. Origem nova em Títulos
 a Pagar ou a Receber entra também em `_resumo/carregar.ts`. Conferido no Sandbox: os 34
@@ -10107,7 +10107,11 @@ links dos 10 dias somaram o número clicado.
 O "Saldo em bancos" da Home somava o `saldo_inicial` das contas. Desde 15/12/2026 ele é o
 saldo atual, pela mesma função do Resumo (`lib/data/saldo-em-contas.ts`).
 
+O aviso "Contas a receber vencidas" da Home contava pela previsão, que a rotina diária rola
+para a frente, e dava sempre zero (o cartão nem aparecia). Desde 15/12/2026 conta pelo
+vencimento, notas e recebimentos avulsos, e abre a lista com `?vence=atrasados`.
+
 Pendência achada no caminho, não corrigida:
-- O atalho `?filtro=vencidas` de Contas a Receber corta pela previsão, que a rotina diária
-  rola para a frente: a lista tende a abrir sem as notas em atraso. O Resumo usa
-  `?vence=atrasados`, pelo vencimento.
+- O aviso "Contas a pagar vencidas" da Home conta tudo que está vencido (`vw_a_pagar`), mas o
+  link `?filtro=vencidas` só corta os avulsos e as recorrências: as PPs em dia continuam na
+  lista, e ela não soma o número do cartão.

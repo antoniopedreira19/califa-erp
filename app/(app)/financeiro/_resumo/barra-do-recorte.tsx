@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { formatBRL } from "@/lib/format";
 
-/** Aparece quando a lista abriu por um número do Resumo da Central: diz o
+/** Aparece quando a lista abriu por um número do Resumo ou da Home: diz o
  *  que está recortado, com o total clicado, e devolve a lista inteira. */
 export function BarraDoRecorte({
   texto,
@@ -19,7 +19,7 @@ export function BarraDoRecorte({
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border border-california-red/30 bg-california-red/5 px-3.5 py-2 text-[12px] text-muted-foreground">
       <span className="min-w-0 truncate">
-        Do Resumo: <strong className="text-foreground">{texto}</strong> · {quantidade}{" "}
+        Mostrando: <strong className="text-foreground">{texto}</strong> · {quantidade}{" "}
         {quantidade === 1 ? "título" : "títulos"} ·{" "}
         <strong className="tabular-nums text-foreground">{formatBRL(total)}</strong>
       </span>

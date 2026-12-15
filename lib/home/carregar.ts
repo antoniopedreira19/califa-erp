@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { type SessionContext } from "@/lib/types";
 import { saldoEmContas } from "@/lib/data/saldo-em-contas";
+import { linkDoRecorte } from "@/lib/financeiro/resumo";
 import { createClient } from "@/lib/supabase/server";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import {
@@ -66,6 +67,40 @@ async function faltaReceberDosTitulos(
     0,
   );
   return total - baixado;
+}
+
+/**
+ * Quantos recebimentos estão em atraso, pelo VENCIMENTO: a previsão do título
+ * vencido rola sozinha para a frente, e por ela a conta dava sempre zero. São
+ * os mesmos títulos que o link do card abre (`casaRecorte`, decisão 315): as
+ * notas e os recebimentos avulsos em aberto.
+ */
+async function contarRecebimentosVencidos(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  hoje: string,
+): Promise<number> {
+  const [notas, avulsos] = await Promise.all([
+    supabase
+      .from("titulos_receber")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "em_aberto")
+      .lt("data_vencimento", hoje),
+    supabase
+      .from("contas_avulsas")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "aprovada")
+      .not("tipo_entrada", "is", null)
+      .or(
+        `data_prevista_pagamento.lt.${hoje},and(data_prevista_pagamento.is.null,data_pagamento.lt.${hoje})`,
+      ),
+  ]);
+  for (const r of [notas, avulsos]) {
+    if (r.error) console.error("[home.receber_vencidas]", r.error.message);
+  }
+  return (notas.count ?? 0) + (avulsos.count ?? 0);
 }
 
 /** O saldo atual de todas as contas, em texto; "—" se a leitura falhar. */
@@ -159,13 +194,7 @@ export async function carregarHomeAdmin(
       .select("origem_id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
       .lt("data_prevista", hoje),
-    // titulos_receber: vencidas = data_previsao_recebimento < hoje AND pago_em IS NULL
-    supabase
-      .from("titulos_receber")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .lt("data_previsao_recebimento", hoje)
-      .is("pago_em", null),
+    contarRecebimentosVencidos(supabase, tenantId, hoje),
     supabase
       .from("jobs")
       .select("id", { count: "exact", head: true })
@@ -247,9 +276,9 @@ export async function carregarHomeAdmin(
     },
     {
       titulo: "Contas a receber vencidas",
-      contagem: contasReceberVencidas.count ?? 0,
+      contagem: contasReceberVencidas,
       subtitulo: "Não recebidas com vencimento anterior a hoje",
-      href: "/financeiro/contas-a-receber?filtro=vencidas",
+      href: linkDoRecorte("receber", { vence: "atrasados" }),
       icone: AlertTriangle,
     },
     {
@@ -360,13 +389,7 @@ export async function carregarHomeFinanceiro(
       .select("origem_id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
       .lt("data_prevista", hoje),
-    // titulos_receber: vencidas (adendo §2)
-    supabase
-      .from("titulos_receber")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .lt("data_previsao_recebimento", hoje)
-      .is("pago_em", null),
+    contarRecebimentosVencidos(supabase, tenantId, hoje),
     supabase
       .from("jobs")
       .select("id", { count: "exact", head: true })
@@ -436,9 +459,9 @@ export async function carregarHomeFinanceiro(
     },
     {
       titulo: "Contas a receber vencidas",
-      contagem: contasReceberVencidas.count ?? 0,
+      contagem: contasReceberVencidas,
       subtitulo: "Não recebidas com vencimento anterior a hoje",
-      href: "/financeiro/contas-a-receber?filtro=vencidas",
+      href: linkDoRecorte("receber", { vence: "atrasados" }),
       icone: AlertTriangle,
     },
     {

@@ -36,7 +36,7 @@ receber. As setas, e o clique no gráfico, trocam o dia.
 
 ## Os cliques
 
-Cada nome e valor abre a lista já recortada, e a barra "Do Resumo" mostra o total, com
+Cada nome e valor abre a lista já recortada, e a barra "Mostrando" mostra o total, com
 "Ver todos" para voltar à lista inteira.
 
 | Clique | Destino |
@@ -50,8 +50,10 @@ Cada nome e valor abre a lista já recortada, e a barra "Do Resumo" mostra o tot
 O Resumo e as listas usam a **mesma função** (`casaRecorte`, em `lib/financeiro/resumo.ts`):
 é o que faz o total da lista ser o número clicado. Mudou a regra, muda nos dois.
 
-O atalho antigo `?filtro=vencidas` ficou como estava. Em Contas a Receber ele corta pela
-previsão, que rola todo dia, e por isso não serve para o atraso.
+O aviso "Contas a receber vencidas" da Home (administrador e financeiro) usa a mesma regra e
+o mesmo link desde 15/12/2026: conta pelo vencimento e abre `?vence=atrasados`. Antes ele
+contava pela previsão, que rola todo dia, e dava sempre zero. O atalho antigo
+`?filtro=vencidas` de Contas a Receber ainda funciona, mas nada no sistema aponta para ele.
 
 ## Fora do Resumo
 
