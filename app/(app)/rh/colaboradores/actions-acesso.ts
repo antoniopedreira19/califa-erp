@@ -419,9 +419,42 @@ export async function vincularColaboradorAProfileExistente(input: {
 
   // Substitui escopo de empresa_members a menos que o RH tenha optado por
   // preservar o escopo atual do profile. Admin tem bypass.
+  //
+  // Pegadinha: "preservar" quando o profile não tem nenhuma linha ativa em
+  // empresa_members deixa o usuário vinculado sem acesso a nenhuma empresa
+  // (RLS nega quando lista está vazia). Trata esse caso caindo pra "todas"
+  // — o default seguro — e marca no audit.
   const roleEfetiva = membership.role_final as AppRole;
+  let escopoPreservadoEfetivo = input.preservar_escopo_existente;
+  let escopoAplicado = escopoParsed.data;
+  let entradasAplicadas = entradasParsed.data;
+
   if (
-    !input.preservar_escopo_existente &&
+    input.preservar_escopo_existente &&
+    roleEfetiva !== "administrador"
+  ) {
+    const { count, error: countErr } = await service
+      .from("empresa_members")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", input.profile_id)
+      .eq("tenant_id", tenantId)
+      .eq("status", "ativo");
+    if (countErr) {
+      console.error(
+        "[vincularColaboradorAProfileExistente.count-empresa-members]",
+        countErr.message,
+      );
+      return { ok: false, message: "Falha ao verificar o escopo atual." };
+    }
+    if ((count ?? 0) === 0) {
+      escopoPreservadoEfetivo = false;
+      escopoAplicado = "todas";
+      entradasAplicadas = [];
+    }
+  }
+
+  if (
+    !escopoPreservadoEfetivo &&
     roleEfetiva !== "administrador"
   ) {
     const resEscopo = await substituirEscopoEmpresaDoUsuario({
@@ -429,8 +462,8 @@ export async function vincularColaboradorAProfileExistente(input: {
       tenantId,
       userId: input.profile_id,
       actorId: session.profile.id,
-      escopo: escopoParsed.data,
-      entradas: entradasParsed.data,
+      escopo: escopoAplicado,
+      entradas: entradasAplicadas,
     });
     if (!resEscopo.ok) {
       return { ok: false, message: resEscopo.message };
@@ -450,11 +483,10 @@ export async function vincularColaboradorAProfileExistente(input: {
       email_colaborador_anterior: colaborador.email,
       email_sincronizado: profile.email,
       actor_user_id: session.profile.id,
-      escopo_preservado: input.preservar_escopo_existente,
-      escopo: input.preservar_escopo_existente ? undefined : escopoParsed.data,
-      empresas_escolhidas: input.preservar_escopo_existente
-        ? undefined
-        : entradasParsed.data,
+      escopo_preservado: escopoPreservadoEfetivo,
+      escopo_preservado_solicitado: input.preservar_escopo_existente,
+      escopo: escopoPreservadoEfetivo ? undefined : escopoAplicado,
+      empresas_escolhidas: escopoPreservadoEfetivo ? undefined : entradasAplicadas,
     },
   });
 
@@ -950,12 +982,18 @@ export async function atualizarEscopoColaborador(input: {
     };
   }
 
-  // Snapshot antes, pra audit.
+  // Snapshot antes, pra audit. Se falhar, aborta em vez de gravar 'de: null'
+  // — audit "não conseguimos ver" é melhor que audit mentindo "não tinha nada".
   const snapshotAntes = await carregarEscopoColaborador({
     colaborador_id: input.colaborador_id,
   });
-  const de =
-    snapshotAntes.ok && snapshotAntes.escopo ? snapshotAntes.escopo : null;
+  if (!snapshotAntes.ok) {
+    return {
+      ok: false,
+      message: "Não foi possível capturar o estado atual pra auditoria. Tente novamente.",
+    };
+  }
+  const de = snapshotAntes.escopo;
 
   const res = await substituirEscopoEmpresaDoUsuario({
     service,
