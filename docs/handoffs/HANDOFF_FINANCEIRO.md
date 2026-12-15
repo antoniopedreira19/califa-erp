@@ -10062,3 +10062,9 @@ Publi Web". O cadastro e as 2 ativas foram pela tela; as 2 inativas, os 2 títul
 delas e os 8 já baixados foram pela migration
 `20261215900002_publiweb_nas_recorrencias_do_sistema.sql` (só preenche `fornecedor_id`
 vazio, com o histórico de cada título).
+
+**15/12/2026 (pedido do Gustavo):** CEPEDI e Sabesp como fornecedores nas 5 recorrências que
+os citam na descrição. Os cadastros, as recorrências e os 11 títulos em aberto foram pela
+tela; os 3 já baixados foram pela migration
+`20261215900003_cepedi_e_sabesp_nos_titulos_baixados.sql` (só preenche `fornecedor_id`
+vazio, com o histórico de cada título).
