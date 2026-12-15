@@ -7,6 +7,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { conviteSchema } from "@/lib/validations/convite";
+import { substituirEscopoEmpresaDoUsuario } from "@/lib/auth/empresa-members";
 import type { AppRole } from "@/lib/types";
 
 const APP_ROLES = [
@@ -541,90 +542,22 @@ export async function atualizarPermissoes(
     return { ok: false, message: "ID do usuário inválido." };
   }
 
-  let entradas = empresasEscolhidas;
-  if (escopo === "todas") {
-    const { data: empresasTenant, error: empErr } = await service
-      .from("empresas")
-      .select("id")
-      .eq("tenant_id", tenantId)
-      .eq("ativo", true);
-    if (empErr) {
-      console.error(
-        "[admin.usuarios.atualizarPermissoes.list-empresas]",
-        empErr.message,
-      );
-      return { ok: false, message: "Não foi possível carregar empresas." };
-    }
-    entradas = (empresasTenant ?? []).map((e) => ({
-      empresa_id: e.id as string,
-      regionais: "all" as const,
-    }));
-  }
-
-  const { error: delErr } = await service
-    .from("empresa_members")
-    .delete()
-    .eq("user_id", userId)
-    .eq("tenant_id", tenantId);
-  if (delErr) {
-    console.error(
-      "[admin.usuarios.atualizarPermissoes.delete]",
-      delErr.message,
-    );
-    return { ok: false, message: "Falha ao limpar permissões anteriores." };
-  }
-
-  const toInsert: Array<{
-    tenant_id: string;
-    user_id: string;
-    empresa_id: string;
-    regional_id: string | null;
-    status: "ativo";
-    created_by: string;
-  }> = [];
-  for (const e of entradas) {
-    if (e.regionais === "all") {
-      toInsert.push({
-        tenant_id: tenantId,
-        user_id: userId,
-        empresa_id: e.empresa_id,
-        regional_id: null,
-        status: "ativo",
-        created_by: session.profile.id,
-      });
-    } else {
-      for (const r of e.regionais) {
-        toInsert.push({
-          tenant_id: tenantId,
-          user_id: userId,
-          empresa_id: e.empresa_id,
-          regional_id: r,
-          status: "ativo",
-          created_by: session.profile.id,
-        });
-      }
-    }
-  }
-
-  if (toInsert.length > 0) {
-    const { error: insErr } = await service
-      .from("empresa_members")
-      .insert(toInsert);
-    if (insErr) {
-      console.error(
-        "[admin.usuarios.atualizarPermissoes.insert]",
-        insErr.message,
-      );
-      return { ok: false, message: "Falha ao salvar permissões." };
-    }
-  }
+  const res = await substituirEscopoEmpresaDoUsuario({
+    service,
+    tenantId,
+    userId,
+    actorId: session.profile.id,
+    escopo,
+    entradas: empresasEscolhidas,
+  });
+  if (!res.ok) return { ok: false, message: res.message };
 
   await logAuditEvent({
     acao: "empresa_member.atualizado",
     tenantId,
     entidadeTipo: "user",
     entidadeId: userId,
-    metadata: { escopo, empresas: entradas },
+    metadata: { escopo, empresas: empresasEscolhidas },
   });
 
   revalidateTag(`user-permissions:${userId}`);
