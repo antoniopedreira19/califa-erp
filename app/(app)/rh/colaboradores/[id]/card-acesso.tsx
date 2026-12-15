@@ -2,7 +2,14 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Clock, CheckCircle2, UserX, Pencil } from "lucide-react";
+import {
+  KeyRound,
+  Clock,
+  CheckCircle2,
+  UserX,
+  Pencil,
+  Building2,
+} from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type {
   AppRole,
@@ -19,6 +26,7 @@ import type { EscopoDefault } from "@/lib/auth/escopo-default-colaborador";
 import { ModalConvidarAcesso } from "./modal-convidar-acesso";
 import { ModalVincularExistente } from "./modal-vincular-existente";
 import { ModalAlterarRole } from "./modal-alterar-role";
+import { ModalEditarEscopoAcesso } from "./modal-editar-escopo";
 
 type Props = {
   colaborador: {
@@ -75,13 +83,14 @@ export function CardAcesso({
   empresas,
   regionais,
   escopoInicial,
-  escopoAtual: _escopoAtual,
+  escopoAtual,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
   const [modalConvidar, setModalConvidar] = React.useState(false);
   const [modalVincular, setModalVincular] = React.useState(false);
   const [modalRole, setModalRole] = React.useState(false);
+  const [modalEditarEscopo, setModalEditarEscopo] = React.useState(false);
   const [confirmandoDesvincular, setConfirmandoDesvincular] = React.useState(false);
 
   const estado = derivarEstado(colaborador.user_id, acesso);
@@ -150,6 +159,7 @@ export function CardAcesso({
           firstSignIn={acesso.email_confirmed_at}
           lastSignIn={acesso.last_sign_in_at}
           onAlterarRole={() => setModalRole(true)}
+          onEditarEscopo={() => setModalEditarEscopo(true)}
           onDesvincular={() => setConfirmandoDesvincular(true)}
           pending={pending}
         />
@@ -189,6 +199,20 @@ export function CardAcesso({
           onFechar={() => setModalRole(false)}
           onSucesso={() => {
             setModalRole(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {modalEditarEscopo && escopoAtual && (
+        <ModalEditarEscopoAcesso
+          colaboradorId={colaborador.id}
+          empresas={empresas}
+          regionais={regionais}
+          escopoAtual={escopoAtual}
+          onFechar={() => setModalEditarEscopo(false)}
+          onSucesso={() => {
+            setModalEditarEscopo(false);
             router.refresh();
           }}
         />
@@ -361,6 +385,7 @@ function EstadoVinculado({
   firstSignIn,
   lastSignIn,
   onAlterarRole,
+  onEditarEscopo,
   onDesvincular,
   pending,
 }: {
@@ -370,9 +395,11 @@ function EstadoVinculado({
   firstSignIn: string | null;
   lastSignIn: string | null;
   onAlterarRole: () => void;
+  onEditarEscopo: () => void;
   onDesvincular: () => void;
   pending: boolean;
 }) {
+  const ehAdmin = role === "administrador";
   return (
     <div className="space-y-4">
       <div>
@@ -417,7 +444,7 @@ function EstadoVinculado({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 pt-2">
+      <div className="flex items-center gap-2 pt-2 flex-wrap">
         <button
           type="button"
           onClick={onAlterarRole}
@@ -426,6 +453,20 @@ function EstadoVinculado({
         >
           <Pencil className="h-3.5 w-3.5" />
           Alterar papel
+        </button>
+        <button
+          type="button"
+          onClick={onEditarEscopo}
+          disabled={pending || ehAdmin}
+          title={
+            ehAdmin
+              ? "Administradores têm acesso a todas as empresas por padrão."
+              : undefined
+          }
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium hover:bg-muted transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Building2 className="h-3.5 w-3.5" />
+          Editar acesso a empresas
         </button>
         <button
           type="button"
