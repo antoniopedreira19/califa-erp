@@ -12,7 +12,17 @@ import {
   enviarConviteNovoUsuario,
   garantirMembershipTenant,
 } from "@/lib/auth/convidar";
+import { substituirEscopoEmpresaDoUsuario } from "@/lib/auth/empresa-members";
 import type { AppRole } from "@/lib/types";
+
+const escopoSchema = z.enum(["todas", "personalizado"], {
+  errorMap: () => ({ message: "Escopo inválido." }),
+});
+
+const empresaEscolhidaSchema = z.object({
+  empresa_id: z.string().uuid("ID de empresa inválido."),
+  regionais: z.union([z.literal("all"), z.array(z.string().uuid())]),
+});
 
 type Result =
   | { ok: true; message?: string }
@@ -134,6 +144,11 @@ export async function convidarColaborador(input: {
   colaborador_id: string;
   email: string;
   role: AppRole;
+  escopo: "todas" | "personalizado";
+  empresas_escolhidas: Array<{
+    empresa_id: string;
+    regionais: "all" | string[];
+  }>;
 }): Promise<ConvidarResult> {
   const emailParsed = z
     .string()
@@ -153,6 +168,22 @@ export async function convidarColaborador(input: {
   const roleParsed = roleSchema.safeParse(input.role);
   if (!roleParsed.success) {
     return { ok: false, codigo: "falha", message: "Papel inválido." };
+  }
+
+  const escopoParsed = escopoSchema.safeParse(input.escopo);
+  if (!escopoParsed.success) {
+    return { ok: false, codigo: "falha", message: escopoParsed.error.errors[0]?.message ?? "Escopo inválido." };
+  }
+
+  const entradasParsed = z
+    .array(empresaEscolhidaSchema)
+    .safeParse(input.empresas_escolhidas);
+  if (!entradasParsed.success) {
+    return {
+      ok: false,
+      codigo: "falha",
+      message: "Lista de empresas inválida.",
+    };
   }
 
   const ctx = await carregarColaboradorEValidarGate({
@@ -235,6 +266,21 @@ export async function convidarColaborador(input: {
     };
   }
 
+  // Materializa empresa_members — admin tem bypass, pula.
+  if (roleParsed.data !== "administrador") {
+    const resEscopo = await substituirEscopoEmpresaDoUsuario({
+      service,
+      tenantId,
+      userId: envio.profile_id,
+      actorId: session.profile.id,
+      escopo: escopoParsed.data,
+      entradas: entradasParsed.data,
+    });
+    if (!resEscopo.ok) {
+      return { ok: false, codigo: "falha", message: resEscopo.message };
+    }
+  }
+
   await logAuditEvent({
     acao: "colaborador.convite_enviado",
     tenantId,
@@ -245,6 +291,8 @@ export async function convidarColaborador(input: {
       role: roleParsed.data,
       user_id: envio.profile_id,
       actor_user_id: session.profile.id,
+      escopo: escopoParsed.data,
+      empresas_escolhidas: entradasParsed.data,
     },
   });
 
@@ -266,10 +314,28 @@ export async function vincularColaboradorAProfileExistente(input: {
   colaborador_id: string;
   profile_id: string;
   role: AppRole;
+  escopo: "todas" | "personalizado";
+  empresas_escolhidas: Array<{
+    empresa_id: string;
+    regionais: "all" | string[];
+  }>;
+  preservar_escopo_existente: boolean;
 }): Promise<Result> {
   const roleParsed = roleSchema.safeParse(input.role);
   if (!roleParsed.success) {
     return { ok: false, message: "Papel inválido." };
+  }
+
+  const escopoParsed = escopoSchema.safeParse(input.escopo);
+  if (!escopoParsed.success) {
+    return { ok: false, message: escopoParsed.error.errors[0]?.message ?? "Escopo inválido." };
+  }
+
+  const entradasParsed = z
+    .array(empresaEscolhidaSchema)
+    .safeParse(input.empresas_escolhidas);
+  if (!entradasParsed.success) {
+    return { ok: false, message: "Lista de empresas inválida." };
   }
 
   const ctx = await carregarColaboradorEValidarGate({
@@ -351,6 +417,26 @@ export async function vincularColaboradorAProfileExistente(input: {
     return { ok: false, message: "Falha ao vincular o colaborador." };
   }
 
+  // Substitui escopo de empresa_members a menos que o RH tenha optado por
+  // preservar o escopo atual do profile. Admin tem bypass.
+  const roleEfetiva = membership.role_final as AppRole;
+  if (
+    !input.preservar_escopo_existente &&
+    roleEfetiva !== "administrador"
+  ) {
+    const resEscopo = await substituirEscopoEmpresaDoUsuario({
+      service,
+      tenantId,
+      userId: input.profile_id,
+      actorId: session.profile.id,
+      escopo: escopoParsed.data,
+      entradas: entradasParsed.data,
+    });
+    if (!resEscopo.ok) {
+      return { ok: false, message: resEscopo.message };
+    }
+  }
+
   await logAuditEvent({
     acao: "colaborador.vinculado_a_usuario",
     tenantId,
@@ -364,6 +450,11 @@ export async function vincularColaboradorAProfileExistente(input: {
       email_colaborador_anterior: colaborador.email,
       email_sincronizado: profile.email,
       actor_user_id: session.profile.id,
+      escopo_preservado: input.preservar_escopo_existente,
+      escopo: input.preservar_escopo_existente ? undefined : escopoParsed.data,
+      empresas_escolhidas: input.preservar_escopo_existente
+        ? undefined
+        : entradasParsed.data,
     },
   });
 
@@ -696,6 +787,12 @@ export async function vincularColaboradorPorBusca(input: {
   colaborador_id: string;
   profile_id: string;
   role: AppRole;
+  escopo: "todas" | "personalizado";
+  empresas_escolhidas: Array<{
+    empresa_id: string;
+    regionais: "all" | string[];
+  }>;
+  preservar_escopo_existente: boolean;
 }): Promise<Result> {
   // A lógica é idêntica — delega.
   return vincularColaboradorAProfileExistente(input);
