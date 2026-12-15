@@ -16,6 +16,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { type SessionContext } from "@/lib/types";
+import { saldoEmContas } from "@/lib/data/saldo-em-contas";
 import { createClient } from "@/lib/supabase/server";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import {
@@ -65,6 +66,21 @@ async function faltaReceberDosTitulos(
     0,
   );
   return total - baixado;
+}
+
+/** O saldo atual de todas as contas, em texto; "—" se a leitura falhar. */
+async function saldoEmBancos(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  hoje: string,
+): Promise<string> {
+  try {
+    const { corrente, aplicado } = await saldoEmContas(supabase, tenantId, hoje);
+    return formatarBRL(corrente + aplicado);
+  } catch (e) {
+    console.error("[home.saldo]", e instanceof Error ? e.message : e);
+    return "—";
+  }
 }
 
 /** Data de calendário em ISO, montada em UTC: fuso nenhum muda o dia. */
@@ -132,7 +148,7 @@ export async function carregarHomeAdmin(
     desembolsosEmAvaliacao,
     jobsPendentesDeEnvio,
     orcamentosParados,
-    saldoBancosRes,
+    saldoDosBancos,
     previstoPagarMes,
     previstoReceberMes,
     jobsEmAndamento,
@@ -185,13 +201,7 @@ export async function carregarHomeAdmin(
       .in("status", ["em_revisao", "enviado_cliente"])
       .is("arquivado_em", null)
       .lt("updated_at", ha15dias),
-    // saldo_inicial como aproximacao (adendo §3)
-    // TODO: virar RPC de saldo_atual quando o modulo de conciliacao existir
-    supabase
-      .from("contas_bancarias")
-      .select("saldo_inicial")
-      .eq("tenant_id", tenantId)
-      .eq("ativo", true),
+    saldoEmBancos(supabase, tenantId, hoje),
     // vw_a_pagar: previsto a pagar do mes (adendo §1)
     supabase
       .from("vw_a_pagar")
@@ -215,10 +225,6 @@ export async function carregarHomeAdmin(
       .in("status", ["aberto", "em_producao"]),
   ]);
 
-  const saldoBancosTotal = (saldoBancosRes.data ?? []).reduce(
-    (s, r) => s + Number(r.saldo_inicial ?? 0),
-    0,
-  );
   const totalAPagar = (previstoPagarMes.data ?? []).reduce(
     (s, r) => s + Number(r.valor ?? 0),
     0,
@@ -290,7 +296,7 @@ export async function carregarHomeAdmin(
   const kpis: CardKpi[] = [
     {
       titulo: "Saldo em bancos",
-      valor: formatarBRL(saldoBancosTotal),
+      valor: saldoDosBancos,
       subtitulo: "Hoje",
       href: "/financeiro/fluxo-caixa",
       icone: Landmark,
@@ -344,7 +350,7 @@ export async function carregarHomeFinanceiro(
     ppsEmAvaliacao,
     desembolsosEmAvaliacao,
     faturasCartaoFechadas,
-    saldoBancosRes,
+    saldoDosBancos,
     previstoPagarMes,
     previstoReceberMes,
   ] = await Promise.all([
@@ -390,13 +396,7 @@ export async function carregarHomeFinanceiro(
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
       .eq("status", "fechada"),
-    // saldo_inicial como aproximacao (adendo §3)
-    // TODO: virar RPC de saldo_atual quando o modulo de conciliacao existir
-    supabase
-      .from("contas_bancarias")
-      .select("saldo_inicial")
-      .eq("tenant_id", tenantId)
-      .eq("ativo", true),
+    saldoEmBancos(supabase, tenantId, hoje),
     // vw_a_pagar: previsto a pagar do mes (adendo §1)
     supabase
       .from("vw_a_pagar")
@@ -414,10 +414,6 @@ export async function carregarHomeFinanceiro(
       .is("pago_em", null),
   ]);
 
-  const saldoTotal = (saldoBancosRes.data ?? []).reduce(
-    (s, r) => s + Number(r.saldo_inicial ?? 0),
-    0,
-  );
   const totalPagar = (previstoPagarMes.data ?? []).reduce(
     (s, r) => s + Number(r.valor ?? 0),
     0,
@@ -482,7 +478,7 @@ export async function carregarHomeFinanceiro(
   const kpis: CardKpi[] = [
     {
       titulo: "Saldo em bancos",
-      valor: formatarBRL(saldoTotal),
+      valor: saldoDosBancos,
       subtitulo: "Hoje",
       href: "/financeiro/fluxo-caixa",
       icone: Landmark,
