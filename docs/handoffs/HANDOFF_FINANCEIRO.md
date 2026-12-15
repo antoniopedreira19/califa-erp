@@ -10143,3 +10143,9 @@ financeiro leem. Ninguém grava direto: a escrita passa por `orcamento_financeir
 `_fechar_versao`, `_gravar` e `_justificar`, que recusam versão fechada e auditam. O plano novo
 ganhou `natureza` (304). Ainda não há tela. No Sandbox, 2026 tem o Original e o Revisado 1 do
 teste, com valores de exemplo.
+
+⚠️ **A tela do Previsto x Realizado (2026-12-15), decisão 317, entrega 2 de 3.** Em Relatórios,
+para administrador e financeiro (`app/(app)/relatorios/previsto-realizado/`). As contas puras
+ficam em `lib/relatorios/previsto-realizado.ts`, com testes; a soma do dinheiro, na função
+`_previsto_realizado_itens`, que a grade e o painel leem. Título ou baixa de origem nova entra
+nela. Ainda sem digitar o orçamento (entrega 3) e sem "Com previsões".

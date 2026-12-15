@@ -46,15 +46,48 @@ foi o Omie. Regime de caixa: a competência fica na DRE.
   `_justificativas`. Leitura por RLS para administrador e financeiro; a escrita é só pelas
   funções `orcamento_financeiro_criar_versao`, `_fechar_versao`, `_gravar` e `_justificar`,
   auditadas.
+- `20261215990003_previsto_realizado_leitura.sql`: `_previsto_realizado_itens` (uma linha por
+  pedaço de dinheiro, com a categoria nova), `previsto_realizado_do_ano` (a grade) e
+  `previsto_realizado_titulos` (o painel). As duas últimas leem a primeira: é o que faz o painel
+  somar o número clicado. Regra de soma nova entra nela.
 
 ## Entregas
 
 1. ✅ O banco do orçamento (15/12/2026). Testado no Sandbox com os logins de administrador e GP:
    gravação, revisão e justificativa, e as recusas (GP, versão fechada, mês de outro ano,
    categoria sem caixa, regional de outra empresa, escrita direta na tabela).
-2. A leitura (a consulta, a tela, os filtros, o painel dos títulos). **Aceite:** explicar a
-   diferença de outubro e novembro de 2026 contra o extrato do banco.
+2. ✅ A leitura (15/12/2026): a consulta, a tela, os filtros e o painel dos títulos. Conferida no
+   Sandbox: os 66 números clicáveis do mês batem com o painel, e o GP é barrado.
+   Falta "Com previsões", que vem em migration própria.
 3. A edição: digitar, justificar, copiar mês, reajustar, importar planilha e revisar.
+
+## De onde sai a categoria
+
+Na ordem: a regra (PP e custo de job em 04.001; nota de job pelo serviço do job; projeto
+proprietário em 01.008 e 04.003), o de-para da planilha por Grupo + Cod, e o de-para do plano
+atual quando ele tem um destino só. O que sobra fica no tipo, em "A classificar". Em 2026 é
+pouco na receita (R$ 52 mil de R$ 163 milhões) e tudo em Impostos sobre o faturamento (R$ 11,4
+milhões), porque a planilha não diz qual é o imposto (decisão 304).
+
+Projeto proprietário é o job da planilha marcado COPA ou CMH, e o job do sistema ligado a ele.
+
+## A conferência contra o extrato (15/12/2026)
+
+- **Novembro fecha.** A baixa ligada a uma previsão já conciliada conta junto com ela: cada uma é
+  uma parte da mesma linha do banco. Só a ligada ao período ou à cauda fica de fora.
+- **Outubro sobra R$ 25 mil** (0,1%), de baixas de PP sem ligação com a planilha: PP-00774,
+  PP-00228 e PP-01762 (R$ 17.729,09) têm linha igual na cauda e contam duas vezes; PP-00583 a
+  PP-00588 (R$ 5.100,00, 01/10) não têm linha no extrato nem na planilha; R$ 2.300,00 de 28/10 sem
+  causa achada. Nada foi corrigido: é dado para o Tiago ver.
+- Crédito de imposto e devolução entram como redução da despesa, não como receita.
+- As linhas "estorno" da planilha ficam fora, como na DRE.
+
+## ⚠️ **Ajustes na implementação (2026-12-15).**
+
+- "Só com movimento" olha todas as colunas da tela, inclusive o acumulado: no protótipo olhava só
+  o mês, e o total do acumulado aparecia sem as partes.
+- No painel, a nota em atraso mostra o vencimento, e não a previsão, que rola sozinha.
+- O valor do grupo todo (sem empresa) só aparece sem filtro: não há rateio do grupo entre empresas.
 
 ## Em aberto
 
