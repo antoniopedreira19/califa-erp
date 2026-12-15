@@ -10056,3 +10056,9 @@ inativas, os 27 títulos em aberto delas e o AV-00060 (já baixado) foram pela m
 `20261215900001_coelba_nas_recorrencias_inativas.sql`, porque a tela não edita recorrência
 inativa nem título baixado, e não salva título sem forma de pagamento. Só preencheu
 `fornecedor_id` vazio, com a linha no histórico de cada título.
+
+**15/12/2026 (pedido do Gustavo):** a Publiweb como fornecedor nas 4 recorrências "Sistema ·
+Publi Web". O cadastro e as 2 ativas foram pela tela; as 2 inativas, os 2 títulos em aberto
+delas e os 8 já baixados foram pela migration
+`20261215900002_publiweb_nas_recorrencias_do_sistema.sql` (só preenche `fornecedor_id`
+vazio, com o histórico de cada título).
