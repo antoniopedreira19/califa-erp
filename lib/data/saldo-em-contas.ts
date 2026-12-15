@@ -8,7 +8,7 @@ export interface SaldoEmContas {
 /**
  * O saldo das contas do tenant no fim do dia `data`, separado em corrente e
  * aplicado, sem as contas de cartão. Vem de `fc_saldos_por_conta`, a função
- * do Fluxo de Caixa: a Home e o Resumo da Central (decisão 314) mostram o
+ * do Fluxo de Caixa: a Home e o Resumo da Central (decisão 315) mostram o
  * mesmo número. Lança o erro em vez de devolver zero, que pareceria certo.
  */
 export async function saldoEmContas(

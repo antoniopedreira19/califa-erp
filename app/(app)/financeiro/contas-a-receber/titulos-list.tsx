@@ -84,6 +84,9 @@ import {
 } from "./actions-recebimento-avulso";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TransferirDialog, type TransferirAlvo } from "./transferir-dialog";
+import { casaRecorte, descreverRecorte, somarTitulos, urlSemRecorte, type RecorteDoResumo } from "@/lib/financeiro/resumo";
+import { BarraDoRecorte } from "../_resumo/barra-do-recorte";
+import { tituloAReceberNoResumo } from "../_resumo/titulos-da-lista";
 import {
   RecebimentoAvulsoDialog,
   type RendimentoLancado,
@@ -182,6 +185,9 @@ export interface TituloRow {
 
 interface Props {
   rows: TituloRow[];
+  /** O número do Resumo da Central que abriu a lista (decisão 315). `null`
+   *  abre a lista inteira. */
+  recorteInicial: RecorteDoResumo | null;
   contas: ContaBancaria[];
   tipos: PlanoContaTipo[];
   subtipos: PlanoContaSubtipo[];
@@ -313,7 +319,8 @@ function dedupContatos(lista: ContatoCobranca[]): ContatoCobranca[] {
 }
 
 export function TitulosList({
-  rows,
+  rows: todasAsRows,
+  recorteInicial,
   contas,
   tipos,
   subtipos,
@@ -329,6 +336,14 @@ export function TitulosList({
   extras,
 }: Props) {
   const router = useRouter();
+  const [recorte, setRecorte] = React.useState(recorteInicial);
+  const rows = React.useMemo(() => {
+    if (!recorte) return todasAsRows;
+    return todasAsRows.filter((r) => {
+      const t = tituloAReceberNoResumo(r);
+      return t !== null && casaRecorte(t, recorte, hoje);
+    });
+  }, [todasAsRows, recorte, hoje]);
   const [pending, startTransition] = React.useTransition();
   const [baixando, setBaixando] = React.useState<TituloRow | null>(null);
   const [conferindo, setConferindo] = React.useState<TituloRow | null>(null);
@@ -457,6 +472,17 @@ export function TitulosList({
     [hoje],
   );
   const colunas = useFiltrosDeColuna<Linha>(linhasDoTopo, colunasDoFiltro, { guardarEm: "contas-a-receber-planilha" });
+  /** "Ver todos": tira o recorte da lista e da URL. */
+  function limparRecorte() {
+    setRecorte(null);
+    window.history.replaceState(null, "", urlSemRecorte(window.location.href));
+  }
+  // Chegando pelo Resumo, os filtros guardados dos títulos das colunas saem:
+  // a lista tem de somar o número clicado.
+  React.useEffect(() => {
+    if (recorteInicial) colunas.limpar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /** Os títulos que passam em tudo, na ordem do título escolhido (sem
    *  nenhum, a de sempre: pelo vencimento). A seleção do lote sai daqui. */
   const visiveis = React.useMemo(() => colunas.visiveis.map(tituloDe), [colunas.visiveis]);
@@ -469,7 +495,7 @@ export function TitulosList({
   const paginacao = usePaginacao(
     colunas.visiveis.length,
     porPagina,
-    JSON.stringify([filtroStatus, colunas.emTexto, porPagina]),
+    JSON.stringify([filtroStatus, colunas.emTexto, porPagina, recorte]),
   );
   const daPagina = React.useMemo(
     () => colunas.visiveis.slice(paginacao.inicio, paginacao.fim),
@@ -683,6 +709,15 @@ export function TitulosList({
         </button>
       </div>
 
+      {recorte && (
+        <BarraDoRecorte
+          texto={descreverRecorte(recorte, rows[0]?.parte_id ? rows[0].contraparte_nome : "Sem cliente", hoje)}
+          quantidade={rows.length}
+          total={somarTitulos(rows.map((r) => ({ valor: faltaReceber(r) })))}
+          onLimpar={limparRecorte}
+        />
+      )}
+
       {/* Quantos títulos os filtros dos títulos das colunas deixaram (o mesmo
           aviso da aba PPs): o filtro mora escondido no título. */}
       {colunas.ativo && (
@@ -768,7 +803,7 @@ export function TitulosList({
           );
         }}
         vazio={
-          rows.length === 0
+          todasAsRows.length === 0
             ? "Nenhum título a receber ainda. Emita uma NF na aba Faturamento."
             : doTopo.length === 0
               ? "Nenhum título com esse status."

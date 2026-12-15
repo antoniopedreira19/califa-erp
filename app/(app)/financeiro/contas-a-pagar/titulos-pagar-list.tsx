@@ -35,6 +35,9 @@ import {
   Wallet,
 } from "lucide-react";
 import { ReverterAprovacaoDialog } from "./reverter-aprovacao-dialog";
+import { casaRecorte, descreverRecorte, somarTitulos, urlSemRecorte, type RecorteDoResumo } from "@/lib/financeiro/resumo";
+import { BarraDoRecorte } from "../_resumo/barra-do-recorte";
+import { GRUPO_DA_FATURA, tituloAPagarNoResumo } from "../_resumo/titulos-da-lista";
 import { verbaAguardaProducao } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -442,6 +445,9 @@ interface Props {
   /** Os títulos pagos no cartão: ficam na lista como "No cartão", com a
    *  fatura em que entraram (decisão 195), fora das somas do caixa. */
   pagosNoCartao: TituloRow[];
+  /** O número do Resumo da Central que abriu a lista (decisão 315). `null`
+   *  abre a lista inteira. */
+  recorteInicial: RecorteDoResumo | null;
   /** O seletor de empresas do cabeçalho em texto ("Todas as empresas",
    *  "Hitlab, CCH"): entra no resumo do Exportar XLSX. */
   empresasDoFiltro: string;
@@ -484,6 +490,7 @@ export function TitulosPagarList({
   nomesDasEmpresas,
   extras,
   pagosNoCartao,
+  recorteInicial,
   empresasDoFiltro,
 }: Props) {
   const router = useRouter();
@@ -497,10 +504,20 @@ export function TitulosPagarList({
   const [dataDe, setDataDe] = React.useState<string>("");
   const [dataAte, setDataAte] = React.useState<string>("");
 
+  const [recorte, setRecorte] = React.useState(recorteInicial);
+  const noRecorte = React.useMemo(() => {
+    const todas = [...rowsBruto, ...pagosNoCartao];
+    if (!recorte) return todas;
+    return todas.filter((r) => {
+      const t = tituloAPagarNoResumo(r);
+      return t !== null && casaRecorte(t, recorte, hoje);
+    });
+  }, [rowsBruto, pagosNoCartao, recorte, hoje]);
+
   // Recorte pelo filtro de status — o resto do componente enxerga só isso.
   const rows = React.useMemo(
     () =>
-      [...rowsBruto, ...pagosNoCartao].filter((r) =>
+      noRecorte.filter((r) =>
         statusFiltro === "todos"
           ? true
           : statusFiltro === "aguardando_prestacao"
@@ -509,7 +526,7 @@ export function TitulosPagarList({
               ? ehParcial(r)
               : r.status === statusFiltro,
       ),
-    [rowsBruto, pagosNoCartao, statusFiltro],
+    [noRecorte, statusFiltro],
   );
 
   const [baixando, setBaixando] = React.useState<TituloRow | null>(null);
@@ -679,6 +696,29 @@ export function TitulosPagarList({
   );
   const colunas = useFiltrosDeColuna<Linha>(linhasDoTopo, colunasDoFiltro, { guardarEm: "contas-a-pagar-planilha" });
   const filtrados = colunas.visiveis;
+  /** "Ver todos": tira o recorte da lista e da URL. */
+  function limparRecorte() {
+    setRecorte(null);
+    window.history.replaceState(null, "", urlSemRecorte(window.location.href));
+  }
+  // Chegando pelo Resumo, os filtros guardados dos títulos das colunas saem:
+  // a lista tem de somar o número clicado.
+  React.useEffect(() => {
+    if (recorteInicial) colunas.limpar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const tipoDoRecorte = tipos.find((t) => t.id === recorte?.grupo);
+  const textoDoRecorte = recorte
+    ? descreverRecorte(
+        recorte,
+        recorte.grupo === GRUPO_DA_FATURA
+          ? "Fatura de cartão"
+          : tipoDoRecorte
+            ? `${tipoDoRecorte.codigo} · ${tipoDoRecorte.nome}`
+            : "Sem centro de custo",
+        hoje,
+      )
+    : null;
 
   // Paginação (09/12/2026): corta só o que a planilha desenha. Exportar,
   // resumo, chips e o "marcar todos" seguem sobre `filtrados` inteiro.
@@ -694,6 +734,7 @@ export function TitulosPagarList({
     dataAte,
     colunas.emTexto,
     porPagina,
+    recorte,
   ]);
   const paginacao = usePaginacao(filtrados.length, porPagina, chaveDaPaginacao);
   const daPagina = React.useMemo(
@@ -904,6 +945,7 @@ export function TitulosPagarList({
     { rotulo: "Aba", valor: "Títulos a Pagar" },
     { rotulo: "Status", valor: ROTULO_DO_STATUS_FILTRO[statusFiltro] },
     { rotulo: "Origem", valor: CHIP_ORIGEM.find((c) => c.key === filtroOrigem)?.label ?? "Todas as origens" },
+    ...(textoDoRecorte ? [{ rotulo: "Do Resumo", valor: textoDoRecorte }] : []),
     { rotulo: "Busca", valor: busca.trim() ? `“${busca.trim()}”` : "Nenhuma" },
     ...(mostraPeriodo && (dataDe || dataAte)
       ? [{
@@ -1019,6 +1061,15 @@ export function TitulosPagarList({
         )}
         </div>
       </div>
+
+      {textoDoRecorte && (
+        <BarraDoRecorte
+          texto={textoDoRecorte}
+          quantidade={noRecorte.length}
+          total={somarTitulos(noRecorte.map((r) => ({ valor: comSinal(r, faltaPagar(r)) })))}
+          onLimpar={limparRecorte}
+        />
+      )}
 
       {/* Linha 2: busca (esquerda) + filtros de origem (após a busca). */}
       <div className="flex flex-wrap items-center gap-2">
