@@ -113,6 +113,10 @@ Os números da revisão 2 acima (98 subtipos, 110 pares, oito pontes a decidir) 
 
 Migration `supabase/migrations/20261215980001_plano_novo_projetos_proprietarios.sql`.
 
+## ⚠️ **A natureza de cada subtipo (2026-12-15).**
+
+`plano_novo_subtipos.natureza` diz de que lado do caixa o subtipo fica: 10 de entrada, 78 de saída e 6 dos dois lados (tipos 11 e 13). Nos tipos 03 e 08 ela é nula: não passam pelo caixa. Quem usa é o Previsto x Realizado ([317](317-previsto-x-realizado.md)). O Tiago aprovou, segundo o Gustavo. Migration `20261215990001_plano_novo_natureza.sql`.
+
 ## Em aberto
 
 - A regra de distribuição dos créditos de PIS e COFINS por job e por regional (a definir com a contabilidade) e como o benefício entra na DRE por empresa.

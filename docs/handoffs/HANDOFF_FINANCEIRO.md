@@ -10135,3 +10135,10 @@ do fluxo de caixa e da conciliação**: o pagamento dessas faturas já está em
 `historico_movimentos`, e somar os itens duplicaria a despesa. Tabelas `historico_cartoes_*`,
 leitura e conferência em `lib/historico-cartoes`. Falta carregar a planilha real na produção; ela
 tem nomes de pessoas e só entra pela tela.
+
+⚠️ **O banco do Previsto x Realizado (2026-12-15), decisão 317, entrega 1 de 3.** Três tabelas
+novas (`orcamento_financeiro_versoes`, `_valores`, `_justificativas`), que só administrador e
+financeiro leem. Ninguém grava direto: a escrita passa por `orcamento_financeiro_criar_versao`,
+`_fechar_versao`, `_gravar` e `_justificar`, que recusam versão fechada e auditam. O plano novo
+ganhou `natureza` (304). Ainda não há tela. No Sandbox, 2026 tem o Original e o Revisado 1 do
+teste, com valores de exemplo.

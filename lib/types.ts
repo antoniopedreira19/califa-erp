@@ -3925,6 +3925,8 @@ export interface PlanoNovoSubtipo {
   linha_dre: LinhaDreDoPlanoNovo;
   /** A abertura dentro do tipo ("Faturamento de jobs"); nula quando o subtipo fica direto no tipo. */
   subgrupo: string | null;
+  /** De que lado do caixa fica; "ambos" segue o sentido do dinheiro. Nula: não passa pelo caixa (benefícios fiscais, depreciação). */
+  natureza: "entrada" | "saida" | "ambos" | null;
   /** Observação curta do cadastro. */
   nota: string | null;
   /** O código na versão de 08/12/2026 do plano novo; só para a validação. */
@@ -3936,6 +3938,52 @@ export interface PlanoNovoSubtipo {
   /** Não existe no plano atual. */
   novo: boolean;
   ativo: boolean;
+}
+
+/** Uma versão do orçamento do Previsto x Realizado (decisão 317). Só a última do ano pode estar aberta. */
+export interface OrcamentoFinanceiroVersao {
+  id: string;
+  tenant_id: string;
+  ano: number;
+  /** 0 é o Original; 1, 2... são as revisões. */
+  numero: number;
+  status: "aberta" | "fechada";
+  copiada_de: string | null;
+  motivo: string | null;
+  criada_por: string;
+  created_at: string;
+  fechada_por: string | null;
+  fechada_em: string | null;
+}
+
+/** O previsto de um subtipo num mês, inteiro ou por empresa e regional. Escrita só por `orcamento_financeiro_gravar`. */
+export interface OrcamentoFinanceiroValor {
+  id: string;
+  tenant_id: string;
+  versao_id: string;
+  /** O dia 1º do mês ("2027-01-01"). */
+  mes: string;
+  subtipo_id: string;
+  natureza: "entrada" | "saida";
+  /** Nula: o grupo todo. */
+  empresa_id: string | null;
+  /** Nula: pelo rateio do ano. */
+  regional_id: string | null;
+  /** Negativo quando reduz o lado (o BV, dentro do custo). */
+  valor: number;
+  atualizado_por: string;
+  atualizado_em: string;
+}
+
+/** A justificativa de um subtipo no mês; vale para o mês, não para a versão. */
+export interface OrcamentoFinanceiroJustificativa {
+  tenant_id: string;
+  mes: string;
+  subtipo_id: string;
+  natureza: "entrada" | "saida";
+  texto: string;
+  atualizado_por: string;
+  atualizado_em: string;
 }
 
 /** De um subtipo do plano atual para um subtipo do plano novo; com mais de um alvo, a escolha é do financeiro. */
