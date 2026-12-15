@@ -10049,3 +10049,10 @@ pagamento sem o documento da cobrança (`conta.semDocumento` usa `passaStatus`).
 "Pagos sem documento" da faixa de resumo não mudou (ele conta títulos, de todas as
 recorrências). Conferido no Sandbox com a baixa do AV-00026 (REC-00003, sem anexo):
 Ativas 1, Encerradas 0, Todas 1.
+
+**15/12/2026 (pedido do Gustavo):** a Coelba como fornecedor em todos os lançamentos de
+recorrência com "Coelba" na descrição. As 2 recorrências ativas foram pela tela; as 10
+inativas, os 27 títulos em aberto delas e o AV-00060 (já baixado) foram pela migration
+`20261215900001_coelba_nas_recorrencias_inativas.sql`, porque a tela não edita recorrência
+inativa nem título baixado, e não salva título sem forma de pagamento. Só preencheu
+`fornecedor_id` vazio, com a linha no histórico de cada título.
