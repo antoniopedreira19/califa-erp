@@ -105,7 +105,9 @@ export async function carregarResumo(tenantId: string, hoje: string): Promise<Re
       .is("pago_em", null),
     supabase
       .from("faturas_cartao")
-      .select("id, valor_cobrado, data_vencimento")
+      // O cartão embutido com `!inner`, como na lista: a fatura de um cartão
+      // que a RLS não mostra fica fora dos dois lados.
+      .select("id, valor_cobrado, data_vencimento, cartao:cartoes_credito!inner(id)")
       .eq("tenant_id", tenantId)
       .eq("status", "fechada"),
     todasAsLinhas((de, ate) =>

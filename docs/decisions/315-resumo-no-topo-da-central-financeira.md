@@ -53,7 +53,11 @@ O Resumo e as listas usam a **mesma função** (`casaRecorte`, em `lib/financeir
 O aviso "Contas a receber vencidas" da Home (administrador e financeiro) usa a mesma regra e
 o mesmo link desde 15/12/2026: conta pelo vencimento e abre `?vence=atrasados`. Antes ele
 contava pela previsão, que rola todo dia, e dava sempre zero. O atalho antigo
-`?filtro=vencidas` de Contas a Receber ainda funciona, mas nada no sistema aponta para ele.
+`?filtro=vencidas` das duas telas ainda funciona, mas nada no sistema aponta para ele.
+
+O aviso "Contas a pagar vencidas" segue a mesma linha: conta pela data repactuada os títulos
+que a lista mostra (a fatura de cartão fechada é um título; o que está dentro dela, não) e
+abre `?vence=atrasados`.
 
 ## Fora do Resumo
 

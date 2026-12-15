@@ -10111,7 +10111,12 @@ O aviso "Contas a receber vencidas" da Home contava pela previsão, que a rotina
 para a frente, e dava sempre zero (o cartão nem aparecia). Desde 15/12/2026 conta pelo
 vencimento, notas e recebimentos avulsos, e abre a lista com `?vence=atrasados`.
 
-Pendência achada no caminho, não corrigida:
-- O aviso "Contas a pagar vencidas" da Home conta tudo que está vencido (`vw_a_pagar`), mas o
-  link `?filtro=vencidas` só corta os avulsos e as recorrências: as PPs em dia continuam na
-  lista, e ela não soma o número do cartão.
+O aviso "Contas a pagar vencidas" abria `?filtro=vencidas`, que só cortava os avulsos e as
+recorrências: as PPs em dia continuavam na lista. Desde 15/12/2026 também abre
+`?vence=atrasados`, e a contagem é a dos títulos dessa lista (antes, a de `vw_a_pagar`, sem
+a fatura de cartão fechada).
+
+A fatura entra com o cartão embutido (`!inner`) na lista, no Resumo e na Home: fatura de
+cartão que a RLS não mostra fica fora dos três. Há uma assim na produção, a FC-00004, sobra
+de teste: o cartão é da California e a empresa dele, do Sandbox. O aviso "Faturas de cartão
+aguardando pagamento" da Home ainda a conta.
