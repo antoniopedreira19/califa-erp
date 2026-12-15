@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   FotoDaAbertura,
   JobCompetencia,
+  LinhaImpostoFoto,
   LinhaPrevisaoFoto,
   TipoFotoAbertura,
 } from "@/lib/types";
@@ -286,6 +287,18 @@ export async function fotosDaAbertura(
           valor: Number(l.valor ?? 0),
         }))
       : [];
+  // Decisão 318: o tributo e a cota de cada linha de imposto, para a tela.
+  const previsaoDeImpostos = (v: unknown): LinhaImpostoFoto[] =>
+    Array.isArray(v)
+      ? v.map((l: any) => {
+          const nome = l.tributo === "IR_INT" ? "IR (int. taxes)" : (l.tributo as string | null) ?? null;
+          return {
+            data_prevista: String(l.data_prevista ?? "").slice(0, 10),
+            valor: Number(l.valor ?? 0),
+            rotulo: nome ? (l.cota ? `${nome} ${l.cota}/3` : nome) : null,
+          };
+        })
+      : [];
 
   return linhas.map((l, i) => ({
     id: l.id as string,
@@ -333,7 +346,7 @@ export async function fotosDaAbertura(
     curva: previsao(l.curva),
     recebimento: previsao(l.recebimento),
     // Nulo = foto anterior à previsão de impostos (decisão 100, 23/09/2026).
-    impostos: l.impostos === null ? null : previsao(l.impostos),
+    impostos: l.impostos === null ? null : previsaoDeImpostos(l.impostos),
     valorJob: l.valor_job === null ? null : Number(l.valor_job),
     faturamentoPrevisto:
       l.faturamento_previsto === null ? null : Number(l.faturamento_previsto),

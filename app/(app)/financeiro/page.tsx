@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { carregarPendenciasFiscais, detalheFiscal } from "./pendencias-fiscais";
+import { carregarResumo } from "./_resumo/carregar";
+import { ResumoFinanceiro } from "./_resumo/resumo-financeiro";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +55,16 @@ export default async function CentralFinanceiraPage() {
         description="Ponto central pra decisões financeiras. Mais cards (DRE, conciliação, aprovações) chegam nas próximas fases."
         icon={Landmark}
       />
+
+      {/* Decisão 315: o Resumo, por streaming, para não segurar os cartões. */}
+      <Suspense fallback={<div className="h-[640px] animate-pulse rounded-2xl bg-muted/50" />}>
+        <Resumo
+          tenantId={session.activeTenant.id}
+          // O Resumo soma todas as empresas. Com o seletor do cabeçalho
+          // filtrando, o link pede todas, para a lista somar o mesmo.
+          empresas={session.activeEmpresas.length > 0 ? session.empresasVisiveis.map((e) => e.id) : []}
+        />
+      </Suspense>
 
       <div className="grid gap-4 md:grid-cols-2">
         <FinanceiroCard
@@ -125,6 +137,21 @@ export default async function CentralFinanceiraPage() {
       </div>
     </div>
   );
+}
+
+async function Resumo({ tenantId, empresas }: { tenantId: string; empresas: string[] }) {
+  const resumo = await carregarResumo(tenantId, hojeEmSaoPauloIso()).catch((e: unknown) => {
+    console.error("[central.resumo]", e instanceof Error ? e.message : e);
+    return null;
+  });
+  if (!resumo) {
+    return (
+      <p className="rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground shadow-soft">
+        Não foi possível carregar o resumo agora. Atualize a página para tentar de novo.
+      </p>
+    );
+  }
+  return <ResumoFinanceiro resumo={resumo} empresas={empresas} />;
 }
 
 const CARTAO_FISCAL = {

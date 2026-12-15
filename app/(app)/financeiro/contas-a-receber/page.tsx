@@ -55,13 +55,20 @@ import { idsDaPlanilha } from "../conciliacao/linhas-da-aba";
 import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import { lerMesesDoNovoFaturamento } from "./meses-do-novo-faturamento";
 import { ehNotasDeSocio } from "@/lib/financeiro/notas-de-socio";
+import { lerRecorte } from "@/lib/financeiro/resumo";
 
 export const dynamic = "force-dynamic";
 
 export default async function ContasReceberPage({
   searchParams,
 }: {
-  searchParams?: { filtro?: string };
+  searchParams?: {
+    filtro?: string;
+    /** O recorte de um número do Resumo da Central (decisão 315). */
+    vence?: string;
+    grupo?: string;
+    titulo?: string;
+  };
 }) {
   const session = await requireSession();
   if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
@@ -1069,6 +1076,7 @@ export default async function ContasReceberPage({
         titulos={
           <TitulosList
             rows={linhasTitulos}
+            recorteInicial={lerRecorte(searchParams)}
             empresas={empresasList}
             regionais={regionaisList}
             clientes={clientesList}

@@ -7040,3 +7040,16 @@ sócio, documentos do RH e guias do fiscal. Conferido no Sandbox
 - **Painel de PPs do item:** "No Realizado do item" no topo (R$ X em PPs − desconto = Realizado) e a conta no cartão da PP.
 - **Sublinha da PP na planilha:** o total passa a ser o valor no Realizado, com a marca do desconto.
 - **Realizado:** a soma das PPs menos o desconto e o arredondamento das baixas (regra B). A produção não vê motivo, juros, arredondamento nem "falta pagar".
+
+## ⚠️ Nota de 2026-12-15 — produtores da equipe enviam PP no job comum (decisão 319)
+
+- **Equipe do job:** na coluna Produtores, cada produtor da equipe do
+  projeto tem a chave "Envia PPs", que vale só para aquele job. Ligada, ele
+  envia as PPs como o GP (a mesma tela do Produtor Responsável com a chave).
+- **Quem liga:** só o GP ou o administrador. Quem entra na equipe começa
+  desligado; quem sai perde a chave. A visão agregada não mudou.
+- **Banco:** tabela `jobs_produtores_que_enviam_pp`, função
+  `definir_envio_de_pp_do_membro`, terceiro caminho em
+  `produtor_envia_pp_do_job` e gatilho em `projeto_responsaveis`
+  (migration `20261215995001`). O job de pagamentos segue com a chave da
+  equipe dele (282).

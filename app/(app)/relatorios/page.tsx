@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, ArrowRight, TrendingUp, FileText, ScrollText, type LucideIcon } from "lucide-react";
+import { BarChart3, ArrowRight, TrendingUp, FileText, ScrollText, Scale, type LucideIcon } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -49,6 +49,14 @@ export default async function RelatoriosPage() {
               : "Resultado e rentabilidade sem honorários por cliente, marca ou job. Comparativo entre períodos."
           }
         />
+        {veHistorico && (
+          <RelatorioCard
+            href="/relatorios/previsto-realizado"
+            icon={Scale}
+            title="Previsto x Realizado"
+            description="O orçamento de cada categoria do plano de contas contra o que entrou, saiu e ainda vence, mês a mês e no ano."
+          />
+        )}
       </div>
     </div>
   );

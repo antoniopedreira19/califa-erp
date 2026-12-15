@@ -11,6 +11,10 @@
  * responsáveis de cada job, com a chave de cada um, e a equipe inteira.
  * GPs e produtores põem e tiram gente; quem entrou sozinho tem cadeado.
  *
+ * Decisão 319: no job, cada produtor da equipe tem também a chave "Envia
+ * PPs" daquele job, que só o GP ou o administrador liga; quem sai da equipe
+ * perde a chave. A visão agregada não mostra essa chave.
+ *
  * O GP ou o administrador troca o GP e o Produtor Responsáveis do job
  * ("Trocar", decisão 176, ampliada em 25/11/2026 para aguardando_abertura e
  * rejeitado_financeiro), sem errata e sem o financeiro. Grava no mesmo
@@ -250,11 +254,19 @@ function EquipePorPapel({
   jobAtual,
   podeMudar,
   onTirar,
+  enviam,
+  podeMudarChave,
+  onChave,
 }: {
   membros: MembroDaEquipe[];
   jobAtual: string | null;
   podeMudar: boolean;
   onTirar: (id: string) => void;
+  /** Decisão 319: os produtores da equipe que enviam PPs deste job. Null
+   *  na visão agregada (a chave é por job e se liga no Equipe dele). */
+  enviam: Set<string> | null;
+  podeMudarChave: boolean;
+  onChave: (id: string, liga: boolean) => void;
 }) {
   const nosGrupos = new Set(GRUPOS.flatMap((g) => g.papeis));
   const outros = membros.filter((m) => !nosGrupos.has(m.pessoa.papel));
@@ -264,7 +276,15 @@ function EquipePorPapel({
     <div
       className={cn(
         "grid gap-x-6 gap-y-4",
-        grupos.length > 3 ? "md:grid-cols-4" : "md:grid-cols-3",
+        // Com a chave (decisão 319), a coluna dos produtores ganha largura
+        // para o nome não sumir ao lado dela.
+        enviam
+          ? grupos.length > 3
+            ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]"
+            : "md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]"
+          : grupos.length > 3
+            ? "md:grid-cols-4"
+            : "md:grid-cols-3",
       )}
     >
       {grupos.map((g) => {
@@ -279,6 +299,13 @@ function EquipePorPapel({
               <span className="font-mono text-[10px] font-normal">
                 {doGrupo.length}
               </span>
+              {enviam && g.titulo === "Produtores" && doGrupo.length > 0 && (
+                <span className="ml-auto flex items-center gap-1 self-center pr-1 normal-case tracking-normal text-[11px] font-medium"
+                >
+                  <Send className="h-3 w-3" />
+                  Envia PPs
+                </span>
+              )}
             </p>
             {doGrupo.length === 0 ? (
               <p className="text-xs text-muted-foreground/70">—</p>
@@ -298,6 +325,16 @@ function EquipePorPapel({
                         {textoDoMotivo(m.motivos[0], jobAtual)}
                       </span>
                     </span>
+                    {enviam && m.pessoa.papel === "produtor" && (
+                      <span className="inline-flex shrink-0">
+                        <Chave
+                          ligada={enviam.has(m.pessoa.id)}
+                          onChange={(v) => onChave(m.pessoa.id, v)}
+                          pode={podeMudarChave}
+                          rotulo={`${m.pessoa.nome} envia PPs ao financeiro`}
+                        />
+                      </span>
+                    )}
                     {m.automatico ? (
                       <Cadeado />
                     ) : podeMudar ? (
@@ -459,6 +496,12 @@ function ConteudoDaEquipe({
     Object.fromEntries(equipe.jobs.map((j) => [j.id, j.produtorEnviaPP])),
   );
   const [trocas, setTrocas] = React.useState<TrocasDoRascunho>({});
+  // Decisão 319: quem da equipe envia PPs, por job (como no job de
+  // pagamentos, decisão 282). Os responsáveis do job seguem com a chave
+  // deles. Quem entra na equipe começa com a chave desligada.
+  const [enviamPorJob, setEnviamPorJob] = React.useState<Record<string, string[]>>(() =>
+    Object.fromEntries(equipe.jobs.map((j) => [j.id, j.enviamPelaEquipe])),
+  );
 
   const pessoaPorId = React.useMemo(() => {
     const m = new Map<string, PessoaDaEquipe>();
@@ -585,6 +628,17 @@ function ConteudoDaEquipe({
       )
     : membros;
   const podeSalvar = podeMudarMembros || podeMudarChave || podeTrocarResponsaveis;
+  const naGradeIds = new Set(naGrade.map((m) => m.pessoa.id));
+  const enviamNoJob = job
+    ? new Set((enviamPorJob[job.id] ?? []).filter((id) => naGradeIds.has(id)))
+    : null;
+  function mudarChaveDoMembro(id: string, liga: boolean) {
+    if (!job) return;
+    setEnviamPorJob((e) => {
+      const atual = (e[job.id] ?? []).filter((x) => x !== id);
+      return { ...e, [job.id]: liga ? [...atual, id] : atual };
+    });
+  }
 
   function salvar() {
     setErro(null);
@@ -601,6 +655,11 @@ function ConteudoDaEquipe({
           papel: t.papel,
           para: t.para!.id,
         })),
+        // Decisão 319: só os que continuam na grade (quem sai da equipe,
+        // ou vira responsável do job, perde a chave de membro).
+        enviam: job
+          ? [{ jobId: job.id, profileIds: [...(enviamNoJob ?? [])] }]
+          : [],
       });
       if (!res.ok) {
         setErro(res.message);
@@ -840,7 +899,13 @@ function ConteudoDaEquipe({
             membros={naGrade}
             jobAtual={job?.codigo ?? null}
             podeMudar={podeMudarMembros}
-            onTirar={(id) => setAcrescimos((l) => l.filter((x) => x !== id))}
+            onTirar={(id) => {
+              setAcrescimos((l) => l.filter((x) => x !== id));
+              mudarChaveDoMembro(id, false);
+            }}
+            enviam={enviamNoJob}
+            podeMudarChave={podeMudarChave && !job?.congelado}
+            onChave={mudarChaveDoMembro}
           />
         </section>
 

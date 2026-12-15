@@ -4,6 +4,7 @@
 **Status:** aceita e implementada em 11/11/2026.
 **Quem decidiu:** Tiago, em 10/11/2026 (as regras), e em 11/11/2026, escolhendo no protótipo do módulo financeiro o lugar do botão (opção E): "Opção E. Pode implementar."
 **Revê:** a [083](083-a-pp-aprovada-que-nao-segue-volta-para-a-producao.md) no "Reprovar PP" da PP aprovada, que vira uma das duas saídas do "Reverter aprovação"; e a [132](132-folha-paga-pela-remessa-com-o-liquido.md) no "Devolver para a aprovação" da folha, que passa a ter as duas saídas também.
+**Revista por:** a [314](314-trava-da-remessa-na-reversao-da-pp.md) (15/12/2026) na D1: a PP que está numa remessa só se reverte com a confirmação de que o arquivo não vai ao banco. O desembolso continua como na D1.
 **Migration:** `20261111500001`.
 
 ## O problema

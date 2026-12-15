@@ -1654,6 +1654,12 @@ export interface LinhaPrevisaoFoto {
   valor: number;
 }
 
+/** Linha de imposto da foto, com o tributo para a tela ("ISS", "IRPJ 1/3"),
+ *  nulo nas fotos anteriores à decisão 318 e na linha incluída à mão. */
+export interface LinhaImpostoFoto extends LinhaPrevisaoFoto {
+  rotulo: string | null;
+}
+
 /** Uma foto, já com os nomes resolvidos para a tela. */
 export interface FotoDaAbertura {
   id: string;
@@ -1689,7 +1695,7 @@ export interface FotoDaAbertura {
   recebimento: LinhaPrevisaoFoto[];
   /** Cronograma de impostos. Nulo = foto anterior à previsão de impostos
    *  (decisão 100, 23/09/2026); vazio = job sem imposto a recolher. */
-  impostos: LinhaPrevisaoFoto[] | null;
+  impostos: LinhaImpostoFoto[] | null;
   valorJob: number | null;
   faturamentoPrevisto: number | null;
   custoPrevisto: number | null;
@@ -3923,6 +3929,10 @@ export interface PlanoNovoSubtipo {
   nome: string;
   /** A linha da DRE gerencial em que o subtipo soma: a do tipo. */
   linha_dre: LinhaDreDoPlanoNovo;
+  /** A abertura dentro do tipo ("Faturamento de jobs"); nula quando o subtipo fica direto no tipo. */
+  subgrupo: string | null;
+  /** De que lado do caixa fica; "ambos" segue o sentido do dinheiro. Nula: não passa pelo caixa (benefícios fiscais, depreciação). */
+  natureza: "entrada" | "saida" | "ambos" | null;
   /** Observação curta do cadastro. */
   nota: string | null;
   /** O código na versão de 08/12/2026 do plano novo; só para a validação. */
@@ -3934,6 +3944,52 @@ export interface PlanoNovoSubtipo {
   /** Não existe no plano atual. */
   novo: boolean;
   ativo: boolean;
+}
+
+/** Uma versão do orçamento do Previsto x Realizado (decisão 317). Só a última do ano pode estar aberta. */
+export interface OrcamentoFinanceiroVersao {
+  id: string;
+  tenant_id: string;
+  ano: number;
+  /** 0 é o Original; 1, 2... são as revisões. */
+  numero: number;
+  status: "aberta" | "fechada";
+  copiada_de: string | null;
+  motivo: string | null;
+  criada_por: string;
+  created_at: string;
+  fechada_por: string | null;
+  fechada_em: string | null;
+}
+
+/** O previsto de um subtipo num mês, inteiro ou por empresa e regional. Escrita só por `orcamento_financeiro_gravar`. */
+export interface OrcamentoFinanceiroValor {
+  id: string;
+  tenant_id: string;
+  versao_id: string;
+  /** O dia 1º do mês ("2027-01-01"). */
+  mes: string;
+  subtipo_id: string;
+  natureza: "entrada" | "saida";
+  /** Nula: o grupo todo. */
+  empresa_id: string | null;
+  /** Nula: pelo rateio do ano. */
+  regional_id: string | null;
+  /** Negativo quando reduz o lado (o BV, dentro do custo). */
+  valor: number;
+  atualizado_por: string;
+  atualizado_em: string;
+}
+
+/** A justificativa de um subtipo no mês; vale para o mês, não para a versão. */
+export interface OrcamentoFinanceiroJustificativa {
+  tenant_id: string;
+  mes: string;
+  subtipo_id: string;
+  natureza: "entrada" | "saida";
+  texto: string;
+  atualizado_por: string;
+  atualizado_em: string;
 }
 
 /** De um subtipo do plano atual para um subtipo do plano novo; com mais de um alvo, a escolha é do financeiro. */
@@ -4356,6 +4412,27 @@ export interface HistoricoCarga {
   encerrada_em: string | null;
   encerrada_por: string | null;
   substituida_por: string | null;
+}
+
+/** Uma carga da planilha dos cartões (`historico_cartoes_cargas`, decisão 316). */
+export interface HistoricoCartoesCarga {
+  id: string;
+  tenant_id: string;
+  arquivo: string;
+  arquivo_sha256: string;
+  linhas: number;
+  soma: number;
+  /** Lançamentos de faturas que venceram antes de jan/2023: ficaram de fora. */
+  ignorados: number;
+  /** A primeira e a última fatura, pelo vencimento. Nulas até concluir. */
+  vencimento_de: string | null;
+  vencimento_ate: string | null;
+  situacao: SituacaoDaCargaHistorico;
+  criada_por: string;
+  created_at: string;
+  concluida_em: string | null;
+  encerrada_em: string | null;
+  encerrada_por: string | null;
 }
 
 /** Um movimento do extrato de uma conta na planilha (`historico_movimentos`). */

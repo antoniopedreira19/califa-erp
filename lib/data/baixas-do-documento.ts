@@ -111,7 +111,9 @@ export function agruparBaixasPorDocumento(
 
 /** O que as baixas quitaram do documento: líquido + retidos + a
  *  diferença registrada na baixa (decisão 307), como `_bruto_baixado`. */
-export function totalBaixado(baixas: BaixaDoTitulo[]): number {
+export function totalBaixado(
+  baixas: Array<Pick<BaixaDoTitulo, "movimentado" | "ajuste"> & { retencoes: Array<{ valor: number }> }>,
+): number {
   return (
     baixas.reduce(
       (acc, b) =>

@@ -43,6 +43,9 @@ export interface ImpostoDoJob {
   aliquotaImposto: number;
   /** Int. taxes da versão, em % — nulo fora do internacional. */
   aliquotaIntTaxes: number | null;
+  /** A parte do `impostoPrevisto` que é int. taxes (0 fora do internacional).
+   *  O destrinche por tributo (decisão 318) põe ela em linhas próprias. */
+  intTaxesPrevisto: number;
   /** Valor do job e deduções do resultado, pela mesma cadeia — o que a
    *  tela usa para comparar a rentabilidade com a da planilha. */
   valorJob: number;
@@ -109,6 +112,7 @@ export async function impostoDoJob(
       impostoPrevisto: emCentavos(f.imposto),
       aliquotaImposto: Number(versao.percentual_imposto ?? 0),
       aliquotaIntTaxes: null,
+      intTaxesPrevisto: 0,
       valorJob: f.valorJob,
       deducoesDoResultado: f.imposto,
     };
@@ -151,6 +155,7 @@ export async function impostoDoJob(
     aliquotaIntTaxes: planilha.internacional
       ? planilha.internacional.percentualIntTaxes
       : null,
+    intTaxesPrevisto: emCentavos(totais.faturamento.intTaxes),
     valorJob: totais.valorJob,
     deducoesDoResultado: totais.deducoesDoResultado,
   };

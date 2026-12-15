@@ -18,7 +18,7 @@ export default async function CadastrosFinanceiroPage() {
   const supabase = createClient();
 
   const podeCarregarHistorico = session.activeRole === "administrador" || session.activeRole === "financeiro";
-  const [contasBancariasRes, tiposPlanoRes, cartoesCreditoRes, cnpjsEmissoresRes, desgasteRes, cargasHistoricoRes] = await Promise.all([
+  const [contasBancariasRes, tiposPlanoRes, cartoesCreditoRes, cnpjsEmissoresRes, desgasteRes, cargasHistoricoRes, historicoCartoesRes] = await Promise.all([
     supabase
       .from("contas_bancarias")
       .select("*", { count: "exact", head: true })
@@ -56,6 +56,14 @@ export default async function CadastrosFinanceiroPage() {
           .eq("tenant_id", session.activeTenant.id)
           .eq("situacao", "ativa")
       : Promise.resolve({ count: 0, error: null }),
+    // A planilha ativa do histórico dos cartões (decisão 316).
+    podeCarregarHistorico
+      ? supabase
+          .from("historico_cartoes_cargas")
+          .select("*", { count: "exact", head: true })
+          .eq("tenant_id", session.activeTenant.id)
+          .eq("situacao", "ativa")
+      : Promise.resolve({ count: 0, error: null }),
   ]);
 
   if (contasBancariasRes.error) console.error("[fin-cadastros.contas_bancarias]", contasBancariasRes.error.message);
@@ -64,6 +72,7 @@ export default async function CadastrosFinanceiroPage() {
   if (cnpjsEmissoresRes.error) console.error("[fin-cadastros.fiscal_estabelecimentos]", cnpjsEmissoresRes.error.message);
   if (desgasteRes.error) console.error("[fin-cadastros.financeiro_parametros]", desgasteRes.error.message);
   if (cargasHistoricoRes.error) console.error("[fin-cadastros.historico_cargas]", cargasHistoricoRes.error.message);
+  if (historicoCartoesRes.error) console.error("[fin-cadastros.historico_cartoes]", historicoCartoesRes.error.message);
   const desgastePorKm = desgasteRes.data ? Number(desgasteRes.data.valor) : DESGASTE_POR_KM_PADRAO;
 
   return (
@@ -121,6 +130,15 @@ export default async function CadastrosFinanceiroPage() {
             title="Histórico da planilha"
             description="As cargas do histórico da planilha financeira até 30/09/2026: movimentos das contas, notas, jobs, rateio e saldos."
             resumo={resumoDasCargas(cargasHistoricoRes.count ?? 0)}
+          />
+        )}
+        {podeCarregarHistorico && (
+          <CadastroCard
+            href="/financeiro/cadastros/historico-cartoes"
+            icon={History}
+            title="Histórico dos cartões"
+            description="A planilha das faturas de cartão que vencem a partir de janeiro de 2023, para consultar e classificar em Contas a Pagar › Cartão."
+            resumo={resumoDasCargas(historicoCartoesRes.count ?? 0)}
           />
         )}
       </div>

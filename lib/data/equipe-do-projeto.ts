@@ -52,6 +52,11 @@ export interface JobNaEquipe {
   /** Os códigos das PPs "prontas para envio" que esperam o GP. Ligar a
    *  chave não as tira da fila dele (22/10/2026): o pop-up avisa. */
   ppsProntas: string[];
+  /** Decisão 319: os produtores da equipe do projeto que enviam PP deste
+   *  job (a chave "Envia PPs" de cada um no pop-up). Não inclui o Produtor
+   *  Responsável, que tem a chave dele (`produtorEnviaPP`). Vazio no job de
+   *  pagamentos, cuja chave fica na equipe do próprio job (decisão 282). */
+  enviamPelaEquipe: string[];
   /** Encerrado ou finalizado: não sai mais PP, e a chave fica parada. */
   congelado: boolean;
   /** O GP e o produtor se trocam pela Equipe enquanto o job não está
@@ -88,7 +93,7 @@ export async function carregarEquipeDoProjeto(
   tenantId: string,
   projetoId: string,
 ): Promise<EquipeDoProjeto | null> {
-  const [projetoRes, vinculosRes, orcsRes, jobsRes, membrosRes, prontasRes] =
+  const [projetoRes, vinculosRes, orcsRes, jobsRes, membrosRes, prontasRes, enviamRes] =
     await Promise.all([
       supabase
         .from("projetos")
@@ -131,11 +136,18 @@ export async function carregarEquipeDoProjeto(
         .eq("status", "gerada")
         .not("pronta_para_envio_em", "is", null)
         .order("codigo", { ascending: true }),
+      // Decisão 319: as chaves dos produtores da equipe, de todos os jobs
+      // do projeto (poucas linhas).
+      supabase
+        .from("jobs_produtores_que_enviam_pp")
+        .select("job_id, profile_id, jobs!inner(projeto_id)")
+        .eq("jobs.projeto_id", projetoId)
+        .eq("tenant_id", tenantId),
     ]);
 
   const projeto = projetoRes.data;
   if (!projeto) return null;
-  for (const r of [vinculosRes, orcsRes, jobsRes, membrosRes, prontasRes]) {
+  for (const r of [vinculosRes, orcsRes, jobsRes, membrosRes, prontasRes, enviamRes]) {
     if (r.error) console.error("[equipe.carregar]", r.error.message);
   }
 
@@ -164,6 +176,10 @@ export async function carregarEquipeDoProjeto(
     job_id: string;
   }>) {
     prontasPorJob.set(pp.job_id, [...(prontasPorJob.get(pp.job_id) ?? []), pp.codigo]);
+  }
+  const enviamPorJob = new Map<string, string[]>();
+  for (const l of (enviamRes.data ?? []) as Array<{ job_id: string; profile_id: string }>) {
+    enviamPorJob.set(l.job_id, [...(enviamPorJob.get(l.job_id) ?? []), l.profile_id]);
   }
   const ativos = (
     (membrosRes.data ?? []) as Array<{
@@ -252,6 +268,7 @@ export async function carregarEquipeDoProjeto(
       produtorId: j.produtor_id,
       produtorEnviaPP: j.produtor_envia_pp === true,
       ppsProntas: prontasPorJob.get(j.id) ?? [],
+      enviamPelaEquipe: j.de_pagamentos === true ? [] : (enviamPorJob.get(j.id) ?? []),
       congelado: jobEstaCongelado(j.status),
       // Decisão 266: o job de pagamentos não tem GP nem produtor (o banco
       // recusa pôr um). Congelado (encerrado, finalizado, cancelado) também

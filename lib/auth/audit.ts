@@ -211,6 +211,9 @@ export type AuditAction =
   | "projeto.equipe_alterada"
   | "job.envio_de_pp_do_produtor_ligado"
   | "job.envio_de_pp_do_produtor_desligado"
+  // Decisão 319: a chave de cada produtor da equipe no job comum.
+  | "job.envio_de_pp_do_membro_ligado"
+  | "job.envio_de_pp_do_membro_desligado"
   | "job.responsavel_trocado"
   // Decisão 296: o nome da produção do job aberto (e o do orçamento).
   | "job.renomeado"

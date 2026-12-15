@@ -30,6 +30,7 @@ import { lerJobsDaPlanilhaComNf } from "../nfs-da-planilha";
 import { carregarOpcoesDoRegistro } from "@/lib/data/opcoes-do-registro";
 import { lerFaturamentoMensalPeloJob } from "@/lib/data/faturamento-mensal";
 import { lerFechamentoMidiaDoJob } from "@/lib/data/midia-do-job";
+import { carregarCalendarioFiscalDaAbertura } from "@/lib/data/calendario-fiscal-da-abertura";
 import { impostoDoJob } from "../imposto-previsto";
 import { FaixaExcecaoNaAbertura } from "@/app/(app)/_planilha/excecao-no-fechamento";
 import { JobFinanceiroTabs } from "../../jobs/[jobId]/job-financeiro-tabs";
@@ -159,6 +160,7 @@ export default async function AbrirJobNoFinanceiroPage({
     saves,
     midiaDoJob,
     jobsDaPlanilha,
+    calendarioFiscal,
   ] = await Promise.all([
     jobDaFila,
     // Escopo 'orcamento': a categoria do job é a que a produção escolheu
@@ -208,6 +210,8 @@ export default async function AbrirJobNoFinanceiroPage({
     // Decisão 276: os jobs da planilha com NF esperando, para a sugestão do
     // nome do job (as NFs passam para o job aberto com o nome de um deles).
     lerJobsDaPlanilhaComNf(supabase),
+    // Decisão 318: os dias de vencimento do imposto previsto por tributo.
+    carregarCalendarioFiscalDaAbertura(supabase, tenantId, hojeEmSaoPauloIso()),
   ]);
 
   if (!daFila || !detalhe) notFound();
@@ -370,6 +374,8 @@ export default async function AbrirJobNoFinanceiroPage({
             impostoPrevisto={impostoPrevisto}
             aliquotaImposto={imposto?.aliquotaImposto ?? 0}
             aliquotaIntTaxes={imposto?.aliquotaIntTaxes ?? null}
+            intTaxesPrevisto={imposto?.intTaxesPrevisto ?? 0}
+            calendarioFiscal={calendarioFiscal}
             rentabilidade={rentabilidade}
             saveConsumido={saveConsumido}
             saveGerado={totalGeradoEmSave(detalhe.itens)}

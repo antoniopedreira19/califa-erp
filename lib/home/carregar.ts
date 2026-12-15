@@ -16,6 +16,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { type SessionContext } from "@/lib/types";
+import { saldoEmContas } from "@/lib/data/saldo-em-contas";
+import { linkDoRecorte } from "@/lib/financeiro/resumo";
 import { createClient } from "@/lib/supabase/server";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import {
@@ -65,6 +67,117 @@ async function faltaReceberDosTitulos(
     0,
   );
   return total - baixado;
+}
+
+/** O card conta o tenant inteiro. Com o seletor de empresas filtrando, o link
+ *  pede todas, para a lista mostrar os mesmos títulos. */
+function empresasDoLink(session: SessionContext): string[] {
+  return session.activeEmpresas.length > 0 ? session.empresasVisiveis.map((e) => e.id) : [];
+}
+
+/**
+ * Quantos títulos a pagar estão em atraso, pela data repactuada: os mesmos
+ * que o link do card abre em Títulos a Pagar (`casaRecorte`, decisão 315). O
+ * que já está numa fatura de cartão fica de fora, e a fatura fechada conta
+ * como um título.
+ */
+async function contarPagamentosVencidos(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  hoje: string,
+): Promise<number> {
+  const respostas = await Promise.all([
+    supabase
+      .from("pedidos_compra_parcelas")
+      .select("id, pp:pedidos_compra!inner(status)", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .is("pago_em", null)
+      .is("fatura_cartao_id", null)
+      .in("pp.status", ["aprovada", "pago"])
+      .lt("data_pagamento", hoje),
+    supabase
+      .from("contas_avulsas")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "aprovada")
+      .is("tipo_entrada", null)
+      .is("fatura_cartao_id", null)
+      .or(`data_pagamento.lt.${hoje},and(data_pagamento.is.null,data_prevista_pagamento.lt.${hoje})`),
+    supabase
+      .from("desembolsos_parcelas")
+      .select("id, desembolso:desembolsos!inner(tenant_id, status)", { count: "exact", head: true })
+      .eq("desembolso.tenant_id", tenantId)
+      .in("desembolso.status", ["aprovada", "pago"])
+      .is("pago_em", null)
+      .lt("data_pagamento", hoje),
+    supabase
+      .from("pp_verba_devolucoes")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .is("pago_em", null)
+      .lt("data_pagamento", hoje),
+    // O cartão com `!inner`, como na lista: a fatura de um cartão que a RLS
+    // não mostra fica fora dos dois lados.
+    supabase
+      .from("faturas_cartao")
+      .select("id, cartao:cartoes_credito!inner(id)", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "fechada")
+      .lt("data_vencimento", hoje),
+  ]);
+  for (const r of respostas) {
+    if (r.error) console.error("[home.pagar_vencidas]", r.error.message);
+  }
+  return respostas.reduce((s, r) => s + (r.count ?? 0), 0);
+}
+
+/**
+ * Quantos recebimentos estão em atraso, pelo VENCIMENTO: a previsão do título
+ * vencido rola sozinha para a frente, e por ela a conta dava sempre zero. São
+ * os mesmos títulos que o link do card abre (`casaRecorte`, decisão 315): as
+ * notas e os recebimentos avulsos em aberto.
+ */
+async function contarRecebimentosVencidos(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  hoje: string,
+): Promise<number> {
+  const [notas, avulsos] = await Promise.all([
+    supabase
+      .from("titulos_receber")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "em_aberto")
+      .lt("data_vencimento", hoje),
+    supabase
+      .from("contas_avulsas")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "aprovada")
+      .not("tipo_entrada", "is", null)
+      .or(
+        `data_prevista_pagamento.lt.${hoje},and(data_prevista_pagamento.is.null,data_pagamento.lt.${hoje})`,
+      ),
+  ]);
+  for (const r of [notas, avulsos]) {
+    if (r.error) console.error("[home.receber_vencidas]", r.error.message);
+  }
+  return (notas.count ?? 0) + (avulsos.count ?? 0);
+}
+
+/** O saldo atual de todas as contas, em texto; "—" se a leitura falhar. */
+async function saldoEmBancos(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  hoje: string,
+): Promise<string> {
+  try {
+    const { corrente, aplicado } = await saldoEmContas(supabase, tenantId, hoje);
+    return formatarBRL(corrente + aplicado);
+  } catch (e) {
+    console.error("[home.saldo]", e instanceof Error ? e.message : e);
+    return "—";
+  }
 }
 
 /** Data de calendário em ISO, montada em UTC: fuso nenhum muda o dia. */
@@ -132,24 +245,13 @@ export async function carregarHomeAdmin(
     desembolsosEmAvaliacao,
     jobsPendentesDeEnvio,
     orcamentosParados,
-    saldoBancosRes,
+    saldoDosBancos,
     previstoPagarMes,
     previstoReceberMes,
     jobsEmAndamento,
   ] = await Promise.all([
-    // vw_a_pagar ja filtra pagas internamente; vencidas = data_prevista < hoje
-    supabase
-      .from("vw_a_pagar")
-      .select("origem_id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .lt("data_prevista", hoje),
-    // titulos_receber: vencidas = data_previsao_recebimento < hoje AND pago_em IS NULL
-    supabase
-      .from("titulos_receber")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .lt("data_previsao_recebimento", hoje)
-      .is("pago_em", null),
+    contarPagamentosVencidos(supabase, tenantId, hoje),
+    contarRecebimentosVencidos(supabase, tenantId, hoje),
     supabase
       .from("jobs")
       .select("id", { count: "exact", head: true })
@@ -185,13 +287,7 @@ export async function carregarHomeAdmin(
       .in("status", ["em_revisao", "enviado_cliente"])
       .is("arquivado_em", null)
       .lt("updated_at", ha15dias),
-    // saldo_inicial como aproximacao (adendo §3)
-    // TODO: virar RPC de saldo_atual quando o modulo de conciliacao existir
-    supabase
-      .from("contas_bancarias")
-      .select("saldo_inicial")
-      .eq("tenant_id", tenantId)
-      .eq("ativo", true),
+    saldoEmBancos(supabase, tenantId, hoje),
     // vw_a_pagar: previsto a pagar do mes (adendo §1)
     supabase
       .from("vw_a_pagar")
@@ -215,10 +311,6 @@ export async function carregarHomeAdmin(
       .in("status", ["aberto", "em_producao"]),
   ]);
 
-  const saldoBancosTotal = (saldoBancosRes.data ?? []).reduce(
-    (s, r) => s + Number(r.saldo_inicial ?? 0),
-    0,
-  );
   const totalAPagar = (previstoPagarMes.data ?? []).reduce(
     (s, r) => s + Number(r.valor ?? 0),
     0,
@@ -234,16 +326,16 @@ export async function carregarHomeAdmin(
   const pendencias: CardPendencia[] = [
     {
       titulo: "Contas a pagar vencidas",
-      contagem: contasPagarVencidas.count ?? 0,
+      contagem: contasPagarVencidas,
       subtitulo: "Não pagas com vencimento anterior a hoje",
-      href: "/financeiro/contas-a-pagar?filtro=vencidas",
+      href: linkDoRecorte("pagar", { vence: "atrasados" }, empresasDoLink(session)),
       icone: AlertTriangle,
     },
     {
       titulo: "Contas a receber vencidas",
-      contagem: contasReceberVencidas.count ?? 0,
+      contagem: contasReceberVencidas,
       subtitulo: "Não recebidas com vencimento anterior a hoje",
-      href: "/financeiro/contas-a-receber?filtro=vencidas",
+      href: linkDoRecorte("receber", { vence: "atrasados" }),
       icone: AlertTriangle,
     },
     {
@@ -290,7 +382,7 @@ export async function carregarHomeAdmin(
   const kpis: CardKpi[] = [
     {
       titulo: "Saldo em bancos",
-      valor: formatarBRL(saldoBancosTotal),
+      valor: saldoDosBancos,
       subtitulo: "Hoje",
       href: "/financeiro/fluxo-caixa",
       icone: Landmark,
@@ -344,23 +436,12 @@ export async function carregarHomeFinanceiro(
     ppsEmAvaliacao,
     desembolsosEmAvaliacao,
     faturasCartaoFechadas,
-    saldoBancosRes,
+    saldoDosBancos,
     previstoPagarMes,
     previstoReceberMes,
   ] = await Promise.all([
-    // vw_a_pagar: vencidas (adendo §1)
-    supabase
-      .from("vw_a_pagar")
-      .select("origem_id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .lt("data_prevista", hoje),
-    // titulos_receber: vencidas (adendo §2)
-    supabase
-      .from("titulos_receber")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .lt("data_previsao_recebimento", hoje)
-      .is("pago_em", null),
+    contarPagamentosVencidos(supabase, tenantId, hoje),
+    contarRecebimentosVencidos(supabase, tenantId, hoje),
     supabase
       .from("jobs")
       .select("id", { count: "exact", head: true })
@@ -390,13 +471,7 @@ export async function carregarHomeFinanceiro(
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
       .eq("status", "fechada"),
-    // saldo_inicial como aproximacao (adendo §3)
-    // TODO: virar RPC de saldo_atual quando o modulo de conciliacao existir
-    supabase
-      .from("contas_bancarias")
-      .select("saldo_inicial")
-      .eq("tenant_id", tenantId)
-      .eq("ativo", true),
+    saldoEmBancos(supabase, tenantId, hoje),
     // vw_a_pagar: previsto a pagar do mes (adendo §1)
     supabase
       .from("vw_a_pagar")
@@ -414,10 +489,6 @@ export async function carregarHomeFinanceiro(
       .is("pago_em", null),
   ]);
 
-  const saldoTotal = (saldoBancosRes.data ?? []).reduce(
-    (s, r) => s + Number(r.saldo_inicial ?? 0),
-    0,
-  );
   const totalPagar = (previstoPagarMes.data ?? []).reduce(
     (s, r) => s + Number(r.valor ?? 0),
     0,
@@ -433,16 +504,16 @@ export async function carregarHomeFinanceiro(
   const pendencias: CardPendencia[] = [
     {
       titulo: "Contas a pagar vencidas",
-      contagem: contasPagarVencidas.count ?? 0,
+      contagem: contasPagarVencidas,
       subtitulo: "Não pagas com vencimento anterior a hoje",
-      href: "/financeiro/contas-a-pagar?filtro=vencidas",
+      href: linkDoRecorte("pagar", { vence: "atrasados" }, empresasDoLink(session)),
       icone: AlertTriangle,
     },
     {
       titulo: "Contas a receber vencidas",
-      contagem: contasReceberVencidas.count ?? 0,
+      contagem: contasReceberVencidas,
       subtitulo: "Não recebidas com vencimento anterior a hoje",
-      href: "/financeiro/contas-a-receber?filtro=vencidas",
+      href: linkDoRecorte("receber", { vence: "atrasados" }),
       icone: AlertTriangle,
     },
     {
@@ -482,7 +553,7 @@ export async function carregarHomeFinanceiro(
   const kpis: CardKpi[] = [
     {
       titulo: "Saldo em bancos",
-      valor: formatarBRL(saldoTotal),
+      valor: saldoDosBancos,
       subtitulo: "Hoje",
       href: "/financeiro/fluxo-caixa",
       icone: Landmark,

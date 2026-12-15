@@ -22,9 +22,10 @@ export function ContasReceberTabs({
   titulosCount,
   creditos,
 }: Props) {
-  // `?aba=creditos` abre direto nos créditos de save.
+  // `?aba=creditos` abre direto nos créditos de save; `?aba=titulos`, nos
+  // títulos (os links do Resumo da Central, decisão 315).
   const aba = useSearchParams()?.get("aba");
-  const [tab, setTab] = React.useState<TabKey>(aba === "creditos" ? "creditos" : "faturamento");
+  const [tab, setTab] = React.useState<TabKey>(aba === "creditos" || aba === "titulos" ? aba : "faturamento");
   return (
     <div className="space-y-6">
       <div role="tablist" className="flex items-center gap-1 border-b border-border">

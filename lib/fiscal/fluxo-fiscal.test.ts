@@ -142,8 +142,8 @@ test("Apuração: guia sem rateio entra inteira, sem empresa", () => {
 
 test("cronograma: o faturado tira a parte dele, da data mais próxima para a mais distante", () => {
   const linhas = [
-    { id: "i2", ordem: 2, data_prevista: "2026-12-20", valor: 1953 },
-    { id: "i1", ordem: 1, data_prevista: "2026-11-20", valor: 1953 },
+    { id: "i2", ordem: 2, data_prevista: "2026-12-20", valor: 1953, tributo: null, cota: null },
+    { id: "i1", ordem: 1, data_prevista: "2026-11-20", valor: 1953, tributo: null, cota: null },
   ];
   // Nada faturado: o cronograma inteiro.
   assert.deepEqual(cronogramaQueSobra(linhas, 0, 20000).map((l) => [l.id, l.resta]), [["i1", 1953], ["i2", 1953]]);
@@ -166,9 +166,9 @@ test("cronograma no fluxo: o que sobra, com o job, rolado se venceu", () => {
         faturamento_previsto: 20000,
         faturado: 10000,
         linhas: [
-          { id: "i1", ordem: 1, data_prevista: "2026-10-20", valor: 1000 },
-          { id: "i2", ordem: 2, data_prevista: "2026-10-25", valor: 1000 },
-          { id: "i3", ordem: 3, data_prevista: "2026-12-20", valor: 1000 },
+          { id: "i1", ordem: 1, data_prevista: "2026-10-20", valor: 1000, tributo: null, cota: null },
+          { id: "i2", ordem: 2, data_prevista: "2026-10-25", valor: 1000, tributo: null, cota: null },
+          { id: "i3", ordem: 3, data_prevista: "2026-12-20", valor: 1000, tributo: null, cota: null },
         ],
       },
     ],
@@ -181,6 +181,35 @@ test("cronograma no fluxo: o que sobra, com o job, rolado se venceu", () => {
   ]);
   assert.equal(itens[0].descricao, "Recolhimento de impostos · TES-1001/26 2/3");
   assert.ok(itens.every((i) => i.job_id === "job-1" && i.origem_tipo === "previsao_imposto" && i.classe === "previsao"));
+});
+
+test("cronograma por tributo (decisão 318): a descrição diz o tributo e a cota", () => {
+  const itens = saidasDoCronogramaDeImpostos(
+    [
+      {
+        id: "job-2",
+        codigo: "TES-1050/26",
+        empresa_id: "e1",
+        regional_id: "r-ba",
+        faturamento_previsto: 150000,
+        faturado: 0,
+        linhas: [
+          { id: "i1", ordem: 1, data_prevista: "2027-02-05", valor: 7500, tributo: "ISS", cota: null },
+          { id: "i4", ordem: 4, data_prevista: "2027-04-30", valor: 4000, tributo: "IRPJ", cota: 1 },
+          { id: "i9", ordem: 9, data_prevista: "2027-01-10", valor: 300, tributo: "IR_INT", cota: null },
+        ],
+      },
+    ],
+    HOJE,
+  );
+  assert.deepEqual(
+    itens.map((i) => i.descricao),
+    [
+      "Recolhimento de impostos · IR (int. taxes) · TES-1050/26",
+      "Recolhimento de impostos · ISS · TES-1050/26",
+      "Recolhimento de impostos · IRPJ 1/3 · TES-1050/26",
+    ],
+  );
 });
 
 test("ISS retido: só a PP que está numa guia de ISS retido sai do título sem o ISS", () => {

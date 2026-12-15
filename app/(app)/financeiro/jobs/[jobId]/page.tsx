@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { carregarCalendarioFiscalDaAbertura } from "@/lib/data/calendario-fiscal-da-abertura";
 import { COMITE_DA_PP_SEM_ACAO } from "@/lib/data/comite";
 import { FaixaDoProjeto } from "@/components/faixa-do-projeto";
 import { itensDeJobs } from "@/lib/faixa-do-projeto";
@@ -153,6 +154,7 @@ export default async function JobNoFinanceiroPage({
     saves,
     cancelamento,
     equipeDePagamentos,
+    calendarioFiscal,
   ] = await Promise.all([
     carregarDetalheDoJob(session, params.jobId),
     carregarJobParaAbertura(tenantId, params.jobId),
@@ -229,6 +231,8 @@ export default async function JobNoFinanceiroPage({
     // Decisão 282: a Equipe do job de pagamentos, que o financeiro vê e
     // muda daqui também. Null nos outros jobs.
     carregarEquipeDoJobDePagamentos(supabase, tenantId, params.jobId),
+    // Decisão 318: os dias de vencimento do imposto previsto por tributo.
+    carregarCalendarioFiscalDaAbertura(supabase, tenantId, hoje),
   ]);
 
   if (!detalhe || !carregadoParaAbertura) notFound();
@@ -669,6 +673,8 @@ export default async function JobNoFinanceiroPage({
             curvaInicial={previsoes.curva}
             recebimentoInicial={previsoes.recebimento}
             impostosIniciais={previsoes.impostos}
+            calendarioFiscal={calendarioFiscal}
+            intTaxesPrevisto={impostoLido?.intTaxesPrevisto ?? 0}
             faturamentoPorMes={
               faturamentoMensalDoJob?.mensal ? faturamentoMensalDoJob.meses : null
             }

@@ -95,6 +95,28 @@ As sete decisões:
 
 Os itens 2 e 6 da Decisão acima ("os códigos de hoje ficam, entram 27 subtipos"; "a linha da DRE no subtipo") valem como estavam em 08/12; a revisão 2 os substitui.
 
+## ⚠️ **Projetos proprietários na estrutura (2026-12-15).**
+
+O Gustavo pediu a referência dos projetos proprietários na estrutura da DRE e no Previsto x Realizado (relatório ainda em protótipo), com faturamento e custo em linhas próprias. O Tiago aprovou a inclusão, segundo o Gustavo. O plano novo passa de 98 para **100 subtipos**:
+
+| Subtipo | Tipo | De-para do plano atual |
+| --- | --- | --- |
+| 01.008 Faturamento de projetos proprietários | 01 Faturamento | 01.999, como 8ª opção |
+| 04.003 Custo de projetos proprietários | 04 Custo operacional | 02.999, como 3ª opção |
+
+- Hoje são a Copa (California) e os projetos da CCH; em 2027 devem entrar outros. A linha é da unidade de negócio, não de cada projeto.
+- `plano_novo_subtipos` ganhou `subgrupo`, a abertura dentro do tipo: "Faturamento de jobs" em 01.001 a 01.006 e "Custo de jobs" em 04.001, 04.002 e 04.998. Nenhuma tela a mostra ainda.
+- **É só a referência:** as linhas nascem sem valor. A marca no projeto, no job ou na nota fica para a solução completa da unidade de negócio. No histórico, quem marca é o job (`historico_jobs.regional_planilha`: COPA ou CMH), e não o par Grupo + Cod; por isso o de-para da planilha não mudou. A entrega 3 precisa ler essa marca para dar valor às duas linhas.
+- A ponte contábil das duas fica "a decidir".
+
+Os números da revisão 2 acima (98 subtipos, 110 pares, oito pontes a decidir) valem como estavam em 12/12.
+
+Migration `supabase/migrations/20261215980001_plano_novo_projetos_proprietarios.sql`.
+
+## ⚠️ **A natureza de cada subtipo (2026-12-15).**
+
+`plano_novo_subtipos.natureza` diz de que lado do caixa o subtipo fica: 10 de entrada, 78 de saída e 6 dos dois lados (tipos 11 e 13). Nos tipos 03 e 08 ela é nula: não passam pelo caixa. Quem usa é o Previsto x Realizado ([317](317-previsto-x-realizado.md)). O Tiago aprovou, segundo o Gustavo. Migration `20261215990001_plano_novo_natureza.sql`.
+
 ## Em aberto
 
 - A regra de distribuição dos créditos de PIS e COFINS por job e por regional (a definir com a contabilidade) e como o benefício entra na DRE por empresa.

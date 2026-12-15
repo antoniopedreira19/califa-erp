@@ -181,3 +181,9 @@ Nenhuma linha existente foi alterada.
   aguardando abertura; ela usa as mesmas conferências e a mesma gravação
   da edição) e o rótulo das int. taxes (não existe job internacional no
   banco).
+
+> ⚠️ **15/12/2026 — revista pela [318](318-impostos-por-tributo-na-abertura.md).** O cronograma
+> nasce por tributo (ISS, PIS, COFINS, IRPJ e CSLL em 3 cotas) em cada nota, com os vencimentos
+> calculados pelo mês de faturamento. A data deixou de nascer vazia, menos na nota 2 em diante
+> (sem mês) e nas int. taxes.
+

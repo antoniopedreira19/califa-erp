@@ -9861,7 +9861,7 @@ Com 700+ títulos a lista virava rolagem infinita. A aba **Títulos a Pagar** ga
 
 A paginação de Títulos a Pagar (25, 50, 75, 100 por página; padrão 50) foi para mais quatro listas. O componente saiu de `contas-a-pagar/` para `components/financeiro/paginacao-da-lista.tsx`, e as cinco listas usam o mesmo.
 
-- **Contas a Pagar → PPs:** pagina a lista inteira, urgentes primeiro. A faixa **Urgentes · N** abre a página que começa no meio delas, e **Demais PPs** aparece só na página em que elas terminam. Contagens dos chips, "marcar todas" e a fila da aprovação seguem sobre todas as filtradas.
+- **Contas a Pagar → PPs:** pagina a lista inteira, urgentes primeiro. A faixa **Urgentes · N** abre a página que começa no meio delas, e **Demais PPs** aparece só na página em que elas terminam. Contagens dos chips, "marcar todas", o lote e a fila da aprovação seguem sobre todas as filtradas.
 - **Notas fiscais → Tomadas e Emitidas:** o "Mostrar mais 200" (`MaisLinhas` / `useLimiteDeLinhas`, apagados de `notas-fiscais/comum.tsx`) virou paginação, nas visões Notas e Impostos. O total do pé da visão Impostos, o resumo e o Exportar Excel seguem somando todas as notas do filtro.
 - **Contas a Receber → Títulos a Receber:** como Títulos a Pagar. Chips, seleção e "marcar todos" do lote seguem sobre todos os filtrados.
 - **Correção no hook `usePaginacao`** (vale também para Títulos a Pagar): voltar a um filtro já usado trazia de volta a página em que se estava nele. Agora qualquer troca de filtro leva à página 1.
@@ -10049,3 +10049,113 @@ pagamento sem o documento da cobrança (`conta.semDocumento` usa `passaStatus`).
 "Pagos sem documento" da faixa de resumo não mudou (ele conta títulos, de todas as
 recorrências). Conferido no Sandbox com a baixa do AV-00026 (REC-00003, sem anexo):
 Ativas 1, Encerradas 0, Todas 1.
+
+**15/12/2026 (pedido do Gustavo):** a Coelba como fornecedor em todos os lançamentos de
+recorrência com "Coelba" na descrição. As 2 recorrências ativas foram pela tela; as 10
+inativas, os 27 títulos em aberto delas e o AV-00060 (já baixado) foram pela migration
+`20261215900001_coelba_nas_recorrencias_inativas.sql`, porque a tela não edita recorrência
+inativa nem título baixado, e não salva título sem forma de pagamento. Só preencheu
+`fornecedor_id` vazio, com a linha no histórico de cada título.
+
+**15/12/2026 (pedido do Gustavo):** a Publiweb como fornecedor nas 4 recorrências "Sistema ·
+Publi Web". O cadastro e as 2 ativas foram pela tela; as 2 inativas, os 2 títulos em aberto
+delas e os 8 já baixados foram pela migration
+`20261215900002_publiweb_nas_recorrencias_do_sistema.sql` (só preenche `fornecedor_id`
+vazio, com o histórico de cada título).
+
+**15/12/2026 (pedido do Gustavo):** CEPEDI e Sabesp como fornecedores nas 5 recorrências que
+os citam na descrição. Os cadastros, as recorrências e os 11 títulos em aberto foram pela
+tela; os 3 já baixados foram pela migration
+`20261215900003_cepedi_e_sabesp_nos_titulos_baixados.sql` (só preenche `fornecedor_id`
+vazio, com o histórico de cada título).
+
+**15/12/2026 (pedido do Gustavo):** EDP SP como fornecedor na REC-00128. O cadastro, a
+recorrência e os 2 títulos em aberto foram pela tela; o já baixado (AV-00133) foi pela
+migration `20261215900004_edp_no_titulo_baixado.sql` (só preenche `fornecedor_id` vazio,
+com o histórico do título).
+
+**15/12/2026 (pedido do Gustavo):** Ogunjá e Yellow Self Storage como fornecedores nas
+recorrências de storage. Os cadastros, a REC-00007, a REC-00118 e os 2 títulos em aberto
+foram pela tela; os 3 já baixados e a REC-00011 (inativa) foram pela migration
+`20261215900005_ogunja_e_yellow_storage.sql` (só preenche `fornecedor_id` vazio, com o
+histórico de cada título).
+
+## ⚠️ Nota de 2026-12-15 — aprovar e reverter PPs em lote (decisão 313)
+
+- **Em avaliação:** com duas ou mais PPs marcadas, **Aprovar N PPs** abre uma confirmação (data de pagamento, lista, o que fica de fora e por quê) e aprova todas. A fila de 20/11/2026 ficou em **Conferir uma a uma**.
+- **Com nota fiscal:** entra com o que a produção informou, sem retenção. Cartão corporativo, pagamento fora do cadastro, nota incompleta ou com leitura divergente e nota com ISS já retido em outra PP ficam de fora.
+- **Aprovadas:** ganhou as caixas de seleção e **Reverter N aprovações** (volta para Em avaliação, um motivo só). O aviso depois de aprovar traz **Desfazer** por 10 segundos.
+- **Código:** regra em `lib/financeiro/aprovacao-em-lote.ts`, usada pela tela e pelo servidor; actions em `actions-pps-em-lote.ts`, que reaproveitam as individuais, de 10 em 10 e com uma releitura só no fim.
+- **Conferido no Sandbox:** 13 PPs num lote (12 aprovadas em 8,5 s; a PP-00258 falha porque a nota dela aponta para um usuário que não existe mais, caso que só há no Sandbox), reversão pela lista e pelo Desfazer, e as PPs devolvidas ao estado inicial.
+
+## ⚠️ Nota de 2026-12-15 — trava da remessa na reversão da PP (decisão 314)
+
+- **Uma a uma** (tela da PP e ↺ de Títulos a Pagar): a PP numa remessa não cancelada mostra o arquivo e só se reverte marcando que ele não foi nem será enviado ao banco. A confirmação vai no histórico, junto do motivo, e na auditoria.
+- **Em lote:** a PP em remessa fica de fora, com o motivo. O servidor recusa sem a confirmação.
+- **Desembolso** continua sem a trava (253, D1). A folha já bloqueava.
+- **Sandbox:** ganhou a conta "Santander Teste 314" e a remessa PE000011 (PP-00952 e PP-00953), criadas pela tela para o teste. As PPs voltaram para Em avaliação.
+
+⚠️ **O Resumo no topo da Central Financeira (2026-12-15), decisão 315.** A Central abre com
+o saldo, os próximos 10 dias, o a pagar e o a receber de hoje e os maiores atrasos
+(`app/(app)/financeiro/_resumo/`). Cada nome e valor leva à lista já recortada
+(`?vence=`, `?grupo=`, `?titulo=`), com a barra "Mostrando" e o "Ver todos". O Resumo e
+as listas filtram pela mesma função, `casaRecorte` (`lib/financeiro/resumo.ts`): mudar a
+regra num lado só faria o total da lista divergir do número clicado. Origem nova em Títulos
+a Pagar ou a Receber entra também em `_resumo/carregar.ts`. Conferido no Sandbox: os 34
+links dos 10 dias somaram o número clicado.
+
+O "Saldo em bancos" da Home somava o `saldo_inicial` das contas. Desde 15/12/2026 ele é o
+saldo atual, pela mesma função do Resumo (`lib/data/saldo-em-contas.ts`).
+
+O aviso "Contas a receber vencidas" da Home contava pela previsão, que a rotina diária rola
+para a frente, e dava sempre zero (o cartão nem aparecia). Desde 15/12/2026 conta pelo
+vencimento, notas e recebimentos avulsos, e abre a lista com `?vence=atrasados`.
+
+O aviso "Contas a pagar vencidas" abria `?filtro=vencidas`, que só cortava os avulsos e as
+recorrências: as PPs em dia continuavam na lista. Desde 15/12/2026 também abre
+`?vence=atrasados`, e a contagem é a dos títulos dessa lista (antes, a de `vw_a_pagar`, sem
+a fatura de cartão fechada).
+
+A fatura entra com o cartão embutido (`!inner`) na lista, no Resumo e na Home: fatura de
+cartão que a RLS não mostra fica fora dos três. Há uma assim na produção, a FC-00004, sobra
+de teste: o cartão é da California e a empresa dele, do Sandbox. O aviso "Faturas de cartão
+aguardando pagamento" da Home ainda a conta.
+
+⚠️ **Projetos proprietários no plano novo (2026-12-15), decisão 304.** Entraram 01.008
+(faturamento) e 04.003 (custo) em `plano_novo_subtipos`, e a coluna `subgrupo` ("Faturamento
+de jobs", "Custo de jobs"), que nenhuma tela mostra ainda. É só a referência: não há marca de
+projeto proprietário no projeto, no job nem na nota, e as duas linhas não recebem valor. No
+histórico, a marca é `historico_jobs.regional_planilha` (COPA ou CMH).
+
+⚠️ **Histórico dos cartões de crédito (2026-12-15), decisão 316.** A aba Cartão ganhou o botão
+"Histórico" (`?tab=cartao&historico=1`): os lançamentos das faturas que vencem a partir de
+jan/2023, por fatura ou todos juntos, com Tipo e Subtipo do plano de contas editáveis um a um ou
+em lote. A planilha entra por Financeiro › Cadastros › Histórico dos cartões. **Fica fora da DRE,
+do fluxo de caixa e da conciliação**: o pagamento dessas faturas já está em
+`historico_movimentos`, e somar os itens duplicaria a despesa. Tabelas `historico_cartoes_*`,
+leitura e conferência em `lib/historico-cartoes`. A planilha real entrou na produção em
+15/12/2026 (9.989 lançamentos, R$ 9.433.171,28); ela tem nomes de pessoas e só entra pela tela.
+A data da compra também se corrige no lançamento, com o filtro "Sem data" (`historico_cartoes_datas`).
+
+⚠️ **O banco do Previsto x Realizado (2026-12-15), decisão 317, entrega 1 de 3.** Três tabelas
+novas (`orcamento_financeiro_versoes`, `_valores`, `_justificativas`), que só administrador e
+financeiro leem. Ninguém grava direto: a escrita passa por `orcamento_financeiro_criar_versao`,
+`_fechar_versao`, `_gravar` e `_justificar`, que recusam versão fechada e auditam. O plano novo
+ganhou `natureza` (304). Ainda não há tela. No Sandbox, 2026 tem o Original e o Revisado 1 do
+teste, com valores de exemplo.
+
+⚠️ **A tela do Previsto x Realizado (2026-12-15), decisão 317, entrega 2 de 3.** Em Relatórios,
+para administrador e financeiro (`app/(app)/relatorios/previsto-realizado/`). As contas puras
+ficam em `lib/relatorios/previsto-realizado.ts`, com testes; a soma do dinheiro, na função
+`_previsto_realizado_itens`, que a grade e o painel leem. Título ou baixa de origem nova entra
+nela. Ainda sem digitar o orçamento (entrega 3) e sem "Com previsões".
+
+## ⚠️ Nota de 2026-12-15 — a previsão de impostos da abertura por tributo (decisão 318)
+
+- **Abertura e Editar registro:** o bloco "Impostos · cronograma de recolhimento" nasce com cada nota prevista (parcela de recebimento) destrinchada em ISS, PIS, COFINS, IRPJ e CSLL, pela composição dos 19,53% das abas de faturamento da Planilha Fin. O IRPJ e a CSLL mostram as 3 cotas lado a lado na mesma linha (o modo C do protótipo).
+- **Vencimentos:** pelo mês de faturamento da nota (faixa "Faturada em"): ISS no dia de Salvador, PIS/COFINS no dia 25 e IRPJ/CSLL no último dia útil dos 3 meses do trimestre seguinte. A 2ª nota em diante nasce sem mês. Sem CNPJ nenhum: o título do Faturar substitui a previsão.
+- **Internacional:** IR (int. taxes) e IOF em linhas próprias, com data à mão. Alíquota fora dos 19,53: a diferença sai do ISS.
+- **Dado:** `jobs_previsao_impostos.tributo`, `cota`, `nota` e `mes_faturamento` (migration `20261215950001`, aplicada ainda como "314"; a `20261215950002` só troca o número nos comentários). Jobs antigos continuam com as linhas como estavam; **Refazer pelas notas** as destrincha.
+- **Fluxo de caixa:** "Recolhimento de impostos · ISS · <job>", "… · IRPJ 1/3 · …".
+- **Conferido no Sandbox:** TES-1004/26 refeito e salvo (tributos, cotas e mês voltaram do banco; fluxo do job com IRPJ + CSLL de jan a mar/2027) e TES-1036/26 (internacional e 2ª nota sem mês), sem salvar.
+

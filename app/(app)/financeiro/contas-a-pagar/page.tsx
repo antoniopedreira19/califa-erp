@@ -61,6 +61,7 @@ import type {
   BandeiraCartao,
 } from "@/lib/types";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
+import { lerRecorte } from "@/lib/financeiro/resumo";
 import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import { faturamentoPorJob } from "@/lib/data/faturamento-por-job";
 
@@ -80,10 +81,16 @@ export default async function PedidosCompraFinanceiroPage({
     tab?: string;
     cartao?: string;
     competencia?: string;
+    /** `historico=1`: a aba Cartão no histórico da planilha (decisão 316). */
+    historico?: string;
     /** O pedido de desembolso que a aba Desembolsos abre (decisão 264). */
     abrir?: string;
     /** A recorrência que a aba Recorrências abre no pop-up (decisão 272). */
     rec?: string;
+    /** O recorte de um número do Resumo da Central (decisão 315). */
+    vence?: string;
+    grupo?: string;
+    titulo?: string;
   };
 }) {
   const session = await requireSession();
@@ -1017,6 +1024,7 @@ export default async function PedidosCompraFinanceiroPage({
             <TitulosPagarList
               rows={titulosNaoCartao}
               pagosNoCartao={pagosNoCartao}
+              recorteInicial={lerRecorte(searchParams)}
               hoje={hojeISO}
               nomesDasEmpresas={Object.fromEntries(
                 ((empresasRes.data ?? []) as Array<{ id: string; razao_social: string | null; nome_fantasia: string | null }>).map(
@@ -1094,6 +1102,7 @@ export default async function PedidosCompraFinanceiroPage({
               tela={tela}
               faturasDoCartao={faturasDoCartao}
               titulos={titulosCartao}
+              abrirHistorico={searchParams?.historico === "1"}
               tipos={tiposRes.data ?? []}
               subtipos={subtiposRes.data ?? []}
               tenantId={session.activeTenant.id}

@@ -13,11 +13,18 @@
  * `devolverFolhaParaAprovacao`, que já apagava o título dela.
  */
 
-import { revalidatePath } from "next/cache";
+import { revalidarCaminho as revalidatePath } from "@/lib/releitura";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
+import {
+  motivoComAConfirmacao,
+  nomesDosArquivos,
+  remessasDasPPs,
+  type RemessaDaPP,
+  type RemessasPorPP,
+} from "@/lib/financeiro/remessa-da-pp";
 import { devolverFolhaParaAprovacao } from "./actions-folhas";
 
 type Result = { ok: true } | { ok: false; message: string };
@@ -37,6 +44,9 @@ const schema = z
       .trim()
       .min(10, "Motivo precisa ter pelo menos 10 caracteres.")
       .max(500, "Motivo passa de 500 caracteres."),
+    /** PP numa remessa (decisão 314): quem reverte confirma que o arquivo não
+     *  foi nem será enviado ao banco. */
+    arquivo_nao_enviado: z.boolean().default(false),
   })
   .refine((v) => v.id || v.titulo_id, { message: "Pedido não informado." });
 
@@ -49,6 +59,7 @@ export async function reverterAprovacao(input: {
   titulo_id?: string;
   destino: DestinoDaReversao;
   motivo: string;
+  arquivo_nao_enviado?: boolean;
 }): Promise<Result> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
@@ -102,10 +113,21 @@ export async function reverterAprovacao(input: {
       .maybeSingle();
     if (!pp) return { ok: false, message: "PP não encontrada." };
 
+    // Decisão 314: o banco paga o que está no arquivo, revertida ou não.
+    const porPP = await remessasDasPPs(supabase, tenantId, [ppId]);
+    if (!porPP) return { ok: false, message: "Não foi possível conferir se a PP está numa remessa. Tente de novo." };
+    const remessas = porPP[ppId] ?? [];
+    if (remessas.length > 0 && !parsed.data.arquivo_nao_enviado) {
+      return {
+        ok: false,
+        message: `A PP está na remessa ${nomesDosArquivos(remessas)}. Reverta pela PP, confirmando que o arquivo não foi nem será enviado ao banco.`,
+      };
+    }
+
     const { error } = await supabase.rpc("reverter_aprovacao_pp", {
       p_pp_id: ppId,
       p_destino: destino,
-      p_motivo: motivo,
+      p_motivo: motivoComAConfirmacao(motivo, remessas),
     });
     if (error) return { ok: false, message: error.message };
 
@@ -114,7 +136,14 @@ export async function reverterAprovacao(input: {
       tenantId,
       entidadeTipo: "pedido_compra",
       entidadeId: ppId,
-      metadata: { pp_codigo: pp.codigo, job_id: pp.job_id, valor: Number(pp.valor), destino, motivo },
+      metadata: {
+        pp_codigo: pp.codigo,
+        job_id: pp.job_id,
+        valor: Number(pp.valor),
+        destino,
+        motivo,
+        remessas_confirmadas_nao_enviadas: remessas.map((r) => r.arquivo),
+      },
     });
 
     revalidatePath("/financeiro/contas-a-pagar");
@@ -163,4 +192,47 @@ export async function reverterAprovacao(input: {
   revalidatePath("/financeiro/contas-a-pagar");
   revalidatePath("/financeiro/fluxo-caixa");
   return { ok: true };
+}
+
+const remessasSchema = z
+  .object({
+    pp_ids: z.array(z.string().uuid()).max(1000).optional(),
+    /** A parcela, quando quem pergunta é a linha de Títulos a Pagar. */
+    titulo_id: z.string().uuid().optional(),
+  })
+  .refine((v) => v.pp_ids || v.titulo_id, { message: "PP não informada." });
+
+/** As remessas em que as PPs estão, para o aviso antes de reverter. A trava
+ *  mora em `reverterAprovacao`, que confere de novo. */
+export async function lerRemessasDasPPs(input: {
+  pp_ids?: string[];
+  titulo_id?: string;
+}): Promise<{ ok: true; porPP: RemessasPorPP; todas: RemessaDaPP[] } | { ok: false; message: string }> {
+  const falha = { ok: false as const, message: "Não foi possível conferir se a PP está numa remessa. Tente de novo." };
+  const parsed = remessasSchema.safeParse(input);
+  if (!parsed.success) return falha;
+  const session = await requireSession();
+  if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
+    return { ok: false, message: "Apenas admin ou financeiro pode reverter uma aprovação." };
+  }
+  const tenantId = session.activeTenant.id;
+  const supabase = createClient();
+  let ids = parsed.data.pp_ids ?? [];
+  if (parsed.data.titulo_id) {
+    const { data, error } = await supabase
+      .from("pedidos_compra_parcelas")
+      .select("pedido_compra_id")
+      .eq("id", parsed.data.titulo_id)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+    if (error || !data) return falha;
+    ids = [data.pedido_compra_id as string];
+  }
+  // De 150 em 150: a lista vai na URL da consulta.
+  const partes: string[][] = [];
+  for (let i = 0; i < ids.length; i += 150) partes.push(ids.slice(i, i + 150));
+  const lidas = await Promise.all(partes.map((p) => remessasDasPPs(supabase, tenantId, p)));
+  if (lidas.some((l) => l === null)) return falha;
+  const porPP: RemessasPorPP = Object.assign({}, ...lidas);
+  return { ok: true, porPP, todas: Object.values(porPP).flat() };
 }

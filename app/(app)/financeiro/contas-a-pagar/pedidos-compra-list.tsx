@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Search, Sheet } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle, Search, Sheet } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Badge } from "@/components/ui/badge";
 import { MultiSelectRegionais } from "@/components/ui/multi-select-regionais";
@@ -39,6 +40,8 @@ import { SITUACAO_META } from "@/app/(app)/financeiro/abertura-de-job/situacao-f
 import type { FiscalDaAprovacaoPP } from "@/lib/fiscal/aprovacao-da-pp";
 import type { NotasFiscaisDaLinhaPP, RegimeDoFornecedorDaPP } from "@/lib/fiscal/nf-da-pp";
 import { PPTela } from "./pp-tela";
+import { AprovarEmLoteDialog } from "./aprovar-em-lote-dialog";
+import { ReverterEmLoteDialog } from "./reverter-em-lote-dialog";
 import {
   BarraDeSelecaoPPs,
   CaixaDaLinhaPPs,
@@ -763,10 +766,11 @@ export function PedidosCompraList({
   const [ppSelecionada, setPpSelecionada] = React.useState<PPRow | null>(null);
   /** Decisão 257: a PP cuja linha abre na Planilha Interna do job. */
   const [planilhaDe, setPlanilhaDe] = React.useState<PPRow | null>(null);
-  // Aprovação em lote (pedido do Tiago em 20/11/2026): seleção com caixa
-  // por linha + sticky "Seguir para aprovação" só na aba "Em avaliação". O
-  // sticky abre a PRIMEIRA PP; as demais viram fila na PP tela, que avança
-  // sozinha a cada aprovação. A seleção vem do `rowsPorRegional` bruto pra
+  // Seleção com caixa por linha nas abas "Em avaliação" (aprovar) e
+  // "Aprovadas" (reverter). Com duas ou mais em avaliação, a barra aprova de
+  // vez, depois da confirmação (decisão 313); "Conferir uma a uma" abre a
+  // PRIMEIRA PP e as demais viram fila na PP tela (20/11/2026).
+  // A seleção vem do `rowsPorRegional` bruto pra
   // não zerar quando o usuário mexe em busca/filtro de coluna — como a
   // `BarraDeSelecao` de Títulos a Pagar.
   const [selecionadas, setSelecionadas] = React.useState<Set<string>>(new Set());
@@ -899,12 +903,13 @@ export function PedidosCompraList({
     [regionais],
   );
 
-  // Seleção em lote: só vale na aba "Em avaliação". Em outras abas a caixa
-  // some e a seleção zera, pra não aprovar uma PP já paga por engano.
+  // Seleção em lote: só nas abas "Em avaliação" e "Aprovadas". Nas outras a
+  // caixa some, e trocar de aba zera a seleção.
   const emAvaliacao = filtro === "em_avaliacao";
-  React.useEffect(() => {
-    if (!emAvaliacao && selecionadas.size > 0) setSelecionadas(new Set());
-  }, [emAvaliacao, selecionadas.size]);
+  const nasAprovadas = filtro === "aprovada";
+  const comCaixa = emAvaliacao || nasAprovadas;
+  // Trocou de situação: a seleção é de uma só.
+  React.useEffect(() => setSelecionadas(new Set()), [filtro]);
 
   /** Linhas selecionadas na ordem que aparecem (urgentes primeiro). A soma
    *  usa `rowsPorRegional` como universo — a seleção sobrevive a busca e
@@ -930,18 +935,18 @@ export function PedidosCompraList({
     [linhasSelecionadas],
   );
 
-  /** Caixa do cabeçalho: só marca/desmarca as linhas de "Em avaliação"
-   *  visíveis na tela. Prestação em avaliação não entra: o botão abre o
+  /** Caixa do cabeçalho: só marca/desmarca as linhas da situação filtrada
+   *  (em avaliação ou aprovadas). Prestação em avaliação não entra: o botão abre o
    *  fluxo de APROVAÇÃO DA PP, não da prestação. */
-  const idsEmAvaliacaoVisiveis = React.useMemo(
-    () => filtrados.filter((r) => r.status === "em_avaliacao").map((r) => r.id),
-    [filtrados],
+  const idsSelecionaveis = React.useMemo(
+    () => filtrados.filter((r) => r.status === filtro).map((r) => r.id),
+    [filtrados, filtro],
   );
   const todasMarcadas =
-    idsEmAvaliacaoVisiveis.length > 0 &&
-    idsEmAvaliacaoVisiveis.every((id) => selecionadas.has(id));
+    idsSelecionaveis.length > 0 &&
+    idsSelecionaveis.every((id) => selecionadas.has(id));
   const algumasMarcadas =
-    !todasMarcadas && idsEmAvaliacaoVisiveis.some((id) => selecionadas.has(id));
+    !todasMarcadas && idsSelecionaveis.some((id) => selecionadas.has(id));
 
   function alternarLinha(id: string) {
     setSelecionadas((s) => {
@@ -955,12 +960,55 @@ export function PedidosCompraList({
     setSelecionadas((s) => {
       const n = new Set(s);
       if (todasMarcadas) {
-        for (const id of idsEmAvaliacaoVisiveis) n.delete(id);
+        for (const id of idsSelecionaveis) n.delete(id);
       } else {
-        for (const id of idsEmAvaliacaoVisiveis) n.add(id);
+        for (const id of idsSelecionaveis) n.add(id);
       }
       return n;
     });
+  }
+
+  // Lote (decisão 313): a confirmação da aprovação, a da reversão e o aviso.
+  const router = useRouter();
+  const [loteAberto, setLoteAberto] = React.useState(false);
+  const [avisoDoLote, setAvisoDoLote] = React.useState<{ texto: string; desfazer: string[] } | null>(null);
+  /** As PPs que a reversão em lote recebe. */
+  const [idsParaReverter, setIdsParaReverter] = React.useState<string[]>([]);
+  const [reversaoAberta, setReversaoAberta] = React.useState(false);
+  const linhasParaReverter = rows.filter((r) => idsParaReverter.includes(r.id) && r.status === "aprovada");
+  /** O "Desfazer" só aparece quando a lista releu e as PPs já estão aprovadas nela. */
+  const podeDesfazer =
+    avisoDoLote !== null &&
+    avisoDoLote.desfazer.length > 0 &&
+    avisoDoLote.desfazer.every((id) => rows.some((r) => r.id === id && r.status === "aprovada"));
+  const aprovadasDoLote = React.useRef<string[]>([]);
+  function abrirReversao(ids: string[]) {
+    setAvisoDoLote(null);
+    setIdsParaReverter(ids);
+    setReversaoAberta(true);
+  }
+  function concluirReversao(revertidas: string[], fechar: boolean) {
+    setSelecionadas((s) => new Set([...s].filter((id) => !revertidas.includes(id))));
+    if (fechar) {
+      setReversaoAberta(false);
+      setAvisoDoLote({ texto: revertidas.length === 1 ? "1 PP voltou para avaliação." : revertidas.length + " PPs voltaram para avaliação.", desfazer: [] });
+    }
+    router.refresh();
+  }
+  React.useEffect(() => {
+    if (!avisoDoLote) return;
+    const t = setTimeout(() => setAvisoDoLote(null), avisoDoLote.desfazer.length === 0 ? 5000 : podeDesfazer ? 10000 : 30000);
+    return () => clearTimeout(t);
+  }, [avisoDoLote, podeDesfazer]);
+  function concluirLote(aprovadas: string[], fechar: boolean) {
+    setSelecionadas((s) => new Set([...s].filter((id) => !aprovadas.includes(id))));
+    aprovadasDoLote.current.push(...aprovadas);
+    if (fechar) {
+      setLoteAberto(false);
+      const todas = [...aprovadasDoLote.current];
+      setAvisoDoLote({ texto: todas.length === 1 ? "1 PP aprovada." : todas.length + " PPs aprovadas.", desfazer: todas });
+    }
+    router.refresh();
   }
 
   function seguirParaAprovacao() {
@@ -1017,7 +1065,7 @@ export function PedidosCompraList({
     return { atual, total: tamanhoInicialDaFila };
   }, [tamanhoInicialDaFila, filaDaAprovacao.length]);
 
-  const totalColunas = 11 + (emAvaliacao ? 1 : 0);
+  const totalColunas = 11 + (comCaixa ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -1083,16 +1131,17 @@ export function PedidosCompraList({
           é absoluto: sem ele, a página inteira ganhava rolagem lateral. */}
       <div className="relative overflow-x-auto rounded-2xl border border-border bg-card shadow-soft">
         <table className="w-full min-w-[1540px] table-fixed text-[13px]">
-          <ColunasDasPPs prestacoes={prestacoes} comCheckbox={emAvaliacao} />
+          <ColunasDasPPs prestacoes={prestacoes} comCheckbox={comCaixa} />
           <thead>
             <tr className="border-b border-border bg-muted/30 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-              {emAvaliacao && (
+              {comCaixa && (
                 <th className="px-2 py-3 text-center">
                   <CaixaDoCabecalhoPPs
                     todas={todasMarcadas}
                     algumas={algumasMarcadas}
                     onAlternar={alternarTodas}
-                    desabilitada={idsEmAvaliacaoVisiveis.length === 0}
+                    desabilitada={idsSelecionaveis.length === 0}
+                    rotulo={nasAprovadas ? "PPs aprovadas" : "PPs em avaliação"}
                   />
                 </th>
               )}
@@ -1186,12 +1235,12 @@ export function PedidosCompraList({
                   i < urgentes.length && "bg-california-red/[0.04]",
                 )}
               >
-                {emAvaliacao && (
+                {comCaixa && (
                   <td
                     className="px-2 py-3 text-center"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {r.status === "em_avaliacao" && (
+                    {r.status === filtro && (
                       <CaixaDaLinhaPPs
                         marcada={selecionadas.has(r.id)}
                         onAlternar={() => alternarLinha(r.id)}
@@ -1383,7 +1432,7 @@ export function PedidosCompraList({
                 <LinhaDaPrestacao
                   r={r}
                   onAbrir={() => setPpSelecionada(r)}
-                  comCheckbox={emAvaliacao}
+                  comCheckbox={comCaixa}
                 />
               )}
               </React.Fragment>
@@ -1406,15 +1455,38 @@ export function PedidosCompraList({
         plural="PPs"
       />
 
-      {/* Sticky da aprovação em lote. Só aparece na aba "Em avaliação" e
-          com pelo menos uma PP marcada. "Seguir para aprovação" abre a
-          primeira; a fila continua na PP tela. */}
+      {/* Sticky da seleção: aprova ou reverte em lote (decisão 313). */}
       <BarraDeSelecaoPPs
         quantidade={linhasSelecionadas.length}
         total={totalSelecionado}
         onLimpar={() => setSelecionadas(new Set())}
         onSeguir={seguirParaAprovacao}
+        onAprovarEmLote={emAvaliacao && linhasSelecionadas.length > 1 ? () => { aprovadasDoLote.current = []; setLoteAberto(true); } : undefined}
+        onReverterEmLote={nasAprovadas ? () => abrirReversao(linhasSelecionadas.map((r) => r.id)) : undefined}
       />
+      <ReverterEmLoteDialog
+        open={reversaoAberta}
+        onOpenChange={setReversaoAberta}
+        linhas={linhasParaReverter}
+        onConcluido={concluirReversao}
+      />
+      <AprovarEmLoteDialog
+        open={loteAberto}
+        onOpenChange={setLoteAberto}
+        linhas={linhasSelecionadas}
+        onConcluido={concluirLote}
+      />
+      {avisoDoLote && (
+        <div role="status" className="fixed bottom-6 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-elevated">
+          <CheckCircle className="h-4 w-4" />
+          {avisoDoLote.texto}
+          {podeDesfazer && (
+            <button type="button" onClick={() => abrirReversao(avisoDoLote.desfazer)} className="ml-2 rounded-md bg-white/15 px-2.5 py-1 hover:bg-white/25">
+              Desfazer
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Clicar na linha abre a TELA da PP — pedido, documento e dossiê
           lado a lado —, e não mais um drawer que obrigava a abrir a
