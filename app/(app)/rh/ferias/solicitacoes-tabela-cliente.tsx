@@ -260,6 +260,7 @@ export function SolicitacoesTabelaCliente({ rows }: Props) {
                       onToggle={toggleSort}
                     />
                   </Th>
+                  <Th align="center">Aquisitivo</Th>
                   <Th align="center">
                     <SortBtn
                       label="Dias"
@@ -386,6 +387,15 @@ function LinhaSolicitacao({
           <p className="text-sm text-foreground">
             {inicio} <span className="text-muted-foreground">→</span> {fim}
           </p>
+        )}
+      </Td>
+      <Td align="center">
+        {r.aquisitivo_rotulo ? (
+          <p className="text-xs font-medium text-foreground tabular-nums">
+            {r.aquisitivo_rotulo}
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">—</p>
         )}
       </Td>
       <Td align="center">

@@ -34,6 +34,10 @@ export type SolicitacaoRow = {
   // true quando a alocação vigente usa o rateio padrão da empresa (modelo "Hub").
   // Nesse caso regional_id = null e a UI mostra "Hub" no lugar da regional.
   alocacao_usa_rateio_empresa: boolean;
+  // Período aquisitivo escolhido pelo colaborador na solicitação
+  // (AAAA/AAAA, ex: "2024/2025"). Null só se o lançamento legado
+  // vier sem periodo_id — não acontece em solicitação nova.
+  aquisitivo_rotulo: string | null;
 };
 
 /**
@@ -52,7 +56,7 @@ export async function AbaFluxo({ tenantId }: { tenantId: string }) {
   const { data: lancs } = await supabase
     .from("colaboradores_ferias_lancamentos")
     .select(
-      "id, colaborador_id, tipo, dias, dias_abono, data_inicio, data_fim, status, lancado_direto_por_rh, created_at, aprovado_em, motivo_reprovacao, observacao, aprovado_pelo_lider_por, aprovado_pelo_lider_em, aprovacao_lider_override, motivo_override_lider",
+      "id, colaborador_id, periodo_id, tipo, dias, dias_abono, data_inicio, data_fim, status, lancado_direto_por_rh, created_at, aprovado_em, motivo_reprovacao, observacao, aprovado_pelo_lider_por, aprovado_pelo_lider_em, aprovacao_lider_override, motivo_override_lider",
     )
     .eq("tenant_id", tenantId)
     .eq("lancado_direto_por_rh", false)
@@ -63,6 +67,7 @@ export async function AbaFluxo({ tenantId }: { tenantId: string }) {
       ColaboradorFeriasLancamento,
       | "id"
       | "colaborador_id"
+      | "periodo_id"
       | "tipo"
       | "dias"
       | "dias_abono"
@@ -88,7 +93,17 @@ export async function AbaFluxo({ tenantId }: { tenantId: string }) {
   const colabIdsSeguro =
     colabIds.length > 0 ? colabIds : ["00000000-0000-0000-0000-000000000000"];
 
-  const [colabsRes, alocacoesRes] = await Promise.all([
+  const periodoIds = Array.from(
+    new Set(
+      lancamentos
+        .map((l) => l.periodo_id)
+        .filter((id): id is string => !!id),
+    ),
+  );
+  const periodoIdsSeguro =
+    periodoIds.length > 0 ? periodoIds : ["00000000-0000-0000-0000-000000000000"];
+
+  const [colabsRes, alocacoesRes, periodosRes] = await Promise.all([
     supabase
       .from("colaboradores")
       .select("id, nome, tipo_contratacao, funcao, status")
@@ -105,7 +120,26 @@ export async function AbaFluxo({ tenantId }: { tenantId: string }) {
       .eq("tenant_id", tenantId)
       .in("colaborador_id", colabIdsSeguro)
       .is("data_fim", null),
+    supabase
+      .from("colaboradores_ferias_periodos")
+      .select("id, aquisitivo_inicio, aquisitivo_fim")
+      .eq("tenant_id", tenantId)
+      .in("id", periodoIdsSeguro),
   ]);
+
+  const periodosPorId = new Map(
+    ((periodosRes.data ?? []) as Array<{
+      id: string;
+      aquisitivo_inicio: string;
+      aquisitivo_fim: string;
+    }>).map(
+      (p) =>
+        [
+          p.id,
+          `${p.aquisitivo_inicio.slice(0, 4)}/${p.aquisitivo_fim.slice(0, 4)}`,
+        ] as const,
+    ),
+  );
 
   const colabsPorId = new Map(
     (colabsRes.data ?? []).map((c) => [c.id, c] as const),
@@ -168,6 +202,7 @@ export async function AbaFluxo({ tenantId }: { tenantId: string }) {
       alocacao_empresa: alocacao?.empresa ?? null,
       alocacao_regional: alocacao?.regional ?? null,
       alocacao_usa_rateio_empresa: alocacao?.usaRateio ?? false,
+      aquisitivo_rotulo: periodosPorId.get(l.periodo_id) ?? null,
     };
   });
 
