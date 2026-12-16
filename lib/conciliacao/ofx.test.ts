@@ -14,8 +14,10 @@ import {
   contaTemNumero,
   diasParaReconhecer,
   digitais,
+  fitidEstavel,
   formaNoBanco,
   lerOfx,
+  mesmoFitid,
   normalizar,
   reescritasPeloBanco,
   rotuloDoBanco,
@@ -146,7 +148,15 @@ type Mov = { data: string; valor: number; historico: string; documento: string }
 /** As linhas do sistema como a importação as gravou: digital do arquivo de onde vieram. */
 function gravadas(movs: Mov[], prefixo: string): LinhaJaImportada[] {
   const d = digitais(movs, CONTA);
-  return movs.map((m, i) => ({ id: `${prefixo}-${i}`, digital: d[i], data: m.data, valor: m.valor, historico: m.historico, documento: m.documento }));
+  return movs.map((m, i) => ({
+    id: `${prefixo}-${i}`,
+    digital: d[i],
+    data: m.data,
+    valor: m.valor,
+    historico: m.historico,
+    documento: m.documento,
+    fitid: null,
+  }));
 }
 
 /** O que entraria de novo: as linhas do arquivo cuja digital (depois do reconhecimento) não está no sistema. */
@@ -267,4 +277,87 @@ test("os dias a ler: provisória no arquivo, ou provisória no sistema num dia c
   assert.deepEqual(diasParaReconhecer(arquivo, [{ data: "2026-11-16", historico: "PAGAMENTO DE TITULO B - 000001" }]), ["2026-11-16", "2026-11-17"]);
   // A provisória do sistema num dia sem definitiva no arquivo não pede leitura.
   assert.deepEqual(diasParaReconhecer(arquivo, [{ data: "2026-11-18", historico: "PAGAMENTO DE TITULO B - 000001" }]), ["2026-11-17"]);
+});
+
+// ---------------------------------------------------------------------------
+// O BB, cujo FITID não muda entre um download e outro (16/12/2026): o resgate
+// do Rende Fácil de 03/12 com outro histórico no extrato de 16/12.
+// ---------------------------------------------------------------------------
+
+type MovBB = { data: string; valor: number; historico: string; fitid: string };
+
+function gravadasBB(movs: MovBB[], prefixo: string): LinhaJaImportada[] {
+  const d = digitais(movs, CONTA);
+  return movs.map((m, i) => ({ id: `${prefixo}-${i}`, digital: d[i], data: m.data, valor: m.valor, historico: m.historico, documento: null, fitid: m.fitid }));
+}
+
+function novasBB(arquivo: MovBB[], sistema: LinhaJaImportada[]): { novas: number[]; reconhecidas: Map<number, LinhaJaImportada> } {
+  const marcas = digitais(arquivo, CONTA);
+  const reconhecidas = mesmoFitid(arquivo, marcas, sistema);
+  const existe = new Set(sistema.map((l) => l.digital));
+  const finais = marcas.map((m, i) => reconhecidas.get(i)?.digital ?? m);
+  return { novas: finais.flatMap((d, i) => (existe.has(d) ? [] : [i])), reconhecidas };
+}
+
+const BB_04_12: MovBB[] = [
+  { data: "2026-12-03", valor: -100000, historico: "PIX - ENVIADO - 03/12 18:14 FORNECEDOR 001 EXEMPLO", fitid: "20261203110000000" },
+  { data: "2026-12-03", valor: 100000, historico: "BB RENDE FÁCIL", fitid: "20261203010000000" },
+];
+const BB_16_12: MovBB[] = [
+  { data: "2026-12-03", valor: -100000, historico: "PIX - ENVIADO - 03/12 18:14 FORNECEDOR 001 EXEMPLO", fitid: "20261203110000000" },
+  { data: "2026-12-03", valor: 100000, historico: "BB RENDE FÁCIL - RENDE FACIL", fitid: "20261203010000000" },
+  { data: "2026-12-04", valor: -180, historico: "PIX - ENVIADO - 04/12 19:31 FORNECEDOR 002 EXEMPLO", fitid: "20261204118000" },
+];
+
+test("o FITID estável é o do Banco do Brasil", () => {
+  assert.equal(fitidEstavel("001"), true);
+  assert.equal(fitidEstavel("1"), true);
+  assert.equal(fitidEstavel("033"), false);
+  assert.equal(fitidEstavel(""), false);
+});
+
+test("16/12: o resgate de 03/12 com outro histórico não entra de novo", () => {
+  const r = novasBB(BB_16_12, gravadasBB(BB_04_12, "d04"));
+  assert.deepEqual(r.novas, [2]);
+  assert.deepEqual([...r.reconhecidas.entries()].map(([i, l]) => [i, l.id]), [[1, "d04-1"]]);
+});
+
+test("BB: importar o mesmo arquivo de novo não reconhece nada a mais", () => {
+  const r = novasBB(BB_16_12, gravadasBB(BB_16_12, "d16"));
+  assert.deepEqual(r.novas, []);
+  assert.equal(r.reconhecidas.size, 0);
+});
+
+test("BB: PIX iguais no mesmo dia têm o mesmo FITID, e cada linha do sistema reconhece uma só", () => {
+  const pix = (h: string): MovBB => ({ data: "2026-12-11", valor: -240, historico: h, fitid: "20261211124000" });
+  // O sistema tem 1; o arquivo traz o mesmo com outro texto e mais um igual de verdade.
+  const r = novasBB([pix("PIX ENVIADO B"), pix("PIX ENVIADO C")], gravadasBB([pix("PIX ENVIADO A")], "s"));
+  assert.equal(r.reconhecidas.size, 1);
+  assert.equal(r.novas.length, 1);
+});
+
+test("BB: a linha do sistema que o próprio arquivo traz não reconhece outra", () => {
+  const pix = (h: string): MovBB => ({ data: "2026-12-11", valor: -240, historico: h, fitid: "20261211124000" });
+  // O arquivo traz a linha já gravada (A) e outra do mesmo valor (B): são dois PIX.
+  const r = novasBB([pix("PIX ENVIADO A"), pix("PIX ENVIADO B")], gravadasBB([pix("PIX ENVIADO A")], "s"));
+  assert.equal(r.reconhecidas.size, 0);
+  assert.deepEqual(r.novas, [1]);
+});
+
+test("BB: sem FITID, ou com outro dia ou valor, nada se reconhece", () => {
+  const sistema = gravadasBB(BB_04_12, "d04");
+  const outros: MovBB[] = [
+    { ...BB_16_12[1], fitid: "" },
+    { ...BB_16_12[1], data: "2026-12-04" },
+    { ...BB_16_12[1], valor: 100000.01 },
+  ];
+  const r = novasBB(outros, sistema);
+  assert.equal(r.reconhecidas.size, 0);
+  assert.equal(r.novas.length, 3);
+});
+
+test("BB: a linha que outra regra já usou não é usada de novo", () => {
+  const sistema = gravadasBB(BB_04_12, "d04");
+  const marcas = digitais(BB_16_12, CONTA);
+  assert.equal(mesmoFitid(BB_16_12, marcas, sistema, new Set(["d04-1"])).size, 0);
 });

@@ -3,7 +3,8 @@
 **Data:** 2026-10-21
 **Status:** aceita e implementada em 21/10/2026 (task 029, fase 3, entrega 3A).
 Revista em 07/12/2026: a linha que o Santander reescreve entre o extrato do
-dia e o definitivo é reconhecida (regra 4).
+dia e o definitivo é reconhecida (regra 4). Revista em 16/12/2026: no BB, a
+linha com o mesmo FITID e outro histórico também é reconhecida (regra 4).
 **Quem decidiu:** Tiago, no protótipo "Conciliação com o banco", versão
 **Alternativa** (`docs/handoffs/2026-10-21-conciliacao-com-o-banco/`, seção
 4.4 da especificação), e nos pontos M3.3, M3.6 e M3.8 de 21/10/2026 (opção A
@@ -66,9 +67,26 @@ bater linha a linha. Nada guardava o que o banco disse.
      sistema com outro histórico do banco") e lista dia, valor e os dois
      históricos;
    - **fora da regra**: o lote de vários pagamentos (`- 000002` em diante,
-     a soma de N PIX que no definitivo viram N linhas de outros valores) e
-     as reescritas do BB (texto livre). Na produção, em 05/12, eram 8 lotes
-     e 2 do BB, todos já ignorados à mão.
+     a soma de N PIX que no definitivo viram N linhas de outros valores).
+     Na produção, em 05/12, eram 8 lotes, todos já ignorados à mão.
+   - **No BB (16/12/2026, OK do Tiago)**: o FITID do BB não muda entre um
+     download e outro (é o dia, D/C e o valor em centavos), e o histórico
+     muda ("BB RENDE FÁCIL" → "BB RENDE FÁCIL - RENDE FACIL"; "TED
+     TRANSF.ELETR.DISPONÍV" → "TED-PAG FORNECEDORES"). A linha do arquivo
+     que não existe pela digital é reconhecida por uma linha da conta que o
+     arquivo não traz, do **mesmo dia, valor e FITID**, uma para uma (dois
+     PIX iguais no mesmo dia têm o mesmo FITID). Só no BB (BANKID 001): no
+     Santander o FITID muda a cada download. Código: `fitidEstavel` e
+     `mesmoFitid`; no BB a importação lê as linhas de todos os dias do
+     arquivo. Origem: o resgate de 03/12 entrou duas vezes em 16/12, foi
+     conciliado pela regra como a TR-00156 (repetindo a TR-00141) e
+     deixou −R$ 100.000,00 de diferença em todos os dias da BB California,
+     porque o saldo do banco dos dias se calcula para trás a partir do saldo
+     do último arquivo. Corrigido pela migration
+     `20261216900001_bb_resgate_de_0312_duplicado.sql`. Na produção, os
+     únicos FITIDs repetidos do BB (145 linhas, 142 FITIDs) eram esse e os 2
+     de outubro, antes do início da conta: a regra não teria barrado nenhuma
+     linha verdadeira.
 
    Na produção a regra casava 9 pares (26/10 ×2, 03/11 ×4, 16/11 ×3), todos
    repetição confirmada (6 já ignorados à mão como "Repetida"); nenhuma
@@ -149,10 +167,21 @@ bater linha a linha. Nada guardava o que o banco disse.
   definitivo com as 3 definitivas, um segundo PIX de −R$ 50,00 e o crédito
   (5 movimentos · 1 novo · 3 reconhecidas, saldo das linhas = saldo do
   banco); o definitivo de novo (0 novos, as mesmas 3 reconhecidas).
+- ⚠️ **O FITID do BB (2026-12-16).** Testes novos no mesmo arquivo: o caso de
+  03/12, a reimportação, PIX iguais com o mesmo FITID, a linha que o próprio
+  arquivo traz, sem FITID / outro dia / outro valor, e a linha que outra
+  regra já usou. No Sandbox, na conta "BB Teste" (Banco do Brasil, agência e
+  conta fictícias, criada pela tela), com dois OFX fictícios: o de 04/12
+  (2 novos) e o de 16/12 com o resgate de outro histórico e um PIX novo
+  (3 movimentos · 1 novo · 1 reconhecida, a dica com os dois históricos).
 
 ## Pendências
 
 1. **Linha importada não se apaga.** Não há tela para desfazer uma
    importação; a linha errada se resolve com "Ignorar" (entrega 3B).
+   ⚠️ (16/12/2026) Ignorar não basta para a linha **repetida**: a linha
+   ignorada continua na soma do saldo do banco dos dias
+   (`saldos_dos_dias_da_conta`), e a diferença fica. A repetida só sai
+   apagada (por migration, como a de 16/12).
 2. **Agência e número no cadastro.** Das contas reais, só a California
    Santander os tem; as outras precisam ser completadas para importar.

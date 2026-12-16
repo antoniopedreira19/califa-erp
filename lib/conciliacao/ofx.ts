@@ -12,7 +12,9 @@
  * - A impressão digital reconhece a linha na reimportação: o FITID do
  *   Santander muda a cada download (carrega a hora da exportação). Ela é a
  *   conta, a data, o valor em centavos, o histórico normalizado e a posição
- *   entre os iguais.
+ *   entre os iguais. O histórico que o banco reescreve entre um arquivo e
+ *   outro se reconhece à parte: `reescritasPeloBanco` (Santander) e
+ *   `mesmoFitid` (BB, cujo FITID não muda).
  *
  * O arquivo é dado do usuário: lido como texto, nunca executado, e o
  * conteúdo cru não vai para o banco — só as linhas.
@@ -199,6 +201,8 @@ export interface LinhaJaImportada {
   valor: number;
   historico: string;
   documento: string | null;
+  /** O FITID do arquivo que trouxe a linha (nulo nas linhas antigas sem ele). */
+  fitid: string | null;
 }
 
 /**
@@ -251,6 +255,63 @@ export function reescritasPeloBanco(
     });
     if (k < 0) return;
     reconhecidas.set(i, lista.splice(k, 1)[0]);
+  });
+  return reconhecidas;
+}
+
+/**
+ * O banco cujo FITID não muda entre um download e outro: o Banco do Brasil
+ * (16/12/2026). Lá o FITID é o dia, D/C e o valor em centavos
+ * ("20261203010000000" = 03/12, crédito, R$ 100.000,00), o mesmo em todo
+ * arquivo. No Santander ele muda a cada download (leva a hora da geração).
+ */
+export function fitidEstavel(bancoId: string): boolean {
+  return codigoDoBanco(bancoId) === "001";
+}
+
+/**
+ * As linhas do arquivo que o sistema já tem com outro histórico, no banco de
+ * FITID estável (`fitidEstavel`): índice no arquivo → a linha do sistema.
+ * Caso de 16/12/2026: o BB trouxe o resgate do Rende Fácil de 03/12 como
+ * "BB RENDE FÁCIL" no extrato de 04/12 e "BB RENDE FÁCIL - RENDE FACIL" no de
+ * 16/12; a digital, que tem o histórico, não o reconheceu, e ele entrou de
+ * novo (já tinha acontecido em outubro, com um resgate e uma TED).
+ *
+ * - mesma conta, dia, valor e FITID (não vazio);
+ * - a linha do sistema que o próprio arquivo traz (mesma digital) não conta:
+ *   ela é outra linha, e não a reescrita desta;
+ * - uma para uma. O FITID do BB é só dia, D/C e valor: dois PIX iguais no
+ *   mesmo dia têm o mesmo FITID, e o que sobra entra como linha nova.
+ *
+ * `jaImportadas` tem de trazer TODAS as linhas da conta em cada dia do
+ * arquivo. `jaReconhecidas` são as linhas do sistema que outra regra já usou.
+ */
+export function mesmoFitid(
+  movimentos: Array<Pick<MovimentoDoOfx, "data" | "valor" | "fitid">>,
+  marcas: string[],
+  jaImportadas: LinhaJaImportada[],
+  jaReconhecidas: ReadonlySet<string> = new Set(),
+): Map<number, LinhaJaImportada> {
+  const doArquivo = new Set(marcas);
+  const existentes = new Set(jaImportadas.map((l) => l.digital));
+  const chave = (data: string, valor: number, fitid: string) => `${data}|${Math.round(valor * 100)}|${fitid}`;
+
+  const livres = new Map<string, LinhaJaImportada[]>();
+  for (const l of [...jaImportadas].sort((a, b) => (a.digital < b.digital ? -1 : a.digital > b.digital ? 1 : 0))) {
+    const fitid = (l.fitid ?? "").trim();
+    if (!fitid || doArquivo.has(l.digital) || jaReconhecidas.has(l.id)) continue;
+    const k = chave(l.data, l.valor, fitid);
+    livres.set(k, [...(livres.get(k) ?? []), l]);
+  }
+
+  const reconhecidas = new Map<number, LinhaJaImportada>();
+  movimentos.forEach((m, i) => {
+    if (existentes.has(marcas[i])) return;
+    const fitid = m.fitid.trim();
+    if (!fitid) return;
+    const lista = livres.get(chave(m.data, m.valor, fitid));
+    if (!lista?.length) return;
+    reconhecidas.set(i, lista.shift()!);
   });
   return reconhecidas;
 }

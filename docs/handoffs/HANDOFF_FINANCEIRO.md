@@ -10185,3 +10185,15 @@ prevista da planilha do financeiro pela migration `20261216700001`, com uma audi
 pelo lápis relê o Contas a Pagar inteiro: com 12 seguidas, a página quebrou e o banco reiniciou às
 18h48 (coincidência forte, causa não provada; a pressão de memória é a da decisão 278). Mudar muitas
 datas de uma vez pede um lote que releia a tela uma vez só; ainda não existe.
+
+⚠️ **O resgate do BB que entrou duas vezes e o FITID do BB (2026-12-16), decisão 198 revista.** O
+OFX da BB California de 16/12 trouxe de novo o resgate do Rende Fácil de 03/12 (R$ 100.000,00), com
+o histórico "BB RENDE FÁCIL - RENDE FACIL" no lugar de "BB RENDE FÁCIL": o FITID era o mesmo, mas a
+digital (que tem o histórico) não o reconheceu. A regra conciliou a cópia como a TR-00156, repetindo
+a TR-00141, e a conta passou a mostrar −R$ 100.000,00 de diferença em todos os dias desde o início
+(o saldo do banco dos dias se calcula para trás a partir do saldo do último arquivo). Corrigido com o
+OK do Tiago pela migration `20261216900001_bb_resgate_de_0312_duplicado.sql` (TR-00156 desfeita como
+o "Desfazer" da tela, linha repetida apagada, os dois passos na auditoria com `via: migration`). Até
+04/12 a BB California e o Rende Fácil voltaram a bater em zero. Para não repetir, a importação do BB
+reconhece a linha com o mesmo dia, valor e FITID (`mesmoFitid`), e o aviso da linha reconhecida
+deixou de falar só do Santander. Conferido no Sandbox, na conta "BB Teste".

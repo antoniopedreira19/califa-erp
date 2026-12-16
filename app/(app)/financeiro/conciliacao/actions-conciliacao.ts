@@ -33,6 +33,8 @@ import {
   digitais,
   formaNoBanco,
   reescritasPeloBanco,
+  mesmoFitid,
+  fitidEstavel,
   rotuloDoBanco,
   type LinhaJaImportada,
 } from "@/lib/conciliacao/ofx";
@@ -194,12 +196,20 @@ export async function importarExtrato(contaId: string, arquivo: ArquivoParaImpor
   // A impressão digital é calculada aqui, com a conta do servidor.
   const marcas = digitais(a.movimentos, conta.id);
 
-  // A linha que o Santander reescreveu entre o extrato do dia e o definitivo
-  // (05/12/2026): leva a digital da linha que o sistema já tem, e a gravação
-  // (sem repetir pela digital) não a traz de novo.
-  const lidas = await linhasParaReconhecer(supabase, tenantId, conta.id, a.movimentos);
+  // A linha que o banco reescreveu (o Santander, entre o extrato do dia e o
+  // definitivo, 05/12/2026; o BB, com o mesmo FITID, 16/12/2026): leva a
+  // digital da linha que o sistema já tem, e a gravação (sem repetir pela
+  // digital) não a traz de novo.
+  const porFitid = fitidEstavel(a.bancoId);
+  const lidas = await linhasParaReconhecer(supabase, tenantId, conta.id, a.movimentos, porFitid);
   if (!lidas.ok) return { ok: false, motivo: "erro", message: "Não foi possível conferir as linhas já importadas. Tente de novo." };
   const reescritas = reescritasPeloBanco(a.movimentos, marcas, lidas.linhas);
+  if (porFitid) {
+    const usadas = new Set([...reescritas.values()].map((l) => l.id));
+    for (const [i, l] of mesmoFitid(a.movimentos, marcas, lidas.linhas, usadas)) {
+      if (!reescritas.has(i)) reescritas.set(i, l);
+    }
+  }
   const reconhecidas: LinhaReconhecida[] = [];
   for (const [i, l] of [...reescritas.entries()].sort(([x], [y]) => x - y)) {
     marcas[i] = l.digital;
@@ -243,18 +253,22 @@ export async function importarExtrato(contaId: string, arquivo: ArquivoParaImpor
  * dias em que pode haver reescrita, e só elas. A provisória "- 000001" é
  * rara (17 em toda a produção em 05/12): a primeira leitura, estreita, acha
  * os dias em que o sistema tem uma; a segunda lê esses dias inteiros, mais
- * os dias em que o arquivo traz provisória. Arquivo sem pagamento desse tipo
- * (o do BB) não lê nada.
+ * os dias em que o arquivo traz provisória. No banco de FITID estável (o BB,
+ * `mesmoFitid`), lê todas as linhas de cada dia do arquivo: o extrato dele é
+ * curto (dezenas de linhas). Fora disso, arquivo sem pagamento desse tipo não
+ * lê nada.
  */
 async function linhasParaReconhecer(
   supabase: ReturnType<typeof createClient>,
   tenantId: string,
   contaId: string,
   movimentos: ArquivoParaImportar["movimentos"],
+  porFitid: boolean,
 ): Promise<{ ok: true; linhas: LinhaJaImportada[] } | { ok: false }> {
+  const diasDoArquivo = porFitid ? [...new Set(movimentos.map((m) => m.data))] : [];
   const comDefinitiva = movimentos.filter((m) => formaNoBanco(m.historico)?.forma === "definitiva").map((m) => m.data).sort();
   const comProvisoria = movimentos.some((m) => formaNoBanco(m.historico)?.forma === "provisoria");
-  if (!comDefinitiva.length && !comProvisoria) return { ok: true, linhas: [] };
+  if (!comDefinitiva.length && !comProvisoria && !diasDoArquivo.length) return { ok: true, linhas: [] };
 
   let provisorias: Array<{ data: string; historico: string }> = [];
   if (comDefinitiva.length) {
@@ -277,13 +291,21 @@ async function linhasParaReconhecer(
     provisorias = data;
   }
 
-  const dias = diasParaReconhecer(movimentos, provisorias);
+  const dias = [...new Set([...diasParaReconhecer(movimentos, provisorias), ...diasDoArquivo])].sort();
   if (!dias.length) return { ok: true, linhas: [] };
-  const { data, error } = await todasAsLinhas<{ id: string; digital: string; data: string; valor: number | string; historico: string; documento: string | null }>(
+  const { data, error } = await todasAsLinhas<{
+    id: string;
+    digital: string;
+    data: string;
+    valor: number | string;
+    historico: string;
+    documento: string | null;
+    fitid: string | null;
+  }>(
     (de, ate) =>
       supabase
         .from("extrato_linhas")
-        .select("id, digital, data, valor, historico, documento")
+        .select("id, digital, data, valor, historico, documento, fitid")
         .eq("tenant_id", tenantId)
         .eq("conta_bancaria_id", contaId)
         .in("data", dias)

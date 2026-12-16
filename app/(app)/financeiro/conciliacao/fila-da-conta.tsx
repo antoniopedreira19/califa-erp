@@ -765,9 +765,10 @@ export function LinhaDeAvisos(p: PropsDaFila) {
           dica={
             <div className="space-y-2">
               <p>
-                O banco muda o histórico do pagamento entre o extrato do dia (&ldquo;D - 000001&rdquo;) e o definitivo (agência e
-                convênio no fim). Estas linhas de {avisos.reconhecidas.arquivo} são do mesmo dia, valor e documento de uma linha
-                que o sistema já tinha, e não entraram de novo:
+                O banco muda o histórico de alguns movimentos de um extrato para o outro (no Santander, do extrato do dia,
+                &ldquo;D - 000001&rdquo;, para o definitivo; no BB, o texto do resgate ou da TED). Estas linhas de{" "}
+                {avisos.reconhecidas.arquivo} são do mesmo dia e valor de uma linha que o sistema já tinha, com o mesmo documento
+                ou o mesmo código do banco, e não entraram de novo:
               </p>
               <ul className="space-y-1.5">
                 {avisos.reconhecidas.linhas.map((l, i) => (
