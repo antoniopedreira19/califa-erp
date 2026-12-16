@@ -282,7 +282,7 @@ test("a nota só do avulso entra pela retenção: ISS da nota, retido das baixas
         id: "n9",
         iss_retido_aliquota: "2.0000",
         anexos: [],
-        avulsas: [{ created_at: "2026-11-23T10:00:00Z", conta: avulsa("av1", "AV-00544") }],
+        avulsas: [{ created_at: "2026-11-23T10:00:00Z", conta: avulsa("av1", "AV-00544"), nf_valor_na_conta: null, nf_retencoes: null }],
       }),
     ],
     [
@@ -318,7 +318,7 @@ test("a nota de PP que um avulso também usa leva as baixas do avulso, e continu
       nota({
         id: "n10",
         anexos: [{ created_at: "2026-10-05T10:00:00Z", pp: pp("a", "PP-00139", "aprovada") }],
-        avulsas: [{ created_at: "2026-11-01T10:00:00Z", conta: avulsa("av2", "AV-00600", null) }],
+        avulsas: [{ created_at: "2026-11-01T10:00:00Z", conta: avulsa("av2", "AV-00600", null), nf_valor_na_conta: null, nf_retencoes: null }],
       }),
     ],
     [{ id: "l2", valor: "1000.00", data_movimento: "2026-11-10", conta_avulsa_id: "av2", retencoes: [{ imposto: "IRRF", valor: "15.00" }] }],
@@ -333,4 +333,46 @@ test("a nota de PP que um avulso também usa leva as baixas do avulso, e continu
 
 test("sem avulso nem PP que conte, a nota fica fora (como antes)", () => {
   assert.equal(montarComAvulsas([nota({ id: "n11", anexos: [], avulsas: [] })], []).length, 0);
+});
+
+test("322: o título da folha com várias NFs dá a cada nota a retenção dela", () => {
+  const conta = avulsa("av9", "AV-00900");
+  const notas = montarComAvulsas(
+    [
+      nota({
+        id: "na",
+        numero: "1021",
+        valor: "6000.00",
+        iss_retido_aliquota: "2.0000",
+        anexos: [],
+        avulsas: [{ created_at: "2026-12-16T10:00:00Z", conta, nf_valor_na_conta: null, nf_retencoes: [{ imposto: "ISS", valor: 120 }] }],
+      }),
+      nota({
+        id: "nb",
+        numero: "1022",
+        valor: "4000.00",
+        anexos: [],
+        avulsas: [{ created_at: "2026-12-16T10:00:00Z", conta, nf_valor_na_conta: null, nf_retencoes: [{ imposto: "IRRF", valor: 60 }] }],
+      }),
+    ],
+    [
+      {
+        id: "l9",
+        valor: "9820.00",
+        data_movimento: "2026-12-18",
+        conta_avulsa_id: "av9",
+        retencoes: [
+          { imposto: "ISS", valor: "120.00" },
+          { imposto: "IRRF", valor: "60.00" },
+        ],
+      },
+    ],
+  );
+  assert.deepEqual(
+    notas.map((n) => [n.id, n.pagamentos.map((p) => [p.bruto, p.retido])]),
+    [
+      ["na", [[6000, { ISS: 120 }]]],
+      ["nb", [[4000, { IRRF: 60 }]]],
+    ],
+  );
 });

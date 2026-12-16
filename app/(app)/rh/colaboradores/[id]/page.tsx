@@ -49,6 +49,8 @@ import {
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 
 export const dynamic = "force-dynamic";
+// A IA lê cada NF no envio, antes de guardar (decisão 322).
+export const maxDuration = 60;
 
 export default async function ColaboradorDetalhePage({
   params,
@@ -139,24 +141,29 @@ export default async function ColaboradorDetalhePage({
       .eq("status", "ativo"),
     supabase
       .from("colaboradores_nf_anexos")
-      .select("id, arquivo_nome, uploaded_at")
+      .select("id, arquivo_nome, arquivo_tamanho_bytes, uploaded_at")
       .eq("tenant_id", session.activeTenant.id)
       .eq("colaborador_id", params.id)
       .eq("competencia_ano", anoNfVigente)
       .eq("competencia_mes", mesNfVigente)
-      .maybeSingle(),
+      // Só a folha mensal: o 13º e as férias do mesmo mês têm o seu lugar.
+      .eq("escopo_tipo", "folha_mensal")
+      .order("uploaded_at")
+      .order("id"),
     supabase
       .from("folhas_pagamento")
-      .select("competencia_ano, competencia_mes")
+      .select("id, competencia_ano, competencia_mes")
       .eq("tenant_id", session.activeTenant.id)
       .eq("colaborador_id", params.id)
       .eq("origem", "california")
+      .eq("tipo", "salario")
       .in("status", ["rascunho", "enviada", "aprovada", "pendente_correcao"]),
     supabase
       .from("colaboradores_nf_anexos")
       .select("competencia_ano, competencia_mes")
       .eq("tenant_id", session.activeTenant.id)
-      .eq("colaborador_id", params.id),
+      .eq("colaborador_id", params.id)
+      .eq("escopo_tipo", "folha_mensal"),
     supabase
       .from("decimo_terceiro_linhas")
       .select(
@@ -235,6 +242,10 @@ export default async function ColaboradorDetalhePage({
       (n) => `${n.competencia_ano}-${n.competencia_mes}`,
     ),
   );
+  const folhaVigenteId =
+    (folhasAbertasPjRes.data ?? []).find(
+      (f) => f.competencia_ano === anoNfVigente && f.competencia_mes === mesNfVigente,
+    )?.id ?? null;
   const backlogNfPendente = (folhasAbertasPjRes.data ?? [])
     .filter((f) => {
       const chave = `${f.competencia_ano}-${f.competencia_mes}`;
@@ -530,19 +541,15 @@ export default async function ColaboradorDetalhePage({
   const nfRescisaoRes = rescisaoAtiva
     ? await supabase
         .from("colaboradores_nf_anexos")
-        .select("id, arquivo_nome, uploaded_at")
+        .select("id, arquivo_nome, arquivo_tamanho_bytes, uploaded_at")
         .eq("tenant_id", session.activeTenant.id)
         .eq("colaborador_id", colab.id)
         .eq("escopo_tipo", "rescisao")
         .eq("escopo_id", rescisaoAtiva.id)
-        .maybeSingle()
+        .order("uploaded_at")
+        .order("id")
     : { data: null };
-  const nfRescisao =
-    (nfRescisaoRes.data as {
-      id: string;
-      arquivo_nome: string;
-      uploaded_at: string;
-    } | null) ?? null;
+  const nfsRescisao = nfRescisaoRes.data ?? [];
 
   // Empresa/regional vigentes pro Hero (primeira alocação sem data_fim).
   const alocacaoVigente = alocacoes.find((a) => a.data_fim === null) ?? null;
@@ -639,14 +646,15 @@ export default async function ColaboradorDetalhePage({
             <CardNfColaborador
               colaboradorId={colab.id}
               tipoContratacao={colab.tipo_contratacao}
-              nfVigente={nfVigenteRes.data ?? null}
+              folhaVigenteId={folhaVigenteId}
+              nfsVigentes={nfVigenteRes.data ?? []}
               backlog={backlogNfPendente}
               anoVigente={anoNfVigente}
               mesVigente={mesNfVigente}
             />
             <CardRescisao
               rescisao={rescisaoAtiva}
-              nfAnexada={nfRescisao}
+              nfs={nfsRescisao}
               dataEncerramento={colab.data_encerramento}
             />
           </div>

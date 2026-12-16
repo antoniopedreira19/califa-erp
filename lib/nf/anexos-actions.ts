@@ -1,25 +1,24 @@
 "use server";
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { pode } from "@/lib/permissoes";
 import { createClient } from "@/lib/supabase/server";
-import { janelaDaNf } from "@/lib/folha/janela-pagamento";
 import type { NfAnexoEscopo } from "@/lib/nf/anexos-escopo";
 // escopoParaFkTabela não é usada aqui — os resolvers em anexos-validators.ts
 // encapsulam a complexidade. O helper continua disponível para consumers
 // externos via "@/lib/nf/anexos-escopo".
 import { resolverEscopo, validarAcessoAnexo } from "@/lib/nf/anexos-validators";
-import type { JanelaPagamento } from "@/lib/types";
+import { conferirEmissorNoEnvio, validarArquivoDaNf } from "@/lib/nf/emissor-da-nf";
+import { lerEmissorDoArquivo } from "@/lib/nf/leitura-da-nf";
 
 type ActionResult<T = Record<string, unknown>> =
   | ({ ok: true } & T)
   | { ok: false; message: string };
 
 const BUCKET = "colaboradores-nf";
-const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 /**
  * Dono do recurso OU papel com alçada (rh.nf.anexar_qualquer).
@@ -46,23 +45,15 @@ async function podeMexerNaNf(
   }).ok;
 }
 
+/** Cada arquivo com o seu caminho (decisão 322): o segundo não sobrescreve o
+ *  primeiro. Os anexos anteriores seguem em `…/{escopoId}.pdf`. */
 function pathNoBucketPorEscopo(
   tenantId: string,
   colaboradorId: string,
   escopoTipo: NfAnexoEscopo,
   escopoId: string,
 ): string {
-  return `${tenantId}/${colaboradorId}/${escopoTipo}/${escopoId}.pdf`;
-}
-
-/** @deprecated Mantida para compatibilidade. Usar pathNoBucketPorEscopo. */
-function pathNoBucket(
-  tenantId: string,
-  colaboradorId: string,
-  ano: number,
-  mes: number,
-): string {
-  return `${tenantId}/${colaboradorId}/${ano}-${String(mes).padStart(2, "0")}.pdf`;
+  return `${tenantId}/${colaboradorId}/${escopoTipo}/${escopoId}/${randomUUID()}.pdf`;
 }
 
 // ---------------------------------------------------------------------------
@@ -70,11 +61,10 @@ function pathNoBucket(
 // ---------------------------------------------------------------------------
 
 /**
- * Anexa (ou substitui) a NF vinculada a um escopo específico
- * (folha mensal, férias, 13°).
- *
- * Idempotência por (tenant_id, colaborador_id, escopo_tipo, escopo_id):
- * reenvio sobrescreve o arquivo no Storage e o row no banco (UPSERT).
+ * Anexa um arquivo a um lançamento (folha mensal, férias, 13º, rescisão), ao
+ * lado dos que já estão lá: sem teto de quantidade (decisão 322). A NF
+ * precisa ser do CNPJ do cadastro do colaborador, conferido pela leitura do
+ * arquivo antes de guardar; emissor não lido entra, e o financeiro confere.
  */
 export async function anexarNfPorEscopo(input: {
   escopoTipo: NfAnexoEscopo;
@@ -105,20 +95,13 @@ export async function anexarNfPorEscopo(input: {
   }
 
   // 3. Valida arquivo.
-  if (!input.file.name.toLowerCase().endsWith(".pdf")) {
-    return { ok: false, message: "Só aceita arquivo PDF." };
-  }
-  if (input.file.size <= 0 || input.file.size > MAX_BYTES) {
-    return {
-      ok: false,
-      message: `Arquivo precisa ter entre 1 byte e ${MAX_BYTES / 1024 / 1024} MB.`,
-    };
-  }
+  const arquivoInvalido = validarArquivoDaNf(input.file);
+  if (arquivoInvalido) return { ok: false, message: arquivoInvalido };
 
   // 4. Confirma colaborador do tenant e tipo compatível com NF.
   const { data: colab } = await supabase
     .from("colaboradores")
-    .select("id, tipo_contratacao, tenant_id")
+    .select("id, tipo_contratacao, tenant_id, cnpj")
     .eq("id", resolvido.colaboradorId)
     .eq("tenant_id", session.activeTenant.id)
     .maybeSingle();
@@ -141,24 +124,56 @@ export async function anexarNfPorEscopo(input: {
     input.escopoId,
   );
 
-  // 5. Se já existe anexo pra esse escopo: remove arquivo antigo antes de
-  //    subir o novo (defesa contra mudança de esquema de path).
-  const { data: existente } = await supabase
+  // 5. Os arquivos que o lançamento já tem: o mesmo arquivo não entra duas
+  //    vezes, e sem CNPJ no cadastro as notas se comparam entre si.
+  const { data: existentes, error: existentesErr } = await supabase
     .from("colaboradores_nf_anexos")
-    .select("id, arquivo_path")
+    .select("id, arquivo_hash, emissor_cnpj")
     .eq("tenant_id", session.activeTenant.id)
     .eq("colaborador_id", resolvido.colaboradorId)
     .eq("escopo_tipo", input.escopoTipo)
-    .eq("escopo_id", input.escopoId)
-    .maybeSingle();
-  if (existente && existente.arquivo_path !== path) {
-    await supabase.storage.from(BUCKET).remove([existente.arquivo_path]);
+    .eq("escopo_id", input.escopoId);
+  if (existentesErr) {
+    return { ok: false, message: "Não foi possível conferir os arquivos já anexados. Tente de novo." };
+  }
+  if ((existentes ?? []).some((e) => e.arquivo_hash === arquivoHash)) {
+    return { ok: false, message: "Este arquivo já está anexado." };
   }
 
-  // 6. Upload (upsert sobrescreve se existe no mesmo path).
+  // 6. Quem emitiu a nota, pelo texto do PDF e pela IA (decisão 322).
+  const leitura = await lerEmissorDoArquivo(
+    supabase,
+    session.activeTenant.id,
+    buffer,
+    arquivoHash,
+    colab.cnpj,
+  );
+  const conferencia = conferirEmissorNoEnvio({
+    tipo: leitura.tipo,
+    emissor: leitura.emissor,
+    cnpjDoCadastro: colab.cnpj,
+    emissoresDoLancamento: (existentes ?? []).map((e) => e.emissor_cnpj as string | null),
+  });
+  if (!conferencia.ok) {
+    await logAuditEvent({
+      acao: "colaborador.nf_recusada",
+      tenantId: session.activeTenant.id,
+      entidadeTipo: "colaborador",
+      entidadeId: resolvido.colaboradorId,
+      metadata: {
+        motivo: "emissor_diferente_do_cadastro",
+        escopo_tipo: input.escopoTipo,
+        escopo_id: input.escopoId,
+        arquivo_hash: arquivoHash,
+      },
+    });
+    return conferencia;
+  }
+
+  // 7. Upload, num caminho só deste arquivo.
   const upload = await supabase.storage
     .from(BUCKET)
-    .upload(path, buffer, { contentType: "application/pdf", upsert: true });
+    .upload(path, buffer, { contentType: "application/pdf", upsert: false });
   if (upload.error) {
     return {
       ok: false,
@@ -168,59 +183,47 @@ export async function anexarNfPorEscopo(input: {
 
   const nowIso = new Date().toISOString();
 
-  // 7. Grava metadado. UPDATE se ja existe anexo pra esse escopo, INSERT senao.
-  // Nao usa .upsert({onConflict}) porque o unique index `uniq_nf_anexos_escopo`
-  // e PARCIAL (WHERE escopo_id IS NOT NULL) e o Postgres so aceita ON CONFLICT
-  // em indice parcial com clausula WHERE casando — que o SDK do Supabase nao
-  // expoe. O SELECT em `existente` ja foi feito acima pra decidir o rollback
-  // do storage; reusamos aqui.
-  const payloadComum = {
-    arquivo_path: path,
-    arquivo_nome: input.file.name,
-    arquivo_tamanho_bytes: input.file.size,
-    uploaded_by: session.profile.id,
-    uploaded_at: nowIso,
-    updated_at: nowIso,
-  };
-
-  const resposta = existente
-    ? await supabase
-        .from("colaboradores_nf_anexos")
-        .update({
-          ...payloadComum,
-          competencia_ano: resolvido.competenciaAno,
-          competencia_mes: resolvido.competenciaMes,
-        })
-        .eq("id", existente.id)
-        .select("id")
-        .single()
-    : await supabase
-        .from("colaboradores_nf_anexos")
-        .insert({
-          ...payloadComum,
-          tenant_id: session.activeTenant.id,
-          colaborador_id: resolvido.colaboradorId,
-          competencia_ano: resolvido.competenciaAno,
-          competencia_mes: resolvido.competenciaMes,
-          escopo_tipo: input.escopoTipo,
-          escopo_id: input.escopoId,
-        })
-        .select("id")
-        .single();
+  // 8. Grava o anexo.
+  const resposta = await supabase
+    .from("colaboradores_nf_anexos")
+    .insert({
+      arquivo_path: path,
+      arquivo_nome: input.file.name,
+      arquivo_tamanho_bytes: input.file.size,
+      arquivo_hash: arquivoHash,
+      documento_tipo: leitura.tipo,
+      emissor_cnpj: leitura.emissor,
+      emissor_lido_em: nowIso,
+      uploaded_by: session.profile.id,
+      uploaded_at: nowIso,
+      updated_at: nowIso,
+      tenant_id: session.activeTenant.id,
+      colaborador_id: resolvido.colaboradorId,
+      competencia_ano: resolvido.competenciaAno,
+      competencia_mes: resolvido.competenciaMes,
+      escopo_tipo: input.escopoTipo,
+      escopo_id: input.escopoId,
+    })
+    .select("id")
+    .single();
 
   const anexo = resposta.data;
-  const upsertError = resposta.error;
+  const insertError = resposta.error;
 
-  if (upsertError || !anexo) {
+  if (insertError || !anexo) {
     // Rollback do upload pra não deixar arquivo órfão.
     await supabase.storage.from(BUCKET).remove([path]);
+    // O mesmo arquivo enviado duas vezes ao mesmo tempo.
+    if (insertError?.code === "23505") {
+      return { ok: false, message: "Este arquivo já está anexado." };
+    }
     return {
       ok: false,
-      message: `Falha ao gravar metadado: ${upsertError?.message ?? "sem detalhe"}.`,
+      message: `Falha ao gravar metadado: ${insertError?.message ?? "sem detalhe"}.`,
     };
   }
 
-  // 8. Auditoria.
+  // 9. Auditoria.
   await logAuditEvent({
     acao: "colaborador.nf_anexada",
     tenantId: session.activeTenant.id,
@@ -231,7 +234,9 @@ export async function anexarNfPorEscopo(input: {
       escopo_id: input.escopoId,
       arquivo_hash: arquivoHash,
       arquivo_nome: input.file.name,
-      substituiu_anexo_anterior: !!existente,
+      arquivos_no_lancamento: (existentes ?? []).length + 1,
+      documento_tipo: leitura.tipo,
+      emissor_lido: leitura.emissor !== null,
     },
   });
 
@@ -273,133 +278,8 @@ export async function anexarNfPorEscopoForm(
 }
 
 /**
- * Remove a NF vinculada a um escopo. Dono ou RH/admin.
- */
-export async function removerNfPorEscopo(input: {
-  escopoTipo: NfAnexoEscopo;
-  escopoId: string;
-}): Promise<ActionResult> {
-  const session = await requireSession();
-  const supabase = createClient();
-
-  const { data: anexo } = await supabase
-    .from("colaboradores_nf_anexos")
-    .select("id, colaborador_id, arquivo_path, competencia_ano, competencia_mes")
-    .eq("tenant_id", session.activeTenant.id)
-    .eq("escopo_tipo", input.escopoTipo)
-    .eq("escopo_id", input.escopoId)
-    .maybeSingle();
-  if (!anexo) {
-    return { ok: false, message: "Anexo não encontrado." };
-  }
-
-  if (!(await podeMexerNaNf(session, anexo.colaborador_id))) {
-    return { ok: false, message: "Sem permissão para remover NF." };
-  }
-
-  await supabase.storage.from(BUCKET).remove([anexo.arquivo_path]);
-  const { error: delError } = await supabase
-    .from("colaboradores_nf_anexos")
-    .delete()
-    .eq("id", anexo.id);
-  if (delError) {
-    return { ok: false, message: delError.message };
-  }
-
-  await logAuditEvent({
-    acao: "colaborador.nf_removida",
-    tenantId: session.activeTenant.id,
-    entidadeTipo: "colaborador",
-    entidadeId: anexo.colaborador_id,
-    metadata: {
-      escopo_tipo: input.escopoTipo,
-      escopo_id: input.escopoId,
-    },
-  });
-
-  revalidatePath("/perfil");
-  revalidatePath(`/rh/colaboradores/${anexo.colaborador_id}`);
-  revalidatePath(
-    `/rh/folhas/${anexo.competencia_ano}-${String(anexo.competencia_mes).padStart(2, "0")}`,
-  );
-  revalidatePath("/financeiro/contas-a-pagar");
-
-  return { ok: true } as { ok: true } & Record<string, never>;
-}
-
-// ---------------------------------------------------------------------------
-// Backward-compat: anexarNfColaborador (wrapper pra card-nf-mes e histórico)
-// Será removida quando card-nf-mes.tsx e historico-nf-modal.tsx forem deletados
-// na Task 7 do plano 2026-10-26-quadro-nf-colaborador.
-// ---------------------------------------------------------------------------
-
-/**
- * @deprecated Use `anexarNfPorEscopo` diretamente.
- * Wrapper de compatibilidade que localiza a folha_mensal por (colaboradorId,
- * ano, mes) e delega ao novo action.
- */
-export async function anexarNfColaborador(input: {
-  colaboradorId: string;
-  ano: number;
-  mes: number;
-  arquivoBuffer: ArrayBuffer;
-  arquivoNome: string;
-  arquivoTamanhoBytes: number;
-}): Promise<ActionResult<{ anexo_id: string; janela: JanelaPagamento }>> {
-  const session = await requireSession();
-  const supabase = createClient();
-
-  // Sanidade da competência.
-  const anoAtual = new Date().getFullYear();
-  if (input.ano < 2024 || input.ano > anoAtual + 1) {
-    return { ok: false, message: "Ano da competência fora da faixa aceita." };
-  }
-  if (input.mes < 1 || input.mes > 12) {
-    return { ok: false, message: "Mês da competência inválido." };
-  }
-
-  // Localiza a folha_mensal correspondente.
-  const { data: folha } = await supabase
-    .from("folhas_pagamento")
-    .select("id")
-    .eq("colaborador_id", input.colaboradorId)
-    .eq("tenant_id", session.activeTenant.id)
-    .eq("competencia_ano", input.ano)
-    .eq("competencia_mes", input.mes)
-    .maybeSingle();
-  if (!folha) {
-    return {
-      ok: false,
-      message: "Folha de pagamento não encontrada para essa competência.",
-    };
-  }
-
-  // Reconstrói um File a partir do ArrayBuffer (necessário para o novo action).
-  const file = new File([input.arquivoBuffer], input.arquivoNome, {
-    type: "application/pdf",
-  });
-
-  const r = await anexarNfPorEscopo({
-    escopoTipo: "folha_mensal",
-    escopoId: folha.id,
-    file,
-  });
-
-  if (!r.ok) return r;
-
-  const nowIso = new Date().toISOString();
-  const janela = janelaDaNf({
-    uploadedAt: nowIso,
-    competenciaAno: input.ano,
-    competenciaMes: input.mes,
-  });
-
-  return { ok: true, anexo_id: r.nfId, janela: janela.janela };
-}
-
-/**
- * Remove a NF de uma competência. Dono ou RH/admin.
- * @deprecated Use `removerNfPorEscopo` diretamente.
+ * Remove um arquivo do lançamento. Dono ou RH/admin. Depois da aprovação o
+ * dono não remove mais: quem barra é o banco (decisão 322).
  */
 export async function removerNfColaborador(
   anexoId: string,
@@ -421,14 +301,16 @@ export async function removerNfColaborador(
     return { ok: false, message: "Sem permissão para remover NF." };
   }
 
-  await supabase.storage.from(BUCKET).remove([anexo.arquivo_path]);
-  const { error: delError } = await supabase
+  // O registro antes do arquivo: se o banco recusar, o PDF continua lá.
+  const { data: removidos, error: delError } = await supabase
     .from("colaboradores_nf_anexos")
     .delete()
-    .eq("id", anexoId);
-  if (delError) {
-    return { ok: false, message: delError.message };
+    .eq("id", anexoId)
+    .select("id");
+  if (delError || (removidos ?? []).length === 0) {
+    return { ok: false, message: delError?.message ?? "Sem permissão para remover NF." };
   }
+  await supabase.storage.from(BUCKET).remove([anexo.arquivo_path]);
 
   await logAuditEvent({
     acao: "colaborador.nf_removida",

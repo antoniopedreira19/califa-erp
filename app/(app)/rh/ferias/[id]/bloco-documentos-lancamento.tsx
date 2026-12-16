@@ -213,23 +213,18 @@ export function BlocoDocumentosLancamento({
             f.tipo_folha_ferias === "abono"
               ? "ferias_abono"
               : "ferias_usufruto";
-          const nfAnexada = nfsPorEscopo.find(
-            (n) => n.escopo_tipo === escopoEsperado,
-          );
+          const nfsDaFolha =
+            f.origem === "california"
+              ? nfsPorEscopo.filter((n) => n.escopo_tipo === escopoEsperado)
+              : [];
           const anexado =
-            f.origem === "contabilidade" ? !!f.anexo_url : !!nfAnexada;
+            f.origem === "contabilidade" ? !!f.anexo_url : nfsDaFolha.length > 0;
           // Recibo de abono California é pós-pagamento: linha fica neutra
           // (nem "anexado", nem "pendente que trava"), só documental.
           const opcionalPosPagamento =
             f.origem === "contabilidade" &&
             f.tipo_folha_ferias === "abono" &&
             !anexado;
-          const nomeArquivo =
-            f.origem === "contabilidade"
-              ? nomeArquivoRecibo(f.anexo_url)
-              : (nfAnexada?.arquivo_nome ?? null);
-          const uploadedAt =
-            f.origem === "california" ? (nfAnexada?.uploaded_at ?? null) : null;
 
           return (
             <li
@@ -255,10 +250,48 @@ export function BlocoDocumentosLancamento({
                 >
                   {label}
                 </p>
-                {anexado ? (
+                {nfsDaFolha.length > 0 ? (
+                  // Uma linha por arquivo: o lançamento aceita várias NFs (322).
+                  <ul className="space-y-0.5">
+                    {nfsDaFolha.map((n) => (
+                      <li key={n.id} className="flex items-center gap-1">
+                        <span className="min-w-0 flex-1 truncate text-[11px] text-sky-800/70" title={n.arquivo_nome ?? undefined}>
+                          {n.arquivo_nome ?? "NF"}
+                          {n.uploaded_at ? ` · ${formatDiaBr(n.uploaded_at)}` : ""}
+                        </span>
+                        {ehRh && (
+                          <button
+                            type="button"
+                            title="Baixar NF"
+                            onClick={() => handleBaixarNf(n.id)}
+                            disabled={pendingAcao === "baixar:" + n.id}
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sky-900/70 hover:text-sky-900 hover:bg-sky-100 transition-colors disabled:opacity-50"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {ehRh && !fechado && (
+                          <button
+                            type="button"
+                            title="Remover NF (o colaborador anexa de novo pelo perfil)"
+                            onClick={() =>
+                              setConfirmarRemover({
+                                tipo: "nf",
+                                anexoId: n.id,
+                                rotulo: nfsDaFolha.length > 1 ? `${label} (${n.arquivo_nome ?? "NF"})` : label,
+                              })
+                            }
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-california-red/70 hover:text-california-red hover:bg-california-red/10 transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : anexado ? (
                   <p className="text-[11px] text-sky-800/70 truncate">
-                    {nomeArquivo ?? "Anexado"}
-                    {uploadedAt ? ` · ${formatDiaBr(uploadedAt)}` : ""}
+                    {nomeArquivoRecibo(f.anexo_url) ?? "Anexado"}
                   </p>
                 ) : (
                   <p
@@ -320,35 +353,6 @@ export function BlocoDocumentosLancamento({
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </>
-                  )}
-                </div>
-              )}
-              {anexado && ehRh && f.origem === "california" && nfAnexada && (
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    title="Baixar NF"
-                    onClick={() => handleBaixarNf(nfAnexada.id)}
-                    disabled={pendingAcao === "baixar:" + nfAnexada.id}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-sky-900/70 hover:text-sky-900 hover:bg-sky-100 transition-colors disabled:opacity-50"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                  </button>
-                  {!fechado && (
-                    <button
-                      type="button"
-                      title="Remover NF (o colaborador anexa de novo pelo perfil)"
-                      onClick={() =>
-                        setConfirmarRemover({
-                          tipo: "nf",
-                          anexoId: nfAnexada.id,
-                          rotulo: label,
-                        })
-                      }
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-california-red/70 hover:text-california-red hover:bg-california-red/10 transition-colors"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
                   )}
                 </div>
               )}

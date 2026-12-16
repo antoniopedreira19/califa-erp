@@ -41,6 +41,7 @@ import { carregarMutuosDoIof } from "./iof-mutuo-dados";
 import type { MutuoDoIof } from "./iof-mutuo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ImpostoRetido } from "@/lib/types";
+import { dividirBaixaEntreNotas, type NotaDoTitulo } from "@/lib/fiscal/retencao-por-nota";
 import { carregarCadastroFiscal, type CadastroFiscal } from "./cadastro";
 import type {
   AprovacaoFiscal,
@@ -155,6 +156,11 @@ interface NotaFornecedorDoBanco {
   avulsas?: Array<{
     created_at: string;
     conta: AvulsaDoBanco | null;
+    /** A parte da nota neste título; null = a nota inteira. */
+    nf_valor_na_conta: number | string | null;
+    /** Decisão 322: o que a aprovação da folha reteve desta nota; null = a
+     *  retenção é do título inteiro. */
+    nf_retencoes: Array<{ imposto: string; valor: number | string }> | null;
   }> | null;
 }
 
@@ -272,7 +278,7 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
           "fornecedor:fornecedores(nome, razao_social), " +
           `pp_que_registrou:pedidos_compra!registrada_na_pp_id(id, codigo, status, verba_producao, job:jobs(${SELECT_JOB})), ` +
           `anexos:pedidos_compra_anexos(created_at, pp:pedidos_compra(id, codigo, status, job:jobs(${SELECT_JOB}))), ` +
-          `avulsas:contas_avulsas_anexos(created_at, conta:contas_avulsas(${SELECT_AVULSA}))`,
+          `avulsas:contas_avulsas_anexos(created_at, nf_valor_na_conta, nf_retencoes, conta:contas_avulsas(${SELECT_AVULSA}))`,
       )
       .eq("tenant_id", tenantId)
       .not("registrada_em", "is", null),
@@ -523,16 +529,37 @@ export function montarFatos(e: {
         primeiraNotaDaAvulsa.set(av.id, { nota: n.id, em: av.anexada_em });
     }
   }
+  // Decisão 322: o título da folha com a retenção nota a nota. A baixa dele se
+  // divide entre as notas, em vez de ir toda para a primeira.
+  const notasDoTitulo = new Map<string, NotaDoTitulo[]>();
+  for (const n of e.notasFornecedor) {
+    for (const a of n.avulsas ?? []) {
+      if (!a.conta || !a.nf_retencoes) continue;
+      const lista = notasDoTitulo.get(a.conta.id) ?? [];
+      lista.push({ id: n.id, valor: Number(a.nf_valor_na_conta ?? n.valor), retido: retidoDe(a.nf_retencoes) });
+      notasDoTitulo.set(a.conta.id, lista);
+    }
+  }
   const pagamentosDasAvulsas = (n: NotaFornecedorDoBanco) =>
     avulsasDaNota(n)
-      .filter((av) => primeiraNotaDaAvulsa.get(av.id)?.nota === n.id)
+      .filter((av) =>
+        notasDoTitulo.has(av.id)
+          ? notasDoTitulo.get(av.id)!.some((x) => x.id === n.id)
+          : primeiraNotaDaAvulsa.get(av.id)?.nota === n.id,
+      )
       .flatMap((av) =>
         (pagamentosPorAvulsa.get(av.id) ?? []).map((pg) => {
-          const retido = retidoDe(pg.retencoes);
+          const retidoDoTitulo = retidoDe(pg.retencoes);
+          const inteira = {
+            bruto: Math.round((Number(pg.valor) + somaRetida(retidoDoTitulo)) * 100) / 100,
+            retido: retidoDoTitulo,
+          };
+          const notas = notasDoTitulo.get(av.id);
+          const { bruto, retido } = notas ? dividirBaixaEntreNotas(inteira, notas).get(n.id)! : inteira;
           return {
             id: pg.id,
             data: pg.data_movimento,
-            bruto: Math.round((Number(pg.valor) + somaRetida(retido)) * 100) / 100,
+            bruto,
             retido,
             pp: av.codigo,
             job: av.job,

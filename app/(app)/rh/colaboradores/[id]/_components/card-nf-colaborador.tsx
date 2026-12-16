@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -10,10 +9,10 @@ import {
   Loader2,
   Upload,
 } from "lucide-react";
-import { anexarNfColaborador } from "@/lib/nf/anexos-actions";
+import { ArquivosDaNf, useEnvioDeNfs } from "@/components/nf/arquivos-da-nf";
 import { diasAtePrazoNf } from "@/lib/folha/countdown-nf";
 import { janelaDaNf } from "@/lib/folha/janela-pagamento";
-import type { JanelaPagamento, TipoContratacao } from "@/lib/types";
+import type { JanelaPagamento, NfAnexoDoLancamento, TipoContratacao } from "@/lib/types";
 import { HistoricoNfModal } from "@/app/(app)/perfil/_components/historico-nf-modal";
 
 const NOMES_MES = [
@@ -21,11 +20,7 @@ const NOMES_MES = [
   "Julho","Agosto","Setembro","Outubro","Novembro","Dezembro",
 ];
 
-export interface NfVigente {
-  id: string;
-  arquivo_nome: string;
-  uploaded_at: string;
-}
+type NfVigente = Pick<NfAnexoDoLancamento, "id" | "arquivo_nome" | "arquivo_tamanho_bytes" | "uploaded_at">;
 
 export interface BacklogPendente {
   ano: number;
@@ -39,17 +34,16 @@ export interface BacklogPendente {
 export function CardNfColaborador(props: {
   colaboradorId: string;
   tipoContratacao: TipoContratacao;
-  /** NF do mês vigente, se já anexada. */
-  nfVigente: NfVigente | null;
+  /** A folha mensal do mês vigente; null quando ela ainda não existe. */
+  folhaVigenteId: string | null;
+  /** Os arquivos da folha do mês vigente, do mais antigo ao mais novo. */
+  nfsVigentes: NfVigente[];
   /** Competências anteriores com folha PJ aberta sem NF. */
   backlog: BacklogPendente[];
   anoVigente: number;
   mesVigente: number;
 }) {
-  const router = useRouter();
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const [pending, startTransition] = React.useTransition();
-  const [erro, setErro] = React.useState<string | null>(null);
+  const envio = useEnvioDeNfs("folha_mensal", props.folhaVigenteId);
   const [histOpen, setHistOpen] = React.useState(false);
 
   // Só renderiza para tipos que exigem NF.
@@ -64,40 +58,14 @@ export function CardNfColaborador(props: {
     competenciaMes: props.mesVigente,
   });
 
-  const janela: JanelaPagamento | null = props.nfVigente
+  const primeira = props.nfsVigentes[0] ?? null;
+  const janela: JanelaPagamento | null = primeira
     ? janelaDaNf({
-        uploadedAt: props.nfVigente.uploaded_at,
+        uploadedAt: primeira.uploaded_at,
         competenciaAno: props.anoVigente,
         competenciaMes: props.mesVigente,
       }).janela
     : null;
-
-  function handleSelecionarArquivo() {
-    inputRef.current?.click();
-  }
-
-  function handleArquivo(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setErro(null);
-    startTransition(async () => {
-      const buf = await file.arrayBuffer();
-      const r = await anexarNfColaborador({
-        colaboradorId: props.colaboradorId,
-        ano: props.anoVigente,
-        mes: props.mesVigente,
-        arquivoBuffer: buf,
-        arquivoNome: file.name,
-        arquivoTamanhoBytes: file.size,
-      });
-      if (!r.ok) {
-        setErro(r.message);
-        return;
-      }
-      router.refresh();
-    });
-  }
 
   const nomeCompetencia = `${NOMES_MES[props.mesVigente - 1]}/${props.anoVigente}`;
   const mmSeguinte = String(
@@ -143,19 +111,19 @@ export function CardNfColaborador(props: {
       <div>
         <p className="text-sm font-semibold">{nomeCompetencia}</p>
 
-        {props.nfVigente ? (
+        {primeira ? (
           <div className="mt-2 space-y-1 text-sm">
             <div className="flex items-center gap-2 text-emerald-700">
               <CheckCircle2 className="h-4 w-4" />
               <span className="truncate">
                 Enviada em{" "}
-                {new Date(props.nfVigente.uploaded_at).toLocaleString("pt-BR", {
+                {new Date(primeira.uploaded_at).toLocaleString("pt-BR", {
                   day: "2-digit",
                   month: "2-digit",
                   hour: "2-digit",
                   minute: "2-digit",
-                })}{" "}
-                · {props.nfVigente.arquivo_nome}
+                })}
+                {props.nfsVigentes.length > 1 ? ` · ${props.nfsVigentes.length} arquivos` : ""}
               </span>
             </div>
             <p
@@ -183,33 +151,23 @@ export function CardNfColaborador(props: {
         )}
       </div>
 
-      {erro && (
-        <div className="flex items-start gap-2 rounded-lg border border-california-red/20 bg-california-red/5 px-3 py-2 text-xs text-california-red">
-          <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-          <span>{erro}</span>
-        </div>
-      )}
+      <ArquivosDaNf arquivos={props.nfsVigentes} envio={envio} podeRemover />
 
       <div className="flex items-center gap-2">
-        <input
-          ref={inputRef}
-          type="file"
-          accept="application/pdf"
-          onChange={handleArquivo}
-          className="hidden"
-        />
+        {envio.campo}
         <button
           type="button"
-          onClick={handleSelecionarArquivo}
-          disabled={pending}
+          onClick={envio.escolher}
+          disabled={envio.enviando || !props.folhaVigenteId}
+          title={props.folhaVigenteId ? undefined : "A folha deste mês ainda não foi gerada."}
           className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
         >
-          {pending ? (
+          {envio.enviando ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             <Upload className="h-4 w-4" />
           )}
-          {props.nfVigente ? "Substituir" : "Anexar NF"}
+          {envio.enviando ? "Enviando…" : primeira ? "Adicionar arquivos" : "Anexar NF"}
         </button>
         <button
           type="button"

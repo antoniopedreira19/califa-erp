@@ -5900,6 +5900,21 @@ export interface ColaboradorNfAnexo {
   escopo_id: string | null;
 }
 
+/** Um arquivo do lançamento, como as views do quadro e da aba People e as
+ *  telas do RH o devolvem (decisão 322: vários por lançamento). */
+export interface NfAnexoDoLancamento {
+  id: string;
+  arquivo_nome: string;
+  arquivo_tamanho_bytes: number;
+  uploaded_at: string;
+  /** O tipo que a IA leu no envio; null = não lido. */
+  documento_tipo: DocumentoTipo | null;
+  /** Quem emitiu, 14 dígitos; null com `emissor_lido_em` = não deu para ler. */
+  emissor_cnpj: string | null;
+  /** Null = anexo anterior à conferência do CNPJ. */
+  emissor_lido_em: string | null;
+}
+
 /** Uma linha da view vw_nf_pendentes_colaborador.
  *  Representa uma NF que o colaborador precisa (ou já) emitiu para
  *  um evento de pagamento específico (folha mensal, férias, abono, 13°).
@@ -5921,17 +5936,29 @@ export type NfPendenteQuadro = {
   nf_anexo_id: string | null;
   nf_arquivo_nome: string | null;
   nf_uploaded_at: string | null;
+  /** Todos os arquivos, do mais antigo ao mais novo. Os `nf_*` acima são o
+   *  primeiro deles. */
+  nf_anexos: NfAnexoDoLancamento[];
   /** Bruto = valor + desconto_beneficios. É o valor com que a NF deve ser emitida. */
   valor_bruto: string | null;
   /** Desconto de benefícios já abatido do salario_base (plano de saúde, VR, etc). */
   desconto_beneficios: string | null;
 };
 
+/** A linha do Quadro de NFs do perfil: traz também o status da folha, porque
+ *  depois da aprovação o colaborador não remove mais arquivo. */
+export type LinhaDoQuadroNf = NfPendenteQuadro & {
+  folha_status: FolhaLinhaStatus;
+  /** Quando o financeiro aprovou; o arquivo que chega depois não entra em
+   *  Notas Fiscais. A view não traz: quem preenche é a página. */
+  aprovada_em: string | null;
+};
+
 /** Uma linha da view vw_people_aprovar_financeiro.
  *  Extensão de NfPendenteQuadro com dados de contexto do colaborador,
  *  usada na aba People de /financeiro/contas-a-pagar.
  *  Spec: docs/superpowers/specs/2026-10-26-quadro-nf-colaborador-design.md */
-export type PeopleAprovarItem = NfPendenteQuadro & {
+export type PeopleAprovarItem = Omit<NfPendenteQuadro, "valor_bruto"> & {
   linha_id: string;
   tipo_contratacao: TipoContratacao;
   funcao: string | null;

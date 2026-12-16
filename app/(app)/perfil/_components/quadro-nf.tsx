@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Eye, EyeOff, FileText } from "lucide-react";
-import type { NfPendenteQuadro, TipoContratacao } from "@/lib/types";
+import type { LinhaDoQuadroNf, TipoContratacao } from "@/lib/types";
 import { QuadroNfLinha } from "./quadro-nf-linha";
 
 // Wrapper client só para o modal de histórico (precisa de estado).
@@ -13,7 +13,7 @@ const TIPOS_COM_NF: TipoContratacao[] = ["pj", "mei", "clt_recibo"];
 export function QuadroNf(props: {
   colaboradorId: string;
   tipoContratacao: TipoContratacao;
-  linhas: NfPendenteQuadro[];
+  linhas: LinhaDoQuadroNf[];
   alocacaoResumo: string | null;
 }) {
   // Valores dos salários/férias/13° ficam ocultos por padrão (mesmo

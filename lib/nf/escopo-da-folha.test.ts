@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolverEscopoDaFolha } from "./escopo-da-folha";
+import { escopoDaLinhaDaFolha, resolverEscopoDaFolha } from "./escopo-da-folha";
 
 const FOLHA_ID = "folha-abc-123";
 const LANCAMENTO_ID = "lancamento-ferias-456";
@@ -112,4 +112,21 @@ test("resolverEscopoDaFolha retorna null para ferias sem lancamento_ferias_id", 
     decimo_terceiro_adiantamento_id: null,
   });
   assert.strictEqual(resultado, null);
+});
+
+test("322: a linha da rescisão resolve pelo id da rescisão; as outras seguem iguais", () => {
+  const vazia = {
+    id: "f1",
+    tipo_folha_ferias: null,
+    lancamento_ferias_id: null,
+    decimo_terceiro_linha_id: null,
+    decimo_terceiro_adiantamento_id: null,
+    rescisao_id: null,
+  };
+  assert.deepEqual(escopoDaLinhaDaFolha({ ...vazia, tipo: "rescisao", rescisao_id: "r1" }), {
+    escopo_tipo: "rescisao",
+    escopo_id: "r1",
+  });
+  assert.equal(escopoDaLinhaDaFolha({ ...vazia, tipo: "rescisao" }), null);
+  assert.deepEqual(escopoDaLinhaDaFolha({ ...vazia, tipo: "salario" }), { escopo_tipo: "folha_mensal", escopo_id: "f1" });
 });

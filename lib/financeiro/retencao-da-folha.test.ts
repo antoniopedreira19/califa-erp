@@ -5,6 +5,7 @@ import {
   dataDePagamentoDaFolha,
   linhaComNfDePj,
   oQueEstaSendoPago,
+  retencoesDaNota,
   retencoesParaGravar,
   totalRetido,
   type EscolhaDaRetencao,
@@ -246,4 +247,18 @@ test("descricaoDoTituloDeFolha nome com acento preservado", () => {
     }),
     "Salário 11/2026 · PJ · José da Conceição",
   );
+});
+
+test("322: a retenção da nota leva a alíquota e os reais", () => {
+  const e = escolha({ aliquotas: { ISS: 5 } });
+  assert.deepEqual(retencoesDaNota(e, 12488.89), { ok: true, retencoes: [{ imposto: "ISS", aliquota: 5, valor: 624.44 }] });
+  assert.deepEqual(retencoesDaNota(null, 4000), { ok: true, retencoes: [] });
+  assert.equal(retencoesDaNota(escolha({}), 4000).ok, false);
+});
+
+test("322: a soma das notas, como alíquota de 8 casas, volta aos mesmos reais", () => {
+  const titulo = 22488.89;
+  const soma = 624.44 + 450;
+  const aliquota = Number(((soma / titulo) * 100).toFixed(8));
+  assert.equal(Math.round((titulo * aliquota) / 100 * 100) / 100, 1074.44);
 });

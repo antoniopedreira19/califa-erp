@@ -12,17 +12,13 @@ import {
   Loader2,
   Upload,
 } from "lucide-react";
-import {
-  anexarNfPorEscopoForm,
-  baixarNfColaborador,
-  removerNfPorEscopo,
-} from "@/lib/nf/anexos-actions";
+import { ArquivosDaNf, useEnvioDeNfs } from "@/components/nf/arquivos-da-nf";
 import {
   anexarTermoQuitacao,
   baixarTermoQuitacao,
   removerTermoQuitacao,
 } from "@/lib/rescisao/termo-quitacao-actions";
-import { rescisaoStatusLabel, type RescisaoStatus } from "@/lib/types";
+import { rescisaoStatusLabel, type NfAnexoDoLancamento, type RescisaoStatus } from "@/lib/types";
 import { cn, formatDate } from "@/lib/utils";
 
 interface RescisaoAtiva {
@@ -35,15 +31,11 @@ interface RescisaoAtiva {
   termo_quitacao_uploaded_at: string | null;
 }
 
-interface NfAnexada {
-  id: string;
-  arquivo_nome: string;
-  uploaded_at: string;
-}
+type NfDaRescisao = Pick<NfAnexoDoLancamento, "id" | "arquivo_nome" | "arquivo_tamanho_bytes" | "uploaded_at">;
 
 interface Props {
   rescisao: RescisaoAtiva | null;
-  nfAnexada: NfAnexada | null;
+  nfs: NfDaRescisao[];
   dataEncerramento: string | null;
 }
 
@@ -71,7 +63,7 @@ const brl = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
-export function CardRescisao({ rescisao, nfAnexada, dataEncerramento }: Props) {
+export function CardRescisao({ rescisao, nfs, dataEncerramento }: Props) {
   if (!rescisao) {
     return (
       <div className="rounded-2xl border border-border bg-white p-5 shadow-soft">
@@ -132,8 +124,7 @@ export function CardRescisao({ rescisao, nfAnexada, dataEncerramento }: Props) {
       <div className="grid gap-3 md:grid-cols-2">
         <SlotNfRescisao
           rescisaoId={rescisao.id}
-          colaboradorId={rescisao.colaborador_id}
-          nf={nfAnexada}
+          nfs={nfs}
         />
         <SlotTermoQuitacao
           rescisaoId={rescisao.id}
@@ -158,69 +149,8 @@ function HeaderRescisao() {
   );
 }
 
-function SlotNfRescisao({
-  rescisaoId,
-  colaboradorId: _colaboradorId,
-  nf,
-}: {
-  rescisaoId: string;
-  colaboradorId: string;
-  nf: NfAnexada | null;
-}) {
-  const router = useRouter();
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const [pending, startTransition] = React.useTransition();
-  const [erro, setErro] = React.useState<string | null>(null);
-
-  function handleArquivo(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setErro(null);
-    startTransition(async () => {
-      const fd = new FormData();
-      fd.set("escopoTipo", "rescisao");
-      fd.set("escopoId", rescisaoId);
-      fd.set("file", file);
-      const r = await anexarNfPorEscopoForm(fd);
-      if (!r.ok) {
-        setErro(r.message);
-        return;
-      }
-      router.refresh();
-    });
-  }
-
-  function handleBaixar() {
-    if (!nf) return;
-    setErro(null);
-    startTransition(async () => {
-      const r = await baixarNfColaborador(nf.id);
-      if (!r.ok) {
-        setErro(r.message);
-        return;
-      }
-      window.open(r.url, "_blank", "noopener,noreferrer");
-    });
-  }
-
-  function handleRemover() {
-    if (!nf) return;
-    if (!confirm("Remover a NF anexada?")) return;
-    setErro(null);
-    startTransition(async () => {
-      const r = await removerNfPorEscopo({
-        escopoTipo: "rescisao",
-        escopoId: rescisaoId,
-      });
-      if (!r.ok) {
-        setErro(r.message);
-        return;
-      }
-      router.refresh();
-    });
-  }
-
+function SlotNfRescisao({ rescisaoId, nfs }: { rescisaoId: string; nfs: NfDaRescisao[] }) {
+  const envio = useEnvioDeNfs("rescisao", rescisaoId);
   return (
     <div className="rounded-xl border border-border bg-background p-4 space-y-3">
       <div className="flex items-center gap-2">
@@ -228,68 +158,27 @@ function SlotNfRescisao({
         <h4 className="text-sm font-semibold">NF de rescisão</h4>
       </div>
 
-      {nf ? (
-        <div className="flex items-center gap-2 text-xs text-emerald-700">
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          <span className="truncate">
-            {nf.arquivo_nome} ·{" "}
-            {new Date(nf.uploaded_at).toLocaleDateString("pt-BR")}
-          </span>
-        </div>
-      ) : (
+      {nfs.length === 0 && (
         <p className="text-xs text-muted-foreground">
-          Nenhuma NF anexada. Aceita PDF até 10 MB.
+          Nenhuma NF anexada. Aceita vários PDFs, de até 4 MB cada.
         </p>
       )}
+      <ArquivosDaNf arquivos={nfs} envio={envio} podeRemover />
 
-      {erro && (
-        <p className="text-xs text-california-red">{erro}</p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={inputRef}
-          type="file"
-          accept="application/pdf"
-          onChange={handleArquivo}
-          className="hidden"
-        />
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
-        >
-          {pending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Upload className="h-3.5 w-3.5" />
-          )}
-          {nf ? "Substituir" : "Anexar NF"}
-        </button>
-        {nf && (
-          <>
-            <button
-              type="button"
-              onClick={handleBaixar}
-              disabled={pending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Baixar
-            </button>
-            <button
-              type="button"
-              onClick={handleRemover}
-              disabled={pending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-muted-foreground hover:text-california-red transition-colors disabled:opacity-50"
-            >
-              <History className="h-3.5 w-3.5" />
-              Remover
-            </button>
-          </>
+      {envio.campo}
+      <button
+        type="button"
+        onClick={envio.escolher}
+        disabled={envio.enviando}
+        className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
+      >
+        {envio.enviando ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Upload className="h-3.5 w-3.5" />
         )}
-      </div>
+        {envio.enviando ? "Enviando…" : nfs.length > 0 ? "Adicionar arquivos" : "Anexar NF"}
+      </button>
     </div>
   );
 }

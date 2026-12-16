@@ -13,14 +13,16 @@ import { requireSession } from "@/lib/auth/session";
 import { checarPermissao } from "@/lib/permissoes-server";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
-import { resolverEscopoDaFolha } from "@/lib/nf/escopo-da-folha";
+import { createHash } from "node:crypto";
+import { escopoDaLinhaDaFolha } from "@/lib/nf/escopo-da-folha";
+import { lerEmissorDoArquivo } from "@/lib/nf/leitura-da-nf";
 import {
   dataDePagamentoDaFolha,
   oQueEstaSendoPago,
   subtipoCodigoParaContratacao,
 } from "@/lib/financeiro/retencao-da-folha";
 import { lerDocumentoPorIA } from "@/app/(app)/jobs/[jobId]/realizado/actions-ler-nf";
-import type { FolhaOrigem, ImpostoRetido, RegimeTributarioFornecedor, TipoContratacao } from "@/lib/types";
+import type { DocumentoTipo, FolhaOrigem, ImpostoRetido, RegimeTributarioFornecedor, TipoContratacao } from "@/lib/types";
 
 type Falha = { ok: false; message: string };
 
@@ -172,18 +174,30 @@ export async function carregarAprovacaoDaFolha(
   };
 }
 
-export interface NfLidaDaFolha {
+/** Um arquivo da linha, lido para a conferência do financeiro. */
+export interface ArquivoLidoDaFolha {
+  id: string;
+  arquivo_nome: string;
+  tipo: DocumentoTipo;
+  /** Quem emitiu, 14 dígitos; null = não deu para ler (o financeiro confere). */
+  emissor_cnpj: string | null;
+  /** A IA leu os dados da nota; false = o financeiro preenche. */
+  lida: boolean;
   numero: string | null;
   emissao: string | null;
   valor: number | null;
   tomador_estabelecimento_id: string | null;
   retidas: Partial<Record<ImpostoRetido, number>>;
-  confianca_baixa: boolean;
 }
 
-/** A NF anexada da linha, lida pela IA (a mesma leitura do anexo da PP e do
- *  avulso, com cache pelo arquivo). Só PDF. */
-export async function lerNfDaFolhaPorIA(folhaId: string): Promise<({ ok: true } & NfLidaDaFolha) | Falha> {
+/**
+ * Os arquivos anexados da linha, lidos pela IA (a mesma leitura do anexo da
+ * PP e do avulso, com cache pelo arquivo). Só PDF. Decisão 322: todos, e não
+ * só o primeiro. O anexo anterior à conferência do CNPJ ganha o emissor aqui.
+ */
+export async function lerNfsDaFolhaPorIA(
+  folhaId: string,
+): Promise<{ ok: true; arquivos: ArquivoLidoDaFolha[] } | Falha> {
   const session = await requireSession();
   const gate = await checarPermissao(session, "rh.folhas.aprovar_financeiro");
   if (!gate.ok) return gate;
@@ -197,63 +211,87 @@ export async function lerNfDaFolhaPorIA(folhaId: string): Promise<({ ok: true } 
     .eq("tenant_id", tenantId)
     .maybeSingle();
   if (!folha) return { ok: false, message: "Linha da folha não encontrada." };
-
-  const escopo =
-    folha.tipo === "rescisao"
-      ? folha.rescisao_id
-        ? { escopo_tipo: "rescisao" as const, escopo_id: folha.rescisao_id as string }
-        : null
-      : resolverEscopoDaFolha({
-          id: folha.id,
-          tipo: folha.tipo,
-          tipo_folha_ferias: folha.tipo_folha_ferias,
-          lancamento_ferias_id: folha.lancamento_ferias_id,
-          decimo_terceiro_linha_id: folha.decimo_terceiro_linha_id,
-          decimo_terceiro_adiantamento_id: folha.decimo_terceiro_adiantamento_id,
-        });
+  const escopo = escopoDaLinhaDaFolha(folha);
   if (!escopo) return { ok: false, message: "Esta linha não tem NF." };
-  const { data: anexo } = await supabase
-    .from("colaboradores_nf_anexos")
-    .select("arquivo_path, arquivo_nome")
-    .eq("tenant_id", tenantId)
-    .eq("colaborador_id", folha.colaborador_id)
-    .eq("escopo_tipo", escopo.escopo_tipo)
-    .eq("escopo_id", escopo.escopo_id)
-    .maybeSingle();
-  if (!anexo) return { ok: false, message: "Esta linha não tem NF anexada." };
-  if (!/\.pdf$/i.test(anexo.arquivo_nome ?? anexo.arquivo_path)) {
-    return { ok: false, message: "A leitura automática só lê PDF: preencha os dados da NF." };
-  }
 
-  const { data: estab } = await supabase
-    .from("fiscal_estabelecimentos")
-    .select("id, cnpj")
-    .eq("tenant_id", tenantId)
-    .eq("ativo", true);
-  const r = await lerDocumentoPorIA({
-    anexo_path: anexo.arquivo_path,
-    mimetype: "application/pdf",
-    tomadores: ((estab ?? []) as Array<{ id: string; cnpj: string | null }>)
-      .filter((e) => e.cnpj)
-      .map((e) => ({ id: e.id, cnpj: e.cnpj as string })),
-    bucket: "colaboradores-nf",
-  });
-  // A mensagem da leitura é a da PP ("Escolha o tipo"): aqui, a da folha.
-  if (!r.ok) return { ok: false, message: "A leitura automática da NF não respondeu agora." };
-  const d = r.dados;
-  const retidas: Partial<Record<ImpostoRetido, number>> = {};
-  for (const x of d.retencoes ?? []) {
-    if (x.aliquota && x.aliquota > 0) retidas[x.imposto] = x.aliquota;
-  }
-  return {
-    ok: true,
-    numero: d.tipo === "nota_fiscal" ? d.numero : null,
-    emissao: d.data_emissao,
-    valor: d.valor_total,
-    tomador_estabelecimento_id: d.tomador_estabelecimento_id,
-    retidas,
-    confianca_baixa: d.confianca_baixa,
-  };
+  const [anexosRes, estabRes, colabRes] = await Promise.all([
+    supabase
+      .from("colaboradores_nf_anexos")
+      .select("id, arquivo_path, arquivo_nome, documento_tipo, emissor_cnpj, emissor_lido_em")
+      .eq("tenant_id", tenantId)
+      .eq("colaborador_id", folha.colaborador_id)
+      .eq("escopo_tipo", escopo.escopo_tipo)
+      .eq("escopo_id", escopo.escopo_id)
+      .order("uploaded_at")
+      .order("id"),
+    supabase.from("fiscal_estabelecimentos").select("id, cnpj").eq("tenant_id", tenantId).eq("ativo", true),
+    supabase.rpc("colaboradores_pagamento", { p_tenant_id: tenantId, p_ids: [folha.colaborador_id] }),
+  ]);
+  const anexos = anexosRes.data ?? [];
+  if (anexos.length === 0) return { ok: false, message: "Esta linha não tem NF anexada." };
+  const tomadores = ((estabRes.data ?? []) as Array<{ id: string; cnpj: string | null }>)
+    .filter((e) => e.cnpj)
+    .map((e) => ({ id: e.id, cnpj: e.cnpj as string }));
+  const cnpjDoCadastro = ((colabRes.data ?? []) as Array<{ cnpj: string | null }>)[0]?.cnpj ?? null;
+
+  const arquivos = await Promise.all(
+    anexos.map(async (a): Promise<ArquivoLidoDaFolha> => {
+      const naoLido: ArquivoLidoDaFolha = {
+        id: a.id,
+        arquivo_nome: a.arquivo_nome,
+        tipo: (a.documento_tipo as DocumentoTipo | null) ?? "nota_fiscal",
+        emissor_cnpj: a.emissor_cnpj,
+        lida: false,
+        numero: null,
+        emissao: null,
+        valor: null,
+        tomador_estabelecimento_id: null,
+        retidas: {},
+      };
+      if (!/\.pdf$/i.test(a.arquivo_nome ?? a.arquivo_path)) return naoLido;
+      const r = await lerDocumentoPorIA({
+        anexo_path: a.arquivo_path,
+        mimetype: "application/pdf",
+        tomadores,
+        bucket: "colaboradores-nf",
+      });
+
+      let emissor = a.emissor_cnpj as string | null;
+      if (!a.emissor_lido_em) {
+        const { data: blob } = await supabase.storage.from("colaboradores-nf").download(a.arquivo_path);
+        if (blob) {
+          const arquivo = Buffer.from(await blob.arrayBuffer());
+          const hash = createHash("sha256").update(arquivo).digest("hex");
+          const lido = await lerEmissorDoArquivo(supabase, tenantId, arquivo, hash, cnpjDoCadastro);
+          emissor = lido.emissor;
+          // Fica guardado: a lista passa a mostrar "Conferir CNPJ" quando for o caso.
+          const { error } = await supabase
+            .from("colaboradores_nf_anexos")
+            .update({ documento_tipo: lido.tipo, emissor_cnpj: lido.emissor, emissor_lido_em: new Date().toISOString() })
+            .eq("id", a.id);
+          if (error) console.error("[folha.leitura.emissor]", error.message);
+        }
+      }
+      if (!r.ok) return { ...naoLido, emissor_cnpj: emissor };
+      const d = r.dados;
+      const retidas: ArquivoLidoDaFolha["retidas"] = {};
+      for (const x of d.retencoes ?? []) {
+        if (x.aliquota && x.aliquota > 0) retidas[x.imposto] = x.aliquota;
+      }
+      return {
+        ...naoLido,
+        tipo: d.tipo ?? naoLido.tipo,
+        emissor_cnpj: emissor,
+        lida: true,
+        numero: d.tipo === "nota_fiscal" ? d.numero : null,
+        emissao: d.data_emissao,
+        valor: d.valor_total,
+        tomador_estabelecimento_id: d.tomador_estabelecimento_id,
+        retidas,
+      };
+    }),
+  );
+  return { ok: true, arquivos };
 }
 
 /** A consulta do CNPJ (feita no navegador, como no cadastro de fornecedor)

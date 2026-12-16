@@ -492,6 +492,8 @@ export type AuditAction =
   | "folha.pj.ressincronizada"
   // NF por colaborador PJ (folha-anexo-nf, 2026-10-07)
   | "colaborador.nf_anexada"
+  // Nota de CNPJ diferente do cadastro, recusada no envio (decisão 322)
+  | "colaborador.nf_recusada"
   | "colaborador.nf_removida"
   | "colaborador.nf_baixada"
   // Wizard de boas-vindas (perfil complementar, 2026-11-16)

@@ -16,14 +16,19 @@ import { formatCurrency } from "@/lib/utils";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import type { RegimeTributarioFornecedor } from "@/lib/types";
 import {
+  retencoesDaNota,
   retencoesParaGravar,
   totalRetido,
   type EscolhaDaRetencao,
   type NfDaFolha,
 } from "@/lib/financeiro/retencao-da-folha";
 import type { ColaboradorPagamento } from "@/lib/financeiro/colaboradores-pagamento";
-import type { AprovacaoDaFolhaInput } from "../actions-folhas";
+import type { AprovacaoDaFolhaInput, DocumentoDaAprovacao } from "../actions-folhas";
 import { RetencaoDaFolha } from "./retencao-da-folha";
+import type { DocumentoDaFolha } from "./nfs-da-folha";
+import { RetencaoPorNota, baseDaNota, retencoesIniciais, retidoDaNota } from "./retencao-por-nota";
+import type { SituacaoDoEmissor } from "@/lib/nf/emissor-da-nf";
+import type { TomadorDaNf } from "../actions-aprovacao-da-folha";
 
 const brl = (n: number) => formatCurrency(n, "BRL");
 const dataBr = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—");
@@ -40,6 +45,9 @@ export function ConferenciaDaAprovacaoDaFolha({
   centroDeCusto,
   comRetencao,
   nf,
+  documentos,
+  tomadores,
+  emissores,
   regime,
   erro,
   pendente,
@@ -56,6 +64,11 @@ export function ConferenciaDaAprovacaoDaFolha({
   /** Linha da parte PJ com NF anexada: o bloco de retenção aparece. */
   comRetencao: boolean;
   nf: NfDaFolha | null;
+  /** Decisão 322: os arquivos da linha com mais de um; null com um só. */
+  documentos: DocumentoDaFolha[] | null;
+  tomadores: TomadorDaNf[];
+  /** As NFs cujo emissor o financeiro precisa conferir. */
+  emissores: Array<{ numero: string; situacao: Exclude<SituacaoDoEmissor, "ok"> }>;
   regime: RegimeTributarioFornecedor | null;
   erro: string | null;
   pendente: boolean;
@@ -75,13 +88,50 @@ export function ConferenciaDaAprovacaoDaFolha({
   }, [open, dataPadrao]);
 
   const base = Number(valor) || 0;
-  const retido = totalRetido(escolha, base);
+  const regimeDaLinha = colaborador.tipo_contratacao === "mei" ? ("mei" as const) : regime;
+  const notas = documentos?.filter((d) => d.tipo === "nota_fiscal") ?? [];
+  const [porNota, setPorNota] = React.useState(() => retencoesIniciais(notas, regimeDaLinha));
+  const retido = documentos
+    ? Math.round(notas.reduce((s, d) => s + retidoDaNota(porNota[d.id], baseDaNota(d, notas, base)), 0) * 100) / 100
+    : totalRetido(escolha, base);
   const hoje = hojeEmSaoPauloIso();
 
   function aprovar() {
     setAviso(null);
     if (!data) {
       setAviso("Informe a data de pagamento.");
+      return;
+    }
+    if (documentos) {
+      if (notas.length > 0 && !colaborador.cnpj) {
+        setAviso("O colaborador não tem CNPJ no cadastro: a NF entra em Notas Fiscais pelo CNPJ de quem emitiu. Peça ao RH para completar.");
+        return;
+      }
+      const prontos: DocumentoDaAprovacao[] = [];
+      for (const d of documentos) {
+        if (d.tipo !== "nota_fiscal") {
+          prontos.push({ anexo_id: d.id, tipo: d.tipo, nf: null, retencoes: [] });
+          continue;
+        }
+        const x = porNota[d.id];
+        const r = retencoesDaNota(x?.ligada ? x.escolha : null, baseDaNota(d, notas, base));
+        if (!r.ok) {
+          setAviso(`NF ${d.nf.numero}: ${r.message}`);
+          return;
+        }
+        prontos.push({
+          anexo_id: d.id,
+          tipo: d.tipo,
+          nf: {
+            numero: d.nf.numero.trim(),
+            emissao: d.nf.emissao,
+            valor: d.nf.valor as number,
+            tomador_estabelecimento_id: d.nf.tomador,
+          },
+          retencoes: r.retencoes,
+        });
+      }
+      onAprovar({ data_pagamento: data, forma_pagamento: forma, nf: null, retencoes: [], documentos: prontos });
       return;
     }
     const r = retencoesParaGravar(escolha, base);
@@ -117,6 +167,7 @@ export function ConferenciaDaAprovacaoDaFolha({
           }
         : null,
       retencoes: r.retencoes,
+      documentos: null,
     });
   }
 
@@ -140,6 +191,22 @@ export function ConferenciaDaAprovacaoDaFolha({
             <div className="flex items-start gap-2 rounded-lg border border-california-red/40 bg-california-red/5 p-3 text-sm text-california-red">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{aviso ?? erro}</span>
+            </div>
+          )}
+
+          {emissores.length > 0 && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12.5px] text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="space-y-0.5">
+                {emissores.map((e, i) => (
+                  <p key={i}>
+                    <b className="font-semibold">NF {e.numero || "sem número"}:</b>{" "}
+                    {e.situacao === "outro"
+                      ? "emitida por CNPJ diferente do cadastro."
+                      : "confira no documento o CNPJ de quem emitiu antes de aprovar."}
+                  </p>
+                ))}
+              </div>
             </div>
           )}
 
@@ -183,12 +250,24 @@ export function ConferenciaDaAprovacaoDaFolha({
                 </div>
               </div>
             </div>
-            {comRetencao && nf && (
+            {notas.length > 0 && (
+              <RetencaoPorNota
+                notas={notas}
+                regime={regimeDaLinha}
+                quem={colaborador.razao_social || colaborador.nome}
+                tomadores={tomadores}
+                estado={porNota}
+                onEstado={setPorNota}
+                valorAPagar={base}
+                desligado={pendente}
+              />
+            )}
+            {!documentos && comRetencao && nf && (
               <RetencaoDaFolha
                 valor={valor}
                 nf={nf}
                 quem={colaborador.razao_social || colaborador.nome}
-                regime={colaborador.tipo_contratacao === "mei" ? "mei" : regime}
+                regime={regimeDaLinha}
                 hibrido={colaborador.tipo_contratacao === "clt_recibo"}
                 desligado={pendente}
                 onChange={setEscolha}

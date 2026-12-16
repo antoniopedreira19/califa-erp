@@ -66,6 +66,8 @@ import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import { faturamentoPorJob } from "@/lib/data/faturamento-por-job";
 
 export const dynamic = "force-dynamic";
+// A IA lê as NFs da folha quando a revisão abre (decisões 311 e 322).
+export const maxDuration = 60;
 
 // TODO: filtro=pps_em_avaliacao — join com pedidos_compra ainda nao implementado
 // TODO: filtro=faturas_cartao — precisa distinguir origem; implementar em fase 2

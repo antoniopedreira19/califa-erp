@@ -106,7 +106,8 @@ export default async function ColaboradorFeriasPage({
         .select("id, escopo_tipo, escopo_id, arquivo_nome, uploaded_at")
         .eq("colaborador_id", params.id)
         .eq("tenant_id", tenantId)
-        .in("escopo_tipo", ["ferias_usufruto", "ferias_abono"]),
+        .in("escopo_tipo", ["ferias_usufruto", "ferias_abono"])
+        .order("uploaded_at"),
       // Folhas de pagamento de férias deste colaborador. Usado pra decidir
       // se um lançamento 'aprovado' é retroativo (sem folha = pagamento
       // feito fora do sistema, não espera NF) — nesse caso vai pro

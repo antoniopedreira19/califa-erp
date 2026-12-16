@@ -194,11 +194,14 @@ Pré-requisito: linha PJ da competência existe (status ≠ 'paga').
 1. Colaborador abre /perfil
 2. Vê quadro de NF (só PJ/MEI/clt_recibo veem)
    → fonte: view vw_nf_pendentes_colaborador (filtra origem='california')
-3. Clica "Anexar NF" na linha da competência
+3. Clica "Anexar NF" na linha da competência (vários arquivos, de uma vez ou aos poucos — ADR 322)
 4. Upload PDF → anexarNfPorEscopo (lib/nf/anexos-actions.ts)
    → valida ownership (is_colaborador_proprio)
-   → upload bucket colaboradores-nf/{tenant}/{colab}/{escopo}/{escopo_id}.pdf
-   → upsert colaboradores_nf_anexos
+   → lê o CNPJ de quem emitiu (texto do PDF + IA); diferente do cadastro, recusa.
+     Não leu: entra, e o financeiro vê "Conferir CNPJ"
+   → upload bucket colaboradores-nf/{tenant}/{colab}/{escopo}/{escopo_id}/{uuid}.pdf
+   → insert colaboradores_nf_anexos (uma linha por arquivo)
+5. Depois da aprovação o colaborador não remove mais (trigger trg_barra_remover_nf_aprovada)
 ```
 
 ### Jornada 3 — Financeiro aprova e paga
@@ -430,6 +433,7 @@ lib/
 | 2026-12-03 | **FIM das avulsas automáticas de operadora no envio da folha PJ.** `enviarFolhaPJ` não cria mais avulsas SulAmérica/Bradesco. Financeiro cria manualmente quando fatura real chegar. As 2 avulsas pendentes de Nov/26 foram deletadas direto no banco | — |
 | 2026-12-13 | **Retroativos de benefício** — tabela `beneficio_retroativos` + aba `/rh/beneficios → Retroativos` + seção na página do colaborador. `fn_beneficios_custo_mensal` devolve 3 colunas (`_mensalidade`, `_retro`, `_total`); `aplicar_fechamento_beneficios` e `ressincronizar_salarios_pj` marcam `cobrado_em_folha_id` ao aplicar, desmarcam ao cancelar por rescisão. Trigger `trg_retroativo_bloqueia_edit_se_folha_consolidada` protege retros cobrados em folha enviada+. Spec: [docs/superpowers/specs/2026-12-13-beneficios-retroativos-design.md](../../superpowers/specs/2026-12-13-beneficios-retroativos-design.md). Migrations `20261213100001..100004` | — |
 | 2026-12-14 | **Retenção na fonte na folha de PJ** (decisão 311): a aprovação da linha ganha a conferência da PP (data, forma, retenção), a NF do colaborador entra em Notas Fiscais pelo fornecedor de mesmo CNPJ, `colaboradores.regime_tributario` pela consulta do CNPJ, e a baixa da folha aceita retenção (só com NF), parcial, desconto e arredondamento | [ADR 311](../../decisions/311-retencao-na-fonte-na-folha.md), migrations `20261214980001..980003` |
+| 2026-12-16 | **Várias NFs por lançamento** (decisão 322): sem teto de arquivos no salário, férias, 13º e rescisão; NF só do CNPJ do cadastro, conferido no envio; a aprovação registra todas, cada uma com a sua retenção; linha com mais de um arquivo sai do lote | [ADR 322](../../decisions/322-varias-nfs-por-lancamento-de-people.md), migrations `20261216100001..100003` |
 
 ---
 

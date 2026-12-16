@@ -3,7 +3,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Check,
   Loader2,
+  Upload,
   Send,
   RefreshCw,
   AlertCircle,
@@ -17,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import {
   rescisaoStatusLabel,
   tipoContratacaoLabel,
+  type NfAnexoDoLancamento,
   type RescisaoStatus,
   type TipoContratacao,
 } from "@/lib/types";
@@ -35,11 +38,7 @@ import {
   removerGuiaEncargos,
   baixarGuiaEncargos,
 } from "@/lib/rescisao/guia-encargos-actions";
-import {
-  anexarNfPorEscopoForm,
-  baixarNfColaborador,
-  removerNfColaborador,
-} from "@/lib/nf/anexos-actions";
+import { ArquivosDaNf, useEnvioDeNfs } from "@/components/nf/arquivos-da-nf";
 import { CardAnexo, type AnexoInfo } from "./card-anexo";
 
 export type Rescisao = {
@@ -63,7 +62,7 @@ export type Rescisao = {
   distrato: AnexoInfo;
   distrato_pagina2: AnexoInfo;
   guia_encargos: AnexoInfo;
-  nf: (AnexoInfo & { id: string }) | null;
+  nfs: NfDaRescisao[];
   colaborador: {
     id: string;
     nome: string;
@@ -116,7 +115,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const temDistrato = !!rescisao.distrato;
   const temDistratoP2 = !!rescisao.distrato_pagina2;
   const temGuia = !!rescisao.guia_encargos;
-  const temNf = !!rescisao.nf;
+  const temNf = rescisao.nfs.length > 0;
   const documentosOk = fluxoTermoDuasPaginas
     ? temDistrato && temDistratoP2 && temGuia
     : temDistrato && temNf;
@@ -544,32 +543,71 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
               }
             />
 
-            <CardAnexo
-              titulo="Nota fiscal"
-              icone={<Receipt className="h-4 w-4 text-california-red" />}
-              descricao="NF emitida pelo colaborador referente ao total líquido da rescisão."
-              anexo={rescisao.nf}
-              podeEditar={podeAnexar}
-              onUpload={async (file) => {
-                const fd = new FormData();
-                fd.set("escopoTipo", "rescisao");
-                fd.set("escopoId", rescisao.id);
-                fd.set("file", file);
-                return anexarNfPorEscopoForm(fd);
-              }}
-              onDownload={async () => {
-                if (!rescisao.nf)
-                  return { ok: false, message: "Sem NF anexada." };
-                const r = await baixarNfColaborador(rescisao.nf.id);
-                if (!r.ok) return r;
-                return { ok: true, url: r.url, nome: r.arquivo_nome };
-              }}
-              onRemover={
-                rescisao.nf
-                  ? async () => removerNfColaborador(rescisao.nf!.id)
-                  : undefined
-              }
-            />
+            <CardNfsDaRescisao rescisaoId={rescisao.id} nfs={rescisao.nfs} podeEditar={podeAnexar} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type NfDaRescisao = Pick<NfAnexoDoLancamento, "id" | "arquivo_nome" | "arquivo_tamanho_bytes" | "uploaded_at">;
+
+/** As NFs da rescisão (decisão 322: várias), no desenho do `CardAnexo`. */
+function CardNfsDaRescisao({
+  rescisaoId,
+  nfs,
+  podeEditar,
+}: {
+  rescisaoId: string;
+  nfs: NfDaRescisao[];
+  podeEditar: boolean;
+}) {
+  const envio = useEnvioDeNfs("rescisao", rescisaoId);
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+      <div className="flex items-start gap-3">
+        <div className="rounded-lg bg-california-red/10 p-2 shrink-0">
+          <Receipt className="h-4 w-4 text-california-red" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="text-base font-semibold">Nota fiscal</h3>
+            {nfs.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                <Check className="h-3 w-3" /> {nfs.length === 1 ? "anexado" : `${nfs.length} arquivos`}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            NF emitida pelo colaborador referente ao total líquido da rescisão. Pode ser mais de uma.
+          </p>
+        </div>
+      </div>
+      <div className="mt-4 space-y-3">
+        {nfs.length === 0 && envio.fila.length === 0 && (
+          <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-center text-xs text-muted-foreground">
+            {podeEditar ? "PDF, até 4 MB por arquivo" : "Nenhum arquivo anexado."}
+          </div>
+        )}
+        <ArquivosDaNf arquivos={nfs} envio={envio} podeRemover={podeEditar} />
+        {podeEditar && (
+          <>
+            {envio.campo}
+            <Button
+              type="button"
+              size="sm"
+              onClick={envio.escolher}
+              disabled={envio.enviando}
+              className="gap-1.5 bg-california-red hover:bg-california-red/90"
+            >
+              {envio.enviando ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              {envio.enviando ? "Enviando…" : nfs.length > 0 ? "Adicionar arquivos" : "Anexar NF"}
+            </Button>
           </>
         )}
       </div>

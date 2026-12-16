@@ -26,9 +26,12 @@ import { CardMinhasFerias } from "./card-minhas-ferias";
 import { CardMinhaEquipe } from "./card-minha-equipe";
 import { BotaoEditarPerfilCompleto } from "./botao-editar-perfil-completo";
 import { urlDaFotoDePerfil } from "@/lib/perfil/foto-de-perfil";
-import type { NfPendenteQuadro } from "@/lib/types";
+import type { LinhaDoQuadroNf } from "@/lib/types";
+import { escopoDaLinhaDaFolha } from "@/lib/nf/escopo-da-folha";
 
 export const dynamic = "force-dynamic";
+// A IA lê cada NF no envio, antes de guardar (decisão 322).
+export const maxDuration = 60;
 
 export default async function PerfilPage() {
   const session = await requireSession();
@@ -141,6 +144,7 @@ export default async function PerfilPage() {
     beneficiosDisponiveis,
     dependentesDoColaborador,
     { data: linhasNfData },
+    { data: folhasAprovadasData },
     { data: documentosData },
     aguardandoCountRes,
   ] = await Promise.all([
@@ -200,6 +204,16 @@ export default async function PerfilPage() {
       .eq("colaborador_id", colab.id)
       .order("competencia_ano", { ascending: false })
       .order("competencia_mes", { ascending: false }),
+    // Quando cada lançamento foi aprovado: a NF que chega depois é marcada.
+    supabase
+      .from("folhas_pagamento")
+      .select(
+        "id, tipo, tipo_folha_ferias, lancamento_ferias_id, decimo_terceiro_linha_id, decimo_terceiro_adiantamento_id, rescisao_id, aprovada_em",
+      )
+      .eq("tenant_id", session.activeTenant.id)
+      .eq("colaborador_id", colab.id)
+      .eq("origem", "california")
+      .eq("status", "aprovada"),
     // Documentos pessoais (wizard de boas-vindas + edição posterior).
     supabase
       .from("colaboradores_documentos")
@@ -219,7 +233,14 @@ export default async function PerfilPage() {
       : Promise.resolve({ count: 0 }),
   ]);
 
-  const linhasQuadro = (linhasNfData ?? []) as NfPendenteQuadro[];
+  const aprovadaEm = new Map<string, string | null>();
+  for (const f of folhasAprovadasData ?? []) {
+    const escopo = escopoDaLinhaDaFolha(f);
+    if (escopo) aprovadaEm.set(`${escopo.escopo_tipo}|${escopo.escopo_id}`, f.aprovada_em);
+  }
+  const linhasQuadro = ((linhasNfData ?? []) as Omit<LinhaDoQuadroNf, "aprovada_em">[]).map(
+    (l): LinhaDoQuadroNf => ({ ...l, aprovada_em: aprovadaEm.get(`${l.escopo_tipo}|${l.escopo_id}`) ?? null }),
+  );
 
   const periodos = (periodosData ?? []) as ColaboradorFeriasPeriodo[];
   const lancamentos = (lancamentosData ?? []) as ColaboradorFeriasLancamento[];

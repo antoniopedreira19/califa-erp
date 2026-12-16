@@ -68,3 +68,11 @@ export function resolverEscopoDaFolha(
     }
   }
 }
+
+/** O mesmo, com a rescisão: a linha como a aprovação do financeiro a lê. */
+export function escopoDaLinhaDaFolha(
+  folha: Omit<FolhaParaEscopo, "tipo"> & { tipo: FolhaParaEscopo["tipo"] | "rescisao"; rescisao_id: string | null },
+): EscopoDaFolha | null {
+  if (folha.tipo !== "rescisao") return resolverEscopoDaFolha({ ...folha, tipo: folha.tipo });
+  return folha.rescisao_id ? { escopo_tipo: "rescisao", escopo_id: folha.rescisao_id } : null;
+}

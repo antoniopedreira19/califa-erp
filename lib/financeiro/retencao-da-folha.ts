@@ -163,6 +163,30 @@ export function retencoesParaGravar(
   return { ok: true, retencoes };
 }
 
+/** A retenção de uma NF, na linha com várias (decisão 322). */
+export type RetencaoDaNota = { imposto: ImpostoRetido; aliquota: number; valor: number };
+
+/**
+ * Decisão 322: a retenção de uma das NFs da linha, sobre `base` (o valor da
+ * nota). Leva também o valor em reais: o título soma os reais das notas, e não
+ * as alíquotas. Não existe "sem destrinchar" por nota.
+ */
+export function retencoesDaNota(
+  escolha: EscolhaDaRetencao | null,
+  base: number,
+): { ok: true; retencoes: RetencaoDaNota[] } | { ok: false; message: string } {
+  const r = retencoesParaGravar(escolha ? { ...escolha, modo: "destrinchada" } : null, base);
+  if (!r.ok || !escolha) return r.ok ? { ok: true, retencoes: [] } : r;
+  const valores = valoresDaRetencao(escolha, base);
+  return {
+    ok: true,
+    retencoes: r.retencoes.map((x) => {
+      const imposto = x.imposto as ImpostoRetido;
+      return { imposto, aliquota: x.aliquota, valor: r2(valores[imposto] ?? 0) };
+    }),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // descricaoDoTituloDeFolha — o texto gravado em contas_avulsas.descricao
 // ---------------------------------------------------------------------------

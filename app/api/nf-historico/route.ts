@@ -122,20 +122,21 @@ export async function GET(req: NextRequest) {
       .select("id, arquivo_nome, uploaded_at, escopo_tipo, escopo_id")
       .eq("tenant_id", session.activeTenant.id)
       .eq("colaborador_id", colaboradorId)
-      .neq("escopo_tipo", "rescisao"),
+      .neq("escopo_tipo", "rescisao")
+      .order("uploaded_at")
+      .order("id"),
   ]);
 
   // Indexa NFs por (escopo_tipo, escopo_id) para match O(1).
-  const nfPorEscopo = new Map<
+  const nfsPorEscopo = new Map<
     string,
-    { id: string; arquivo_nome: string; uploaded_at: string }
+    { id: string; arquivo_nome: string; uploaded_at: string }[]
   >();
   for (const n of nfsRes.data ?? []) {
-    nfPorEscopo.set(`${n.escopo_tipo}__${n.escopo_id}`, {
-      id: n.id,
-      arquivo_nome: n.arquivo_nome,
-      uploaded_at: n.uploaded_at,
-    });
+    const chave = `${n.escopo_tipo}__${n.escopo_id}`;
+    const lista = nfsPorEscopo.get(chave) ?? [];
+    lista.push({ id: n.id, arquivo_nome: n.arquivo_nome, uploaded_at: n.uploaded_at });
+    nfsPorEscopo.set(chave, lista);
   }
 
   type Row = {
@@ -147,7 +148,7 @@ export async function GET(req: NextRequest) {
     detalhe: string | null;
     folha_status: string | null;
     data_pagamento: string | null;
-    nf: { id: string; arquivo_nome: string; uploaded_at: string } | null;
+    nfs: { id: string; arquivo_nome: string; uploaded_at: string }[];
   };
 
   const linhas: Row[] = [];
@@ -168,7 +169,7 @@ export async function GET(req: NextRequest) {
       detalhe: esc.detalhe,
       folha_status: f.status,
       data_pagamento: dataEfetiva,
-      nf: nfPorEscopo.get(`${esc.escopo_tipo}__${esc.escopo_id}`) ?? null,
+      nfs: nfsPorEscopo.get(`${esc.escopo_tipo}__${esc.escopo_id}`) ?? [],
     });
   }
 

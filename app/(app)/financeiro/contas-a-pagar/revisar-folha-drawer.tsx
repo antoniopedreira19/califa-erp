@@ -53,7 +53,7 @@ import { baixarNfColaborador } from "@/lib/nf/anexos-actions";
 import { baixarTermoQuitacao } from "@/lib/rescisao/termo-quitacao-actions";
 import { janelaDaNf } from "@/lib/folha/janela-pagamento";
 import type { Empresa } from "@/lib/types";
-import { folhaLinhaStatusLabel, tipoContratacaoLabel } from "@/lib/types";
+import { documentoTipoLabel, folhaLinhaStatusLabel, tipoContratacaoLabel } from "@/lib/types";
 import {
   aprovarLinhaFolha,
   baixarReciboFeriasFinanceiro,
@@ -69,13 +69,21 @@ import {
 } from "./pagamento-da-folha";
 import {
   carregarAprovacaoDaFolha,
-  lerNfDaFolhaPorIA,
+  lerNfsDaFolhaPorIA,
   type AprovacaoDaFolhaContexto,
+  type ArquivoLidoDaFolha,
 } from "./actions-aprovacao-da-folha";
 import type { AprovacaoDaFolhaInput } from "./actions-folhas";
 import { ResumoDoColaborador } from "./aprovacao-da-folha/resumo-do-colaborador";
 import { NfDaFolhaNoPainel } from "./aprovacao-da-folha/nf-da-folha";
 import { ConferenciaDaAprovacaoDaFolha } from "./aprovacao-da-folha/conferencia-da-aprovacao";
+import {
+  AvisoDoEmissor,
+  NfsDaFolhaNoPainel,
+  pendenciaDoDocumento,
+  type DocumentoDaFolha,
+} from "./aprovacao-da-folha/nfs-da-folha";
+import { situacaoDoEmissor } from "@/lib/nf/emissor-da-nf";
 import { linhaComNfDePj, type NfDaFolha } from "@/lib/financeiro/retencao-da-folha";
 
 type AlocEdit = {
@@ -195,7 +203,15 @@ export function RevisarFolhaDrawer({
   // folhas_pagamento.anexo_url (fluxo CLT férias contabilidade, cada um
   // num bucket próprio). Depende do id do anexo (e não do objeto `linha`)
   // pra `router.refresh()` não refazer a URL à toa.
-  const nfId = linha.nf?.id ?? null;
+  const anexos = linha.nfs;
+  // Decisão 322: com mais de um arquivo, as abas escolhem o que está aberto.
+  const varias = anexos.length > 1;
+  const [docAtivo, setDocAtivo] = React.useState<string | null>(null);
+  const [documentos, setDocumentos] = React.useState<DocumentoDaFolha[] | null>(null);
+  // O emissor da NF quando o arquivo é um só; null enquanto lê.
+  const [emissorUnico, setEmissorUnico] = React.useState<{ cnpj: string | null } | null>(null);
+  const anexoAberto = anexos.find((a) => a.id === docAtivo) ?? anexos[0] ?? null;
+  const nfId = anexoAberto?.id ?? null;
   const reciboFolhaUrl = linha.folha_anexo_url ?? null;
   const folhaId = linha.id;
   React.useEffect(() => {
@@ -241,6 +257,9 @@ export function RevisarFolhaDrawer({
     let cancelado = false;
     setContexto(null);
     setNfDaFolha(null);
+    setDocumentos(null);
+    setEmissorUnico(null);
+    setDocAtivo(null);
     setAvisoLeitura(null);
     setConferindo(false);
     setCarregandoContexto(true);
@@ -248,7 +267,7 @@ export function RevisarFolhaDrawer({
     (async () => {
       const [ctx, lida] = await Promise.all([
         carregarAprovacaoDaFolha(folhaId),
-        temNfDePj ? lerNfDaFolhaPorIA(folhaId) : Promise.resolve(null),
+        temNfDePj ? lerNfsDaFolhaPorIA(folhaId) : Promise.resolve(null),
       ]);
       if (cancelado) return;
       const c = ctx.ok ? ctx : null;
@@ -257,22 +276,44 @@ export function RevisarFolhaDrawer({
       setCarregandoContexto(false);
       if (temNfDePj) {
         const tomadorPadrao = c?.tomador_padrao ?? "";
-        if (lida && lida.ok) {
-          setNfDaFolha({
-            numero: lida.numero ?? "",
-            emissao: lida.emissao ?? "",
-            valor: lida.valor,
-            tomador: lida.tomador_estabelecimento_id ?? tomadorPadrao,
-            retidas: lida.retidas,
-            lida: true,
-          });
-        } else {
-          setNfDaFolha({ numero: "", emissao: "", valor: null, tomador: tomadorPadrao, retidas: {}, lida: false });
-          setAvisoLeitura(
-            lida && !lida.ok
-              ? `${lida.message} Preencha os dados da NF conferindo com a nota ao lado.`
-              : "Preencha os dados da NF conferindo com a nota ao lado.",
-          );
+        // Sem resposta da leitura, os arquivos abrem em branco para preencher.
+        const lidos: ArquivoLidoDaFolha[] =
+          lida && lida.ok
+            ? lida.arquivos
+            : anexos.map((a) => ({
+                id: a.id,
+                arquivo_nome: a.arquivo_nome,
+                tipo: a.documento_tipo ?? "nota_fiscal",
+                emissor_cnpj: a.emissor_cnpj,
+                lida: false,
+                numero: null,
+                emissao: null,
+                valor: null,
+                tomador_estabelecimento_id: null,
+                retidas: {},
+              }));
+        const docs = lidos.map((a): DocumentoDaFolha => ({
+          id: a.id,
+          arquivo_nome: a.arquivo_nome,
+          tipo: a.tipo,
+          emissor: a.emissor_cnpj,
+          nf: {
+            numero: a.numero ?? "",
+            emissao: a.emissao ?? "",
+            valor: a.valor,
+            tomador: a.tomador_estabelecimento_id ?? tomadorPadrao,
+            retidas: a.retidas,
+            lida: a.lida,
+          },
+        }));
+        if (docs.length > 1) {
+          setDocumentos(docs);
+        } else if (docs[0]) {
+          setNfDaFolha(docs[0].nf);
+          if (docs[0].tipo === "nota_fiscal") setEmissorUnico({ cnpj: docs[0].emissor });
+          if (!docs[0].nf.lida) {
+            setAvisoLeitura("A leitura automática da NF não respondeu agora. Preencha os dados da NF conferindo com a nota ao lado.");
+          }
         }
         setLendoNf(false);
       }
@@ -302,7 +343,7 @@ export function RevisarFolhaDrawer({
       linha.colaborador.tipo_contratacao === "mei");
   const esperaReciboFeriasContabil = ehFerias && linha.origem === "contabilidade";
   const esperaDocumento = esperaNf || esperaReciboFeriasContabil;
-  const temAnexo = linha.nf != null || linha.folha_anexo_url != null;
+  const temAnexo = anexos.length > 0 || linha.folha_anexo_url != null;
   const documentoPendente = esperaDocumento && !temAnexo;
 
   const soma = alocacoes.reduce(
@@ -377,6 +418,17 @@ export function RevisarFolhaDrawer({
       setError("Informe o valor a pagar.");
       return false;
     }
+    const incompleto = documentos?.find((d) => pendenciaDoDocumento(d, documentos));
+    if (documentos && incompleto) {
+      const pendencia = pendenciaDoDocumento(incompleto, documentos)!;
+      setDocAtivo(incompleto.id);
+      setError(
+        pendencia.endsWith("repetida")
+          ? `${pendencia} em "${incompleto.arquivo_nome}". Corrija o número ou mude o tipo do arquivo para Outro.`
+          : `Complete a NF do arquivo "${incompleto.arquivo_nome}" (${pendencia.toLowerCase()}) ou mude o tipo do arquivo.`,
+      );
+      return false;
+    }
     return true;
   }
 
@@ -446,22 +498,34 @@ export function RevisarFolhaDrawer({
 
   const { titulo: tituloDoc, legendaPadrao } = tituloDoDocumento(linha);
   const nomeDoAnexo =
-    linha.nf?.arquivo_nome ?? nomeArquivoDaUrl(linha.folha_anexo_url);
+    anexoAberto?.arquivo_nome ?? nomeArquivoDaUrl(linha.folha_anexo_url);
   const legendaDoc = nomeDoAnexo ?? legendaPadrao;
   const anexoEhImagem =
-    (linha.nf != null &&
-      /\.(png|jpe?g|webp|gif)$/i.test(linha.nf.arquivo_nome)) ||
+    (anexoAberto != null &&
+      /\.(png|jpe?g|webp|gif)$/i.test(anexoAberto.arquivo_nome)) ||
     (linha.folha_anexo_url != null &&
       /\.(png|jpe?g|webp|gif)$/i.test(linha.folha_anexo_url));
   // Janela de pagamento só aparece pro fluxo NF (depende do uploaded_at):
   // no recibo CLT contabilidade não há essa data.
-  const janelaDoDoc = linha.nf
+  // Com vários arquivos, vale a data do primeiro.
+  const janelaDoDoc = anexos[0]
     ? janelaDaNf({
-        uploadedAt: linha.nf.uploaded_at,
+        uploadedAt: anexos[0].uploaded_at,
         competenciaAno: linha.competencia_ano,
         competenciaMes: linha.competencia_mes,
       })
     : null;
+
+  const emissoresAConferir = (
+    documentos
+      ? documentos.filter((d) => d.tipo === "nota_fiscal").map((d) => ({ numero: d.nf.numero, cnpj: d.emissor }))
+      : emissorUnico
+        ? [{ numero: nfDaFolha?.numero ?? "", cnpj: emissorUnico.cnpj }]
+        : []
+  ).flatMap((e) => {
+    const situacao = situacaoDoEmissor(e.cnpj, linha.colaborador.cnpj);
+    return situacao === "ok" ? [] : [{ numero: e.numero, situacao }];
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -522,11 +586,11 @@ export function RevisarFolhaDrawer({
         >
           <PainelDocumento
             icone={<Paperclip className="h-4 w-4 text-violet-700" />}
-            titulo={tituloDoc}
+            titulo={varias ? `${anexos.length} arquivos` : tituloDoc}
             legenda={legendaDoc}
             oculto={expandido === "dados"}
             url={urlNf}
-            nomeArquivo={linha.nf?.arquivo_nome ?? ""}
+            nomeArquivo={anexoAberto?.arquivo_nome ?? ""}
             expandido={expandido === "nf"}
             onExpandir={() =>
               setExpandido((a) => (a === "nf" ? null : "nf"))
@@ -542,6 +606,51 @@ export function RevisarFolhaDrawer({
               ) : null
             }
           >
+            <div className="flex h-full flex-col">
+            {varias && (
+              <div
+                role="tablist"
+                aria-label="Arquivos da linha"
+                className="flex flex-none gap-1.5 overflow-x-auto border-b border-border bg-muted/30 px-3 py-2"
+              >
+                {anexos.map((a, i) => {
+                  const d = documentos?.find((x) => x.id === a.id);
+                  const conferir =
+                    !!d &&
+                    !!documentos &&
+                    (pendenciaDoDocumento(d, documentos) !== null ||
+                      (d.tipo === "nota_fiscal" && situacaoDoEmissor(d.emissor, linha.colaborador.cnpj) !== "ok"));
+                  const aberto = a.id === nfId;
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={aberto}
+                      title={a.arquivo_nome}
+                      onClick={() => setDocAtivo(a.id)}
+                      className={`inline-flex max-w-[220px] flex-none items-center gap-1.5 rounded-lg border bg-white px-2.5 py-1 text-xs font-medium transition-colors ${
+                        aberto
+                          ? "border-california-red text-california-red"
+                          : "border-border text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <span className="truncate">
+                        {!d
+                          ? `Arquivo ${i + 1}`
+                          : d.tipo !== "nota_fiscal"
+                            ? documentoTipoLabel(d.tipo)
+                            : d.nf.numero
+                              ? `NF ${d.nf.numero}`
+                              : "NF sem número"}
+                      </span>
+                      {conferir && <AlertCircle className="h-3 w-3 shrink-0 text-amber-600" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="min-h-0 flex-1">
             {!temAnexo ? (
               <VazioDoPainel
                 texto={
@@ -568,7 +677,7 @@ export function RevisarFolhaDrawer({
                 </div>
               ) : (
                 <iframe
-                  key={linha.nf?.id ?? linha.folha_anexo_url ?? linha.id}
+                  key={anexoAberto?.id ?? linha.folha_anexo_url ?? linha.id}
                   src={enderecoParaVisualizar(urlNf)}
                   title={nomeDoAnexo ?? tituloDoc}
                   className="h-full w-full border-0"
@@ -579,6 +688,8 @@ export function RevisarFolhaDrawer({
                 texto={carregandoNf ? "Carregando o anexo..." : "Anexo indisponível."}
               />
             )}
+            </div>
+            </div>
           </PainelDocumento>
 
           {/* Coluna da direita: o cartão branco com os dados e as ações. */}
@@ -668,7 +779,26 @@ export function RevisarFolhaDrawer({
                 </p>
               </div>
 
-              {parteDePj && (
+              {parteDePj && varias && (
+                <NfsDaFolhaNoPainel
+                  documentos={documentos}
+                  ativo={nfId}
+                  onAtivo={setDocAtivo}
+                  onDocumento={(id, patch) =>
+                    setDocumentos((ds) => ds?.map((d) => (d.id === id ? { ...d, ...patch } : d)) ?? null)
+                  }
+                  lendo={anexos.length}
+                  valorAPagar={Number(salarioBase) || 0}
+                  desconto={Number(linha.desconto_beneficios) || 0}
+                  tomadores={contexto?.tomadores ?? []}
+                  desabilitado={!podeAgir || modoReprova}
+                  cnpjDoCadastro={linha.colaborador.cnpj}
+                />
+              )}
+              {parteDePj && !varias && emissorUnico && (
+                <AvisoDoEmissor emissor={emissorUnico.cnpj} cadastro={linha.colaborador.cnpj} />
+              )}
+              {parteDePj && !varias && (
                 <NfDaFolhaNoPainel
                   linhaId={linha.id}
                   temNf={nfId != null}
@@ -880,7 +1010,7 @@ export function RevisarFolhaDrawer({
                         onClick={() => {
                           if (conferirAntesDeAprovar()) setConferindo(true);
                         }}
-                        disabled={pending || salvandoPagamento || !somaOk || carregandoContexto}
+                        disabled={pending || salvandoPagamento || !somaOk || carregandoContexto || (varias && temNfDePj && documentos === null)}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
                       >
                         <CheckCircle2 className="h-4 w-4" />
@@ -893,7 +1023,7 @@ export function RevisarFolhaDrawer({
             </div>
           </div>
         </div>
-        {contexto && (
+        {contexto && (!varias || conferindo) && (
           <ConferenciaDaAprovacaoDaFolha
             open={conferindo}
             onOpenChange={setConferindo}
@@ -904,6 +1034,9 @@ export function RevisarFolhaDrawer({
             centroDeCusto={contexto.centro_de_custo}
             comRetencao={temNfDePj}
             nf={nfDaFolha}
+            documentos={documentos}
+            tomadores={contexto.tomadores}
+            emissores={emissoresAConferir}
             regime={contexto.regime_tributario}
             erro={conferindo ? error : null}
             pendente={pending}

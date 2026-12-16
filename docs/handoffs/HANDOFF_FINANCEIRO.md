@@ -10170,3 +10170,11 @@ orçamentos parados.
 Data prevista, com o "venceu há X dias" nela. O lápis fica ao lado da data prevista, e o "Reverter",
 escrito embaixo. Na `PlanilhaDeTitulos`, é a prop `colunaVencimento` (com `aoReverter`); só Contas a
 Pagar a liga. Coluna nova nessa grade pede conferir a Descrição: ela é a que absorve a largura.
+
+⚠️ **Várias NFs por linha da folha (2026-12-16), decisão 322.** A aba People aceita vários arquivos por
+linha. A revisão lê todos, e a aprovação registra cada NF com a sua retenção por
+`registrar_nfs_e_retencoes_da_folha`; com um arquivo só, continua a da 311. O título guarda a soma, como
+alíquota de 8 casas, e a retenção de cada nota fica em `contas_avulsas_anexos.nf_retencoes`: a Apuração
+divide a baixa por ela (`lib/fiscal/retencao-por-nota.ts`). Quem criar outro caminho que retenha por nota
+precisa preencher essa coluna, senão a baixa vai inteira para a primeira nota. Linha com mais de um
+arquivo, ou com o CNPJ do emissor não lido, não entra no lote.

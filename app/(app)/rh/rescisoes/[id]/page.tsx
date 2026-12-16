@@ -7,6 +7,8 @@ import type { RescisaoStatus, TipoContratacao } from "@/lib/types";
 import { RescisaoDetalhe } from "./_components/rescisao-detalhe";
 
 export const dynamic = "force-dynamic";
+// A IA lê cada NF no envio, antes de guardar (decisão 322).
+export const maxDuration = 60;
 
 type RescisaoRow = {
   id: string;
@@ -114,16 +116,17 @@ export default async function RescisaoPage({
   }
 
   // NF anexada pra essa rescisão (escopo='rescisao', escopo_id=rescisao.id).
-  const { data: nfRow } = await supabase
+  const { data: nfRows } = await supabase
     .from("colaboradores_nf_anexos")
     .select(
-      "id, arquivo_path, arquivo_nome, arquivo_tamanho_bytes, uploaded_at",
+      "id, arquivo_nome, arquivo_tamanho_bytes, uploaded_at",
     )
     .eq("tenant_id", tenantId)
     .eq("colaborador_id", rescRaw.colaborador.id)
     .eq("escopo_tipo", "rescisao")
     .eq("escopo_id", rescRaw.id)
-    .maybeSingle();
+    .order("uploaded_at")
+    .order("id");
 
   const rescisao = {
     id: rescRaw.id,
@@ -177,14 +180,7 @@ export default async function RescisaoPage({
           uploaded_at: rescRaw.guia_encargos_uploaded_at,
         }
       : null,
-    nf: nfRow
-      ? {
-          id: nfRow.id as string,
-          nome: (nfRow.arquivo_nome as string) ?? "nf.pdf",
-          tamanho_bytes: (nfRow.arquivo_tamanho_bytes as number) ?? 0,
-          uploaded_at: nfRow.uploaded_at as string,
-        }
-      : null,
+    nfs: nfRows ?? [],
     colaborador: rescRaw.colaborador,
   };
 

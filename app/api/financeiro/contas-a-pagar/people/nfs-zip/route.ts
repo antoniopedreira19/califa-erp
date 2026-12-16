@@ -72,7 +72,9 @@ export async function POST(req: NextRequest) {
       "id, colaborador_id, arquivo_path, escopo_tipo, competencia_ano, competencia_mes, colaboradores:colaborador_id(nome)",
     )
     .eq("tenant_id", session.activeTenant.id)
-    .in("id", anexoIds);
+    .in("id", anexoIds)
+    .order("uploaded_at")
+    .order("id");
 
   if (anexosErr) {
     return NextResponse.json(

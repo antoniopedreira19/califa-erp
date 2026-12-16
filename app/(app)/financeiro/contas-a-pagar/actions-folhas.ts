@@ -13,14 +13,16 @@ import {
 } from "@/lib/validations/rh-colaboradores";
 import { normalizarChavePix } from "@/lib/pix";
 import { carregarColaboradoresPagamento } from "@/lib/financeiro/colaboradores-pagamento";
-import type { FolhaOrigem, TipoContratacao } from "@/lib/types";
-import { resolverEscopoDaFolha } from "@/lib/nf/escopo-da-folha";
+import type { DocumentoTipo, FolhaOrigem, TipoContratacao } from "@/lib/types";
+import { escopoDaLinhaDaFolha } from "@/lib/nf/escopo-da-folha";
+import { precisaConferirCnpj } from "@/lib/nf/emissor-da-nf";
 import {
   dataDePagamentoDaFolha,
   descricaoDoTituloDeFolha,
   linhaComNfDePj,
   subtipoCodigoParaContratacao,
   type FolhaTipoParaDescricao,
+  type RetencaoDaNota,
   type RetencaoParaGravar,
 } from "@/lib/financeiro/retencao-da-folha";
 
@@ -40,6 +42,27 @@ export type AprovacaoDaFolhaInput = {
     tomador_estabelecimento_id: string;
   } | null;
   retencoes: RetencaoParaGravar[];
+  /** Decisão 322: a linha com mais de um arquivo. Cada um com o tipo e, se for
+   *  NF, os dados e a retenção dela; `nf` e `retencoes` ficam vazios. Null na
+   *  linha com um arquivo só, que segue a 311. */
+  documentos: DocumentoDaAprovacao[] | null;
+};
+
+export type DocumentoDaAprovacao = {
+  anexo_id: string;
+  tipo: DocumentoTipo;
+  nf: NonNullable<AprovacaoDaFolhaInput["nf"]> | null;
+  retencoes: RetencaoDaNota[];
+};
+
+type AnexoDaLinha = {
+  id: string;
+  arquivo_path: string;
+  arquivo_nome: string;
+  arquivo_tamanho_bytes: number;
+  documento_tipo: DocumentoTipo | null;
+  emissor_cnpj: string | null;
+  emissor_lido_em: string | null;
 };
 
 function validarAprovacao(
@@ -57,6 +80,17 @@ function validarAprovacao(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(a.nf.emissao ?? "")) return { ok: false, message: "Informe a data de emissão da NF." };
     if (!(Number(a.nf.valor) > 0)) return { ok: false, message: "Informe o valor da NF." };
     if (!a.nf.tomador_estabelecimento_id) return { ok: false, message: "Escolha o CNPJ tomador da NF." };
+  }
+  for (const d of a.documentos ?? []) {
+    if (d.tipo !== "nota_fiscal") continue;
+    if (
+      !d.nf?.numero?.trim() ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(d.nf.emissao ?? "") ||
+      !(Number(d.nf.valor) > 0) ||
+      !d.nf.tomador_estabelecimento_id
+    ) {
+      return { ok: false, message: "Complete cada NF: número, emissão, valor e CNPJ tomador." };
+    }
   }
   const destrinchada = a.retencoes.some((r) => r.imposto !== "NAO_DESTRINCHADO");
   if (destrinchada && !a.nf) {
@@ -531,30 +565,44 @@ export async function aprovarLinhaFolha(
   let nfAnexoPath: string | null = null;
   let nfAnexoNome: string | null = null;
   let nfAnexoTamanho = 0;
+  let anexosDaLinha: AnexoDaLinha[] = [];
   // Decisão 311: o Híbrido também (a parte PJ dele tem NF).
   const temEscopoNf = linhaComNfDePj(folha.origem as FolhaOrigem, colab.tipo_contratacao);
   if (temEscopoNf) {
-    const escopo = resolverEscopoDaFolha({
-      id: folha.id,
-      tipo: folha.tipo,
-      tipo_folha_ferias: folha.tipo_folha_ferias,
-      lancamento_ferias_id: folha.lancamento_ferias_id,
-      decimo_terceiro_linha_id: folha.decimo_terceiro_linha_id,
-      decimo_terceiro_adiantamento_id: folha.decimo_terceiro_adiantamento_id,
-    });
+    const escopo = escopoDaLinhaDaFolha(folha);
     if (escopo) {
-      const { data: nf } = await supabase
+      const { data: anexos, error: anexosErr } = await supabase
         .from("colaboradores_nf_anexos")
-        .select("id, arquivo_path, arquivo_nome, arquivo_tamanho_bytes")
+        .select("id, arquivo_path, arquivo_nome, arquivo_tamanho_bytes, documento_tipo, emissor_cnpj, emissor_lido_em")
         .eq("tenant_id", tenantId)
         .eq("colaborador_id", folha.colaborador_id)
         .eq("escopo_tipo", escopo.escopo_tipo)
         .eq("escopo_id", escopo.escopo_id)
-        .maybeSingle();
+        .order("uploaded_at")
+        .order("id");
+      if (anexosErr) return { ok: false, message: "Não foi possível ler os arquivos da linha. Tente de novo." };
+      anexosDaLinha = (anexos ?? []) as AnexoDaLinha[];
+      const nf = anexosDaLinha[0];
       nfAnexoId = (nf?.id as string | null) ?? null;
       nfAnexoPath = (nf?.arquivo_path as string | null) ?? null;
       nfAnexoNome = (nf?.arquivo_nome as string | null) ?? null;
       nfAnexoTamanho = Number(nf?.arquivo_tamanho_bytes ?? 0);
+    }
+  }
+
+  // Decisão 322: com mais de um arquivo, ou com o CNPJ do emissor não lido, a
+  // linha é conferida e aprovada uma a uma.
+  const documentos = conferida?.ok ? conferida.documentos : null;
+  if (anexosDaLinha.length > 1 && !documentos) {
+    return { ok: false, message: "Esta linha tem mais de um arquivo: abra a linha para conferir cada NF e aprovar." };
+  }
+  if (!conferida && anexosDaLinha.some(precisaConferirCnpj)) {
+    return { ok: false, message: "A IA não leu o CNPJ de quem emitiu a NF: abra a linha para conferir e aprovar." };
+  }
+  if (documentos) {
+    const enviados = new Set(documentos.map((d) => d.anexo_id));
+    if (enviados.size !== anexosDaLinha.length || anexosDaLinha.some((a) => !enviados.has(a.id))) {
+      return { ok: false, message: "Os arquivos desta linha mudaram enquanto ela estava aberta. Feche e abra de novo." };
     }
   }
 
@@ -913,6 +961,48 @@ export async function aprovarLinhaFolha(
     }
   }
 
+  // Decisão 322: todas as NFs da linha, cada uma com a sua retenção, e os
+  // outros arquivos como anexo do título.
+  if (documentos) {
+    const copiados: string[] = [];
+    const desfazer = async (message: string): Promise<{ ok: false; message: string }> => {
+      const service = createServiceClient();
+      await service.from("contas_avulsas").delete().in("id", contasCriadas);
+      if (copiados.length > 0) await service.storage.from("contas-avulsas").remove(copiados);
+      return { ok: false, message };
+    };
+    const nfs: Record<string, unknown>[] = [];
+    const outros: Record<string, unknown>[] = [];
+    for (const d of documentos) {
+      const anexo = anexosDaLinha.find((a) => a.id === d.anexo_id)!;
+      const { data: blob, error: errBaixar } = await supabase.storage.from("colaboradores-nf").download(anexo.arquivo_path);
+      if (errBaixar || !blob) return desfazer(`Não consegui copiar "${anexo.arquivo_nome}" para o título. Tente de novo.`);
+      const caminho = `${tenantId}/${crypto.randomUUID()}.pdf`;
+      const { error: errSubir } = await supabase.storage
+        .from("contas-avulsas")
+        .upload(caminho, blob, { upsert: false, contentType: "application/pdf" });
+      if (errSubir) return desfazer(`Não consegui copiar "${anexo.arquivo_nome}" para o título. Tente de novo.`);
+      copiados.push(caminho);
+      const arquivo = {
+        arquivo_path: caminho,
+        arquivo_nome: anexo.arquivo_nome,
+        arquivo_tamanho: Number(anexo.arquivo_tamanho_bytes) || blob.size,
+        arquivo_mimetype: "application/pdf",
+      };
+      if (d.tipo === "nota_fiscal") nfs.push({ ...d.nf, ...arquivo, retencoes: d.retencoes });
+      else outros.push({ ...arquivo, documento_tipo: d.tipo });
+    }
+    const { error: errNfs } = await supabase.rpc("registrar_nfs_e_retencoes_da_folha", {
+      p_folha_id: folhaId,
+      p_nfs: nfs,
+      p_outros: outros,
+    });
+    if (errNfs) {
+      console.error("[folha.aprovar.nfs_retencoes]", errNfs.message);
+      return desfazer(errNfs.message || "Falha ao gravar as NFs e as retenções.");
+    }
+  }
+
   // Back-fill: se é adiantamento de 13°, grava conta_avulsa_id no registro
   // de adiantamento para que o quadro de NF e a tela de adiantamentos possam
   // exibir o link direto. Falha aqui não desfaz o título já criado — apenas
@@ -970,6 +1060,12 @@ export async function aprovarLinhaFolha(
               forma_pagamento: conferida.forma_pagamento,
               nf_registrada: conferida.nf ? conferida.nf.numero : null,
               retencoes: conferida.retencoes,
+              documentos: conferida.documentos?.map((d) => ({
+                anexo_id: d.anexo_id,
+                tipo: d.tipo,
+                numero: d.nf?.numero ?? null,
+                retencoes: d.retencoes,
+              })) ?? null,
             },
           }
         : {}),

@@ -12,6 +12,9 @@ const nextConfig = {
   },
   experimental: {
     typedRoutes: false,
+    // O padrão do Next é 1 MB; a NF do colaborador vai até 4 MB (decisão
+    // 322). A Vercel corta qualquer envio acima de 4,5 MB.
+    serverActions: { bodySizeLimit: "4.5mb" },
     // pdfmake + pdfkit sao Node-only e usados em server actions.
     // serverComponentsExternalPackages tambem cobre server actions via
     // next-flight-action-entry-loader — evita webpack tentar bundlar

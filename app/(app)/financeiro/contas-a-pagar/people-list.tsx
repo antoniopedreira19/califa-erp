@@ -14,6 +14,7 @@ import {
 import type { FolhaOrigem, PeopleAprovarItem, TipoContratacao } from "@/lib/types";
 import { tipoContratacaoLabel } from "@/lib/types";
 import type { ColaboradorPagamento } from "@/lib/financeiro/colaboradores-pagamento";
+import { precisaConferirCnpj } from "@/lib/nf/emissor-da-nf";
 import { RevisarFolhaDrawer } from "./revisar-folha-drawer";
 import { aprovarLinhasFolhaEmLote } from "./actions-folhas";
 import type { FolhaLinhaFinanceiro } from "./people-list-types";
@@ -164,12 +165,12 @@ function BadgeContratacao({
   );
 }
 
-function BadgeNf({ anexada }: { anexada: boolean }) {
+function BadgeNf({ anexada, qtd }: { anexada: boolean; qtd: number }) {
   if (anexada) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
         <CheckCircle2 className="h-3 w-3" />
-        Anexada
+        {qtd > 1 ? `${qtd} arquivos` : "Anexada"}
       </span>
     );
   }
@@ -179,6 +180,19 @@ function BadgeNf({ anexada }: { anexada: boolean }) {
       Pendente
     </span>
   );
+}
+
+/** Os arquivos que contam para a linha. No 13º e nas férias do híbrido, as
+ *  duas partes dividem o lançamento: a NF é da parte PJ. */
+function arquivosDaLinha(item: PeopleAprovarItem): PeopleAprovarItem["nf_anexos"] {
+  return calcularEstadoLinha(item).mostraNf ? item.nf_anexos : [];
+}
+
+/** Decisão 322: a linha que não vai no lote. Mais de um arquivo, porque cada
+ *  NF é conferida; ou emissor que a IA não leu. */
+function aprovaUmaAUma(item: PeopleAprovarItem): boolean {
+  const arquivos = arquivosDaLinha(item);
+  return arquivos.length > 1 || arquivos.some(precisaConferirCnpj);
 }
 
 function formatBRL(v: number): string {
@@ -338,13 +352,8 @@ function toFolhaLinha(
     motivo_pendencia: null,
     origem: item.origem ?? "california",
     escopo_tipo: item.escopo_tipo,
-    nf: item.nf_anexada && item.nf_anexo_id && item.nf_arquivo_nome && item.nf_uploaded_at
-      ? {
-          id: item.nf_anexo_id,
-          arquivo_nome: item.nf_arquivo_nome,
-          uploaded_at: item.nf_uploaded_at,
-        }
-      : null,
+    nfs: item.nf_anexos,
+    desconto_beneficios: String(item.desconto_beneficios ?? "0"),
     folha_anexo_url: item.folha_anexo_url ?? null,
     rescisao_id:
       item.escopo_tipo === "rescisao" ? (item.escopo_id ?? null) : null,
@@ -645,7 +654,15 @@ export function PeopleList({
           <CelulaAlocacao alocacoes={alocacoesLinha} />
         </td>
         <td className="px-4 py-3">
-          {mostraNf ? <BadgeNf anexada={item.nf_anexada} /> : null}
+          {mostraNf ? <BadgeNf anexada={item.nf_anexada} qtd={item.nf_anexos.length} /> : null}
+          {arquivosDaLinha(item).some(precisaConferirCnpj) && (
+            <span
+              title="A IA não leu o CNPJ de quem emitiu: confira no documento."
+              className="mt-1 flex w-fit items-center whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
+            >
+              Conferir CNPJ
+            </span>
+          )}
         </td>
         <td className="px-4 py-3 text-right tabular-nums font-semibold">
           {item.valor != null ? formatBRL(Number(item.valor)) : "—"}
@@ -757,7 +774,7 @@ export function PeopleList({
           <CelulaAlocacao alocacoes={alocacoesLinha} />
         </td>
         <td className="px-4 py-3">
-          {algumMostraNf ? <BadgeNf anexada={todasAnexadas} /> : null}
+          {algumMostraNf ? <BadgeNf anexada={todasAnexadas} qtd={grupo.items.reduce((s, i) => s + arquivosDaLinha(i).length, 0)} /> : null}
         </td>
         <td className="px-4 py-3 text-right tabular-nums font-semibold">
           {formatBRL(valorTotal)}
@@ -795,10 +812,21 @@ export function PeopleList({
     }, 0);
   }, [items, idsSelecionadosVisiveis]);
 
+  const foraDoLote = React.useMemo(() => {
+    const porId = new Map(items.map((i) => [i.linha_id, i]));
+    return new Set(
+      idsSelecionadosVisiveis.filter((id) => {
+        const item = porId.get(id);
+        return !!item && aprovaUmaAUma(item);
+      }),
+    );
+  }, [items, idsSelecionadosVisiveis]);
+
   function handleAprovarLote() {
     if (idsSelecionadosVisiveis.length === 0) return;
     setResumoAprovacao(null);
-    const ids = [...idsSelecionadosVisiveis];
+    const ids = idsSelecionadosVisiveis.filter((id) => !foraDoLote.has(id));
+    if (ids.length === 0) return;
     startAprovar(async () => {
       const res = await aprovarLinhasFolhaEmLote(ids);
       if (!res.ok) {
@@ -859,9 +887,9 @@ export function PeopleList({
 
   async function handleBaixarNfs() {
     if (baixandoNfs) return;
-    const anexoIds = itensSelecionadosVisiveis
-      .filter((i) => i.nf_anexada && i.nf_anexo_id)
-      .map((i) => i.nf_anexo_id as string);
+    const anexoIds = Array.from(
+      new Set(itensSelecionadosVisiveis.flatMap((i) => i.nf_anexos.map((a) => a.id))),
+    );
     if (anexoIds.length === 0) {
       setResumoAprovacao("Nenhuma NF anexada na seleção.");
       return;
@@ -890,7 +918,7 @@ export function PeopleList({
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      const naoAnexadas = itensSelecionadosVisiveis.length - anexoIds.length;
+      const naoAnexadas = itensSelecionadosVisiveis.filter((i) => !i.nf_anexada).length;
       if (naoAnexadas > 0) {
         setResumoAprovacao(
           `${anexoIds.length} ${anexoIds.length === 1 ? "NF baixada" : "NFs baixadas"}; ${naoAnexadas} sem anexo foram ignoradas.`,
@@ -1160,6 +1188,7 @@ export function PeopleList({
 
       <BarraAprovacaoEmLote
         quantidade={idsSelecionadosVisiveis.length}
+        foraDoLote={foraDoLote.size}
         total={totalSelecionado}
         aprovando={aprovando}
         exportando={exportando}
@@ -1213,6 +1242,7 @@ function moedaBRL(v: number): string {
 
 function BarraAprovacaoEmLote({
   quantidade,
+  foraDoLote,
   total,
   aprovando,
   exportando,
@@ -1223,6 +1253,8 @@ function BarraAprovacaoEmLote({
   onBaixarNfs,
 }: {
   quantidade: number;
+  /** Das selecionadas, as que se aprovam abrindo a linha (decisão 322). */
+  foraDoLote: number;
   total: number;
   aprovando: boolean;
   exportando: boolean;
@@ -1234,6 +1266,7 @@ function BarraAprovacaoEmLote({
 }) {
   if (quantidade === 0) return null;
   const ocupado = aprovando || exportando || baixandoNfs;
+  const noLote = quantidade - foraDoLote;
   return (
     <div className="pointer-events-none sticky bottom-4 z-20 flex justify-center">
       <div className="pointer-events-auto flex items-center gap-4 rounded-2xl bg-[#282828] py-2.5 pl-5 pr-2.5 text-sm text-white shadow-elevated">
@@ -1249,6 +1282,14 @@ function BarraAprovacaoEmLote({
           </strong>
         </span>
         <span className="h-4 w-px bg-white/20" />
+        {foraDoLote > 0 && (
+          <span
+            className="rounded-full bg-amber-400/20 px-2.5 py-1 text-xs font-medium text-amber-200"
+            title="Linha com vários arquivos, ou com CNPJ que a IA não leu: abra para conferir e aprovar."
+          >
+            {foraDoLote} para conferir: {foraDoLote === 1 ? "aprove pela linha" : "aprove uma a uma"}
+          </span>
+        )}
         <button
           type="button"
           onClick={onLimpar}
@@ -1296,7 +1337,7 @@ function BarraAprovacaoEmLote({
         <button
           type="button"
           onClick={onAprovar}
-          disabled={ocupado}
+          disabled={ocupado || noLote === 0}
           className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-60"
         >
           {aprovando ? (
@@ -1305,7 +1346,10 @@ function BarraAprovacaoEmLote({
               Aprovando…
             </>
           ) : (
-            <>Aprovar {quantidade === 1 ? "linha" : "linhas"}</>
+            <>
+              Aprovar {foraDoLote > 0 && noLote > 0 ? `${noLote} ` : ""}
+              {Math.max(noLote, 1) === 1 ? "linha" : "linhas"}
+            </>
           )}
         </button>
       </div>
