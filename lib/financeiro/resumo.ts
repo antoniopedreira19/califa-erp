@@ -43,10 +43,17 @@ export interface QuadroDoDia {
   quantidade: number;
   total: number;
   emAtraso: number;
+  quantidadeEmAtraso: number;
   /** Os maiores, do maior para o menor. */
   grupos: GrupoDoQuadro[];
   /** Os que não couberam em `grupos`. */
   outros: { quantidade: number; valor: number };
+}
+
+/** O que está previsto para o mês de hoje, e a parte dele já em atraso. */
+export interface MesDoResumo {
+  total: number;
+  emAtraso: number;
 }
 
 export interface DiaDoResumo {
@@ -73,6 +80,8 @@ export interface ResumoDoFinanceiro {
   saldoCorrente: number;
   saldoAplicado: number;
   dias: DiaDoResumo[];
+  /** Os números do mês da Home do Financeiro (decisão 320). */
+  mes: { pagar: MesDoResumo; receber: MesDoResumo };
   /** Os maiores atrasos a receber; `quantidade` conta todos. */
   atrasos: { quantidade: number; maiores: AtrasoDoResumo[] };
 }
@@ -101,6 +110,7 @@ function ehDoDia(t: Datas, dia: string, hoje: string): boolean {
 
 function montarQuadro(titulos: TituloDoResumo[], dia: string, hoje: string): QuadroDoDia {
   const doDia = titulos.filter((t) => ehDoDia(t, dia, hoje));
+  const atrasados = doDia.filter((t) => emAtraso(t, hoje));
   const porGrupo = new Map<string, GrupoDoQuadro>();
   for (const t of doDia) {
     const g = porGrupo.get(t.grupoId) ?? { id: t.grupoId, nome: t.grupo, valor: 0 };
@@ -112,10 +122,16 @@ function montarQuadro(titulos: TituloDoResumo[], dia: string, hoje: string): Qua
   return {
     quantidade: doDia.length,
     total: somarTitulos(doDia),
-    emAtraso: somarTitulos(doDia.filter((t) => emAtraso(t, hoje))),
+    emAtraso: somarTitulos(atrasados),
+    quantidadeEmAtraso: atrasados.length,
     grupos: ordenados.slice(0, GRUPOS_NO_QUADRO),
     outros: { quantidade: resto.length, valor: somarTitulos(resto) },
   };
+}
+
+function montarMes(titulos: TituloDoResumo[], hoje: string): MesDoResumo {
+  const doMes = titulos.filter((t) => t.previsao.slice(0, 7) === hoje.slice(0, 7));
+  return { total: somarTitulos(doMes), emAtraso: somarTitulos(doMes.filter((t) => emAtraso(t, hoje))) };
 }
 
 export function montarResumo(e: {
@@ -144,6 +160,7 @@ export function montarResumo(e: {
     saldoCorrente: e.saldoCorrente,
     saldoAplicado: e.saldoAplicado,
     dias,
+    mes: { pagar: montarMes(e.pagar, e.hoje), receber: montarMes(e.receber, e.hoje) },
     atrasos: {
       quantidade: atrasados.length,
       maiores: atrasados.slice(0, ATRASOS_NO_QUADRO).map((t) => ({

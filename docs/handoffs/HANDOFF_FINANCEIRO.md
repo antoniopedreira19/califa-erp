@@ -10159,3 +10159,8 @@ nela. Ainda sem digitar o orçamento (entrega 3) e sem "Com previsões".
 - **Fluxo de caixa:** "Recolhimento de impostos · ISS · <job>", "… · IRPJ 1/3 · …".
 - **Conferido no Sandbox:** TES-1004/26 refeito e salvo (tributos, cotas e mês voltaram do banco; fluxo do job com IRPJ + CSLL de jan a mar/2027) e TES-1036/26 (internacional e 2ª nota sem mês), sem salvar.
 
+⚠️ **A Home do Financeiro (2026-12-16), decisão 320.** Só o papel `financeiro`: pendências com valor,
+caixa, faturamento, próximos dias e atalhos (`app/(app)/home/_financeiro/`). Atrasos, saldo previsto
+e previsto do mês saem do Resumo da Central (315), que ganhou `quantidadeEmAtraso` e `mes`. Origem
+nova em Títulos a Pagar ou a Receber entra em `_resumo/carregar.ts` e vale para as duas telas. A Home
+do administrador ainda soma os títulos cancelados no "Previsto a receber".
