@@ -16,7 +16,6 @@ import { PageHeader } from "@/components/ui/page-header";
 export const dynamic = "force-dynamic";
 
 // TODO: filtro=chat_pendente — precisa join com jobs_chat_leituras; implementar em fase 2
-// TODO: filtro=pps_rejeitadas — precisa join com pedidos_compra; implementar em fase 2
 // TODO: filtro=minhas_pps — precisa join com pedidos_compra; implementar em fase 2
 
 /**
@@ -81,6 +80,28 @@ export default async function JobsPage({
     jobIdsComPendencia = ids;
   }
 
+  // Para filtro=pps_rejeitadas o recorte é o mesmo do card da home do
+  // Produtor (lib/home/carregar.ts): PPs com status "rejeitada" que o
+  // próprio usuário emitiu. A lista mostra os jobs em que essas PPs vivem,
+  // para o Produtor abrir o job e corrigir.
+  let jobIdsComPpRejeitada: string[] | null = null;
+  if (filtro === "pps_rejeitadas") {
+    const { data: comPpRejeitada } = await supabase
+      .from("pedidos_compra")
+      .select("job_id")
+      .eq("tenant_id", session.activeTenant.id)
+      .eq("emitida_por", session.profile.id)
+      .eq("status", "rejeitada");
+    const ids = Array.from(
+      new Set(
+        (comPpRejeitada ?? [])
+          .map((r: { job_id: string | null }) => r.job_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    jobIdsComPpRejeitada = ids;
+  }
+
   // Query base de jobs
   let jobsQuery = supabase
     .from("jobs")
@@ -140,6 +161,12 @@ export default async function JobsPage({
     } else if (jobIdsComPendencia !== null && jobIdsComPendencia.length > 0) {
       jobsQuery = jobsQuery.in("id", jobIdsComPendencia);
     }
+  } else if (filtro === "pps_rejeitadas") {
+    if (jobIdsComPpRejeitada !== null && jobIdsComPpRejeitada.length === 0) {
+      jobsQuery = jobsQuery.eq("id", "00000000-0000-0000-0000-000000000000");
+    } else if (jobIdsComPpRejeitada !== null && jobIdsComPpRejeitada.length > 0) {
+      jobsQuery = jobsQuery.in("id", jobIdsComPpRejeitada);
+    }
   }
   // Prontos pra encerrar (decisão 105): o job aberto que o botão "Enviar
   // job para encerramento" liberaria agora — a MESMA régua dele, em
@@ -149,7 +176,6 @@ export default async function JobsPage({
     jobsQuery = jobsQuery.in("status", JOB_STATUS_ABERTO);
   }
   // TODO: filtro=chat_pendente — join com jobs_chat_leituras; deixar sem filtro por ora
-  // TODO: filtro=pps_rejeitadas — join com pedidos_compra; deixar sem filtro por ora
   // TODO: filtro=minhas_pps — join com pedidos_compra; deixar sem filtro por ora
 
   const podeAlternarMeusTodos = pode(session.activeRole, "listas.chave_meus_todos");
@@ -253,6 +279,13 @@ export default async function JobsPage({
           <p className="mt-2 text-sm text-muted-foreground">
             Todo job aberto ou encerrado com faturamento previsto já foi enviado
             ao financeiro.
+          </p>
+        </div>
+      ) : rows.length === 0 && filtro === "pps_rejeitadas" ? (
+        <div className="rounded-2xl border border-border bg-card p-12 shadow-soft text-center max-w-2xl mx-auto">
+          <h2 className="text-xl font-semibold">Nenhuma PP rejeitada</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Você não tem pedidos de compra devolvidos pelo financeiro agora.
           </p>
         </div>
       ) : rows.length === 0 && filtro === "encerrar_pronto" ? (
