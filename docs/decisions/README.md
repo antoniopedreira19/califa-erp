@@ -323,7 +323,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 317 | [Previsto x Realizado](317-previsto-x-realizado.md) | 2026-12-15 |
 | 318 | [A previsão de impostos da abertura nasce destrinchada por tributo](318-impostos-por-tributo-na-abertura.md) | 2026-12-15 |
 | 319 | [Produtores da equipe enviam PP no job comum](319-produtores-da-equipe-enviam-pp.md) | 2026-12-15 |
-| 320 | [A Home do Financeiro](320-home-do-financeiro.md) | 2026-12-16 |
+| 320 | [A Home do Financeiro e do administrador](320-home-do-financeiro.md) | 2026-12-16 |
 | 321 | [A Data de vencimento na lista de Títulos a Pagar](321-data-de-vencimento-em-titulos-a-pagar.md) | 2026-12-16 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em

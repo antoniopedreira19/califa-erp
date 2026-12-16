@@ -1,9 +1,12 @@
-# 320 — A Home do Financeiro
+# 320 — A Home do Financeiro e do administrador
 
 **Data:** 2026-12-16
-**Status:** aceita e implementada em 16/12/2026.
+**Status:** aceita e implementada em 16/12/2026, primeiro no Financeiro e, no mesmo dia, no
+administrador.
 **Quem decidiu:** Gustavo, pelo protótipo "Home do Financeiro"
-(https://claude.ai/artifact/8nJPM8NPinS8L7H1tMcCx3, três rodadas).
+(https://claude.ai/artifact/8nJPM8NPinS8L7H1tMcCx3, três rodadas) e pelo "Home do Admin"
+(https://claude.ai/artifact/WaK7WpwtZ6LAnvoaxACeiv). A do administrador, alinhada com o Antonio,
+segundo o Gustavo.
 **Relaciona-se com:** [315](315-resumo-no-topo-da-central-financeira.md) (o Resumo da Central),
 [313](313-aprovar-e-reverter-pps-em-lote.md) (PPs em lote),
 [105](105-servico-interno-e-job-sem-faturamento.md) (os cards da Home).
@@ -11,7 +14,8 @@
 
 ## O que é
 
-A Home do papel `financeiro` deixou de ser só contagens. As dos outros papéis não mudaram.
+A Home dos papéis `financeiro` e `administrador` deixou de ser só contagens. As dos outros papéis
+não mudaram.
 
 1. **Precisa de você:** contas a pagar e a receber vencidas, com o valor em atraso; PPs em
    avaliação, com quantas podem ir em lote e quantas são urgentes; jobs aguardando abertura.
@@ -20,6 +24,10 @@ A Home do papel `financeiro` deixou de ser só contagens. As dos outros papéis 
    mês, extrato a conciliar.
 3. **Operação no mês:** já faturado × aguardando nota, jobs em andamento, impostos a pagar.
 4. **Próximos dias** (a pagar ou a receber, um dia por linha) e **atalhos**.
+
+O administrador vê a mesma tela com dois cards a mais em "Precisa de você", que ele já tinha:
+**jobs pendentes de envio para faturamento** (105), agora com o valor previsto, e **orçamentos
+parados** há mais de 15 dias.
 
 ## As regras
 
@@ -42,8 +50,14 @@ A Home do papel `financeiro` deixou de ser só contagens. As dos outros papéis 
 
 A Home antiga somava em "Previsto a receber" os títulos **cancelados**: em 16/12/2026, 26 títulos
 e R$ 2.093.496,38 a mais na produção. E somava a devolução de verba ao "Previsto a pagar", em vez
-de abater. A nova não faz nem um nem outro. **A Home do administrador continua com a conta
-antiga.**
+de abater. A nova não faz nem um nem outro.
+
+## Em aberto
+
+**O card "Orçamentos parados" e a lista que ele abre contam coisas diferentes**, desde antes desta
+entrega. O card conta os orçamentos em revisão ou enviados ao cliente; `/orcamentos?filtro=parados`
+mostra os projetos com orçamento em rascunho ou em revisão. Em 16/12/2026, na produção: 7 no card,
+27 orçamentos na lista (20 em rascunho).
 
 ## Fora desta entrega
 
@@ -54,6 +68,7 @@ antiga.**
 
 ## Onde está
 
-- `app/(app)/home/home-financeiro.tsx` e `app/(app)/home/_financeiro/` (`carregar.ts`,
-  `painel.tsx`, `proximos-dias.tsx`).
+- `app/(app)/home/_financeiro/`: `home-do-painel.tsx` (a tela dos dois papéis), `carregar.ts`,
+  `painel.tsx` e `proximos-dias.tsx`. `home-financeiro.tsx` e `home-admin.tsx` só dizem se os avisos
+  da operação entram.
 - `lib/financeiro/resumo.ts`: `quantidadeEmAtraso` e `mes`, com testes.

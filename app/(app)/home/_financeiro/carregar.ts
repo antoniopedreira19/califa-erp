@@ -6,7 +6,7 @@ import type { ResumoDoFinanceiro } from "@/lib/financeiro/resumo";
 import { carregarResumo } from "../../financeiro/_resumo/carregar";
 
 /**
- * Os números da Home do Financeiro (decisão 320).
+ * Os números da Home do Financeiro e do administrador (decisão 320).
  *
  * Saldo, atrasos, previsto do mês e próximos dias saem do Resumo da Central
  * (decisão 315): as duas telas mostram o mesmo número, e a lista que cada
@@ -28,6 +28,12 @@ export interface DadosDoPainel {
   impostos: { vencendo: number; vencidos: number };
 }
 
+/** Os avisos que só o administrador vê: são da operação, não do financeiro. */
+export interface AvisosDaOperacao {
+  jobsSemEnvio: { quantidade: number; valor: number };
+  orcamentosParados: number;
+}
+
 type Erro = { message: string } | null;
 
 function contagem(nome: string, res: { count: number | null; error: Erro }): number {
@@ -42,6 +48,38 @@ function linhas<T>(nome: string, res: { data: unknown; error: Erro }): T[] {
 
 const somar = (valores: Array<number | string | null>) =>
   valores.reduce<number>((s, v) => s + Math.round(Number(v ?? 0) * 100), 0) / 100;
+
+export async function carregarAvisosDaOperacao(tenantId: string): Promise<AvisosDaOperacao> {
+  const supabase = createClient();
+  const [jobsRes, parados] = await Promise.all([
+    // A mesma régua de `pendentesDeEnvioQuery` (Home do GP) e do filtro
+    // `/jobs?filtro=faturamento_pendente` que o card abre (decisão 105).
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("jobs")
+        .select("faturamento_previsto")
+        .eq("tenant_id", tenantId)
+        .in("status", ["aberto", "em_producao", "encerrado"])
+        .gt("faturamento_previsto", 0.004)
+        .is("faturamento_enviado_em", null)
+        .order("id")
+        .range(de, ate),
+    ),
+    // O rascunho fica fora: é edição normal, não abandono.
+    supabase
+      .from("orcamentos")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .in("status", ["em_revisao", "enviado_cliente"])
+      .is("arquivado_em", null)
+      .lt("updated_at", somaDias(hojeEmSaoPauloIso(), -15)),
+  ]);
+  const jobs = linhas<{ faturamento_previsto: number | string }>("jobs_sem_envio", jobsRes);
+  return {
+    jobsSemEnvio: { quantidade: jobs.length, valor: somar(jobs.map((j) => j.faturamento_previsto)) },
+    orcamentosParados: contagem("orcamentos_parados", parados),
+  };
+}
 
 export async function carregarPainelFinanceiro(tenantId: string): Promise<DadosDoPainel> {
   const supabase = createClient();
