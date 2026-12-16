@@ -10178,3 +10178,10 @@ alíquota de 8 casas, e a retenção de cada nota fica em `contas_avulsas_anexos
 divide a baixa por ela (`lib/fiscal/retencao-por-nota.ts`). Quem criar outro caminho que retenha por nota
 precisa preencher essa coluna, senão a baixa vai inteira para a primeira nota. Linha com mais de um
 arquivo, ou com o CNPJ do emissor não lido, não entra no lote.
+
+⚠️ **Datas previstas pela planilha, em lote (2026-12-16).** 30 títulos a pagar ficaram com a data
+prevista da planilha do financeiro pela migration `20261216700001`, com uma auditoria
+`titulo_pagar.data_repactuada` por título (`via: migration`). Foi por migration porque cada data salva
+pelo lápis relê o Contas a Pagar inteiro: com 12 seguidas, a página quebrou e o banco reiniciou às
+18h48 (coincidência forte, causa não provada; a pressão de memória é a da decisão 278). Mudar muitas
+datas de uma vez pede um lote que releia a tela uma vez só; ainda não existe.
