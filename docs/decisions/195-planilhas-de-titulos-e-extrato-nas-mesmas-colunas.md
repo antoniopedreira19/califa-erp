@@ -5,6 +5,8 @@
 ⚠️ **Revista em 26/10/2026:** o título sem data prevista entra no dia de
 hoje, e a aba Títulos ordena pela mesma data que agrupa — "Revisão de
 26/10/2026", no fim deste documento.
+⚠️ **Revista em 16/12/2026:** em Contas a Pagar, a Data de vencimento entra
+antes da Data prevista ([321](321-data-de-vencimento-em-titulos-a-pagar.md)).
 **Quem decidiu:** Tiago, no protótipo "Conciliação com o banco", versão
 **Alternativa** (`docs/handoffs/2026-10-21-conciliacao-com-o-banco/`,
 seção 4.1 da especificação), e nos três pontos D1 a D3 de 21/10/2026.

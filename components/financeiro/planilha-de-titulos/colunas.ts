@@ -23,6 +23,9 @@ export type ChaveDaColuna =
   | "sel"
   /** O ✓/⚠/○ do Extrato com o extrato do banco importado (decisão 202). */
   | "banco"
+  /** A data de vencimento, à esquerda da prevista: só em Contas a Pagar
+   *  (decisão 321). */
+  | "vencimento"
   | "data"
   | "credito"
   | "debito"
@@ -52,24 +55,29 @@ export interface OpcoesDaGrade {
   /** Esconder a coluna de Job. Mesmo caso da `semContraparte`: filtro por
    *  People na aba Títulos a Pagar (folha nunca vincula job). */
   semJob?: boolean;
+  /** A coluna Data de vencimento (decisão 321). As vizinhas estreitam para
+   *  ela caber sem rolagem lateral. */
+  vencimento?: boolean;
 }
 
 /** As colunas na ordem da grade, com a largura (`null` = o que sobra). */
 export function colunasDaGrade(o: OpcoesDaGrade): Array<[ChaveDaColuna, number | null]> {
+  const v = !!o.vencimento;
   return [
     ["sel", 36],
+    ...(v ? ([["vencimento", 114]] as Array<[ChaveDaColuna, number]>) : []),
     ["data", 122],
-    ["credito", o.creditoFino ? 72 : 116],
+    ["credito", o.creditoFino ? 72 : v ? 110 : 116],
     ["debito", 116],
     ...(o.saldo ? ([["saldo", 128]] as Array<[ChaveDaColuna, number]>) : []),
     ["descricao", null],
-    ...(o.semContraparte ? [] : ([["contraparte", 200]] as Array<[ChaveDaColuna, number]>)),
-    ...(o.semJob ? [] : ([["job", 104]] as Array<[ChaveDaColuna, number]>)),
-    ["centro", 176],
+    ...(o.semContraparte ? [] : ([["contraparte", v ? 156 : 200]] as Array<[ChaveDaColuna, number]>)),
+    ...(o.semJob ? [] : ([["job", v ? 100 : 104]] as Array<[ChaveDaColuna, number]>)),
+    ["centro", v ? 156 : 176],
     ["tri", 58],
     ["empresa", 130],
     ["reg", 64],
-    ...(o.status ? ([["status", 120]] as Array<[ChaveDaColuna, number]>) : []),
+    ...(o.status ? ([["status", v ? 100 : 120]] as Array<[ChaveDaColuna, number]>) : []),
     ["acao", 120],
   ];
 }
@@ -147,12 +155,24 @@ export function colunasFiltraveis(e: {
   semContraparte?: boolean;
   /** Esconder o filtro da coluna de Job (ver `OpcoesDaGrade.semJob`). */
   semJob?: boolean;
+  /** O filtro da Data de vencimento (ver `OpcoesDaGrade.vencimento`). */
+  vencimento?: boolean;
 }): ColunaFiltravel<LinhaDaPlanilha>[] {
   const valorNa = (coluna: "credito" | "debito") => (l: LinhaDaPlanilha) => {
     const c = colunaDoValor(l, e.contaId).coluna;
     return celulaValor(c === coluna || c === "ambas" ? l.valor.conta : null, formatBRL);
   };
   return [
+    ...(e.vencimento
+      ? [
+          {
+            chave: "vencimento" as const,
+            rotulo: "Data de vencimento",
+            tipo: "data" as const,
+            celula: (l: LinhaDaPlanilha) => celulaData(l.vencimento),
+          },
+        ]
+      : []),
     { chave: "data", rotulo: "Data prevista", tipo: "data", celula: (l) => celulaData(l.pagoEm ?? l.dataPrevista) },
     { chave: "credito", rotulo: "Crédito", tipo: "valor", faixa: true, alinhar: "right", celula: valorNa("credito") },
     { chave: "debito", rotulo: "Débito", tipo: "valor", faixa: true, alinhar: "right", celula: valorNa("debito") },
