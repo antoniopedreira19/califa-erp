@@ -20,6 +20,7 @@ import {
   Users,
   Plus,
   GraduationCap,
+  Network,
   X,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
@@ -508,6 +509,14 @@ export function ColaboradoresList({
         topActions={
           <>
             {exportButton}
+            <Link
+              href="/rh/organograma"
+              prefetch={false}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 text-[13px] font-semibold text-foreground shadow-sm hover:border-california-red/30 hover:text-california-red transition-all"
+            >
+              <Network className="h-3.5 w-3.5" />
+              Organograma
+            </Link>
             <Link
               href="/rh/colaboradores/niveis"
               prefetch={false}

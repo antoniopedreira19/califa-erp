@@ -4,7 +4,8 @@
 **Status:** aceita em 16/12/2026. A tela (entrega 1) está implementada; a escolha do líder principal
 (entrega 2) está pendente.
 **Quem decidiu:** Gustavo, pelo protótipo "Organograma de pessoas"
-(https://claude.ai/artifact/6m7tAtVgrhFMiztpWQBD1w, duas rodadas).
+(https://claude.ai/artifact/6m7tAtVgrhFMiztpWQBD1w, duas rodadas) e "Organograma em Colaboradores"
+(https://claude.ai/artifact/KRvaWPfNUCuRVucvcpKtnD, duas rodadas).
 **Migration:** nenhuma. A tela só lê o que o cadastro já guarda.
 
 ## O problema
@@ -14,10 +15,12 @@ aparecia pessoa a pessoa e na aprovação de férias. Não havia onde ver a hier
 
 ## Decisão
 
-1. **Tela nova em People**, `/rh/organograma`, com cartão na central. É só leitura: quem lidera quem se
+1. **Tela nova em People**, `/rh/organograma`, aberta por um botão em Colaboradores, ao lado de Níveis. É só leitura: quem lidera quem se
    corrige no cadastro do colaborador. Veem os mesmos papéis de People (administrador, RH e financeiro).
-2. **Da esquerda para a direita.** Com tudo aberto, a equipe inteira cabe na largura da tela. Quem tem
-   equipe ganha ramo próprio; quem não tem, a partir de 5, vai junto num quadro.
+2. **De cima para baixo.** A equipe aberta ocupa o espaço embaixo dos vizinhos do líder, e as equipes
+   maiores ficam no centro. A escala se ajusta à largura da tela até 80%; abaixo disso o texto não se
+   lê, e a árvore rola para o lado. Quem tem equipe ganha ramo próprio; quem não tem, a partir de 5,
+   vai junto num quadro.
 3. **Só colaborador ativo.** Líder sem cadastro ativo não entra na árvore; se a pessoa tem outro líder
    ativo, é na equipe dele que ela aparece.
 4. **Quem tem dois líderes aparece uma vez só**, na equipe do principal, com a etiqueta "2 líderes".
@@ -40,6 +43,11 @@ aparecia pessoa a pessoa e na aprovação de férias. Não havia onde ver a hier
 ## Como ficou no código
 
 - `lib/rh/organograma.ts`: as regras (líderes ativos, árvore, filtro), com testes.
+- `lib/rh/organograma-desenho.ts`: onde fica cada cartão e cada linha, com testes de sobreposição.
 - `app/(app)/rh/organograma/page.tsx`: cinco consultas em paralelo.
 - `app/(app)/rh/organograma/organograma.tsx`: a tela.
 - Um círculo no cadastro (A lidera B, que lidera A) não trava a tela: um dos dois vira topo.
+
+⚠️ **Vertical e dentro de Colaboradores (2026-12-16).** A primeira versão foi ao ar horizontal e com
+cartão próprio na central de People. No mesmo dia o Gustavo pediu a árvore de cima para baixo e a
+entrada por um botão em Colaboradores; o cartão saiu.

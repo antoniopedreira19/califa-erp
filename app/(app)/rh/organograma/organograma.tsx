@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronRight, ChevronsDownUp, ChevronsUpDown, ExternalLink, Network, Users, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ExternalLink, Minus, Network, Plus, Users, X } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { Combobox } from "@/components/ui/combobox";
@@ -11,9 +11,10 @@ import { Dialog, DialogClose, DialogDescription, DialogTitle, DrawerContent } fr
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
+import { ALTURA_NOME, CARTAO, MARGEM_QUADRO, NOMES_TAMBEM, VAO, colunasDoQuadro, desenhar, type DesenhoOrg } from "@/lib/rh/organograma-desenho";
 import { acimaDe, montarArvore, podar, type NoOrg, type PessoaOrg } from "@/lib/rh/organograma";
 
-const MEIO = 34; // metade da altura do cartão: onde a linha encosta
+const ESCALA_MIN = 0.8; // abaixo disso o texto não se lê: a árvore rola de lado
 const LINHA = "bg-[#cfcfcf]";
 const TODAS = "todas";
 const SEM_AREA = "sem";
@@ -70,8 +71,9 @@ function Cartao({ no }: { no: NoOrg }) {
   return (
     <div
       data-pessoa={p.id}
+      style={{ width: CARTAO.largura, height: CARTAO.altura }}
       className={cn(
-        "relative h-[68px] w-[236px] shrink-0 rounded-xl border border-border bg-white shadow-soft transition-colors hover:border-california-red/40",
+        "relative shrink-0 rounded-xl border border-border bg-white shadow-soft transition-colors hover:border-california-red/40",
         c.foco === p.id && "border-california-red ring-2 ring-california-red/30",
         !c.atende(p) && "opacity-50",
       )}
@@ -79,20 +81,13 @@ function Cartao({ no }: { no: NoOrg }) {
       <button
         type="button"
         onClick={() => c.abrir(p.id)}
-        className={cn(
-          "flex h-full w-full items-center gap-2.5 rounded-xl px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          temEquipe && "pr-7",
-        )}
+        className="flex h-full w-full flex-col items-center rounded-xl px-2.5 pt-2.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Avatar p={p} />
-        <span className="min-w-0 flex-1">
-          <TruncateTooltip as="span" linhas={2} text={p.nome} className="text-[13px] font-semibold leading-tight text-foreground" />
-          <span className="mt-0.5 flex items-center gap-1.5">
-            <TruncateTooltip as="span" text={p.funcao} className="block min-w-0 text-[11px] text-muted-foreground" />
-            <DoisLideres p={p} />
-          </span>
-        </span>
+        <TruncateTooltip as="span" linhas={2} text={p.nome} className="mt-1.5 w-full text-[12.5px] font-semibold leading-tight text-foreground" />
+        <TruncateTooltip as="span" text={p.funcao} className="mt-0.5 block w-full text-[11px] text-muted-foreground" />
       </button>
+      <span className="pointer-events-none absolute right-1.5 top-1.5"><DoisLideres p={p} /></span>
       {temEquipe && (
         <button
           type="button"
@@ -100,113 +95,73 @@ function Cartao({ no }: { no: NoOrg }) {
           aria-expanded={aberto}
           aria-label={`${aberto ? "Fechar" : "Abrir"} a equipe de ${p.nome}`}
           className={cn(
-            "absolute -right-4 top-[22px] z-10 inline-flex h-6 items-center gap-0.5 rounded-full border px-1.5 text-[11px] font-semibold tabular-nums shadow-soft transition-colors",
+            "absolute -bottom-3 left-1/2 z-10 inline-flex h-6 -translate-x-1/2 items-center gap-0.5 rounded-full border px-2 text-[11px] font-semibold tabular-nums shadow-soft transition-colors",
             aberto
               ? "border-border bg-white text-muted-foreground hover:text-california-red"
               : "border-california-red bg-california-red text-white hover:bg-california-red-hover",
           )}
         >
           {no.filhos.length || null}
-          <ChevronRight className={cn("h-3 w-3", aberto && "rotate-180")} />
+          <ChevronDown className={cn("h-3 w-3", aberto && "rotate-180")} />
         </button>
       )}
     </div>
   );
 }
-
-/** Quem tem equipe ganha ramo próprio; quem não tem, a partir de 5, vai
- *  junto num quadro. É o que faz uma equipe de 37 caber na tela. */
-function ramos(filhos: NoOrg[]): Array<NoOrg | NoOrg[]> {
-  const com = filhos.filter((f) => f.filhos.length);
-  const sem = filhos.filter((f) => !f.filhos.length);
-  return sem.length >= 5 ? [...com, sem] : [...com, ...sem];
-}
-
-function Quadro({ nos, colunas }: { nos: NoOrg[]; colunas: number }) {
-  return (
-    <div
-      className="grid w-max gap-2 rounded-xl border border-border bg-muted/40 p-2"
-      style={{ gridTemplateColumns: `repeat(${Math.min(colunas, Math.ceil(nos.length / 4))}, 236px)` }}
-    >
-      {nos.map((n) => (
-        <Cartao key={n.pessoa.id} no={n} />
-      ))}
-    </div>
-  );
-}
-
-const NOMES_NA_LINHA = 6;
 
 function TambemLidera({ id }: { id: string }) {
   const c = React.useContext(Contexto);
   const ps = c.tambem(id);
   return (
-    <div className="flex min-h-7 w-max max-w-[720px] flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-      Também lidera:
-      {ps.slice(0, NOMES_NA_LINHA).map((p) => (
+    <div className="h-full rounded-xl border border-dashed border-[#cfcfcf] bg-white px-1.5 pt-2 text-center text-[11px] text-muted-foreground">
+      Também lidera
+      {ps.slice(0, NOMES_TAMBEM).map((p) => (
         <button
           key={p.id}
           type="button"
-          title="Ver na equipe do líder principal"
+          aria-label={`Ver ${p.nome} na equipe do líder principal`}
           onClick={() => c.localizar(p.id)}
-          className="h-7 rounded-full border border-border bg-white px-2.5 font-medium text-foreground transition-colors hover:border-california-red/40 hover:text-california-red"
+          style={{ height: ALTURA_NOME }}
+          className="block w-full rounded-md px-1 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-california-red"
         >
-          {p.nome}
+          <TruncateTooltip as="span" text={p.nome} className="block" />
         </button>
       ))}
-      {ps.length > NOMES_NA_LINHA && (
-        <button type="button" onClick={() => c.abrir(id)} className="h-7 rounded-full px-2 font-semibold text-california-red hover:underline">
-          +{ps.length - NOMES_NA_LINHA}
+      {ps.length > NOMES_TAMBEM && (
+        <button type="button" onClick={() => c.abrir(id)} style={{ height: ALTURA_NOME }} className="w-full text-xs font-semibold text-california-red hover:underline">
+          +{ps.length - NOMES_TAMBEM}
         </button>
       )}
     </div>
   );
 }
 
-const MEIO_LINHA = 14; // metade da altura da linha "Também lidera"
-
-function RamoLado({ no, nivel = 0 }: { no: NoOrg; nivel?: number }) {
-  const { abertos, tambem } = React.useContext(Contexto);
-  const aberto = abertos.has(no.pessoa.id);
-  const rs: Array<NoOrg | NoOrg[] | "tambem"> = aberto ? ramos(no.filhos) : [];
-  if (aberto && tambem(no.pessoa.id).length) rs.push("tambem");
+function Arvore({ desenho, escala }: { desenho: DesenhoOrg; escala: number }) {
   return (
-    <div className="flex items-start">
-      <Cartao no={no} />
-      {rs.length > 0 && (
-        <>
-          <span className={cn("h-px w-9 shrink-0", LINHA)} style={{ marginTop: MEIO }} />
-          <ul>
-            {rs.map((r, i) => {
-              const ultimo = i === rs.length - 1;
-              // Sozinha, a linha desce até a altura do meio do cartão.
-              const meio = r === "tambem" && i > 0 ? MEIO_LINHA : MEIO;
-              return (
-                <li
-                  key={r === "tambem" ? r : Array.isArray(r) ? "quadro" : r.pessoa.id}
-                  className={cn("relative pl-5", !ultimo && "pb-2.5")}
-                  style={r === "tambem" && i === 0 ? { paddingTop: MEIO - MEIO_LINHA } : undefined}
-                >
-                  <span className={cn("absolute left-0 h-px w-5", LINHA)} style={{ top: meio }} />
-                  {rs.length > 1 && (
-                    <span
-                      className={cn("absolute left-0 w-px", LINHA)}
-                      style={{ top: i ? 0 : MEIO, ...(ultimo ? { height: meio } : { bottom: 0 }) }}
-                    />
-                  )}
-                  {r === "tambem" ? (
-                    <TambemLidera id={no.pessoa.id} />
-                  ) : Array.isArray(r) ? (
-                    <Quadro nos={r} colunas={nivel < 2 ? 3 : 2} />
-                  ) : (
-                    <RamoLado no={r} nivel={nivel + 1} />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
+    <div className="relative mx-auto" style={{ width: desenho.largura, height: desenho.altura, zoom: escala }}>
+      {desenho.linhas.map((l, i) => (
+        <span key={i} aria-hidden className={cn("absolute", LINHA)} style={{ left: l.x, top: l.y, width: l.w, height: l.h }} />
+      ))}
+      {desenho.caixas.map((c) => (
+        <div
+          key={c.tipo === "pessoa" ? c.no.pessoa.id : c.tipo === "quadro" ? `quadro-${c.nos[0].pessoa.id}` : `tambem-${c.id}`}
+          className="absolute"
+          style={{ left: c.x, top: c.y, width: c.w, height: c.h }}
+        >
+          {c.tipo === "pessoa" ? (
+            <Cartao no={c.no} />
+          ) : c.tipo === "tambem" ? (
+            <TambemLidera id={c.id} />
+          ) : (
+            <div
+              className="grid h-full rounded-xl border border-border bg-muted/40"
+              style={{ gap: VAO, padding: MARGEM_QUADRO - 1, gridTemplateColumns: `repeat(${colunasDoQuadro(c.nos.length)}, ${CARTAO.largura}px)` }}
+            >
+              {c.nos.map((n) => <Cartao key={n.pessoa.id} no={n} />)}
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -322,6 +277,11 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
   const [area, setArea] = React.useState(TODAS);
   const [empresa, setEmpresa] = React.useState(TODAS);
   const raiz = React.useRef<HTMLDivElement>(null);
+  const caixa = React.useRef<HTMLDivElement>(null);
+  /** A última equipe aberta ou fechada, para a rolagem acompanhar. */
+  const ultimo = React.useRef<string | null>(null);
+  const [larguraUtil, setLarguraUtil] = React.useState(0);
+  const [escalaFixa, setEscalaFixa] = React.useState<number | null>(null);
 
   const filtrando = area !== TODAS || empresa !== TODAS;
   const atende = React.useCallback(
@@ -365,6 +325,7 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
   }
   function alternar(id: string) {
     setFoco(null);
+    ultimo.current = id;
     setAbertos((a) => {
       const n = new Set(a);
       if (!n.delete(id)) n.add(id);
@@ -372,15 +333,47 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
     });
   }
 
+  const desenho = React.useMemo(() => desenhar(visiveis, abertos, (id) => tambem(id).length), [visiveis, abertos, tambem]);
+  const escalaQueCabe = larguraUtil && desenho.largura ? Math.min(1, Math.max(ESCALA_MIN, larguraUtil / desenho.largura)) : 1;
+  const escala = escalaFixa ?? escalaQueCabe;
+  const mudarEscala = (passo: number) => setEscalaFixa(Math.min(1, Math.max(0.3, Math.round((escala + passo) * 10) / 10)));
+
+  const temArvore = visiveis.length > 0;
+  React.useEffect(() => {
+    const el = caixa.current;
+    if (!el) return;
+    const medir = () => setLarguraUtil(el.clientWidth - 48); // p-6 dos dois lados
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [temArvore]);
+
+  // Quando a árvore passa da largura, a equipe que acabou de abrir fica no
+  // meio; sem clique, o topo fica no meio.
+  React.useLayoutEffect(() => {
+    const el = caixa.current;
+    if (!el || foco || el.scrollWidth <= el.clientWidth) return;
+    const alvo = ultimo.current ? el.querySelector(`[data-pessoa="${ultimo.current}"]`) : null;
+    if (!alvo) {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+      return;
+    }
+    const a = alvo.getBoundingClientRect();
+    const c = el.getBoundingClientRect();
+    el.scrollLeft += ((a.left + a.width / 2 - c.left - c.width / 2) * el.clientWidth) / c.width;
+  }, [abertos, escala, foco]);
+
   // A pessoa localizada vem para o meio da tela depois que os ramos abrem.
   React.useEffect(() => {
     if (!foco) return;
     raiz.current?.querySelector(`[data-pessoa="${foco}"]`)?.scrollIntoView({ block: "center", inline: "center" });
-  }, [foco, abertos]);
+  }, [foco, abertos, escala]);
+
   return (
     <Contexto.Provider value={{ abertos, alternar, abrir: setPainel, foco, atende, tambem, localizar }}>
       <div className="space-y-6" ref={raiz}>
-        <BotaoVoltar reserva="/rh" />
+        <BotaoVoltar reserva="/rh/colaboradores" />
         <PageHeader
           title="Organograma"
           description="Quem lidera quem, pelo líder informado no cadastro de cada colaborador ativo."
@@ -414,17 +407,33 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
               </Select>
               <span className="ml-1 text-xs text-muted-foreground">
                 <b className="font-semibold text-foreground">{achados}</b> {achados === 1 ? "pessoa" : "pessoas"}
-                {!filtrando && <> · <b className="font-semibold text-foreground">{lideres.size}</b> líderes</>}
+                {!filtrando && <> · <b className="font-semibold text-foreground">{lideres.size}</b> {lideres.size === 1 ? "líder" : "líderes"}</>}
               </span>
             </>
           }
           actions={
             <>
-              <button type="button" className={BOTAO} onClick={() => { setFoco(null); setAbertos(new Set(lideres)); }}>
+              <div className="mr-1 flex items-center gap-1">
+                <button type="button" aria-label="Diminuir" title="Diminuir" disabled={escala <= 0.3} onClick={() => mudarEscala(-0.1)} className={cn(BOTAO, "w-9 px-0")}>
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title="Ajustar à largura da tela"
+                  onClick={() => setEscalaFixa(null)}
+                  className="h-9 w-12 rounded-lg text-center text-xs tabular-nums text-muted-foreground transition-colors hover:text-california-red"
+                >
+                  {Math.round(escala * 100)}%
+                </button>
+                <button type="button" aria-label="Aumentar" title="Aumentar" disabled={escala >= 1} onClick={() => mudarEscala(0.1)} className={cn(BOTAO, "w-9 px-0")}>
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <button type="button" className={BOTAO} onClick={() => { setFoco(null); ultimo.current = null; setAbertos(new Set(lideres)); }}>
                 <ChevronsUpDown className="h-3.5 w-3.5" />
                 Abrir tudo
               </button>
-              <button type="button" className={BOTAO} onClick={() => { setFoco(null); setAbertos(new Set()); }}>
+              <button type="button" className={BOTAO} onClick={() => { setFoco(null); ultimo.current = null; setAbertos(new Set()); }}>
                 <ChevronsDownUp className="h-3.5 w-3.5" />
                 Fechar tudo
               </button>
@@ -436,10 +445,8 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
         ) : (
           <>
             {visiveis.length > 0 && (
-              <div className="relative overflow-x-auto rounded-2xl border border-border bg-card p-6 shadow-soft">
-                <div className="w-max min-w-full space-y-8">
-                  {visiveis.map((r) => <RamoLado key={r.pessoa.id} no={r} />)}
-                </div>
+              <div ref={caixa} className="relative overflow-x-auto rounded-2xl border border-border bg-card p-6 shadow-soft">
+                <Arvore desenho={desenho} escala={escala} />
               </div>
             )}
             {soltosVisiveis.length > 0 && (
