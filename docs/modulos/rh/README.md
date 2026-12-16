@@ -45,6 +45,9 @@ O RH da California é hoje uma planilha Excel com múltiplas abas (Colaboradores
 - [`53-beneficios-fechamento-mensal.md`](53-beneficios-fechamento-mensal.md) — **spec da Fase 2** (fechado 2026-10-14, aguarda implementação). 2 tabelas (`beneficio_fechamento_mensal`, `beneficio_fechamento_linha`), 2 colunas em `beneficios` (dia/mês de vencimento), view `vw_dre_despesa_pessoal_ajustada_mensal`, função `fn_beneficios_calcular_fechamento`. **Zero UI** nesta fase — tab "Fechamentos" entra junto com a Fase 3.
 - `54-beneficios-integracao-folha.md` — a criar no início da Fase 3. Spec detalhado do botão "Aplicar descontos" na página da competência da folha.
 
+### Organograma de pessoas (2026-12-16)
+- [`../../decisions/323-organograma-de-pessoas.md`](../../decisions/323-organograma-de-pessoas.md) — tela `/rh/organograma`, só leitura, montada pelo líder do cadastro. Falta a escolha do líder principal.
+
 ### Backlog vivo (atualizado a cada fechamento de rodada)
 - [`30-proximos-passos.md`](30-proximos-passos.md) — estado atual + P0 (**Design & UX**, decisões já travadas) + P1 (import, estorno, benefícios, notificação) + P2 (férias, turnover, holerite PDF, autoserviço, encargos CLT).
 

@@ -10,6 +10,7 @@ import {
   ShieldPlus,
   Gift,
   BarChart3,
+  Network,
   type LucideIcon,
 } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
@@ -137,6 +138,14 @@ export default async function CentralRHPage() {
           description="Quadro ativo e inativo, com cargo, alocação e salário."
           count={colaboradoresAtivos}
           countLabel={colaboradoresAtivos === 1 ? "ativo" : "ativos"}
+        />
+        <RhCard
+          href="/rh/organograma"
+          icon={Network}
+          title="Organograma"
+          description="Quem lidera quem, do topo a cada equipe."
+          count={colaboradoresAtivos}
+          countLabel={colaboradoresAtivos === 1 ? "pessoa" : "pessoas"}
         />
         <RhCard
           href="/rh/folhas"
