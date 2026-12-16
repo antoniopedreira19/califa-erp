@@ -5,7 +5,6 @@ import {
   Briefcase,
   CalendarClock,
   Clock,
-  CreditCard,
   FileClock,
   FileText,
   Landmark,
@@ -225,7 +224,8 @@ function subtituloDaFila(jobs: number, saves: number, padrao: string): string {
  * - jobs.status inclui "em_producao" (enum existe — ruling anterior errou)
  * - orcamentos.status "enviado_cliente" EXISTE no enum (ruling anterior errou)
  * - Card "Transacoes nao conciliadas" removido (tabela nao existe)
- * Total: 7 pendencias (ADM), 6 (Financeiro)
+ * Total: 7 pendencias. A Home do Financeiro tem leitura própria, em
+ * `app/(app)/home/_financeiro/carregar.ts` (decisão 320).
  */
 export async function carregarHomeAdmin(
   session: SessionContext,
@@ -407,170 +407,6 @@ export async function carregarHomeAdmin(
       subtitulo: "Em andamento",
       href: "/jobs",
       icone: Briefcase,
-    },
-  ];
-
-  return { pendencias, kpis };
-}
-
-/**
- * Home do Financeiro: mesma visao de tenant do ADM, mas KPIs diferentes
- * e um card extra de faturas de cartao (nao aparece pro ADM porque nao
- * cabia na visao executiva).
- *
- * 6 pendencias (card "Transacoes nao conciliadas" removido — adendo §4).
- */
-export async function carregarHomeFinanceiro(
-  session: SessionContext,
-): Promise<DadosHome> {
-  const supabase = await createClient();
-  const tenantId = session.activeTenant.id;
-  const { primeiro, ultimo } = limitesDoMes();
-  const hoje = hojeISO();
-
-  const [
-    contasPagarVencidas,
-    contasReceberVencidas,
-    jobsAguardandoAbertura,
-    savesAguardando,
-    ppsEmAvaliacao,
-    desembolsosEmAvaliacao,
-    faturasCartaoFechadas,
-    saldoDosBancos,
-    previstoPagarMes,
-    previstoReceberMes,
-  ] = await Promise.all([
-    contarPagamentosVencidos(supabase, tenantId, hoje),
-    contarRecebimentosVencidos(supabase, tenantId, hoje),
-    supabase
-      .from("jobs")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .eq("status", "aguardando_abertura"),
-    // Saves a aprovar (decisão 099): a fila da abertura pede os dois ao
-    // financeiro, e o card conta os dois, como a aba da fila (24/09/2026).
-    supabase
-      .from("saves_aprovacoes")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .eq("situacao", "aguardando"),
-    supabase
-      .from("pedidos_compra")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .eq("status", "em_avaliacao"),
-    supabase
-      .from("desembolsos")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .eq("status", "em_avaliacao"),
-    // faturas_cartao: status "fechada" = aguardando pagamento (adendo §9)
-    // sem .is("data_pagamento", null) — coluna nao existe
-    supabase
-      .from("faturas_cartao")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
-      .eq("status", "fechada"),
-    saldoEmBancos(supabase, tenantId, hoje),
-    // vw_a_pagar: previsto a pagar do mes (adendo §1)
-    supabase
-      .from("vw_a_pagar")
-      .select("valor")
-      .eq("tenant_id", tenantId)
-      .gte("data_prevista", primeiro)
-      .lte("data_prevista", ultimo),
-    // titulos_receber: previsto a receber do mes (adendo §2)
-    supabase
-      .from("titulos_receber")
-      .select("id, valor")
-      .eq("tenant_id", tenantId)
-      .gte("data_previsao_recebimento", primeiro)
-      .lte("data_previsao_recebimento", ultimo)
-      .is("pago_em", null),
-  ]);
-
-  const totalPagar = (previstoPagarMes.data ?? []).reduce(
-    (s, r) => s + Number(r.valor ?? 0),
-    0,
-  );
-  // O que falta, não o valor cheio: o título pode ter baixa parcial.
-  const totalReceber = await faltaReceberDosTitulos(
-    supabase,
-    tenantId,
-    previstoReceberMes.data ?? [],
-  );
-
-  // 6 pendencias (card "Transacoes nao conciliadas" removido — adendo §4)
-  const pendencias: CardPendencia[] = [
-    {
-      titulo: "Contas a pagar vencidas",
-      contagem: contasPagarVencidas,
-      subtitulo: "Não pagas com vencimento anterior a hoje",
-      href: linkDoRecorte("pagar", { vence: "atrasados" }, empresasDoLink(session)),
-      icone: AlertTriangle,
-    },
-    {
-      titulo: "Contas a receber vencidas",
-      contagem: contasReceberVencidas,
-      subtitulo: "Não recebidas com vencimento anterior a hoje",
-      href: linkDoRecorte("receber", { vence: "atrasados" }),
-      icone: AlertTriangle,
-    },
-    {
-      titulo: "Jobs aguardando abertura",
-      contagem: (jobsAguardandoAbertura.count ?? 0) + (savesAguardando.count ?? 0),
-      subtitulo: subtituloDaFila(
-        jobsAguardandoAbertura.count ?? 0,
-        savesAguardando.count ?? 0,
-        "Sua fila principal",
-      ),
-      href: "/financeiro/abertura-de-job",
-      icone: Briefcase,
-    },
-    {
-      titulo: "PPs em avaliação",
-      contagem: ppsEmAvaliacao.count ?? 0,
-      subtitulo: "Aguardando sua decisão",
-      href: "/financeiro/contas-a-pagar?filtro=pps_em_avaliacao",
-      icone: FileClock,
-    },
-    {
-      titulo: "Desembolsos em avaliação",
-      contagem: desembolsosEmAvaliacao.count ?? 0,
-      subtitulo: "Solicitações aguardando aprovação",
-      href: "/financeiro/contas-a-pagar?tab=desembolsos",
-      icone: Wallet,
-    },
-    {
-      titulo: "Faturas de cartão aguardando pagamento",
-      contagem: faturasCartaoFechadas.count ?? 0,
-      subtitulo: "Fatura fechada, sem pagamento registrado",
-      href: "/financeiro/contas-a-pagar?filtro=faturas_cartao",
-      icone: CreditCard,
-    },
-  ];
-
-  const kpis: CardKpi[] = [
-    {
-      titulo: "Saldo em bancos",
-      valor: saldoDosBancos,
-      subtitulo: "Hoje",
-      href: "/financeiro/fluxo-caixa",
-      icone: Landmark,
-    },
-    {
-      titulo: "Previsto a pagar",
-      valor: formatarBRL(totalPagar),
-      subtitulo: "No mês corrente",
-      href: "/financeiro/contas-a-pagar",
-      icone: Banknote,
-    },
-    {
-      titulo: "Previsto a receber",
-      valor: formatarBRL(totalReceber),
-      subtitulo: "No mês corrente",
-      href: "/financeiro/contas-a-receber",
-      icone: BadgeDollarSign,
     },
   ];
 

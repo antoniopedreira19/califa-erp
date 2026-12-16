@@ -47,6 +47,15 @@ test("o recebimento em atraso aparece no quadro e não entra no saldo previsto",
   assert.equal(dia("2026-12-20").entradas, 200);
 });
 
+test("os atrasados são contados, e o mês soma pela previsão", () => {
+  assert.equal(dia(HOJE).pagar.quantidadeEmAtraso, 2);
+  assert.equal(dia(HOJE).receber.quantidadeEmAtraso, 1);
+  assert.equal(dia("2026-12-18").receber.quantidadeEmAtraso, 0);
+  // O de fevereiro fica fora; o recebimento vencido rolou para dezembro.
+  assert.deepEqual(resumo.mes.pagar, { total: 610.3, emAtraso: 120.1 });
+  assert.deepEqual(resumo.mes.receber, { total: 5570, emAtraso: 5000 });
+});
+
 test("os três maiores grupos, e o resto somado", () => {
   const q = dia(HOJE).pagar;
   assert.deepEqual(q.grupos.map((g) => g.id), ["a", "b", "c"]);
