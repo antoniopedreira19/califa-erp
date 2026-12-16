@@ -502,9 +502,14 @@ function BlocoValores({
         </div>
       </div>
 
-      {/* Linhas de composição */}
+      {/* Linhas de composição.
+       *  abono_combinado mistura férias + abono numa mesma solicitação —
+       *  o 1/3 total do preview é rateado em duas linhas (1/3 férias e
+       *  1/3 abono) com o mesmo cálculo das NFs mais abaixo, pra o
+       *  usuário casar as 4 linhas com as duas NFs sem fazer conta
+       *  mental. Resíduo de arredondamento cai no abono (igual à NF). */}
       <div className="space-y-1.5 text-sm">
-        {(tipo === "usufruto" || tipo === "abono_combinado") && (
+        {tipo === "usufruto" && (
           <>
             <LinhaValor
               label={`Férias (${diasFolga} dia${diasFolga === 1 ? "" : "s"} × diário)`}
@@ -516,19 +521,37 @@ function BlocoValores({
             />
           </>
         )}
-        {(tipo === "abono_combinado" ||
-          tipo === "abono_avulso" ||
-          tipo === "abono_excepcional") && (
-          <LinhaValor
-            label={`Abono (${tipo === "abono_combinado" ? diasAbono : dias} dia${(tipo === "abono_combinado" ? diasAbono : dias) === 1 ? "" : "s"} × diário)`}
-            valor={valores.valor_abono}
-          />
-        )}
+        {tipo === "abono_combinado" && (() => {
+          const umTercoFerias =
+            Math.round((valores.valor_ferias / 3) * 100) / 100;
+          const umTercoAbono =
+            Math.round((valores.valor_um_terco - umTercoFerias) * 100) / 100;
+          return (
+            <>
+              <LinhaValor
+                label={`Férias (${diasFolga} dia${diasFolga === 1 ? "" : "s"} × diário)`}
+                valor={valores.valor_ferias}
+              />
+              <LinhaValor label="1/3 férias" valor={umTercoFerias} />
+              <LinhaValor
+                label={`Abono (${diasAbono} dia${diasAbono === 1 ? "" : "s"} × diário)`}
+                valor={valores.valor_abono}
+              />
+              <LinhaValor label="1/3 abono" valor={umTercoAbono} />
+            </>
+          );
+        })()}
         {(tipo === "abono_avulso" || tipo === "abono_excepcional") && (
-          <LinhaValor
-            label="1/3 constitucional"
-            valor={valores.valor_um_terco}
-          />
+          <>
+            <LinhaValor
+              label={`Abono (${dias} dia${dias === 1 ? "" : "s"} × diário)`}
+              valor={valores.valor_abono}
+            />
+            <LinhaValor
+              label="1/3 constitucional"
+              valor={valores.valor_um_terco}
+            />
+          </>
         )}
       </div>
 
