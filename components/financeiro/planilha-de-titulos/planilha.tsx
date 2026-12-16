@@ -18,6 +18,9 @@
  *     total, com a dica no próprio valor;
  *   * retenção e baixa parcial moram num ícone à esquerda do valor;
  *   * o Centro de Custo mostra só o tipo; a REG, a sigla ou "TD";
+ *   * em Contas a Pagar, a Data de vencimento vem antes da prevista, com o
+ *     "venceu há X dias" nela, e o lápis e o "Reverter" ficam na prevista
+ *     (decisão 321);
  *   * "Baixar" encostado à esquerda da Ação, a 6px da borda, e o ⓘ a 8px.
  */
 
@@ -109,6 +112,8 @@ export interface PropsDaPlanilha<L extends LinhaDaPlanilha> {
   /** Esconder a coluna de Job. Mesmo caso da `semContraparte`: filtro por
    *  People na aba Títulos a Pagar (folha nunca vincula job). */
   semJob?: boolean;
+  /** A coluna Data de vencimento, à esquerda da prevista (decisão 321). */
+  colunaVencimento?: boolean;
   /** O título de cada coluna com o filtro (`useFiltrosDeColuna().titulo`). */
   titulo: (chave: Exclude<ChaveDaColuna, "sel" | "saldo" | "acao">) => React.ReactNode;
   cabecalhoDaSelecao: React.ReactNode;
@@ -118,9 +123,9 @@ export interface PropsDaPlanilha<L extends LinhaDaPlanilha> {
   onVerBaixas: (l: L) => void;
   /** O ⓘ da linha. */
   detalhes: (l: L) => React.ReactNode;
-  /** O ícone logo abaixo do lápis da data, na altura da linha do
-   *  vencimento (decisão 253: o ↺ do "Reverter aprovação"). */
-  sobOLapis?: (l: L) => React.ReactNode;
+  /** O "Reverter" embaixo da data prevista (decisões 253 e 321), na planilha
+   *  com a coluna Data de vencimento. `null` na linha que não reverte. */
+  aoReverter?: (l: L) => (() => void) | null;
   /** O título que o motor achou numa linha do extrato do banco ainda não
    *  conciliada (decisão 202): a faixa verde na borda, o ícone do banco ao
    *  lado da data e o "Baixar" com a data e o valor do banco. */
@@ -209,6 +214,7 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
     creditoFino: !!p.creditoFino,
     semContraparte: !!p.semContraparte,
     semJob: !!p.semJob,
+    vencimento: !!p.colunaVencimento,
   });
   const chaves = grade.map(([k]) => k);
   const [comItens, setComItens] = React.useState<Set<string>>(() => new Set());
@@ -230,7 +236,7 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card">
-      <table className="w-full min-w-[1480px] table-fixed text-sm">
+      <table className={cn("w-full table-fixed text-sm", p.colunaVencimento ? "min-w-[1540px]" : "min-w-[1480px]")}>
         <colgroup>
           {grade.map(([k, w]) => (
             <col key={k} style={w ? { width: w } : undefined} />
@@ -239,6 +245,7 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
         <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
           <tr>
             <th className="py-2 pl-3 pr-1 text-center">{p.cabecalhoDaSelecao}</th>
+            {p.colunaVencimento && <th className="px-3 py-3 text-left font-semibold">{p.titulo("vencimento")}</th>}
             <th className="px-3 py-3 text-left font-semibold">{p.titulo("data")}</th>
             <th
               className={cn("py-3 font-semibold", p.creditoFino ? "px-1 text-center" : "px-3 text-right")}
@@ -298,6 +305,7 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
             <tr className={cn(TOTAL_LISTA, "text-xs")}>
               <td />
               <td className="whitespace-nowrap px-3 py-2.5 font-semibold">Total</td>
+              {p.colunaVencimento && <td />}
               {p.creditoFino ? (
                 <td className="px-1 py-2.5 text-center text-muted-foreground/40">—</td>
               ) : (
@@ -318,7 +326,7 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
                   {ultimo?.saldo !== undefined ? formatBRL(ultimo.saldo) : ""}
                 </td>
               )}
-              <td colSpan={grade.length - (p.mostrarSaldo ? 5 : 4)} className="px-3 py-2.5 text-muted-foreground">
+              <td colSpan={grade.length - 4 - (p.mostrarSaldo ? 1 : 0) - (p.colunaVencimento ? 1 : 0)} className="px-3 py-2.5 text-muted-foreground">
                 {p.linhas.length} {p.linhas.length === 1 ? "título" : "títulos"}
                 {total.transferencias > 0 && <> · transferência entre contas fora do total: {formatBRL(total.transferencias)}</>}
                 {p.mostrarSaldo && p.saldoHoje !== undefined && <> · saldo de hoje {formatBRL(p.saldoHoje)}</>}
@@ -402,6 +410,92 @@ function FaixaDoDia({
 // A linha
 // ---------------------------------------------------------------------------
 
+/** A Data de vencimento (decisão 321): o vencido conta os dias aqui, na
+ *  data que venceu. */
+function CelulaDoVencimento({ l, situacao }: { l: LinhaDaPlanilha; situacao: ReturnType<typeof situacaoDaData> }) {
+  const vencido = situacao.tipo === "vencido";
+  return (
+    <td className="whitespace-nowrap px-3 py-2">
+      <span className={cn("font-mono text-xs", vencido && "font-semibold text-california-red")}>
+        {l.vencimento ? dataBR(l.vencimento) : "—"}
+      </span>
+      {vencido && (
+        <span className="block text-[10px] font-semibold text-california-red">
+          venceu há {situacao.dias} {situacao.dias === 1 ? "dia" : "dias"}
+        </span>
+      )}
+    </td>
+  );
+}
+
+/** A Data prevista ao lado da coluna do vencimento (decisão 321): o lápis
+ *  colado na data e o "Reverter" escrito embaixo — um muda a data, o outro
+ *  desfaz a aprovação. */
+function CelulaDaDataPrevista({
+  data,
+  depoisDoVencimento,
+  recebe,
+  aoEditar,
+  aoReverter,
+}: {
+  data: string | null;
+  depoisDoVencimento: boolean;
+  recebe: boolean;
+  aoEditar: (() => void) | null;
+  aoReverter: (() => void) | null;
+}) {
+  const dicaEditar = recebe ? "Editar data prevista de recebimento" : "Editar data prevista de pagamento";
+  return (
+    <td className="whitespace-nowrap px-3 py-2">
+      <span className="flex items-center gap-1.5">
+        <span className={cn("font-mono text-xs", depoisDoVencimento && "font-semibold text-california-red")}>
+          {data ? dataBR(data) : "—"}
+        </span>
+        {aoEditar && (
+          <button
+            type="button"
+            title={dicaEditar}
+            aria-label={dicaEditar}
+            onClick={(e) => {
+              e.stopPropagation();
+              aoEditar();
+            }}
+            className="inline-flex h-5 w-5 items-center justify-center rounded border border-border bg-white text-muted-foreground transition-colors hover:border-california-red/40 hover:bg-california-red/5 hover:text-california-red"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+        )}
+      </span>
+      {depoisDoVencimento && (
+        <span
+          className="block text-[10px] text-california-red"
+          title={
+            recebe
+              ? "A data prevista é depois do vencimento: o cliente fica em atraso."
+              : "A data prevista é depois do vencimento: a baixa vai pedir a multa e os juros."
+          }
+        >
+          {recebe ? "atraso do cliente" : "multa e juros"}
+        </span>
+      )}
+      {aoReverter && (
+        <button
+          type="button"
+          title="Reverter aprovação: voltar para avaliação ou rejeitar"
+          aria-label="Reverter aprovação"
+          onClick={(e) => {
+            e.stopPropagation();
+            aoReverter();
+          }}
+          className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-medium leading-none text-muted-foreground underline-offset-2 hover:text-california-red hover:underline"
+        >
+          <Undo2 className="h-3 w-3" /> Reverter
+        </button>
+      )}
+    </td>
+  );
+}
+
 function LinhaDaTabela<L extends LinhaDaPlanilha>({
   l,
   p,
@@ -427,12 +521,9 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
         l.transferencia.destinoContaId !== p.contaId));
   const cancelado = l.status === "cancelado";
   const situacao = cancelado ? ({ tipo: "em_dia" } as const) : situacaoDaData(l, p.hoje);
-  const sobLapis = !l.pagoEm && !cancelado ? (p.sobOLapis?.(l) ?? null) : null;
-  // Embaixo do lápis fica uma coluna livre: o texto do vencimento começa
-  // depois dela, e o ícone de `sobOLapis` mora nela.
-  const recuo = l.editaData || sobLapis !== null;
-  const temLinhaDoVencimento =
-    situacao.tipo === "vencido" || situacao.tipo === "depois_do_vencimento" || situacao.tipo === "antes_do_vencimento";
+  // O texto do vencimento começa depois do lápis.
+  const recuo = l.editaData;
+  const reverter = !l.pagoEm && !cancelado ? (p.aoReverter?.(l) ?? null) : null;
   const atrasado = situacao.tipo === "vencido" || situacao.tipo === "depois_do_vencimento";
   const recebe = l.entra || (l.transferencia !== null && l.transferencia.destinoContaId === p.contaId);
   const { texto: textoReg, dica: dicaReg, rateado, criterio: criterioReg } = textoDaRegional(l.rateio, l.rateioPelaReceita);
@@ -547,8 +638,20 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
       <td className={cn("py-2 pl-3 pr-1 text-center", sinal && "shadow-[inset_3px_0_0_0_#10b981]")}>
         {!l.pagoEm && !cancelado && p.caixa(l)}
       </td>
+      {p.colunaVencimento && (
+        <>
+          <CelulaDoVencimento l={l} situacao={situacao} />
+          <CelulaDaDataPrevista
+            data={l.pagoEm ?? l.dataPrevista}
+            depoisDoVencimento={situacao.tipo === "depois_do_vencimento"}
+            recebe={recebe}
+            aoEditar={l.editaData && !l.pagoEm && !cancelado ? () => p.onEditarData(l) : null}
+            aoReverter={reverter}
+          />
+        </>
+      )}
+      {!p.colunaVencimento && (
       <td className="whitespace-nowrap px-3 py-2">
-        <div className="relative">
         <span className="inline-flex items-center gap-1.5">
           {l.editaData && !l.pagoEm && !cancelado && (
             <button
@@ -604,15 +707,8 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
             venc. {dataBR(situacao.vencimento).slice(0, 5)}
           </span>
         ) : null}
-        {sobLapis !== null && (
-          <>
-            {/* Sem a linha do vencimento, a altura dela fica reservada. */}
-            {!temLinhaDoVencimento && <span className="block h-5" />}
-            <span className="absolute left-0 top-5 flex h-5 items-center">{sobLapis}</span>
-          </>
-        )}
-        </div>
       </td>
+      )}
       {celulaDoValor("credito")}
       {celulaDoValor("debito")}
       {p.mostrarSaldo && (

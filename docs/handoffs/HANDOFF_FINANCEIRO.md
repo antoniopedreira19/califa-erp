@@ -8975,7 +8975,7 @@ não volta. Detalhes em `HANDOFF_ORCAMENTO.md` e na decisão 210.
 
 ## ⚠️ Nota de 2026-11-11 — "Reverter aprovação" no Contas a Pagar (decisão 253, revê a 083)
 
-- **Títulos a Pagar:** o ↺ logo abaixo do lápis da data (e no ⓘ) reverte a aprovação de PP, desembolso e folha **antes da baixa**. O pop-up pede o destino, "Voltar para avaliação" ou "Rejeitar", e o motivo (mínimo 10 caracteres). A remessa não trava a PP e o desembolso; a folha mantém a trava que já tinha.
+- **Títulos a Pagar:** o "Reverter" embaixo da data prevista (e no ⓘ; até 16/12/2026, um ↺ sem nome abaixo do lápis) reverte a aprovação de PP, desembolso e folha **antes da baixa**. O pop-up pede o destino, "Voltar para avaliação" ou "Rejeitar", e o motivo (mínimo 10 caracteres). A remessa não trava a PP e o desembolso; a folha mantém a trava que já tinha.
 - **Tela da PP aprovada:** "Reverter aprovação" no rodapé, no lugar do "Reprovar PP" (que virou a saída "Rejeitar"). **Pedidos de Desembolsos:** "Reverter aprovação" ao lado de "Cancelar".
 - **Banco:** `reverter_aprovacao_pp` e `reverter_aprovacao_desembolso` (migration `20261111500001`, aditiva). A volta para avaliação desfaz o que a aprovação gravou (datas, forma, cartão, centro, prazo, foto dos anexos, "fora do cadastro") e põe o motivo no evento "Aprovação desfeita" da PP.
 - **Conferido no Sandbox:** PP-00102 voltou para avaliação pela tela e foi reaprovada (pediu de novo o "fora do cadastro"); PP-00111 rejeitada pela tela. Desembolso, papel de GP e a saída "Rejeitar" da folha, em transação desfeita.
@@ -10164,3 +10164,8 @@ caixa, faturamento, próximos dias e atalhos (`app/(app)/home/_financeiro/`). At
 e previsto do mês saem do Resumo da Central (315), que ganhou `quantidadeEmAtraso` e `mes`. Origem
 nova em Títulos a Pagar ou a Receber entra em `_resumo/carregar.ts` e vale para as duas telas. A Home
 do administrador ainda soma os títulos cancelados no "Previsto a receber".
+
+⚠️ **A Data de vencimento em Títulos a Pagar (2026-12-16), decisão 321.** Coluna nova à esquerda da
+Data prevista, com o "venceu há X dias" nela. O lápis fica ao lado da data prevista, e o "Reverter",
+escrito embaixo. Na `PlanilhaDeTitulos`, é a prop `colunaVencimento` (com `aoReverter`); só Contas a
+Pagar a liga. Coluna nova nessa grade pede conferir a Descrição: ela é a que absorve a largura.

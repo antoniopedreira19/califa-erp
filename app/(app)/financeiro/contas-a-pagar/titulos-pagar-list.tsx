@@ -689,6 +689,7 @@ export function TitulosPagarList({
         hoje,
         rotuloContraparte: "Fornecedor",
         status: true,
+        vencimento: true,
         semContraparte: semContrapartePorFolha,
         semJob: semJobPorFolha,
       }),
@@ -1194,6 +1195,7 @@ export function TitulosPagarList({
         contaId={null}
         hoje={hoje}
         colunaStatus
+        colunaVencimento
         semContraparte={semContrapartePorFolha}
         semJob={semJobPorFolha}
         titulo={(chave) => colunas.titulo(chave)}
@@ -1225,31 +1227,20 @@ export function TitulosPagarList({
           setErroAcao(null);
           setConferindo(tituloDe(l));
         }}
-        sobOLapis={(l) => {
-          // Decisão 253: o ↺ do "Reverter aprovação", logo abaixo do lápis.
+        aoReverter={(l) => {
+          // Decisões 253 e 321: o "Reverter" embaixo da data prevista.
           const r = tituloDe(l);
           if (!reversivel(r)) return null;
-          return (
-            <button
-              type="button"
-              title="Reverter aprovação: voltar para avaliação ou rejeitar"
-              aria-label="Reverter aprovação"
-              onClick={(e) => {
-                e.stopPropagation();
-                setErroAcao(null);
-                setRevertendo(r);
-              }}
-              className="rounded p-0.5 text-muted-foreground/60 hover:bg-muted hover:text-california-red"
-            >
-              <Undo2 className="h-3 w-3" />
-            </button>
-          );
+          return () => {
+            setErroAcao(null);
+            setRevertendo(r);
+          };
         }}
         detalhes={(l) => {
           const r = tituloDe(l);
           // As ações que moravam soltas na linha (decisão 195): o olho do
-          // parcial e, desde a 253, o "Reverter aprovação" (que também tem o
-          // ↺ embaixo do lápis).
+          // parcial e, desde a 253, o "Reverter aprovação" (que também fica
+          // embaixo da data prevista).
           const acoes: AcaoDoDetalhe[] = [];
           if (ehParcial(r)) {
             acoes.push({
@@ -1425,7 +1416,7 @@ export function TitulosPagarList({
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <Info className="h-3.5 w-3.5" />
         Baixa é feita aqui. A aprovação e a rejeição continuam na aba de
-        Pedidos de Produção; antes da baixa, o ↺ embaixo da data reverte a
+        Pedidos de Produção; antes da baixa, o “Reverter” embaixo da data prevista desfaz a
         aprovação (volta para avaliação ou rejeita). O olho do título pago e o
         ⓘ do parcial abrem as baixas para conferir e, se preciso, estornar ou
         cancelar.
