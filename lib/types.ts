@@ -6492,6 +6492,12 @@ export interface DecimoTerceiroAdiantamento {
   created_by: string | null;
 }
 
+/** Input da action enviarSelecionadasDecimoTerceiro (envio parcial por linha). */
+export type EnviarSelecionadasInput = {
+  folhaId: string;
+  linhaIds: string[];
+};
+
 
 // ---------- Módulo fiscal · entrega 1 (02/10/2026) ----------
 // Cadastro de impostos (tabelas fiscal_*) e os dados que o Faturar, a

@@ -663,6 +663,9 @@ export type AuditAction =
   // Fase A da integração com Folha de Pagamento (21/10/2026).
   | "decimo_terceiro.parcela_1a.fechada"
   | "decimo_terceiro.parcela_2a.fechada"
+  // Envio parcial por linha (plano 2026-12-17).
+  | "decimo_terceiro.parcela_1a.enviada_parcial"
+  | "decimo_terceiro.parcela_2a.enviada_parcial"
   // Parte 2 — Adiantamentos (21/10/2026).
   | "decimo_terceiro.adiantamento.lancado"
   | "decimo_terceiro.adiantamento.excluido"

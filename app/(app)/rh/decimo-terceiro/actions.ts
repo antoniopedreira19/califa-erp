@@ -1469,6 +1469,92 @@ async function fecharParcela(
 }
 
 // ========================================================================
+// Envio parcial do 13º (plano 2026-12-17, Task 3)
+// ========================================================================
+
+import {
+  enviarSelecionadasCore,
+} from "@/lib/decimo-terceiro/enviar-selecionadas-core";
+import type { EnviarSelecionadasInput, DecimoTerceiroFolhaStatus } from "@/lib/types";
+
+export type EnviarSelecionadasResult = ActionResult<{
+  enviadas_1a: number;
+  enviadas_2a: number;
+  puladas_sem_pendente: number;
+  novo_status: DecimoTerceiroFolhaStatus;
+}>;
+
+/**
+ * Envia parcelas pendentes das linhas selecionadas ao Financeiro.
+ *
+ * Para cada linha, deriva automaticamente qual parcela está pendente:
+ *   - 1ª, se não há folha_pagamento em estado terminal (enviada|aprovada|paga).
+ *   - 2ª, se a 1ª está terminal mas não a 2ª.
+ *   - Pula silenciosamente se ambas terminais.
+ *   - Re-envia via UPDATE se a parcela está em pendente_correcao (devolvida).
+ *
+ * Idempotente: INSERT ON CONFLICT DO NOTHING no UNIQUE existente.
+ */
+export async function enviarSelecionadasDecimoTerceiro(
+  input: EnviarSelecionadasInput,
+): Promise<EnviarSelecionadasResult> {
+  const session = await requireSession();
+  if (!pode(session.activeRole, "rh.decimo_terceiro.editar")) {
+    return { ok: false, message: "Sem permissão para esta ação." };
+  }
+  const tenantId = session.activeTenant.id;
+  const supabase = createClient();
+
+  const result = await enviarSelecionadasCore(
+    supabase,
+    tenantId,
+    session.profile.id,
+    input,
+  );
+
+  if (!result.ok) return result;
+
+  // Audit: 1 evento por parcela enviada (evita 1 evento por linha)
+  if (result.audit_1a.linhas_ids.length > 0) {
+    await logAuditEvent({
+      acao: "decimo_terceiro.parcela_1a.enviada_parcial",
+      tenantId,
+      entidadeTipo: "decimo_terceiro_folha",
+      entidadeId: input.folhaId,
+      metadata: {
+        linhas_ids: result.audit_1a.linhas_ids,
+        total_linhas: result.audit_1a.linhas_ids.length,
+        valor_total: result.audit_1a.valor_total,
+      },
+    });
+  }
+  if (result.audit_2a.linhas_ids.length > 0) {
+    await logAuditEvent({
+      acao: "decimo_terceiro.parcela_2a.enviada_parcial",
+      tenantId,
+      entidadeTipo: "decimo_terceiro_folha",
+      entidadeId: input.folhaId,
+      metadata: {
+        linhas_ids: result.audit_2a.linhas_ids,
+        total_linhas: result.audit_2a.linhas_ids.length,
+        valor_total: result.audit_2a.valor_total,
+      },
+    });
+  }
+
+  revalidatePath(`/rh/decimo-terceiro`);
+  revalidatePath("/financeiro/contas-a-pagar");
+
+  return {
+    ok: true,
+    enviadas_1a: result.enviadas_1a,
+    enviadas_2a: result.enviadas_2a,
+    puladas_sem_pendente: result.puladas_sem_pendente,
+    novo_status: result.novo_status,
+  };
+}
+
+// ========================================================================
 // Parte 2 — Adiantamentos de 13º durante o ano
 // ========================================================================
 
