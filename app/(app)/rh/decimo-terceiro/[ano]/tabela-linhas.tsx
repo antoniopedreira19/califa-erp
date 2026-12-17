@@ -10,6 +10,8 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  Square,
+  CheckSquare,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
@@ -651,11 +653,11 @@ function MenuSelecao({
         onClick={() => setAberto((v) => !v)}
         className="inline-flex items-center gap-0.5 rounded p-1 text-muted-foreground hover:bg-muted/80 transition-colors"
       >
-        <Checkbox
-          checked={temSelecionadas}
-          aria-hidden="true"
-          className="pointer-events-none"
-        />
+        {temSelecionadas ? (
+          <CheckSquare className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <Square className="h-4 w-4" aria-hidden="true" />
+        )}
         <ChevronDown className="h-3 w-3" />
       </button>
       {aberto && (

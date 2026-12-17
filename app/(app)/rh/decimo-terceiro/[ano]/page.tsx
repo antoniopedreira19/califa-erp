@@ -301,11 +301,11 @@ function descricaoDoStatus(status: string, totalLinhas: number): string {
   const n = `${totalLinhas} ${totalLinhas === 1 ? "colaborador" : "colaboradores"}`;
   switch (status) {
     case "rascunho":
-      return `${n} na folha. Clique numa linha para editar o cálculo. Quando estiver tudo pronto, feche a 1ª parcela para enviar ao financeiro.`;
+      return `${n} na folha. Clique numa linha para editar o cálculo. Selecione as linhas prontas e envie ao financeiro.`;
     case "fechada_parcial_1":
-      return `${n}. 1ª parcela enviada ao financeiro — aguardando aprovação. Quando aprovada e paga, feche a 2ª parcela.`;
+      return `${n}. 1ª parcela toda no financeiro — aguardando aprovação. Selecione linhas para enviar a 2ª parcela conforme forem ficando prontas.`;
     case "fechada_parcial_2":
-      return `${n}. Ambas as parcelas enviadas ao financeiro. Acompanhe a aprovação em Contas a Pagar.`;
+      return `${n}. Ambas as parcelas no financeiro. Acompanhe a aprovação em Contas a Pagar.`;
     case "concluida":
       return `${n}. Folha concluída.`;
     default:
