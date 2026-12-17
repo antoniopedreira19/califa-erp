@@ -15,7 +15,6 @@ import { pode } from "@/lib/permissoes";
 import { TabelaLinhas, type LinhaRow } from "./tabela-linhas";
 import { BotaoExportar } from "./botao-exportar";
 import { BotaoRecalcular } from "./botao-recalcular";
-import { BotaoFecharParcela } from "./botao-fechar-parcela";
 import { FaixaProgresso } from "./_components/faixa-progresso";
 import type { FolhaResumida } from "./_components/badge-estado-linha";
 
@@ -196,8 +195,6 @@ export default async function DecimoTerceiroDetalhePage({ params }: Props) {
 
   const podeEditar = pode(session.activeRole, "rh.decimo_terceiro.editar");
   const podeRecalcular = podeEditar && folha.status === "rascunho";
-  const podeFechar1a = podeEditar && folha.status === "rascunho";
-  const podeFechar2a = podeEditar && folha.status === "fechada_parcial_1";
 
   return (
     <div className="space-y-6 max-w-[1480px] mx-auto">
@@ -219,9 +216,7 @@ export default async function DecimoTerceiroDetalhePage({ params }: Props) {
             </Link>
             <BotaoExportar folhaId={folha.id} />
             {podeRecalcular && <BotaoRecalcular folhaId={folha.id} />}
-            {podeFechar1a && <BotaoFecharParcela folhaId={folha.id} numero={1} />}
-            {podeFechar2a && <BotaoFecharParcela folhaId={folha.id} numero={2} />}
-            {folha.status === "fechada_parcial_2" && (
+{folha.status === "fechada_parcial_2" && (
               <span className="inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700">
                 <CheckCircle2 className="h-4 w-4" />
                 Parcelas enviadas
