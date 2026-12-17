@@ -334,6 +334,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 329 | [Alterar a data prevista em lote, em Títulos a Pagar](329-data-prevista-em-lote.md) | 2026-12-17 |
 | 330 | [A área do colaborador em lista fixa](330-area-do-colaborador-em-lista-fixa.md) | 2026-12-17 |
 | 331 | [No lançamento avulso, o campo se chama "Data de vencimento"](331-data-de-vencimento-no-avulso.md) | 2026-12-17 |
+| 332 | [A Home do GP e do produtor](332-home-do-gp-e-do-produtor.md) | 2026-12-17 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

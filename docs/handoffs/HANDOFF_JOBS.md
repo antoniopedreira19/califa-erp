@@ -7072,3 +7072,9 @@ sócio, documentos do RH e guias do fiscal. Conferido no Sandbox
   permissão, ou com pedido de cancelamento, ou pela página do Comitê) o "+"
   fica cinza, com cadeado e o motivo.
 - O job devolvido continua linha a linha.
+
+⚠️ **A Home do GP e do produtor (2026-12-17), decisão 332.** Os jobs da pessoa no topo, com as PPs e
+o que espera por ela em cada um, e os cards de pendência com a lista ao lado. Regras em
+`lib/home/producao.ts` (com testes), leitura em `app/(app)/home/_producao/carregar.ts`. "Job da pessoa"
+é mais estreito que o "Meus" da lista de Jobs: responsável, emitiu ou enviou PP, escreveu no chat ou
+tem a chave de enviar PP. Situação nova de verba ou de PP entra também ali.

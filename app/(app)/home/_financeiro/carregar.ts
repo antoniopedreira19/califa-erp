@@ -4,6 +4,7 @@ import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { fimDoMes, somaDias } from "@/lib/financeiro/planilha-de-titulos";
 import type { ResumoDoFinanceiro } from "@/lib/financeiro/resumo";
 import { carregarResumo } from "../../financeiro/_resumo/carregar";
+import { contagem, linhas } from "../_comum/leitura";
 
 /**
  * Os números da Home do Financeiro e do administrador (decisão 320).
@@ -34,25 +35,13 @@ export interface AvisosDaOperacao {
   orcamentosParados: number;
 }
 
-type Erro = { message: string } | null;
-
-function contagem(nome: string, res: { count: number | null; error: Erro }): number {
-  if (res.error) throw new Error(`${nome}: ${res.error.message}`);
-  return res.count ?? 0;
-}
-
-function linhas<T>(nome: string, res: { data: unknown; error: Erro }): T[] {
-  if (res.error) throw new Error(`${nome}: ${res.error.message}`);
-  return (res.data ?? []) as T[];
-}
-
 const somar = (valores: Array<number | string | null>) =>
   valores.reduce<number>((s, v) => s + Math.round(Number(v ?? 0) * 100), 0) / 100;
 
 export async function carregarAvisosDaOperacao(tenantId: string): Promise<AvisosDaOperacao> {
   const supabase = createClient();
   const [jobsRes, parados] = await Promise.all([
-    // A mesma régua de `pendentesDeEnvioQuery` (Home do GP) e do filtro
+    // A mesma régua de `pendenciasDosJobs` (Home do GP) e do filtro
     // `/jobs?filtro=faturamento_pendente` que o card abre (decisão 105).
     todasAsLinhas((de, ate) =>
       supabase

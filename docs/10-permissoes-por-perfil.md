@@ -292,6 +292,8 @@ Para validar a Task 4 (UI) e Task 5 (RLS) end-to-end. Cada linha é um "logar co
 
 ## Homes por papel — comportamento observado (05/09/2026)
 
+⚠️ **Retrato antigo.** As Homes do administrador e do Financeiro mudaram em 16/12/2026 (decisão 320), e as do GP e do produtor, em 17/12/2026 (decisão 332). Só a do freelancer continua como abaixo.
+
 Snapshot depois da fix wave do whole-branch review (commit `202f8ed`) e da remoção do kicker de papel no cabeçalho (`e3bc0b8`). Contagens abaixo obtidas simulando cada usuário via `set_config('request.jwt.claim.sub', <uuid>)` + `set local role authenticated` no Postgres — a home real mostra exatamente esses números na primeira carga.
 
 ### Administrador (`antonio@pevetech.com.br`)
