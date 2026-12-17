@@ -93,7 +93,7 @@ import {
   ligarItensALinha,
   registrarSaiuEVoltou,
 } from "./actions-sem-releitura";
-import type { LinhaReconhecida, ResultadoDaImportacao } from "./actions-conciliacao";
+import type { LinhaReconhecida, ResultadoDaImportacao, SobraDoExtrato } from "./actions-conciliacao";
 import type { AcoesDoBanco, ContextoDasCelulas } from "./banco-tabela";
 import { CancelarBaixaDialog, CorrigirBaixaDialog, ProcurarTituloDialog, RegraDialog } from "./banco-dialogos";
 import { AgruparLancamentosDialog, type SelecaoDoAgrupamento } from "./agrupar-lancamentos";
@@ -107,6 +107,13 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 /** O maior arquivo que se lê aqui: um mês de um extrato movimentado cabe
  *  com folga. */
 const MAX_BYTES = 5 * 1024 * 1024;
+
+/** "em 12/11" ou "de 12/11 a 13/11", para o aviso do arquivo sem movimento. */
+function periodoDoAviso(inicio: string | null, fim: string | null): string {
+  const d = (x: string) => `${x.slice(8, 10)}/${x.slice(5, 7)}`;
+  if (!inicio || !fim) return "no período";
+  return inicio === fim ? `em ${d(fim)}` : `de ${d(inicio)} a ${d(fim)}`;
+}
 
 /** Quantos títulos uma chamada baixa: a remessa da folha vai em partes, para
  *  nenhuma chamada passar do tempo da função. */
@@ -206,6 +213,8 @@ export function AbaBanco({
   const [erroImportacao, setErroImportacao] = React.useState<string | null>(null);
   /** As linhas que o arquivo trouxe e o sistema já tinha com o outro histórico do banco. */
   const [reconhecidas, setReconhecidas] = React.useState<{ arquivo: string; linhas: LinhaReconhecida[] } | null>(null);
+  /** Os dias e valores em que o sistema tem mais linhas que o extrato completo (decisão 327). */
+  const [sobras, setSobras] = React.useState<{ arquivo: string; linhas: SobraDoExtrato[] } | null>(null);
   const [aviso, setAviso] = React.useState<Aviso | null>(null);
   // Os diálogos.
   const [baixando, setBaixando] = React.useState<Baixando | null>(null);
@@ -716,6 +725,7 @@ export function AbaBanco({
     setErroImportacao(null);
     setRecusado(null);
     setReconhecidas(null);
+    setSobras(null);
     if (arquivo.size > MAX_BYTES) {
       setErroImportacao("O arquivo tem mais de 5 MB: exporte um período menor do internet banking.");
       return;
@@ -727,8 +737,9 @@ export function AbaBanco({
       setErroImportacao("Não foi possível ler o arquivo: ele não parece um OFX.");
       return;
     }
-    if (!ofx.movimentos.length) {
-      setErroImportacao(ofx.bancoId || ofx.conta ? "O arquivo não tem movimentos." : "Não foi possível ler o arquivo: ele não parece um OFX.");
+    // O OFX sem movimento vale (decisão 327): cobre os dias do período.
+    if (!ofx.movimentos.length && !ofx.bancoId && !ofx.conta) {
+      setErroImportacao("Não foi possível ler o arquivo: ele não parece um OFX.");
       return;
     }
     setImportando(true);
@@ -750,16 +761,20 @@ export function AbaBanco({
         setAviso({
           tom: "ok",
           texto:
-            r.novos === 0
+            r.movimentos === 0
+              ? `${arquivo.name}: nenhum movimento ${periodoDoAviso(ofx.inicio, ofx.fim)}. ${ofx.inicio === ofx.fim ? "O dia fica coberto" : "Os dias ficam cobertos"} pelo extrato.`
+              : r.novos === 0
               ? `${arquivo.name}: nenhum movimento novo (os ${r.movimentos} já tinham sido importados).${comOutroHistorico}`
               : `${arquivo.name}: ${r.movimentos} ${r.movimentos === 1 ? "movimento" : "movimentos"} · ${r.novos} ${r.novos === 1 ? "novo" : "novos"}.${comOutroHistorico}`,
         });
         if (n) setReconhecidas({ arquivo: arquivo.name, linhas: r.reconhecidas });
+        if (r.sobras.length) setSobras({ arquivo: arquivo.name, linhas: r.sobras });
         router.refresh();
       } else if (r.motivo === "erro") {
         setErroImportacao(r.message);
       } else {
         setRecusado({ arquivo: arquivo.name, r });
+        if (r.motivo === "lacuna") setAviso({ tom: "erro", texto: `${arquivo.name} recusado. ${r.message}` });
       }
     } catch {
       setErroImportacao("Não foi possível importar agora. Tente de novo.");
@@ -859,8 +874,10 @@ export function AbaBanco({
       descartarRecusado: () => setRecusado(null),
       reconhecidas,
       descartarReconhecidas: () => setReconhecidas(null),
+      sobras,
+      descartarSobras: () => setSobras(null),
     }),
-    [erroImportacao, falhaDoMotor, recusado, reconhecidas],
+    [erroImportacao, falhaDoMotor, recusado, reconhecidas, sobras],
   );
 
   if (!ultima) {
@@ -1504,10 +1521,12 @@ function ArquivoRecusado({
       <p className="text-xs leading-relaxed">
         {r.motivo === "outra_conta"
           ? `O extrato é conciliado na conta dele. Abra a conciliação da ${r.conta.nome} para importar ${arquivo}.`
-          : "Nenhuma conta cadastrada tem esse número, ou falta agência e número no cadastro dela. Confira em Cadastros do Financeiro › Contas bancárias e importe de novo."}
+          : r.motivo === "lacuna"
+            ? "Importado assim, esses dias ficariam de fora da conciliação. Baixe no internet banking o extrato a partir do dia indicado: ele pode repetir dias já importados, e o que já está no sistema não entra de novo."
+            : "Nenhuma conta cadastrada tem esse número, ou falta agência e número no cadastro dela. Confira em Cadastros do Financeiro › Contas bancárias e importe de novo."}
       </p>
       <div className="flex flex-wrap gap-2">
-        {r.motivo === "outra_conta" ? (
+        {r.motivo === "lacuna" ? null : r.motivo === "outra_conta" ? (
           <Link
             href={`/financeiro/conciliacao?conta=${r.conta.id}&aba=banco`}
             prefetch={false}

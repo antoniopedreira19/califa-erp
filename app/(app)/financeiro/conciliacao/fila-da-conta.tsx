@@ -43,7 +43,7 @@ import {
   type ResultadoDaLinha,
   type SecoesDoBanco,
 } from "./motor-da-conta";
-import type { LinhaReconhecida, ResultadoDaImportacao } from "./actions-conciliacao";
+import type { LinhaReconhecida, ResultadoDaImportacao, SobraDoExtrato } from "./actions-conciliacao";
 import { acharAgrupamentos, type AgrupamentoAchado } from "./agrupar-lancamentos";
 import type { PPSemTitulo } from "./pp-sem-titulo-dados";
 import type { AlvoSemTitulo } from "./pp-sem-titulo";
@@ -106,6 +106,9 @@ export interface PropsDaFila {
     /** As linhas que o arquivo trouxe e o sistema já tinha com o outro histórico do banco. */
     reconhecidas: { arquivo: string; linhas: LinhaReconhecida[] } | null;
     descartarReconhecidas: () => void;
+    /** Os dias e valores em que o sistema tem mais linhas que o extrato completo (decisão 327). */
+    sobras: { arquivo: string; linhas: SobraDoExtrato[] } | null;
+    descartarSobras: () => void;
   };
 }
 
@@ -747,6 +750,96 @@ function ChipDeAviso({ tom, children, dica }: { tom: "verde" | "ambar" | "vermel
   );
 }
 
+const ddmm = (x: string) => `${x.slice(8, 10)}/${x.slice(5, 7)}`;
+
+/** O arquivo que pula dia (decisão 327): recusado, com o que falta e de que dia baixar. */
+function ChipDaLacuna({
+  arquivo,
+  r,
+  contaNome,
+  onDescartar,
+}: {
+  arquivo: string;
+  r: Extract<ResultadoDaImportacao, { motivo: "lacuna" }>;
+  contaNome: string;
+  onDescartar: () => void;
+}) {
+  const pulados = r.faltam.length === 1 ? "esse dia ficaria" : "esses dias ficariam";
+  return (
+    <ChipDeAviso
+      tom="vermelho"
+      dica={
+        <div className="space-y-2">
+          <p>
+            A {contaNome} está completa até {ddmm(r.completoAte)}
+            {r.metadeHora ? `; o ${ddmm(r.aPartirDe)} entrou pela metade (o arquivo foi gerado às ${r.metadeHora} do próprio dia)` : ""}.
+            O arquivo {arquivo} começa em {ddmm(r.inicioDoArquivo)}: importado assim, {pulados} de fora da conciliação, e o saldo
+            dos dias seguintes não fecharia com o banco.
+          </p>
+          <p>
+            Baixe no internet banking o extrato a partir de {ddmm(r.aPartirDe)}. Ele pode repetir dias já importados: o que já
+            está no sistema não entra de novo.
+          </p>
+        </div>
+      }
+    >
+      <AlertTriangle className="h-3.5 w-3.5" />
+      <span>
+        {arquivo} recusado. {r.message}
+      </span>
+      <button type="button" onClick={onDescartar} className="font-semibold opacity-70 hover:opacity-100" aria-label="Descartar o arquivo">
+        ×
+      </button>
+    </ChipDeAviso>
+  );
+}
+
+/** O sistema com mais linhas que o extrato completo do banco num dia e valor
+ *  (decisão 327): só aviso. Nada se apaga, e não há botão de apagar: a linha
+ *  repetida de antes da regra sai por migration. */
+function ChipDasSobras({ arquivo, linhas, onDescartar }: { arquivo: string; linhas: SobraDoExtrato[]; onDescartar: () => void }) {
+  const total = linhas.reduce((t, l) => t + l.noSistema - l.noArquivo, 0);
+  const dias = [...new Set(linhas.map((l) => l.data))];
+  return (
+    <ChipDeAviso
+      tom="ambar"
+      dica={
+        <div className="space-y-2">
+          <p>
+            {arquivo} é o extrato completo {dias.length === 1 ? "desse dia" : "desses dias"} e tem menos linhas destes valores do
+            que o sistema. Uma delas pode ter entrado em dobro antes e estar tirando o saldo do banco do lugar. Nada foi apagado:
+            confira no extrato do banco e avise o suporte.
+          </p>
+          <ul className="space-y-1.5">
+            {linhas.map((l, i) => (
+              <li key={i}>
+                <span className="font-semibold tabular-nums">
+                  {dataBR(l.data)} · {formatBRL(l.valor)}
+                </span>{" "}
+                · no extrato: {l.noArquivo} · no sistema: {l.noSistema}
+                {l.historicos.map((h, j) => (
+                  <React.Fragment key={j}>
+                    <br />
+                    No sistema: {h}
+                  </React.Fragment>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </div>
+      }
+    >
+      <AlertTriangle className="h-3.5 w-3.5" />
+      {dias.length === 1
+        ? `Em ${dataBR(dias[0])}, o sistema tem ${total === 1 ? "1 linha" : `${total} linhas`} a mais que o extrato do banco`
+        : `O sistema tem ${total} linhas a mais que o extrato do banco em ${dias.length} dias`}
+      <button type="button" onClick={onDescartar} className="font-semibold opacity-70 hover:opacity-100" aria-label="Fechar o aviso">
+        ×
+      </button>
+    </ChipDeAviso>
+  );
+}
+
 /** Os avisos da importação numa linha de chips (some quando não há nenhum). */
 export function LinhaDeAvisos(p: PropsDaFila) {
   const { banco, conciliacao, acoes, avisos } = p;
@@ -755,7 +848,7 @@ export function LinhaDeAvisos(p: PropsDaFila) {
   const repetidos = u ? u.movimentos - u.novos : 0;
   const nadaNovo = u && repetidos > 0 && u.novos === 0;
   const temAlgum =
-    dia || nadaNovo || !banco.conta.temNumero || avisos.erroImportacao || avisos.falhaDoMotor || avisos.recusado || avisos.reconhecidas;
+    dia || nadaNovo || !banco.conta.temNumero || avisos.erroImportacao || avisos.falhaDoMotor || avisos.recusado || avisos.reconhecidas || avisos.sobras;
   if (!temAlgum) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -765,10 +858,10 @@ export function LinhaDeAvisos(p: PropsDaFila) {
           dica={
             <div className="space-y-2">
               <p>
-                O banco muda o histórico de alguns movimentos de um extrato para o outro (no Santander, do extrato do dia,
-                &ldquo;D - 000001&rdquo;, para o definitivo; no BB, o texto do resgate ou da TED). Estas linhas de{" "}
-                {avisos.reconhecidas.arquivo} são do mesmo dia e valor de uma linha que o sistema já tinha, com o mesmo documento
-                ou o mesmo código do banco, e não entraram de novo:
+                O banco muda o histórico de alguns movimentos de um extrato para o outro (no Santander, do extrato do dia para o
+                definitivo; no BB, o texto do resgate ou da TED). O sistema confere cada dia pelo valor: destes valores,{" "}
+                {avisos.reconhecidas.arquivo} não traz mais linhas do que o sistema já tinha. Por isso estas linhas não entraram
+                de novo:
               </p>
               <ul className="space-y-1.5">
                 {avisos.reconhecidas.linhas.map((l, i) => (
@@ -795,7 +888,9 @@ export function LinhaDeAvisos(p: PropsDaFila) {
           </button>
         </ChipDeAviso>
       )}
-      {avisos.recusado && (
+      {avisos.recusado?.r.motivo === "lacuna" && <ChipDaLacuna arquivo={avisos.recusado.arquivo} r={avisos.recusado.r} contaNome={banco.conta.nome} onDescartar={avisos.descartarRecusado} />}
+      {avisos.sobras && <ChipDasSobras arquivo={avisos.sobras.arquivo} linhas={avisos.sobras.linhas} onDescartar={avisos.descartarSobras} />}
+      {avisos.recusado && avisos.recusado.r.motivo !== "lacuna" && (
         <ChipDeAviso
           tom="ambar"
           dica={

@@ -10248,3 +10248,20 @@ e preenche o resto. O % é sobre o valor da nota (cada nota soma 19,53%). Com v�
 cada uma recolhe as linhas dela (`CabecalhoDaNota` em `impostos-por-tributo-ui.tsx`). Os dias do ISS
 saem de `issPossiveis` (`calendario-fiscal-da-abertura.ts`, todos os estabelecimentos ativos); CNPJ
 novo no cadastro fiscal entra sozinho no calendário. Sem migration.
+
+⚠️ **O extrato sem lacuna e sem linha repetida (2026-12-17), decisão 327.** Revê a 198 no
+reconhecimento da linha já importada, depois do resgate do BB de 03/12 que entrou em dobro (+ R$ 100
+mil). Tudo mora na RPC `importar_extrato` (migration `20261217800001`):
+(1) o arquivo que traz dia depois do último dia completo da conta tem de começar até o próximo dia
+útil bancário (seg–sex menos feriado nacional); senão é recusado, sem gravar nada, com o que falta e
+de que dia baixar (aviso vermelho, `ChipDaLacuna`); reimportar o passado passa sempre;
+(2) em cada dia e valor entra só o que o arquivo tem a mais que o sistema, e a linha com o histórico
+reescrito pelo banco é reconhecida; isso substitui `reescritasPeloBanco` e `mesmoFitid`, que saíram
+de `lib/conciliacao/ofx.ts`;
+(3) o que o sistema tem a mais que o extrato completo só avisa (`ChipDasSobras`); não há botão de
+apagar;
+(4) o OFX sem movimento entra e cobre o dia;
+(5) uma importação por vez em cada conta;
+(6) a checagem "sem linha no banco" do fechamento vai do primeiro extrato ao último dia completo.
+Em aberto: a primeira importação de conta nova e a rede do "dia que não fecha em zero". Conferido
+pela tela no Sandbox (BB Teste).

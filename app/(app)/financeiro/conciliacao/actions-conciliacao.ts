@@ -18,6 +18,11 @@
  * do arquivo contra o do cadastro, a conta (agência e número) e a
  * impressão digital, que é calculada aqui e não no navegador. A RPC
  * `importar_extrato` confere a conta outra vez, grava sem repetir e audita.
+ *
+ * Decisão 327 (17/12/2026), na RPC: o arquivo que pula dia é recusado
+ * (lacuna); em cada dia e valor, entra só o que o arquivo tem a mais que o
+ * sistema (a linha com o histórico reescrito pelo banco é reconhecida); o
+ * que o sistema tem a mais só avisa; o arquivo sem movimento vale.
  */
 
 import { revalidatePath } from "next/cache";
@@ -29,16 +34,9 @@ import {
   arquivoEhDaConta,
   bancoDoArquivoConfere,
   contaTemNumero,
-  diasParaReconhecer,
   digitais,
-  formaNoBanco,
-  reescritasPeloBanco,
-  mesmoFitid,
-  fitidEstavel,
   rotuloDoBanco,
-  type LinhaJaImportada,
 } from "@/lib/conciliacao/ofx";
-import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import { faltamAsAplicacoes } from "@/lib/conciliacao/aplicacao-automatica";
 import { formaDaBaixaPeloHistorico } from "@/lib/conciliacao/motor";
 import type { EntradaDaBaixaEmLote } from "@/lib/financeiro/baixa-em-lote";
@@ -75,8 +73,8 @@ const ArquivoSchema = z.object({
 
 export type ArquivoParaImportar = z.infer<typeof ArquivoSchema>;
 
-/** A linha do arquivo que o sistema já tinha com o outro histórico do banco
- *  (a provisória do extrato do dia × a definitiva): não entrou de novo. */
+/** A linha do arquivo que o sistema já tinha no mesmo dia e valor, com o
+ *  outro histórico do banco (decisão 327): não entrou de novo. */
 export interface LinhaReconhecida {
   data: string;
   valor: number;
@@ -86,8 +84,32 @@ export interface LinhaReconhecida {
   historicoNoArquivo: string;
 }
 
+/** Um dia e valor em que o sistema tem mais linhas que o extrato completo
+ *  do banco (decisão 327): só aviso, nada se apaga. */
+export interface SobraDoExtrato {
+  data: string;
+  valor: number;
+  noArquivo: number;
+  noSistema: number;
+  /** Os históricos das linhas do sistema nesse dia e valor. */
+  historicos: string[];
+}
+
+/** O arquivo que pula dia (decisão 327): o que falta e de que dia baixar. */
+export interface LacunaDoExtrato {
+  /** Os dias úteis que ficariam sem extrato. */
+  faltam: string[];
+  aPartirDe: string;
+  completoAte: string;
+  inicioDoArquivo: string;
+  /** A hora em que o arquivo anterior foi gerado, quando o dia `aPartirDe` entrou pela metade. */
+  metadeHora: string | null;
+}
+
 export type ResultadoDaImportacao =
-  | { ok: true; movimentos: number; novos: number; reconhecidas: LinhaReconhecida[] }
+  | { ok: true; movimentos: number; novos: number; reconhecidas: LinhaReconhecida[]; sobras: SobraDoExtrato[] }
+  /** Pula dia em relação ao que a conta já tem: nada foi gravado. */
+  | ({ ok: false; motivo: "lacuna"; message: string } & LacunaDoExtrato)
   /** O arquivo é de outra conta cadastrada: a conciliação dela. */
   | { ok: false; motivo: "outra_conta"; conta: { id: string; nome: string }; message: string }
   /** De conta nenhuma (ou de conta sem agência e número no cadastro). */
@@ -112,7 +134,10 @@ export async function importarExtrato(contaId: string, arquivo: ArquivoParaImpor
     };
   }
   const a = lido.data;
-  if (a.movimentos.length === 0) return { ok: false, motivo: "erro", message: "O arquivo não tem movimentos." };
+  // Sem movimento vale (decisão 327): cobre os dias do período. Sem o período, não.
+  if (a.movimentos.length === 0 && (!a.inicio || !a.fim)) {
+    return { ok: false, motivo: "erro", message: "O arquivo não tem movimentos nem o período do extrato." };
+  }
 
   const supabase = createClient();
   const tenantId = session.activeTenant.id;
@@ -193,29 +218,9 @@ export async function importarExtrato(contaId: string, arquivo: ArquivoParaImpor
     }
   }
 
-  // A impressão digital é calculada aqui, com a conta do servidor.
+  // A impressão digital é calculada aqui, com a conta do servidor. A linha
+  // que o banco reescreveu se reconhece na RPC, pelo dia e valor (decisão 327).
   const marcas = digitais(a.movimentos, conta.id);
-
-  // A linha que o banco reescreveu (o Santander, entre o extrato do dia e o
-  // definitivo, 05/12/2026; o BB, com o mesmo FITID, 16/12/2026): leva a
-  // digital da linha que o sistema já tem, e a gravação (sem repetir pela
-  // digital) não a traz de novo.
-  const porFitid = fitidEstavel(a.bancoId);
-  const lidas = await linhasParaReconhecer(supabase, tenantId, conta.id, a.movimentos, porFitid);
-  if (!lidas.ok) return { ok: false, motivo: "erro", message: "Não foi possível conferir as linhas já importadas. Tente de novo." };
-  const reescritas = reescritasPeloBanco(a.movimentos, marcas, lidas.linhas);
-  if (porFitid) {
-    const usadas = new Set([...reescritas.values()].map((l) => l.id));
-    for (const [i, l] of mesmoFitid(a.movimentos, marcas, lidas.linhas, usadas)) {
-      if (!reescritas.has(i)) reescritas.set(i, l);
-    }
-  }
-  const reconhecidas: LinhaReconhecida[] = [];
-  for (const [i, l] of [...reescritas.entries()].sort(([x], [y]) => x - y)) {
-    marcas[i] = l.digital;
-    const m = a.movimentos[i];
-    reconhecidas.push({ data: m.data, valor: m.valor, historicoNoSistema: l.historico, historicoNoArquivo: m.historico });
-  }
   const { data, error: rpcErr } = await supabase.rpc("importar_extrato", {
     p_conta_bancaria_id: conta.id,
     p_arquivo: {
@@ -240,83 +245,45 @@ export async function importarExtrato(contaId: string, arquivo: ArquivoParaImpor
     },
   });
   if (rpcErr) {
+    const lacuna = lacunaDoErro(rpcErr.details);
+    if (lacuna) return { ok: false, motivo: "lacuna", message: rpcErr.message, ...lacuna };
     console.error("[conciliacao.importar]", rpcErr.message);
     return { ok: false, motivo: "erro", message: rpcErr.message };
   }
-  const r = data as { movimentos: number; novos: number };
+  const r = data as { movimentos: number; novos: number; reconhecidas?: LinhaReconhecida[]; sobras?: SobraDoExtrato[] };
   if (!aTelaRele()) revalidatePath("/financeiro/conciliacao");
-  return { ok: true, movimentos: r.movimentos, novos: r.novos, reconhecidas };
+  return {
+    ok: true,
+    movimentos: r.movimentos,
+    novos: r.novos,
+    reconhecidas: (r.reconhecidas ?? []).map((l) => ({ ...l, valor: Number(l.valor) })),
+    sobras: (r.sobras ?? []).map((l) => ({ ...l, valor: Number(l.valor), noArquivo: Number(l.noArquivo), noSistema: Number(l.noSistema) })),
+  };
 }
 
-/**
- * As linhas da conta que `reescritasPeloBanco` precisa ver: todas as dos
- * dias em que pode haver reescrita, e só elas. A provisória "- 000001" é
- * rara (17 em toda a produção em 05/12): a primeira leitura, estreita, acha
- * os dias em que o sistema tem uma; a segunda lê esses dias inteiros, mais
- * os dias em que o arquivo traz provisória. No banco de FITID estável (o BB,
- * `mesmoFitid`), lê todas as linhas de cada dia do arquivo: o extrato dele é
- * curto (dezenas de linhas). Fora disso, arquivo sem pagamento desse tipo não
- * lê nada.
- */
-async function linhasParaReconhecer(
-  supabase: ReturnType<typeof createClient>,
-  tenantId: string,
-  contaId: string,
-  movimentos: ArquivoParaImportar["movimentos"],
-  porFitid: boolean,
-): Promise<{ ok: true; linhas: LinhaJaImportada[] } | { ok: false }> {
-  const diasDoArquivo = porFitid ? [...new Set(movimentos.map((m) => m.data))] : [];
-  const comDefinitiva = movimentos.filter((m) => formaNoBanco(m.historico)?.forma === "definitiva").map((m) => m.data).sort();
-  const comProvisoria = movimentos.some((m) => formaNoBanco(m.historico)?.forma === "provisoria");
-  if (!comDefinitiva.length && !comProvisoria && !diasDoArquivo.length) return { ok: true, linhas: [] };
-
-  let provisorias: Array<{ data: string; historico: string }> = [];
-  if (comDefinitiva.length) {
-    const { data, error } = await todasAsLinhas<{ data: string; historico: string }>((de, ate) =>
-      supabase
-        .from("extrato_linhas")
-        .select("data, historico")
-        .eq("tenant_id", tenantId)
-        .eq("conta_bancaria_id", contaId)
-        .gte("data", comDefinitiva[0])
-        .lte("data", comDefinitiva[comDefinitiva.length - 1])
-        .ilike("historico", "%- 000001")
-        .order("id")
-        .range(de, ate),
-    );
-    if (error) {
-      console.error("[conciliacao.importar.provisorias]", error.message);
-      return { ok: false };
-    }
-    provisorias = data;
+/** A recusa por lacuna vem da RPC como exceção, com o que falta no DETAIL (JSON). */
+function lacunaDoErro(details: string | null | undefined): LacunaDoExtrato | null {
+  if (!details) return null;
+  try {
+    const d = JSON.parse(details) as {
+      motivo?: string;
+      faltam?: string[];
+      a_partir_de?: string;
+      completo_ate?: string;
+      inicio_do_arquivo?: string;
+      metade_hora?: string | null;
+    };
+    if (d.motivo !== "lacuna" || !d.a_partir_de || !d.completo_ate || !d.inicio_do_arquivo) return null;
+    return {
+      faltam: d.faltam ?? [],
+      aPartirDe: d.a_partir_de,
+      completoAte: d.completo_ate,
+      inicioDoArquivo: d.inicio_do_arquivo,
+      metadeHora: d.metade_hora ?? null,
+    };
+  } catch {
+    return null;
   }
-
-  const dias = [...new Set([...diasParaReconhecer(movimentos, provisorias), ...diasDoArquivo])].sort();
-  if (!dias.length) return { ok: true, linhas: [] };
-  const { data, error } = await todasAsLinhas<{
-    id: string;
-    digital: string;
-    data: string;
-    valor: number | string;
-    historico: string;
-    documento: string | null;
-    fitid: string | null;
-  }>(
-    (de, ate) =>
-      supabase
-        .from("extrato_linhas")
-        .select("id, digital, data, valor, historico, documento, fitid")
-        .eq("tenant_id", tenantId)
-        .eq("conta_bancaria_id", contaId)
-        .in("data", dias)
-        .order("id")
-        .range(de, ate),
-  );
-  if (error) {
-    console.error("[conciliacao.importar.dias]", error.message);
-    return { ok: false };
-  }
-  return { ok: true, linhas: data.map((l) => ({ ...l, valor: Number(l.valor) })) };
 }
 
 // ---------------------------------------------------------------------------
