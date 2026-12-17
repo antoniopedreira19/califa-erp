@@ -48,6 +48,9 @@ O RH da California é hoje uma planilha Excel com múltiplas abas (Colaboradores
 ### Organograma de pessoas (2026-12-16)
 - [`../../decisions/323-organograma-de-pessoas.md`](../../decisions/323-organograma-de-pessoas.md) — tela `/rh/organograma`, só leitura, montada pelo líder do cadastro. Falta a escolha do líder principal.
 
+### Área do colaborador (2026-12-17)
+- [`../../decisions/330-area-do-colaborador-em-lista-fixa.md`](../../decisions/330-area-do-colaborador-em-lista-fixa.md) — lista fixa em `lib/rh/areas.ts`; só Admin e RH alteram.
+
 ### Backlog vivo (atualizado a cada fechamento de rodada)
 - [`30-proximos-passos.md`](30-proximos-passos.md) — estado atual + P0 (**Design & UX**, decisões já travadas) + P1 (import, estorno, benefícios, notificação) + P2 (férias, turnover, holerite PDF, autoserviço, encargos CLT).
 

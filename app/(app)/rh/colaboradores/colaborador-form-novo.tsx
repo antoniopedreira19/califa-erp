@@ -23,6 +23,7 @@ import {
   tipoContratacaoLabel,
 } from "@/lib/types";
 import { criarColaborador } from "./actions";
+import { CampoArea } from "./campo-area";
 
 type RegionalOption = { id: string; nome: string; empresa_id: string };
 type NivelOption = Pick<Nivel, "id" | "codigo" | "descricao">;
@@ -74,6 +75,7 @@ export function ColaboradorFormNovo({
   // cravada. Mesma semântica do toggle do modal "Alterar alocação".
   const [usaRateioEmpresa, setUsaRateioEmpresa] = React.useState<boolean>(false);
   const [nivelSel, setNivelSel] = React.useState<string>(NONE_SENTINEL);
+  const [area, setArea] = React.useState<string>("");
   const [liderSel, setLiderSel] = React.useState<string>(NONE_SENTINEL);
   const [cpf, setCpf] = React.useState<string>(defaults?.cpf ?? "");
   const [cnpj, setCnpj] = React.useState<string>("");
@@ -132,6 +134,7 @@ export function ColaboradorFormNovo({
     formData.set("empresa_id", empresaId);
     formData.set("regional_id", usaRateioEmpresa ? "" : regionalId);
     formData.set("usa_rateio_empresa", usaRateioEmpresa ? "true" : "false");
+    formData.set("area", area);
     formData.set("cpf", cpf);
     formData.set("cnpj", cnpj);
     formData.set("telefone", telefone);
@@ -289,6 +292,13 @@ export function ColaboradorFormNovo({
               </SelectContent>
             </Select>
           </div>
+
+          <CampoArea
+            valor={area}
+            onChange={setArea}
+            valorGravado={null}
+            erros={fieldErrors.area}
+          />
 
           <div className="space-y-2">
             <Label htmlFor="lider_id">Líder direto</Label>

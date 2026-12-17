@@ -187,6 +187,7 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendenc
           value={colaborador.funcao}
           hint={colaborador.nivel ? `Nível ${colaborador.nivel.codigo}` : null}
         />
+        <Info label="Área" value={colaborador.area ?? "—"} />
         <Info
           label="Tipo de contratação"
           value={tipoContratacaoLabel(colaborador.tipo_contratacao)}

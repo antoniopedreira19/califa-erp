@@ -1,0 +1,32 @@
+# 330 — A área do colaborador em lista fixa
+
+**Data:** 2026-12-17
+**Status:** aceita e implementada em 17/12/2026, conferida no Sandbox.
+**Quem decidiu:** Gustavo, pelo protótipo "Área do colaborador"
+(https://claude.ai/artifact/Y3sUgE4ten7xvvh5GBKz3u), com o OK do Antonio para as telas. Entre lista fixa
+e texto livre, escolheu a lista.
+**Relaciona-se com:** [323](323-organograma-de-pessoas.md) (o organograma filtra por área).
+**Migration:** nenhuma. `colaboradores.area` e `contratacoes.area` continuam texto.
+
+## O problema
+
+O perfil cobrava a área no aviso de cadastro em aberto, mas nenhuma tela deixava preenchê-la em quem já
+era colaborador: o campo só existia na Nova contratação. Eram 15 ativos sem área. E, por ser texto livre,
+a mesma área tinha grafias diferentes ("CRIACAO" e "CRIAÇÃO"), que viravam grupos separados nos filtros.
+
+## Decisão
+
+1. **Lista fixa**, em `lib/rh/areas.ts`: CEO, CONTEÚDO, CRIAÇÃO, CSC (adm/rh/jur), DIGITAL, GROWTH,
+   PRODUÇÃO e PROJETOS. Área nova entra nesse arquivo.
+2. **Onde se escolhe:** no Editar dados do colaborador, no Novo colaborador e na Nova contratação. O campo
+   é opcional. O cartão "Dados do colaborador" passa a mostrar a área.
+3. **Quem altera: só Admin e RH.** É a alçada que já valia (`rh.colaboradores.editar`,
+   `rh.contratacoes.editar` e a policy `colaboradores_update`). O Financeiro vê e não altera; o
+   colaborador não tem o campo no próprio perfil.
+4. **O servidor confere a lista**, não só a tela.
+5. **Grafia antiga não é reescrita sozinha.** Ela aparece como "(fora da lista)" só para quem já a tem, e
+   salvar outro dado da pessoa não obriga a trocá-la.
+6. **Contratação criada antes da lista:** na efetivação, a área que só difere em acento ou caixa
+   ("Projetos") é gravada como a da lista. A que não corresponde ("CSC") passa como está, para o RH
+   corrigir no cadastro.
+7. **A auditoria** `colaborador.editado` passa a levar a área.

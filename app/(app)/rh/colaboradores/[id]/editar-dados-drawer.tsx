@@ -30,6 +30,7 @@ import {
   tipoContratacaoLabel,
 } from "@/lib/types";
 import { editarColaborador } from "../actions";
+import { CampoArea } from "../campo-area";
 
 const NONE_SENTINEL = "__none__";
 
@@ -61,6 +62,7 @@ export function EditarDadosDrawer({
   const [nivelSel, setNivelSel] = React.useState<string>(
     colaborador.nivel_id ?? NONE_SENTINEL,
   );
+  const [area, setArea] = React.useState<string>(colaborador.area ?? "");
   const [lideresSel, setLideresSel] = React.useState<string[]>(lideresAtuais);
   // Guarda pra adicionar um novo líder via Combobox; reseta quando seleciona.
   const [liderParaAdicionar, setLiderParaAdicionar] = React.useState<
@@ -105,6 +107,7 @@ export function EditarDadosDrawer({
       // Reset ao estado do colaborador
       setTipoContratacao(colaborador.tipo_contratacao);
       setNivelSel(colaborador.nivel_id ?? NONE_SENTINEL);
+      setArea(colaborador.area ?? "");
       setLideresSel(lideresAtuais);
       setLiderParaAdicionar(null);
       setCpf(colaborador.cpf ?? "");
@@ -134,6 +137,7 @@ export function EditarDadosDrawer({
     setFieldErrors({});
     const formData = new FormData(e.currentTarget);
     formData.set("tipo_contratacao", tipoContratacao);
+    formData.set("area", area);
     formData.set("cpf", cpf);
     formData.set("cnpj", cnpj);
     formData.set("telefone", telefone);
@@ -293,6 +297,13 @@ export function EditarDadosDrawer({
                   </SelectContent>
                 </Select>
               </div>
+
+              <CampoArea
+                valor={area}
+                onChange={setArea}
+                valorGravado={colaborador.area}
+                erros={fieldErrors.area}
+              />
 
               <div className="space-y-2 md:col-span-2">
                 <Label>Líderes diretos</Label>

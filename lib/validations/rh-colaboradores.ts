@@ -71,6 +71,14 @@ export const colaboradorSchema = z
       .trim()
       .optional()
       .transform((v) => (v && v.length > 0 ? v : null)),
+    // A lista fixa (decisão 330) é conferida nas actions: na edição, a grafia
+    // antiga já gravada ainda passa.
+    area: z
+      .string()
+      .trim()
+      .max(80, "Máximo 80 caracteres.")
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v : null)),
     lider_id: z
       .string()
       .trim()

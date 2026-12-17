@@ -18,6 +18,7 @@
  */
 
 import { z } from "zod";
+import { ERRO_AREA_FORA_DA_LISTA, areaEstaNaLista } from "@/lib/rh/areas";
 
 const TIPOS_CONTRATACAO = [
   "pj",
@@ -91,9 +92,9 @@ export const criarContratacaoSchema = z
     area: z
       .string()
       .trim()
-      .max(80, "Máximo 80 caracteres.")
       .optional()
-      .transform((v) => (v && v.length > 0 ? v : null)),
+      .transform((v) => (v && v.length > 0 ? v : null))
+      .refine((v) => v === null || areaEstaNaLista(v), ERRO_AREA_FORA_DA_LISTA),
     pj_natureza: z
       .enum(NATUREZAS_PJ)
       .optional()

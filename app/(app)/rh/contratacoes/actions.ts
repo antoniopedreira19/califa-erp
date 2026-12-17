@@ -11,6 +11,7 @@ import {
   motivoTextoSchema,
   salvarDadosCandidatoSchema,
 } from "@/lib/validations/rh-contratacoes";
+import { areaDaLista } from "@/lib/rh/areas";
 import type { Contratacao } from "@/lib/types";
 import { alterarAlocacao } from "@/app/(app)/rh/colaboradores/[id]/actions-alocacao";
 import { enviarPropostaContratacao } from "@/lib/email/enviar-proposta-contratacao";
@@ -783,7 +784,9 @@ export async function efetivar(id: string): Promise<ActionResult> {
       // lider_id NÃO é gravado direto — a trigger sincroniza a partir de
       // `colaboradores_lideres` que escrevemos logo após este INSERT.
       data_nascimento: c.data_nascimento,
-      area: c.area,
+      // Proposta antiga tem área em texto livre: grava a da lista quando a
+      // diferença é só acento ou caixa (decisão 330).
+      area: areaDaLista(c.area) ?? c.area,
       data_admissao: c.data_admissao,
       status: "ativo",
       cep: c.cep,

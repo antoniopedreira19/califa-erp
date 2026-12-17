@@ -18,6 +18,7 @@ import {
 import type { Empresa, Nivel, PjNatureza } from "@/lib/types";
 import { tipoContratacaoLabel } from "@/lib/types";
 import { NATUREZA_PJ_LABEL, NATUREZA_PJ_LABEL_LONGO } from "@/lib/rh/naturezas-pj";
+import { CampoArea } from "../../colaboradores/campo-area";
 import { criarContratacao } from "../actions";
 
 type RegionalOption = { id: string; nome: string; empresa_id: string };
@@ -54,6 +55,7 @@ export function FormNovaContratacao({
   const [empresaId, setEmpresaId] = React.useState<string>("");
   const [regionalId, setRegionalId] = React.useState<string>("");
   const [nivelSel, setNivelSel] = React.useState<string>(NONE_SENTINEL);
+  const [area, setArea] = React.useState<string>("");
   const [liderSel, setLiderSel] = React.useState<string>(NONE_SENTINEL);
   const [dataAdmissao, setDataAdmissao] = React.useState<string>("");
 
@@ -83,6 +85,7 @@ export function FormNovaContratacao({
     formData.set("empresa_id", empresaId);
     formData.set("regional_id", regionalId);
     formData.set("data_admissao", dataAdmissao);
+    formData.set("area", area);
     if (nivelSel === NONE_SENTINEL) formData.delete("nivel_id");
     else formData.set("nivel_id", nivelSel);
     if (liderSel === NONE_SENTINEL) formData.delete("lider_id");
@@ -343,15 +346,12 @@ export function FormNovaContratacao({
             />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="area">Área</Label>
-            <Input
-              id="area"
-              name="area"
-              maxLength={80}
-              placeholder="Ex.: PROJETOS, CRIAÇÃO, DIGITAL"
-            />
-          </div>
+          <CampoArea
+            valor={area}
+            onChange={setArea}
+            valorGravado={null}
+            erros={fieldErrors.area}
+          />
         </div>
       </section>
 

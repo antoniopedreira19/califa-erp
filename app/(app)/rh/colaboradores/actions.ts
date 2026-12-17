@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { checarPermissao } from "@/lib/permissoes-server";
+import { ERRO_AREA_FORA_DA_LISTA, areaPodeSerGravada } from "@/lib/rh/areas";
 import { normalizarChavePix } from "@/lib/pix";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import {
@@ -82,6 +83,7 @@ export async function criarColaborador(
     cnpj: formData.get("cnpj")?.toString() ?? "",
     funcao: formData.get("funcao")?.toString() ?? "",
     nivel_id: formData.get("nivel_id")?.toString() ?? "",
+    area: formData.get("area")?.toString() ?? "",
     lider_id: formData.get("lider_id")?.toString() ?? "",
     lider_ids: liderIdsRaw,
     data_admissao: formData.get("data_admissao")?.toString() ?? "",
@@ -107,6 +109,14 @@ export async function criarColaborador(
       ok: false,
       message: "Verifique os campos destacados.",
       fieldErrors: colaboradorParsed.error.flatten().fieldErrors,
+    };
+  }
+
+  if (!areaPodeSerGravada(colaboradorParsed.data.area, null)) {
+    return {
+      ok: false,
+      message: "Verifique os campos destacados.",
+      fieldErrors: { area: [ERRO_AREA_FORA_DA_LISTA] },
     };
   }
 
@@ -163,6 +173,7 @@ export async function criarColaborador(
       cnpj: colaboradorParsed.data.cnpj,
       funcao: colaboradorParsed.data.funcao,
       nivel_id: colaboradorParsed.data.nivel_id,
+      area: colaboradorParsed.data.area,
       data_admissao: colaboradorParsed.data.data_admissao,
       status: "ativo",
       created_by: session.profile.id,
@@ -342,6 +353,7 @@ export async function editarColaborador(
     cnpj: formData.get("cnpj")?.toString() ?? "",
     funcao: formData.get("funcao")?.toString() ?? "",
     nivel_id: formData.get("nivel_id")?.toString() ?? "",
+    area: formData.get("area")?.toString() ?? "",
     lider_id: formData.get("lider_id")?.toString() ?? "",
     lider_ids: liderIdsRaw,
     data_admissao: formData.get("data_admissao")?.toString() ?? "",
@@ -379,6 +391,26 @@ export async function editarColaborador(
         : [];
 
   const supabase = createClient();
+
+  // Tela aberta antes desta versão não manda o campo: a área fica como está.
+  const areaEnviada = formData.has("area");
+  if (areaEnviada && !areaPodeSerGravada(parsed.data.area, null)) {
+    // Fora da lista só passa se for a grafia antiga que já está gravada.
+    const { data: atual } = await supabase
+      .from("colaboradores")
+      .select("area")
+      .eq("id", id)
+      .eq("tenant_id", session.activeTenant.id)
+      .maybeSingle();
+    if (!areaPodeSerGravada(parsed.data.area, atual?.area?.trim() ?? null)) {
+      return {
+        ok: false,
+        message: "Verifique os campos destacados.",
+        fieldErrors: { area: [ERRO_AREA_FORA_DA_LISTA] },
+      };
+    }
+  }
+
   // UPDATE do colaborador — não tocamos mais em `lider_id` direto; a
   // trigger de sync cuida disso quando mexemos na tabela N:N abaixo.
   const { error } = await supabase
@@ -392,6 +424,7 @@ export async function editarColaborador(
       cnpj: parsed.data.cnpj,
       funcao: parsed.data.funcao,
       nivel_id: parsed.data.nivel_id,
+      ...(areaEnviada ? { area: parsed.data.area } : {}),
       data_admissao: parsed.data.data_admissao,
       email_pessoal: parsed.data.email_pessoal,
       localizacao: parsed.data.localizacao,
@@ -450,6 +483,7 @@ export async function editarColaborador(
       nome: parsed.data.nome,
       tipo_contratacao: parsed.data.tipo_contratacao,
       funcao: parsed.data.funcao,
+      ...(areaEnviada ? { area: parsed.data.area } : {}),
     },
   });
 
