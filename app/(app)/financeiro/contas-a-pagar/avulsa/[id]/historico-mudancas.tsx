@@ -11,7 +11,7 @@ const LABEL_CAMPO: Record<string, string> = {
   descricao: "Descrição",
   valor: "Valor",
   natureza: "Natureza",
-  data_prevista_pagamento: "Data prevista de pagamento",
+  data_prevista_pagamento: "Data de vencimento",
   fornecedor_id: "Fornecedor",
   cliente_id: "Cliente",
   job_id: "Job",

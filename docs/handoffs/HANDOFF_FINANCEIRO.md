@@ -2580,7 +2580,7 @@ pior que migration que quebra.
 
 Quem escolhe a fatura. Vazio = hoje. No drawer, o campo só aparece quando
 a forma é cartão — fora do cartão ninguém escolhe fatura — e substitui o
-"Data prevista de pagamento", que no cartão é consequência.
+"Data de vencimento" (até 17/12/2026, "Data prevista de pagamento"), que no cartão é consequência.
 
 Compra retroativa cuja competência já fechou rola para a competência
 aberta seguinte. Testado: compra de 10/08 lançada em 28/08 criou a fatura
@@ -8220,7 +8220,7 @@ os arquivos da frente do Antonio.
 ## ⚠️ Nota de 2026-10-26 (9) — a data prevista de pagamento obrigatória no Pagamento avulso (revisão da decisão 082)
 
 - **O quê:** no Pagamento avulso (Contas a Pagar e "Novo lançamento" da
-  Conciliação), a "Data prevista de pagamento" passou a ser obrigatória ao
+  Conciliação), a "Data prevista de pagamento" (desde a decisão 331, "Data de vencimento") passou a ser obrigatória ao
   criar e ao editar: rótulo com asterisco, sem vir preenchida, e o servidor
   recusa sem ela ("Informe a data prevista de pagamento."). No cartão nada
   muda (a data vem da fatura), e aberto da Conciliação automática o
@@ -10285,3 +10285,8 @@ a que abre primeiro, em `visoes_grid_padrao` (migration `20261217900001`).
 depois do vencimento. Cada título passa por `repactuarDataPagamento`, a mesma action do lápis (travas e
 auditoria iguais), de 10 em 10 e com uma releitura no fim. Quem falha continua marcado e no pop-up, com o
 motivo. Código em `contas-a-pagar/alterar-data-em-lote-dialog.tsx` e `actions-data-em-lote.ts`. Sem migration.
+
+⚠️ **"Data de vencimento" no lançamento avulso (2026-12-17), decisão 331.** O campo "Data prevista de
+pagamento" mudou de nome no formulário (criar e editar), nos detalhes do título e no histórico de mudanças,
+para dizer o mesmo que a coluna de Títulos a Pagar. Só o rótulo: a coluna continua
+`contas_avulsas.data_prevista_pagamento`, e a data prevista do lápis é `data_pagamento`. Sem migration.

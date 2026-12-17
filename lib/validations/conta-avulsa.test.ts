@@ -1,5 +1,5 @@
 /**
- * Testes da validação do pagamento avulso: a data prevista de pagamento é
+ * Testes da validação do pagamento avulso: a data de vencimento é
  * obrigatória ao criar e ao editar, menos no cartão, em que ela vem da
  * fatura (revisão da 082, 26/10/2026).
  *
@@ -36,7 +36,7 @@ test("criar sem data prevista é recusado no PIX, na transferência e no boleto"
   for (const forma of ["pix", "transferencia", "boleto"] as const) {
     for (const vazio of [null, ""]) {
       const r = criarContaAvulsaSchema.safeParse({ ...base, forma_pagamento: forma, data_prevista_pagamento: vazio });
-      assert.deepEqual(erroDaData(r), ["Informe a data prevista de pagamento."], `${forma} com ${JSON.stringify(vazio)}`);
+      assert.deepEqual(erroDaData(r), ["Informe a data de vencimento."], `${forma} com ${JSON.stringify(vazio)}`);
     }
   }
 });
@@ -70,7 +70,7 @@ test("no cartão a data pode vir vazia: ela sai da fatura", () => {
 test("editar também exige a data, e não deixa apagá-la", () => {
   assert.deepEqual(
     erroDaData(editarContaAvulsaSchema.safeParse({ ...base, forma_pagamento: "transferencia", data_prevista_pagamento: "" })),
-    ["Informe a data prevista de pagamento."],
+    ["Informe a data de vencimento."],
   );
   assert.equal(editarContaAvulsaSchema.safeParse(base).success, true);
 });

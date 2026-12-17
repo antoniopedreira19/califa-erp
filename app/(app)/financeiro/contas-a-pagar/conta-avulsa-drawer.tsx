@@ -743,7 +743,7 @@ function Corpo({ props, fechar, onComDocumento, cartoes }: { props: Props; fecha
     if (descricao.trim().length < 3) return setErro("A descrição precisa de pelo menos 3 caracteres.");
     if (!(valor && valor > 0)) return setErro("Informe o valor.");
     if (!forma) return setErro("Escolha a forma de pagamento.");
-    if (!ehCartao && !dataPrevista) return setErro("Escolha a data prevista de pagamento.");
+    if (!ehCartao && !dataPrevista) return setErro("Escolha a data de vencimento.");
     if (ehCartao && !cartaoId) return setErro("Escolha o cartão.");
     if (!empresaId) return setErro("Escolha a empresa.");
     if (!ehNotas && !regionalSel) return setErro("Escolha a regional: uma delas ou Todas (TD).");
@@ -1236,7 +1236,7 @@ function Corpo({ props, fechar, onComDocumento, cartoes }: { props: Props; fecha
             />
           </Campo>
         ) : (
-          <Campo rotulo="Data prevista de pagamento" obrigatorio>
+          <Campo rotulo="Data de vencimento" obrigatorio>
             <DatePicker
               name="av_data_prevista"
               defaultValue={dataPrevista || undefined}

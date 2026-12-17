@@ -146,7 +146,7 @@ function aplicarRefinementFormaPagamento<
     if (!data.data_prevista_pagamento) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Informe a data prevista de pagamento.",
+        message: "Informe a data de vencimento.",
         path: ["data_prevista_pagamento"],
       });
     }

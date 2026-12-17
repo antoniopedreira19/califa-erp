@@ -145,7 +145,7 @@ export function CartoesDoTitulo({ d }: { d: DadosDoTitulo }) {
           <span className="text-muted-foreground">Empresa</span>
           <span>{d.empresaNome ?? "—"}</span>
 
-          <span className="text-muted-foreground">Data prevista de pagamento</span>
+          <span className="text-muted-foreground">Data de vencimento</span>
           <span>{formatDate(c.data_prevista_pagamento)}</span>
 
           <span className="text-muted-foreground">Fornecedor</span>
