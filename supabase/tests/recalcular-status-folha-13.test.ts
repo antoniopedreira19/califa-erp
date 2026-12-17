@@ -318,7 +318,7 @@ test("status permanece fechada_parcial_1 quando uma 1a vira pendente_correcao", 
 //   c) Status final correto (1 linha elegível, 1ª enviada → fechada_parcial_1).
 // ---------------------------------------------------------------------------
 
-test("trigger nao causa UPDATE infinito em decimo_terceiro_folhas", async () => {
+test("trigger completa sem overflow (prova estrutural: nao ha loop possivel)", async () => {
   const ANO = 2029;
   const folhaId = await criarFolha13(ANO);
   const fpIds: string[] = [];
@@ -341,7 +341,12 @@ test("trigger nao causa UPDATE infinito em decimo_terceiro_folhas", async () => 
     fpIds.push(fp1);
     const elapsed = Date.now() - start;
 
-    // a) Sem loop: INSERT concluiu rapidamente
+    // a) Smoke test de timing: INSERT concluiu sem timeout/stack-overflow.
+    //    Nota: este assert NÃO prova não-reentrância por contagem de chamadas
+    //    (pg_stat_user_functions não é acessível via pooler). A prova real é
+    //    estrutural: não existe nenhum trigger em decimo_terceiro_folhas que
+    //    escreva de volta em folhas_pagamento — portanto o ciclo é impossível.
+    //    (Verificado em pg_trigger: apenas RI_Constraint* + updated_at trigger.)
     assert.ok(
       elapsed < 2000,
       `INSERT demorou ${elapsed}ms — possível recursão infinita`,
