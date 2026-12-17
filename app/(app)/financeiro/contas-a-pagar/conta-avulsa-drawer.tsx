@@ -119,6 +119,8 @@ import {
 } from "@/app/(app)/jobs/[jobId]/realizado/anexos-da-pp";
 import { criarContaAvulsa, editarContaAvulsa, signedUrlAnexoAvulsa } from "./actions-avulsas";
 import { avisar } from "@/components/ui/aviso-flutuante";
+import { TransferenciaNoAvulso, MutuoNoAvulso, CartoesDoAvulso, type TipoDoAvulso } from "./transferencia-e-mutuo-no-avulso";
+import type { InicialDoMutuo } from "@/app/(app)/financeiro/mutuos/mutuo-form";
 import {
   contextoDoLancamentoAvulso,
   regimeDoFornecedorDoAvulso,
@@ -156,6 +158,10 @@ type Props =
       naLinha?: LinhaDoBancoDoAvulso;
       /** Decisão 286: o título criado entra na linha, já escolhido. */
       onCriadaNaLinha?: (contaAvulsaId: string) => void;
+      /** Decisão 324: a transferência lançada pela linha de saída entra nela, já escolhida. */
+      onTransferenciaNaLinha?: (transferenciaId: string) => void;
+      /** Decisão 324: o mútuo lançado pela linha já a concilia (o aviso é da Conciliação). */
+      onMutuoNaLinha?: (texto: string) => void;
     }
   | {
       mode: "editar";
@@ -177,7 +183,16 @@ type Props =
     };
 
 /** Decisão 286: a linha do banco que deu origem ao avulso (a conciliação). */
-export type LinhaDoBancoDoAvulso = { data: string; valor: number; historico: string };
+export type LinhaDoBancoDoAvulso = {
+  data: string;
+  valor: number;
+  historico: string;
+  /** Decisão 324: a linha e a conta dela, para a transferência e o mútuo
+   *  lançados pela linha de saída (a conta é a origem). */
+  linhaId?: string;
+  contaId?: string;
+  contaNome?: string;
+};
 
 /** O líquido de um bruto com as alíquotas (o mesmo cálculo do motor). */
 const liquidoCom = (v: number, al: Record<string, number>) => r2(v - Object.values(al).reduce((s, a) => s + r2((v * a) / 100), 0));
@@ -281,6 +296,29 @@ export function ContaAvulsaDrawer(props: Props) {
   const open = isEditar ? props.open : controladoDeFora ? (props.open as boolean) : internalOpen;
   const setOpen = isEditar ? props.onOpenChange : controladoDeFora ? (props.onOpenChange as (b: boolean) => void) : setInternalOpen;
   const [comDocumento, setComDocumento] = React.useState(false);
+  // Decisão 324: o pop-up de criação tem os cartões "Pagamento avulso",
+  // "Transferência entre contas" e "Mútuo entre empresas" (no cartão de
+  // crédito, não: lá só há compra). A ida e a volta entre transferência e
+  // mútuo levam as contas escolhidas.
+  const [tipo, setTipo] = React.useState<TipoDoAvulso>("pagamento");
+  const [inicialMutuo, setInicialMutuo] = React.useState<InicialDoMutuo | undefined>(undefined);
+  const [inicialTransf, setInicialTransf] = React.useState<{ origem: string; destino: string } | null>(null);
+  const [geracao, setGeracao] = React.useState(0);
+  React.useEffect(() => {
+    if (open) {
+      setTipo("pagamento");
+      setInicialMutuo(undefined);
+      setInicialTransf(null);
+    }
+  }, [open]);
+  const escolher = (t: TipoDoAvulso) => {
+    setInicialMutuo(undefined);
+    setInicialTransf(null);
+    setGeracao((g) => g + 1);
+    setTipo(t);
+  };
+  const comCartoes = props.mode === "criar" && !props.cartaoPreSelecionadoId;
+  const cartoes = comCartoes ? <CartoesDoAvulso tipo={tipo} onTipo={escolher} /> : null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -306,14 +344,45 @@ export function ContaAvulsaDrawer(props: Props) {
             comDocumento ? "h-[94%] w-[96%] gap-3 rounded-2xl bg-[#181818]/[0.94] p-5" : "h-[92%] w-[880px] max-w-[96%]",
           )}
         >
-          {open && <Corpo props={props} fechar={() => setOpen(false)} onComDocumento={setComDocumento} />}
+          {open &&
+            (comCartoes && tipo === "transferencia" ? (
+              <TransferenciaNoAvulso
+                key={geracao}
+                cartoes={cartoes}
+                naLinha={props.naLinha ?? null}
+                fechar={() => setOpen(false)}
+                onNaLinha={props.mode === "criar" ? props.onTransferenciaNaLinha : undefined}
+                inicial={inicialTransf}
+                onMutuo={(ini) => {
+                  setInicialMutuo(ini);
+                  setGeracao((g) => g + 1);
+                  setTipo("mutuo");
+                }}
+              />
+            ) : comCartoes && tipo === "mutuo" ? (
+              <MutuoNoAvulso
+                key={geracao}
+                cartoes={cartoes}
+                naLinha={props.naLinha ?? null}
+                fechar={() => setOpen(false)}
+                inicial={inicialMutuo}
+                onMutuoNaLinha={props.mode === "criar" ? props.onMutuoNaLinha : undefined}
+                onTransferencia={(o, d) => {
+                  setInicialTransf({ origem: o, destino: d });
+                  setGeracao((g) => g + 1);
+                  setTipo("transferencia");
+                }}
+              />
+            ) : (
+              <Corpo props={props} fechar={() => setOpen(false)} onComDocumento={setComDocumento} cartoes={cartoes} />
+            ))}
         </DialogPrimitive.Content>
       </DialogPortal>
     </Dialog>
   );
 }
 
-function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => void; onComDocumento: (v: boolean) => void }) {
+function Corpo({ props, fechar, onComDocumento, cartoes }: { props: Props; fechar: () => void; onComDocumento: (v: boolean) => void; cartoes?: React.ReactNode }) {
   const router = useRouter();
   const conta = props.mode === "editar" ? props.conta : null;
   const isEditar = Boolean(conta);
@@ -1319,6 +1388,7 @@ function Corpo({ props, fechar, onComDocumento }: { props: Props; fechar: () => 
             )}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">{subtitulo}</DialogDescription>
+          {cartoes}
           {naLinha ? (
             <div className="mt-2 flex flex-wrap items-center gap-x-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] text-blue-800">
               <span className="font-semibold">Linha do banco de {dataBr(naLinha.data).slice(0, 5)}</span>

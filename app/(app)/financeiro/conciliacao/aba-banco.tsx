@@ -222,7 +222,7 @@ export function AbaBanco({
   const [avulso, setAvulso] = React.useState<{ r: ResultadoDaLinha; lado: "pagar" | "receber"; notas?: boolean } | null>(null);
   const [baixarAposCriar, setBaixarAposCriar] = React.useState<{ r: ResultadoDaLinha; lado: "pagar" | "receber"; id: string } | null>(null);
   // Decisão 286: o avulso criado pela linha entra nela, já escolhido.
-  const [paraALinha, setParaALinha] = React.useState<{ r: ResultadoDaLinha; lado: "pagar" | "receber"; id: string } | null>(null);
+  const [paraALinha, setParaALinha] = React.useState<{ r: ResultadoDaLinha; lado: "pagar" | "receber" | "transferencia"; id: string } | null>(null);
   const [noAcerto, setNoAcerto] = React.useState<{ linhaId: string; candidatoId: string } | null>(null);
   // A PP que ainda não é título, clicada no "Adicionar lançamento" (08/12/2026).
   const [semTitulo, setSemTitulo] = React.useState<AlvoSemTitulo | null>(null);
@@ -283,13 +283,16 @@ export function AbaBanco({
   }, [linhasDaPlanilha, conciliacao, baixarAposCriar]);
 
   // Decisão 286: o título criado pelo "Lançar avulso" chega do servidor e
-  // entra na linha de onde nasceu, como um lançamento escolhido nela.
+  // entra na linha de onde nasceu, como um lançamento escolhido nela. Decisão
+  // 324: a transferência lançada pela linha de saída também.
   React.useEffect(() => {
     if (!paraALinha) return;
     const l = linhasDaPlanilha.find((x) =>
-      paraALinha.lado === "pagar"
-        ? x.lado === "pagar" && x.t.id === paraALinha.id
-        : x.lado === "receber" && x.t.conta_avulsa_id === paraALinha.id,
+      paraALinha.lado === "transferencia"
+        ? x.lado === "transferencia" && x.t.id === paraALinha.id
+        : paraALinha.lado === "pagar"
+          ? x.lado === "pagar" && x.t.id === paraALinha.id
+          : x.lado === "receber" && x.t.conta_avulsa_id === paraALinha.id,
     );
     if (!l) return;
     const r = paraALinha.r;
@@ -1102,7 +1105,30 @@ export function AbaBanco({
             regionais={dadosNovo.regionais}
             cartoes={dadosNovo.cartoes}
             inicial={avulso ? inicialDoAvulso(avulso.r) : undefined}
-            naLinha={avulso ? { data: avulso.r.mov.data, valor: avulso.r.mov.valor, historico: avulso.r.mov.historico } : undefined}
+            naLinha={
+              avulso
+                ? {
+                    data: avulso.r.mov.data,
+                    valor: avulso.r.mov.valor,
+                    historico: avulso.r.mov.historico,
+                    // Decisão 324: a conta da linha é a origem da transferência e do mútuo.
+                    linhaId: avulso.r.mov.id,
+                    contaId,
+                    contaNome: `${banco.conta.nome} · ${banco.conta.banco}`,
+                  }
+                : undefined
+            }
+            onTransferenciaNaLinha={(id) => {
+              const a = avulso;
+              setAvulso(null);
+              if (a) setParaALinha({ r: a.r, lado: "transferencia", id });
+              router.refresh();
+            }}
+            onMutuoNaLinha={(texto) => {
+              setAvulso(null);
+              setAviso({ tom: "ok", texto });
+              router.refresh();
+            }}
             onCriadaNaLinha={(id) => {
               const a = avulso;
               setAvulso(null);

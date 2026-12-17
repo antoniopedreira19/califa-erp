@@ -10204,3 +10204,12 @@ estavam só ignoradas desde então, foram apagadas com o OK do Tiago pela migrat
 `20261217100001_bb_linhas_repetidas_de_outubro.sql` (travas: ignorada, sem conciliação, sem nada
 ligado, original conciliada; `extrato.linha_repetida_apagada` na auditoria). A BB California ficou com
 142 linhas e nenhum FITID repetido; os saldos dos dias e do Rende Fácil ficaram iguais aos de antes.
+
+⚠️ **Transferência e mútuo no lançamento avulso a pagar (2026-12-17), decisão 324.** O pop-up de
+criação do avulso a pagar ganhou os cartões "Pagamento avulso", "Transferência entre contas" e "Mútuo
+entre empresas" (Títulos a Pagar, menu Novo lançamento e linha de saída da Conciliação; no cartão de
+crédito, não). Pela linha de saída, a transferência nasce com a conta, a data e o valor da linha e entra
+nela já escolhida (como o avulso da 286); o mútuo usa o modo "linha" do formulário de mútuo e concilia
+na hora. Entre CNPJs diferentes, a transferência oferece "Lançar como mútuo", e o mútuo no mesmo CNPJ
+oferece "Lançar como transferência". Sem migration: as funções do banco são as do Recebimento avulso e
+dos Mútuos. Código em `contas-a-pagar/transferencia-e-mutuo-no-avulso.tsx`.

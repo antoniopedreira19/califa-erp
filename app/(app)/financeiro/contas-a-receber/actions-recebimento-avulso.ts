@@ -429,6 +429,38 @@ export async function excluirTituloReceberAvulso(input: unknown): Promise<Result
 }
 
 // ---------------------------------------------------------------------
+// As contas da transferência pelo avulso a pagar
+// ---------------------------------------------------------------------
+
+export type ContaDaTransferencia = {
+  id: string;
+  nome: string;
+  banco: string;
+  empresa_contabil_id: string;
+};
+
+/** Decisão 324: as contas da transferência lançada pelo avulso a pagar — as
+ *  ativas, sem os cartões de crédito (o banco recusa transferência com eles). */
+export async function contasDaTransferencia(): Promise<Result<{ contas: ContaDaTransferencia[] }>> {
+  const gate = await gateFinanceiro("transferencia.contas_consultadas");
+  if (!gate.ok) return gate;
+  const { data, error } = await gate.supabase
+    .from("contas_bancarias")
+    .select("id, nome, banco, empresa_contabil_id")
+    .eq("tenant_id", gate.session.activeTenant.id)
+    .eq("ativo", true)
+    .is("cartao_credito_id", null)
+    .neq("tipo", "cartao_credito")
+    .order("nome")
+    .returns<ContaDaTransferencia[]>();
+  if (error) {
+    console.error("[transferencia.contas]", error.message);
+    return { ok: false, message: "Não foi possível carregar as contas. Feche e abra de novo." };
+  }
+  return { ok: true, contas: data ?? [] };
+}
+
+// ---------------------------------------------------------------------
 // Saldo da conta de aplicação (a prévia do rendimento)
 // ---------------------------------------------------------------------
 
