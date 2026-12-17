@@ -129,6 +129,7 @@ import {
   renomearProjetoFinanceiro,
 } from "../actions";
 import { ReprovarDialog } from "../reprovar-dialog";
+import { DevolverErrataDialog } from "../devolver-errata-dialog";
 import { useRevisaoPelaPlanilha } from "@/app/(app)/financeiro/jobs/[jobId]/revisao-pela-planilha";
 import { LinhasZeradasDialog, type LinhaZerada } from "./linhas-zeradas-dialog";
 import {
@@ -835,6 +836,12 @@ export function AberturaForm({
   const [rodadaDoDia, setRodadaDoDia] = React.useState(0);
   const [confirmarAberto, setConfirmarAberto] = React.useState(false);
   const [reprovarAberto, setReprovarAberto] = React.useState(false);
+  // Devolver a errata (decisão 333): só na revisão de errata. Na aprovação
+  // de save a saída é a recusa, e com a planilha em edição pelo financeiro
+  // a correção já está sendo feita aqui.
+  const [devolverAberto, setDevolverAberto] = React.useState(false);
+  const podeDevolver =
+    ehRevisao && !pelaPlanilha && !aprovacaoSave && revisao?.podeDevolver === true;
   const [erro, setErro] = React.useState<string | null>(null);
   const [pending, startTransition] = React.useTransition();
 
@@ -4520,6 +4527,17 @@ export function AberturaForm({
                 >
                   Voltar
                 </Link>
+                {podeDevolver && (
+                  <button
+                    type="button"
+                    onClick={() => setDevolverAberto(true)}
+                    disabled={pending}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-4 py-2.5 text-[13.5px] font-semibold text-california-red transition-colors hover:border-california-red hover:bg-california-red/5 disabled:opacity-50"
+                  >
+                    <CornerUpLeft className="h-4 w-4" />
+                    {(revisao?.erratas.length ?? 0) > 1 ? "Devolver erratas" : "Devolver errata"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => (zeradas.length > 0 ? setZeradasAberto(true) : registrarRevisao())}
@@ -4598,7 +4616,11 @@ export function AberturaForm({
               {aprovacaoSave
                 ? `${aprovacaoSave.tipo === "gera" ? "O save" : "O consumo"} fica aprovado, as previsões de recebimento e de custo passam a valer como estão aqui e a revisão da abertura fecha. A data e o usuário da abertura não mudam.`
                 : ehRevisao
-                ? "As previsões de recebimento e de custo passam a valer como estão aqui, a revisão da errata fecha, e o envio de PPs e o faturamento voltam. A data e o usuário da abertura não mudam."
+                ? `As previsões de recebimento e de custo passam a valer como estão aqui, a revisão da errata fecha, e o envio de PPs e o faturamento voltam. A data e o usuário da abertura não mudam.${
+                    revisao?.devolucaoPendente
+                      ? " A errata está devolvida: registrar encerra a devolução, sem esperar a correção."
+                      : ""
+                  }`
                 : (
                   <>
                     O job passa a existir no financeiro, aceita lançamentos e
@@ -4780,6 +4802,18 @@ export function AberturaForm({
         }}
       />
 
+      {podeDevolver && revisao && (
+        <DevolverErrataDialog
+          open={devolverAberto}
+          onOpenChange={setDevolverAberto}
+          jobId={job.id}
+          jobCodigo={job.codigo}
+          revisao={revisao}
+          gpNome={job.responsavel_nome}
+          produtorNome={job.produtor_nome}
+          redirecionarPara="/financeiro/abertura-de-job?aba=aguardando"
+        />
+      )}
       <ReprovarDialog
         open={reprovarAberto}
         onOpenChange={setReprovarAberto}

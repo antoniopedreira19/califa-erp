@@ -46,6 +46,7 @@ import {
   type FotoDaAbertura,
   type LinhaPrevisaoFoto,
 } from "@/lib/types";
+import { BlocoDaDevolucao } from "../devolucao-da-errata";
 import type { RevisaoDeErrata } from "../dados";
 import { formatDataBr, formatDataHoraBr } from "../formatos";
 import type { AprovacaoDeSave } from "../aprovacao-save";
@@ -471,6 +472,8 @@ export function ResumoDaAberturaAnterior({
           ))}
         </ol>
       )}
+
+      {revisao && !aprovacaoSave && <BlocoDaDevolucao revisao={revisao} className="mt-2.5" />}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-white px-3.5 py-2.5">
         <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

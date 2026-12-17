@@ -2742,6 +2742,19 @@ export interface JobErrataItem {
 }
 
 /** Errata com os itens e o autor, como o card do histórico precisa. */
+/** A devolução de uma errata pelo financeiro (decisão 333), já numerada. */
+export interface DevolucaoDaErrata {
+  id: string;
+  /** A última errata da revisão quando foi devolvida. */
+  errataId: string;
+  motivo: string;
+  porNome: string;
+  /** ISO. */
+  em: string;
+  /** 1ª, 2ª, 3ª… da mesma revisão da abertura. */
+  vez: number;
+}
+
 export interface JobErrataComItens extends JobErrata {
   autor_nome: string | null;
   /** Nome de quem preparou (decisão 159). `null` quando `preparada_por` é. */

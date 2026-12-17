@@ -11,6 +11,7 @@ import {
   type TaxasDoFechamento,
 } from "@/lib/calculos/excecao-fechamento";
 import type {
+  DevolucaoDaErrata,
   CategoriaModeloPlanilha,
   MudancaDeEstrutura,
   OrigemDeSave,
@@ -24,6 +25,13 @@ import {
 } from "@/lib/data/contatos-cobranca";
 import { detalheDoSaveAvulso, grupoDoPedido, idDaOrigem, rotulosDasOrigens } from "@/lib/data/saves";
 import { SELECT_PARAMETROS_DO_JOB, comParametrosDoJob } from "@/lib/data/parametros-do-job";
+import { SELECT_DEVOLUCAO } from "@/lib/data/devolucoes-da-errata";
+import {
+  devolucaoPendente,
+  numerarDevolucoes,
+  ultimaErrataDevolvivel,
+  type DevolucaoGravada,
+} from "@/lib/calculos/devolucao-da-errata";
 
 /**
  * Um job na fila de abertura, com tudo que a conferência do financeiro
@@ -370,6 +378,14 @@ export interface RevisaoDeErrata {
   /** Decisão 233: os parâmetros do job que as erratas mudaram, do "de" da
    *  primeira que mexeu em cada um ao "para" da última. */
   parametros: Array<{ rotulo: string; de: string; para: string }>;
+  /** Decisão 333: as devoluções desta revisão, da 1ª à última. */
+  devolucoes: DevolucaoDaErrata[];
+  /** A que ainda espera a correção da produção. `null` sem devolução ou
+   *  com a errata já reenviada. */
+  devolucaoPendente: DevolucaoDaErrata | null;
+  /** Há errata para devolver: fora a de save, que tem a recusa própria, e
+   *  fora a que já foi devolvida. */
+  podeDevolver: boolean;
 }
 
 export interface TotaisPlanilhaJob {
@@ -739,7 +755,7 @@ export async function listarFilaDeAbertura(
       // erratas falhe — cair em "Aberturas novas" mandaria abrir de novo
       // um job que já está aberto.
       j.abertura_em_revisao === true
-        ? (revisoes.get(j.id) ?? resumirRevisao([], false))
+        ? (revisoes.get(j.id) ?? resumirRevisao([], false, []))
         : null,
       saves.get(j.id) ?? [],
       primeiros.get(j.created_by) ?? null,
@@ -758,13 +774,16 @@ export async function revisaoPendenteDoJob(
     [{ id: jobId, data_abertura_financeiro: dataAberturaFinanceiro }],
     tenantId,
   );
-  return mapa.get(jobId) ?? resumirRevisao([], false);
+  return mapa.get(jobId) ?? resumirRevisao([], false, []);
 }
 
 function resumirRevisao(
   erratas: ErrataDaRevisao[],
   soDeSave: boolean,
+  /** As devoluções desta revisão (decisão 333). */
+  devolucoes: DevolucaoDaErrata[],
 ): RevisaoDeErrata {
+  const pendente = devolucaoPendente(erratas, devolucoes);
   const primeira = erratas[0];
   const ultima = erratas[erratas.length - 1];
   const soma = (
@@ -784,6 +803,9 @@ function resumirRevisao(
     organizacao: erratas.flatMap((e) => e.organizacao),
     soOrganizacao: erratas.length > 0 && erratas.every((e) => e.soOrganizacao),
     parametros: parametrosDasErratas(erratas),
+    devolucoes,
+    devolucaoPendente: pendente,
+    podeDevolver: pendente === null && ultimaErrataDevolvivel(erratas) !== null,
   };
 }
 
@@ -823,7 +845,7 @@ async function revisoesPendentes(
   const supabase = createClient();
   const ids = jobs.map((j) => j.id);
 
-  const [fotosRes, erratasRes, pedidosRes] = await Promise.all([
+  const [fotosRes, erratasRes, pedidosRes, devolucoesRes] = await Promise.all([
     supabase
       .from("jobs_aberturas")
       .select("job_id, registrado_em")
@@ -848,7 +870,19 @@ async function revisoesPendentes(
       .eq("tenant_id", tenantId)
       .in("job_id", ids)
       .not("errata_id", "is", null),
+    // As devoluções (decisão 333). Sem elas a errata só deixa de aparecer
+    // como devolvida.
+    supabase
+      .from("jobs_erratas_devolucoes")
+      .select(SELECT_DEVOLUCAO)
+      .eq("tenant_id", tenantId)
+      .in("job_id", ids)
+      .returns<Array<DevolucaoGravada & { job_id: string }>>(),
   ]);
+
+  if (devolucoesRes.error) {
+    console.error("[abertura-job.revisoes.devolucoes]", devolucoesRes.error.message);
+  }
 
   if (pedidosRes.error) {
     // Sem os pedidos, toda errata conta como errata de valores: o job fica
@@ -960,7 +994,16 @@ async function revisoesPendentes(
       erratas.some((e) =>
         (pedidosPorErrata.get(e.errataId) ?? []).includes("aguardando"),
       );
-    mapa.set(j.id, resumirRevisao(erratas, soDeSave));
+    const desde = limite.get(j.id);
+    const devolucoes = numerarDevolucoes(
+      (devolucoesRes.data ?? []).filter(
+        (d) =>
+          d.job_id === j.id &&
+          (desde === undefined || new Date(d.devolvida_em).getTime() > desde),
+      ),
+      [],
+    );
+    mapa.set(j.id, resumirRevisao(erratas, soDeSave, devolucoes));
   }
   return mapa;
 }

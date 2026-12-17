@@ -7,6 +7,8 @@ import type { JobNaFila, SaveDaConferencia, SaveNaFila } from "./dados";
 import { formatPeriodo } from "./formatos";
 import { ConferenciaDialog } from "./conferencia-dialog";
 import { ReprovarDialog } from "./reprovar-dialog";
+import { DevolverErrataDialog } from "./devolver-errata-dialog";
+import { dicaDaDevolucao } from "./devolucao-da-errata";
 import { ResumoErrataDialog } from "./resumo-errata-dialog";
 import { AprovarSaveDialog } from "./aprovar-save-dialog";
 import { RecusarSaveDialog } from "./recusar-save-dialog";
@@ -156,6 +158,9 @@ export function FilaAbertura({
   const [conferindoId, setConferindoId] = React.useState<string | null>(null);
   const [reprovandoId, setReprovandoId] = React.useState<string | null>(null);
   const [revisandoId, setRevisandoId] = React.useState<string | null>(null);
+  // Decisão 333: a devolução troca de lugar com o resumo da errata, como a
+  // reprovação com a conferência; "Cancelar" traz o resumo de volta.
+  const [devolvendoId, setDevolvendoId] = React.useState<string | null>(null);
   // O pop-up "Aprovar save" e a recusa, que abre por cima dele (decisão
   // 099). Um só aberto por vez: a recusa troca de lugar com a aprovação, e
   // "Voltar" traz a aprovação de volta.
@@ -267,6 +272,8 @@ export function FilaAbertura({
   const conferindo = linhas.find((l) => l.id === conferindoId) ?? null;
   const reprovando = linhas.find((l) => l.id === reprovandoId) ?? null;
   const revisando = linhas.find((l) => l.id === revisandoId) ?? null;
+  const devolvendo = linhas.find((l) => l.id === devolvendoId) ?? null;
+  const devolvidas = erratas.filter((l) => l.revisao?.devolucaoPendente).length;
   const aprovandoSave = saves.find((s) => s.id === aprovandoSaveId) ?? null;
   const recusandoSave = saves.find((s) => s.id === recusandoSaveId) ?? null;
 
@@ -287,6 +294,7 @@ export function FilaAbertura({
     const abrir = () =>
       ehErrata ? setRevisandoId(l.id) : setConferindoId(l.id);
     const marca = textoDaMarcaDeSave(l.saves, l.planilha_itens);
+    const devolvida = l.revisao?.devolucaoPendente ?? null;
 
     return (
       <tr
@@ -310,7 +318,9 @@ export function FilaAbertura({
             periodo={formatPeriodo(l.data_inicio_prevista, l.data_fim_prevista)}
             detalhe={marca ? { texto: marca } : null}
             selo={
-              // Decisão 162: a errata só reorganizou a planilha.
+              devolvida ? (
+                <SeloDaFila tipo="devolvida" dica={dicaDaDevolucao(devolvida)} />
+              ) : // Decisão 162: a errata só reorganizou a planilha.
               l.revisao?.soOrganizacao ? (
                 <SeloDaFila tipo="reorganizada" dica="Nenhum valor alterado · itens reorganizados" />
               ) : l.excecao_fechamento ? (
@@ -332,14 +342,19 @@ export function FilaAbertura({
           <CelulaEnviado
             nome={l.enviado_por_label}
             quando={l.enviado_em_label}
-            reenvio={l.reenviado && l.revisao === null}
+            // Na errata, a que chegou depois de uma devolução (decisão 333).
+            reenvio={l.revisao ? l.revisao.devolucoes.length > 0 && !devolvida : l.reenviado}
           />
         </td>
         <td className={`${CLASSE_DA_CELULA} whitespace-nowrap font-semibold tabular-nums`}>
           {formatCurrency(l.valor_total)}
         </td>
         <td className={CLASSE_DA_CELULA}>
-          <BotaoDaFila acao={ehErrata ? "errata" : "nova"} onClick={abrir} />
+          <BotaoDaFila
+            acao={ehErrata ? "errata" : "nova"}
+            onClick={abrir}
+            aguardando={devolvida !== null}
+          />
         </td>
       </tr>
     );
@@ -440,6 +455,9 @@ export function FilaAbertura({
                 : null,
               erratas.length > 0
                 ? `${erratas.length} ${erratas.length === 1 ? "revisão de errata" : "revisões de errata"}`
+                : null,
+              devolvidas > 0
+                ? `${devolvidas} ${devolvidas === 1 ? "devolvida" : "devolvidas"}`
                 : null,
               cancelamentos.length > 0
                 ? `${cancelamentos.length} ${cancelamentos.length === 1 ? "cancelamento a decidir" : "cancelamentos a decidir"}`
@@ -564,8 +582,22 @@ export function FilaAbertura({
         onOpenChange={(aberto) => !aberto && setRevisandoCancelamentoJob(null)}
       />
 
+      {devolvendo?.revisao && (
+        <DevolverErrataDialog
+          open
+          onOpenChange={(aberto) => !aberto && setDevolvendoId(null)}
+          jobId={devolvendo.id}
+          jobCodigo={devolvendo.codigo}
+          revisao={devolvendo.revisao}
+          gpNome={devolvendo.responsavel_nome}
+          produtorNome={devolvendo.produtor_nome}
+          onDevolvida={() => setRevisandoId(null)}
+        />
+      )}
+
       <ResumoErrataDialog
-        job={revisando}
+        onDevolver={() => setDevolvendoId(revisandoId)}
+        job={devolvendoId === null ? revisando : null}
         saves={revisando ? saves.filter((s) => s.jobId === revisando.id) : []}
         onOpenChange={(aberto) => !aberto && setRevisandoId(null)}
       />

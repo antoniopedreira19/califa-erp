@@ -238,6 +238,8 @@ export type AuditAction =
   // Decisão 159: a errata pronta para envio (o produtor prepara, o GP envia).
   | "job.errata_pronta_salva"
   | "job.errata_pronta_descartada"
+  // Decisão 333: gravada pela função `devolver_errata_do_job`.
+  | "job.errata_devolvida"
   // Decisão 226: a linha vermelha entra fora da errata.
   | "job.linha_vermelha_criada"
   // Decisão 266: o job de pagamentos, criado pelo financeiro já aberto, e o

@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { History, ArrowRight, ChevronRight, TrendingUp, TrendingDown } from "lucide-react";
+import { CornerUpLeft, History, ArrowRight, ChevronRight, TrendingUp, TrendingDown } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
   tipoCustoLabel,
+  type DevolucaoDaErrata,
   type ErrataPronta,
   type JobErrataComItens,
   type JobErrataItem,
@@ -16,6 +17,9 @@ interface Props {
   /** `preparada_por_nome`: a errata veio de uma errata pronta para envio
    *  (decisão 159) — quem preparou; o autor é quem enviou. */
   erratas: JobErrataComItens[];
+  /** As devoluções do financeiro (decisão 333), entre as erratas, na ordem
+   *  em que aconteceram. */
+  devolucoes: DevolucaoDaErrata[];
   /** A errata pronta para envio do job, se houver: entra no topo da lista,
    *  sem os números ainda — ela não mexeu no job. */
   pronta: ErrataPronta | null;
@@ -58,8 +62,27 @@ function tagDaMudanca(i: JobErrataItem): { rotulo: string; classe: string } {
   };
 }
 
+/** Uma devolução do financeiro: o motivo, quem e a vez (decisão 333). */
+function LinhaDaDevolucao({ d }: { d: DevolucaoDaErrata }) {
+  return (
+    <div className="grid w-full grid-cols-[96px_1fr_auto_20px] items-center gap-4 border-b border-border/60 bg-amber-50/50 px-6 py-3.5 last:border-0">
+      <span className="font-mono text-[11.5px] text-muted-foreground">{formatDiaBr(d.em)}</span>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="whitespace-pre-wrap break-words text-[13px] leading-snug">“{d.motivo}”</span>
+        <span className="text-[11.5px] text-muted-foreground">Financeiro · {d.porNome}</span>
+      </div>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-amber-800">
+        <CornerUpLeft className="h-3 w-3" />
+        {d.vez > 1 ? `${d.vez}ª devolução` : "Devolvida"}
+      </span>
+      <span />
+    </div>
+  );
+}
+
 export function ErratasCard({
   erratas,
+  devolucoes,
   valorJobAbertura,
   faturamentoPrevistoAbertura,
   valorJobAtual,
@@ -81,6 +104,11 @@ export function ErratasCard({
       ? null
       : faturamentoPrevistoAtual - faturamentoPrevistoAbertura;
   const vazio = erratas.length === 0;
+  // Erratas e devoluções numa lista só, da mais recente à mais antiga.
+  const historico = [
+    ...erratas.map((e) => ({ em: e.created_at, errata: e, devolucao: null })),
+    ...devolucoes.map((d) => ({ em: d.em, errata: null, devolucao: d })),
+  ].sort((a, b) => new Date(b.em).getTime() - new Date(a.em).getTime());
 
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft md:col-span-2">
@@ -185,7 +213,9 @@ export function ErratasCard({
         </p>
       )}
 
-      {erratas.map((e) => {
+      {historico.map(({ errata: e, devolucao }) => {
+        if (devolucao) return <LinhaDaDevolucao key={devolucao.id} d={devolucao} />;
+        if (!e) return null;
         const aberta = !!abertas[e.id];
         // A organização da planilha que a errata mudou (decisão 162).
         const estrutura = e.estrutura ?? [];

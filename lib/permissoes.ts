@@ -251,6 +251,9 @@ export const permissoes = {
   /** Aprovar ou recusar o pedido de cancelamento, na fila da Abertura de Job
    *  (decisão 169). O banco confere de novo (`aprovar_cancelamento_do_job`). */
   "jobs.decidir_cancelamento":    ["administrador", "financeiro"],
+  /** Devolver a errata à produção, com motivo, na revisão da abertura
+   *  (decisão 333). O banco confere de novo (`devolver_errata_do_job`). */
+  "jobs.devolver_errata":         ["administrador", "financeiro"],
   /** Abrir job no financeiro — via /financeiro/abertura-de-job. */
   "jobs.abrir_financeiro":        ["administrador", "financeiro"],
   /** "Editar orçado" da Planilha Interna do job no financeiro (decisão

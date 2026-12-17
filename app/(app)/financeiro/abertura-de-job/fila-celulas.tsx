@@ -17,7 +17,7 @@
  */
 
 import * as React from "react";
-import { Ban, ClipboardCheck, FilePenLine, ListRestart, PiggyBank, ShieldAlert } from "lucide-react";
+import { Ban, ClipboardCheck, CornerUpLeft, FilePenLine, ListRestart, PiggyBank, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -174,8 +174,17 @@ export const ROTULO_DO_FILTRO: Record<Exclude<AcaoDaFila, "cancelamento">, strin
 };
 
 /** O botão da linha: 92 × 32 px em todas as faixas, centralizado sob o
- *  título "Abertura", com a ação inteira na dica. */
-export function BotaoDaFila({ acao, onClick }: { acao: AcaoDaFila; onClick: () => void }) {
+ *  título "Abertura", com a ação inteira na dica. `aguardando`: a errata
+ *  devolvida (decisão 333) espera a produção, e o botão fica branco. */
+export function BotaoDaFila({
+  acao,
+  onClick,
+  aguardando = false,
+}: {
+  acao: AcaoDaFila;
+  onClick: () => void;
+  aguardando?: boolean;
+}) {
   const b = BOTAO[acao];
   const Icone = b.icone;
   return (
@@ -188,13 +197,18 @@ export function BotaoDaFila({ acao, onClick }: { acao: AcaoDaFila; onClick: () =
               e.stopPropagation();
               onClick();
             }}
-            className="inline-flex h-8 w-[92px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-california-red px-2.5 text-xs font-semibold text-white transition-colors hover:bg-california-red-hover"
+            className={cn(
+              "inline-flex h-8 w-[92px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold transition-colors",
+              aguardando
+                ? "border border-border bg-white text-foreground hover:bg-muted"
+                : "bg-california-red text-white hover:bg-california-red-hover",
+            )}
           >
             <Icone className="h-3.5 w-3.5 shrink-0" />
             {b.rotulo}
           </button>
         </TooltipTrigger>
-        <TooltipContent side="left">{b.dica}</TooltipContent>
+        <TooltipContent side="left">{aguardando ? "Ver a errata devolvida" : b.dica}</TooltipContent>
       </Tooltip>
     </div>
   );
@@ -213,6 +227,12 @@ const SELO = {
   excecao: {
     rotulo: "Exceção no fechamento",
     icone: ShieldAlert,
+    classes: "border-amber-300 bg-amber-50 text-amber-800",
+  },
+  // Decisão 333: o financeiro devolveu a errata e espera a correção.
+  devolvida: {
+    rotulo: "Devolvida, aguardando Produção",
+    icone: CornerUpLeft,
     classes: "border-amber-300 bg-amber-50 text-amber-800",
   },
   reorganizada: {
@@ -243,7 +263,9 @@ export function SeloDaFila({ tipo, dica }: { tipo: keyof typeof SELO; dica: stri
           {s.rotulo}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top">{dica}</TooltipContent>
+      <TooltipContent side="top" className="max-w-[360px] whitespace-pre-wrap break-words">
+        {dica}
+      </TooltipContent>
     </Tooltip>
   );
 }

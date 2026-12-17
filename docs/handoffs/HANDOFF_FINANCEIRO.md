@@ -10303,3 +10303,9 @@ miniatura com a cor do banco e a bandeira (`components/financeiro/marca-do-carta
 Ativos de Encerrados. A lista do histórico é uma só para a aba (`useHistoricoDosCartoes`). A soma
 por fatura entra no `Promise.all` da página (uma linha por fatura, ~230). Nada disso entra na DRE,
 no fluxo de caixa ou na conciliação.
+
+⚠️ **"Devolver errata" na revisão da abertura (2026-12-17), decisão 333.** No resumo da errata, na fila, e no
+rodapé da revisão: devolve a revisão inteira com motivo, sem limite de vezes. O job continua na fila com o selo
+"Devolvida, aguardando Produção", e a errata que chega depois aparece como "Reenvio". Registrar a revisão com a
+errata devolvida encerra a devolução. Pedido de save fica fora: tem a recusa própria (099). Regra em
+`lib/calculos/devolucao-da-errata.ts`; a escrita é só pela função `devolver_errata_do_job`.

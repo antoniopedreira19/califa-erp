@@ -1,0 +1,58 @@
+/**
+ * O aviso da errata devolvida pelo financeiro (decisão 333), no mesmo
+ * lugar e com o desenho da abertura devolvida. Fica até a correção, que é
+ * uma errata nova, ser enviada.
+ */
+import Link from "next/link";
+import { PencilLine } from "lucide-react";
+import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
+import type { DevolucaoDaErrata } from "@/lib/types";
+
+export function ErrataDevolvidaFaixa({
+  jobId,
+  devolucao: d,
+  papel,
+  temPronta,
+}: {
+  jobId: string;
+  devolucao: DevolucaoDaErrata;
+  /** Quem envia a errata, quem a prepara, ou `null` para quem só vê. */
+  papel: "registra" | "prepara" | null;
+  /** Já há uma errata pronta para envio: a correção espera um GP. */
+  temPronta: boolean;
+}) {
+  return (
+    <div className="rounded-2xl border border-california-red/30 bg-california-red/5 p-6 shadow-soft">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-california-red">
+        Errata devolvida pelo financeiro{d.vez > 1 ? ` · ${d.vez}ª devolução` : ""}
+      </p>
+      <p className="mb-2 text-[13px] text-muted-foreground">
+        Devolvida por {d.porNome} em {formatDataAsHoraBr(d.em)}
+      </p>
+      <p className="whitespace-pre-wrap break-words text-sm text-foreground">{d.motivo}</p>
+      {papel !== null && (
+        <>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {temPronta
+              ? papel === "registra"
+                ? "Há uma errata pronta na Planilha Interna. Revise e envie ao financeiro."
+                : "Há uma errata pronta para envio na Planilha Interna, esperando um GP."
+              : papel === "registra"
+                ? "Corrija pela Planilha Interna. A correção é uma nova errata e volta para o financeiro."
+                : "Corrija pela Planilha Interna e deixe a errata pronta para um GP enviar."}
+          </p>
+          <div className="mt-4">
+            <Link
+              href={`/jobs/${jobId}?aba=planilha`}
+              prefetch={false}
+              className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-california-red-hover"
+            >
+              <PencilLine className="h-4 w-4" />
+              Ir para a planilha
+            </Link>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
