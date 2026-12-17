@@ -266,6 +266,43 @@ function Painel({ id, pessoas, porId, trocar, fechar, localizar }: {
   );
 }
 
+/**
+ * Arrastar com o botão direito anda pela tela: para os lados na caixa da
+ * árvore, para cima e para baixo na página. O esquerdo continua abrindo
+ * pessoa e equipe. O menu do navegador fica desligado só nesta área, senão
+ * ele abriria ao soltar o botão.
+ */
+function useArrastarComDireito(caixa: React.RefObject<HTMLDivElement>) {
+  const ponto = React.useRef<{ x: number; y: number } | null>(null);
+  const [arrastando, setArrastando] = React.useState(false);
+  const soltar = () => {
+    ponto.current = null;
+    setArrastando(false);
+  };
+  return {
+    arrastando,
+    eventos: {
+      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+      onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+        if (e.pointerType !== "mouse" || e.button !== 2) return;
+        // A captura mantém o arraste quando o mouse sai da área.
+        e.currentTarget.setPointerCapture(e.pointerId);
+        ponto.current = { x: e.clientX, y: e.clientY };
+        setArrastando(true);
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+        const de = ponto.current;
+        if (!de) return;
+        if (caixa.current) caixa.current.scrollLeft -= e.clientX - de.x;
+        window.scrollBy({ top: de.y - e.clientY, behavior: "instant" });
+        ponto.current = { x: e.clientX, y: e.clientY };
+      },
+      onPointerUp: soltar,
+      onLostPointerCapture: soltar,
+    },
+  };
+}
+
 export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
   const { raizes, soltos } = React.useMemo(() => montarArvore(pessoas), [pessoas]);
   const porId = React.useMemo(() => new Map(pessoas.map((p) => [p.id, p])), [pessoas]);
@@ -280,6 +317,7 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
   const caixa = React.useRef<HTMLDivElement>(null);
   /** A última equipe aberta ou fechada, para a rolagem acompanhar. */
   const ultimo = React.useRef<string | null>(null);
+  const { arrastando, eventos } = useArrastarComDireito(caixa);
   const [larguraUtil, setLarguraUtil] = React.useState(0);
   const [escalaFixa, setEscalaFixa] = React.useState<number | null>(null);
 
@@ -443,7 +481,7 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
         {visiveis.length === 0 && soltosVisiveis.length === 0 ? (
           <EmptyState icon={Users} title="Ninguém com esses filtros" description="Troque a área ou a empresa para ver o organograma." />
         ) : (
-          <>
+          <div className={cn("space-y-6", arrastando && "cursor-grabbing [&_*]:cursor-grabbing")} {...eventos}>
             {visiveis.length > 0 && (
               <div ref={caixa} className="relative overflow-x-auto rounded-2xl border border-border bg-card p-6 shadow-soft">
                 <Arvore desenho={desenho} escala={escala} />
@@ -459,7 +497,7 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
                 </div>
               </section>
             )}
-          </>
+          </div>
         )}
       </div>
       <Painel

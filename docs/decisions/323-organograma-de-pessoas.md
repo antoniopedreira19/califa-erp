@@ -51,3 +51,7 @@ aparecia pessoa a pessoa e na aprovação de férias. Não havia onde ver a hier
 ⚠️ **Vertical e dentro de Colaboradores (2026-12-16).** A primeira versão foi ao ar horizontal e com
 cartão próprio na central de People. No mesmo dia o Gustavo pediu a árvore de cima para baixo e a
 entrada por um botão em Colaboradores; o cartão saiu.
+
+⚠️ **Arrastar com o botão direito (2026-12-17).** Pedido do Gustavo: segurar o botão direito e arrastar
+anda pela tela, para os lados na árvore e para cima e para baixo na página. O esquerdo segue abrindo
+pessoa e equipe. O menu do navegador fica desligado só na área dos cartões.
