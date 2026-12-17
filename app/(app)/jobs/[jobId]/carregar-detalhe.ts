@@ -30,6 +30,7 @@ import {
 } from "@/lib/calculos/versao-totais";
 import { itemPrecisaDeConclusao } from "@/lib/calculos/pps-item";
 import { saldosDeSaveDoCliente, saveDoJob } from "@/lib/data/saves";
+import { devolucoesDoJob } from "@/lib/data/devolucoes-da-errata";
 import { blocosDoItem, somarBlocosDosItens } from "@/lib/calculos/bv-planilha";
 import {
   jobAceitaRealizado,
@@ -1972,7 +1973,7 @@ export async function carregarDetalheDoJob(
   // SAVE — o crédito entre jobs. As duas leituras vão juntas: uma em
   // série apareceria no TTFB da tela mais pesada do job.
   const clienteIdDoJob: string = raw.cliente_id ?? "";
-  const [savePorItem, saldosDeSave] = await Promise.all([
+  const [savePorItem, saldosDeSave, devolucoesDaErrata] = await Promise.all([
     saveDoJob(supabase, session.activeTenant.id, jobId, itens),
     clienteIdDoJob
       ? saldosDeSaveDoCliente(
@@ -1983,6 +1984,8 @@ export async function carregarDetalheDoJob(
           jobId,
         )
       : Promise.resolve([]),
+    // Decisão 333: as devoluções de errata, e a que espera a correção.
+    devolucoesDoJob(supabase, session.activeTenant.id, jobId),
   ]);
 
   // Decisão 295: a faixa de rejeição do envio para faturamento. Busca o
@@ -2365,6 +2368,9 @@ export async function carregarDetalheDoJob(
         ? ("prepara" as const)
         : null,
     errataPronta,
+    // Decisão 333: as devoluções de errata, e a que espera a correção.
+    devolucoesDaErrata: devolucoesDaErrata.todas,
+    devolucaoPendente: devolucoesDaErrata.pendente,
     // Decisão 295: a rejeição do envio para faturamento ainda não dispensada
     // pelo usuário atual. `null` quando não há rejeição ou já foi dispensada.
     envioRejeicao,

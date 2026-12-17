@@ -7078,3 +7078,9 @@ o que espera por ela em cada um, e os cards de pendência com a lista ao lado. R
 `lib/home/producao.ts` (com testes), leitura em `app/(app)/home/_producao/carregar.ts`. "Job da pessoa"
 é mais estreito que o "Meus" da lista de Jobs: responsável, emitiu ou enviou PP, escreveu no chat ou
 tem a chave de enviar PP. Situação nova de verba ou de PP entra também ali.
+
+⚠️ **Errata devolvida pelo financeiro (2026-12-17), decisão 333.** O financeiro devolve a errata com um
+motivo, quantas vezes precisar. A página do job mostra a faixa no topo (motivo, quem e quando) até a correção,
+que é uma errata nova pelo caminho de sempre. Os números da errata devolvida continuam valendo, o envio de PP
+segue liberado e o faturamento, travado até a revisão. O card de Erratas lista cada devolução entre as
+erratas. Leitura em `lib/data/devolucoes-da-errata.ts`.

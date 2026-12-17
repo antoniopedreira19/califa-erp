@@ -54,6 +54,7 @@ import { jobAceitaEnvioDePP } from "@/lib/types";
 import { JobPPsSection } from "./pps/job-pps-section";
 import { JobTabs } from "./job-tabs";
 import { ErratasCard } from "./erratas-card";
+import { ErrataDevolvidaFaixa } from "./errata-devolvida-faixa";
 import { AlteracoesFinanceiroCard } from "./alteracoes-financeiro-card";
 import { JobChatSection } from "./comunicacao/job-chat-section";
 import { carregarDetalheDoJob } from "./carregar-detalhe";
@@ -208,6 +209,8 @@ export default async function JobDetailPage({
     ppsQuePossoPrestarContas,
     papelNaErrata,
     errataPronta,
+    devolucoesDaErrata,
+    devolucaoPendente,
     pagamentosAtrasados,
     envioRejeicao,
   } = detalhe;
@@ -469,6 +472,17 @@ export default async function JobDetailPage({
         />
       )}
 
+      {/* Decisão 333: a errata que o financeiro devolveu, no mesmo lugar da
+          abertura devolvida. Sai quando a correção é enviada. */}
+      {devolucaoPendente && (
+        <ErrataDevolvidaFaixa
+          jobId={job.id}
+          devolucao={devolucaoPendente}
+          papel={papelNaErrata}
+          temPronta={errataPronta !== null}
+        />
+      )}
+
       {/* Decisão 295: faixa de envio para faturamento rejeitado pelo
           financeiro. Visível até o GP dispensar com "Entendi". */}
       {envioRejeicao && (
@@ -559,6 +573,7 @@ export default async function JobDetailPage({
             {detalhe.midia === null && (
             <ErratasCard
               erratas={erratas}
+              devolucoes={devolucoesDaErrata}
               valorJobAbertura={
                 raw.valor_job_abertura !== null &&
                 raw.valor_job_abertura !== undefined
@@ -853,6 +868,7 @@ export default async function JobDetailPage({
         aberturaEmRevisao={job.abertura_em_revisao}
         // Errata pronta parada trava o envio para faturamento (decisão 159).
         errataProntaParada={errataPronta !== null}
+        errataDevolvida={devolucaoPendente !== null}
         faturamentoPrevisto={totaisJob.faturamentoPrevisto}
         // Dos itens, e não da coluna `jobs.faturamento_save_previsto`: a
         // coluna é espelho denormalizado, e o drawer não pode divergir da

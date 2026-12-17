@@ -5,7 +5,7 @@ import { FaixaDoProjeto } from "@/components/faixa-do-projeto";
 import { itensDeJobs } from "@/lib/faixa-do-projeto";
 import { STATUS_NA_LISTA } from "../../abertura-de-job/dados-abertos";
 import { notFound, redirect } from "next/navigation";
-import { AlertTriangle, ArrowRight, Ban, FilePenLine } from "lucide-react";
+import { AlertTriangle, ArrowRight, Ban, CornerUpLeft, FilePenLine } from "lucide-react";
 import { cancelamentoDoJob } from "@/lib/data/cancelamentos";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { requireSession } from "@/lib/auth/session";
@@ -557,7 +557,13 @@ export default async function JobNoFinanceiroPage({
               )}
               {/* Em revisão a aba de abertura está EDITÁVEL — dizer
                   "somente leitura" no cabeçalho seria mentira (decisão 059). */}
-              {formularioEmRevisao ? (
+              {/* Decisão 333: devolvida, quem está com a bola é a produção. */}
+              {revisao?.devolucaoPendente && !aprovacaoSave ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-800">
+                  <CornerUpLeft className="h-3 w-3" />
+                  Errata devolvida, aguardando Produção
+                </span>
+              ) : formularioEmRevisao ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-california-red/30 bg-california-red/[0.06] px-3 py-1 text-[11px] font-semibold text-california-red">
                   <FilePenLine className="h-3 w-3" />
                   Revisão da abertura pendente
@@ -785,6 +791,7 @@ export default async function JobNoFinanceiroPage({
             {detalhe.midia === null && (
             <ErratasCard
               erratas={detalhe.erratas}
+              devolucoes={detalhe.devolucoesDaErrata}
               valorJobAbertura={job.valor_job_abertura}
               faturamentoPrevistoAbertura={job.faturamento_previsto_abertura}
               valorJobAtual={resumoFinanceiro?.valorJob ?? totaisJob.valorJob}

@@ -67,6 +67,9 @@ interface Props {
    *  faturamento espera ela ir ao financeiro ou ser descartada — senão a
    *  nota sairia sem a correção. O servidor confere de novo. */
   errataProntaParada: boolean;
+  /** O financeiro devolveu a errata e espera a correção (decisão 333): a
+   *  trava é a mesma da revisão, mas quem destrava agora é a produção. */
+  errataDevolvida: boolean;
   faturamentoPrevisto: number;
   /** Quanto do faturamento previsto é saldo em save. */
   faturamentoSavePrevisto?: number;
@@ -221,6 +224,9 @@ function textoConsumosAguardando(itens: string[]): string {
 const TEXTO_ERRATA_PRONTA =
   "Este job tem uma errata pronta para envio. Envie-a ao financeiro ou descarte-a na Planilha Interna antes de enviar para faturamento.";
 
+const TEXTO_ERRATA_DEVOLVIDA =
+  "O financeiro devolveu a errata. Envie a correção: o envio para faturamento volta quando a revisão for registrada.";
+
 const TEXTO_REVISAO_PENDENTE =
   "Uma errata ou um pedido de save mexeu no job depois da abertura, e o financeiro ainda não reconferiu a abertura. O envio para faturamento volta quando a revisão for salva.";
 
@@ -252,6 +258,7 @@ export function BarraAcoesJob({
   podeEnviarFaturamento,
   aberturaEmRevisao = false,
   errataProntaParada,
+  errataDevolvida,
   faturamentoPrevisto,
   faturamentoSavePrevisto = 0,
   pagoSoPorSave = false,
@@ -365,7 +372,9 @@ export function BarraAcoesJob({
         : errataProntaParada
           ? TEXTO_ERRATA_PRONTA
           : aberturaEmRevisao
-            ? TEXTO_REVISAO_PENDENTE
+            ? errataDevolvida
+              ? TEXTO_ERRATA_DEVOLVIDA
+              : TEXTO_REVISAO_PENDENTE
             : null;
 
   // Modelo mensal: a barra de faturamento por mês (design aprovado em

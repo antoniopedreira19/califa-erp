@@ -19,7 +19,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { FilePenLine, ListTree } from "lucide-react";
+import { CornerUpLeft, FilePenLine, ListTree } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +30,7 @@ import {
 import { cn, formatCurrency } from "@/lib/utils";
 import type { FilaLinha, SaveFilaLinha } from "./fila-list";
 import { IconeSave, rotuloDoSave } from "./icone-save";
+import { BlocoDaDevolucao } from "./devolucao-da-errata";
 import { LinhaDeEstrutura } from "@/app/(app)/jobs/[jobId]/realizado/errata-confirmar-dialog";
 import { resumoDaEstrutura } from "@/lib/calculos/organizacao-errata";
 
@@ -126,9 +127,12 @@ function Delta({
 export function ResumoErrataDialog({
   job,
   saves,
+  onDevolver,
   onOpenChange,
 }: {
   job: FilaLinha | null;
+  /** Abre a devolução da errata (decisão 333). */
+  onDevolver: () => void;
   /**
    * Os pedidos de save deste job que aguardam o financeiro (decisão 099).
    * O job com errata de valores E pedido de save aparece nas duas faixas
@@ -173,6 +177,8 @@ export function ResumoErrataDialog({
             </DialogHeader>
 
             <div className="space-y-4 pt-1">
+              <BlocoDaDevolucao revisao={r} />
+
               {/* Decisão 162: a errata só reorganizou a planilha. Ela devolve
                   o job ao mural como qualquer errata, e o financeiro sabe de
                   cara que não há número novo para conferir. */}
@@ -402,7 +408,7 @@ export function ResumoErrataDialog({
               </p>
               )}
 
-              <div className="flex justify-end gap-2 pt-1">
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => onOpenChange(false)}
@@ -410,6 +416,16 @@ export function ResumoErrataDialog({
                 >
                   Fechar
                 </button>
+                {r.podeDevolver && (
+                  <button
+                    type="button"
+                    onClick={onDevolver}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3.5 py-2 text-xs font-semibold text-california-red transition-colors hover:border-california-red hover:bg-california-red/5"
+                  >
+                    <CornerUpLeft className="h-3.5 w-3.5" />
+                    {quantas > 1 ? "Devolver erratas" : "Devolver errata"}
+                  </button>
+                )}
                 {/* O registro da abertura de um job JÁ ABERTO mora em
                     `/financeiro/jobs/[jobId]` — é lá que
                     `editarRegistroDaAbertura` roda e apaga
