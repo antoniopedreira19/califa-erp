@@ -9855,7 +9855,7 @@ Com 700+ títulos a lista virava rolagem infinita. A aba **Títulos a Pagar** ga
 - A paginação corta **só o que a tabela desenha**. O resumo (Em aberto, Vencendo em 7 dias, Pagos este mês), os contadores dos chips, o **Exportar XLSX** e o "marcar todos" da baixa em lote seguem sobre a lista filtrada inteira.
 - Empresa, status, origem, busca, período "Pago em", filtro de coluna ou a troca do "Por página" voltam para a página 1. Se a lista encolher (baixa dada), a página fica presa à última que existe.
 - A caixa de marcar vazia ficou clara (55%) só nesta lista; a desligada desce para 20% para não se confundir com ela. A caixa é compartilhada (`components/financeiro/baixa-em-lote.tsx`) e não foi mexida: as outras telas seguem como eram.
-- **Pendente:** a linha **Total** do rodapé soma só a página exibida. Ela é calculada dentro de `components/financeiro/planilha-de-titulos/planilha.tsx` (compartilhado com Conciliação, Contas a Receber e Impostos); somar todos os filtrados pede uma prop opcional ali, ainda não combinada.
+- **Pendente, resolvido em 17/12/2026 nesta aba** (decisão 328: o rodapé de totais soma todos os filtrados): a linha **Total** do rodapé soma só a página exibida. Ela é calculada dentro de `components/financeiro/planilha-de-titulos/planilha.tsx` (compartilhado com Conciliação, Contas a Receber e Impostos); somar todos os filtrados pede uma prop opcional ali, ainda não combinada.
 
 ## ⚠️ Nota de 2026-12-09 — Paginação levada a PPs, Notas fiscais e Títulos a Receber
 
@@ -10265,3 +10265,17 @@ apagar;
 (6) a checagem "sem linha no banco" do fechamento vai do primeiro extrato ao último dia completo.
 Em aberto: a primeira importação de conta nova e a rede do "dia que não fecha em zero". Conferido
 pela tela no Sandbox (BB Teste).
+
+⚠️ **Visões em Títulos a Pagar (2026-12-17), decisão 328.** Cada pessoa monta e salva a visão dela:
+colunas e ordem, filtros (com Status e Origem), filtro do título das colunas, títulos por página e
+lista ou cards. O seletor, o menu e os botões Colunas e Filtros ficam no topo da lista; o painel é um
+drawer à direita. Seis visões do sistema moram no código; as da pessoa, em `visoes_grid` (só ela vê), e
+a que abre primeiro, em `visoes_grid_padrao` (migration `20261217900001`).
+- **Muda na tela:** a coluna Ação é fixa à direita; um rodapé com Selecionado, Total, Pago e Em aberto
+  soma todos os filtrados, no lugar da linha de total (o item pago no cartão fica fora: a fatura já
+  conta); e o "Vencendo em 7 dias" do resumo conta pelo vencimento, não mais pela data prevista.
+- **O código:** `contas-a-pagar/visao/` (as regras em `modelo.ts`, com teste). Coluna nova é uma linha no
+  catálogo; dado que só a visão mostra vai em `TituloRow.visao`, obrigatório em todas as origens.
+- **Compartilhados:** `PlanilhaDeTitulos` (prop `visao`) e `useFiltrosDeColuna` (`controlado`) são opcionais;
+  Conciliação › Títulos, Contas a Receber e Impostos a Pagar seguem como eram.
+- O Exportar XLSX continua completo, e o resumo dele leva a visão e os filtros.

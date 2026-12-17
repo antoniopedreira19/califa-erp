@@ -53,6 +53,9 @@ import {
   agruparBaixasPorDocumento,
   totalBaixado,
 } from "@/lib/data/baixas-do-documento";
+import { diaIsoBr } from "@/lib/formatar-data-hora";
+import { r2 } from "@/lib/financeiro/planilha-de-titulos";
+import type { BaixaDoTitulo } from "@/components/financeiro/baixa-registrada-dialog";
 import type { PPRow } from "./pedidos-compra-list";
 import type { DeslocamentosDoReembolso, ReembolsoTipo } from "@/lib/calculos/reembolso";
 import type { TituloRow } from "./titulos-pagar-list";
@@ -155,6 +158,8 @@ export const SELECT_AVULSA_A_PAGAR = `
           plano_conta_tipo_id, plano_conta_subtipo_id,
           forma_pagamento, cartao_credito_id, fatura_cartao_id,
           estorno_de_avulsa_id, parcela_numero, parcela_total, parcela_de_avulsa_id,
+          codigo, aprovada_em,
+          criado_por_profile:profiles!criado_por(nome), aprovada_por_profile:profiles!aprovada_por(nome),
           fornecedor_id, fornecedor:fornecedores(nome, razao_social),
           folha:folhas_pagamento!folha_id(tipo, tipo_folha_ferias)
 `;
@@ -185,7 +190,8 @@ export const ORIGENS_DO_ESTORNO_A_PAGAR = [
 /** `desembolsos` aprovados ou pagos, com as parcelas. */
 export const SELECT_DESEMBOLSO_DO_TITULO = `
         id, codigo, descricao, status,
-        empresa_id, forma_pagamento, cartao_credito_id,
+        empresa_id, forma_pagamento, cartao_credito_id, created_at, aprovada_em,
+        criado_por_profile:profiles!criado_por(nome), aprovada_por_profile:profiles!aprovada_por(nome),
         fornecedor:fornecedores(nome, razao_social),
         parcelas:desembolsos_parcelas(
           id, numero, data_vencimento, data_pagamento, data_pagamento_primeira,
@@ -196,12 +202,12 @@ export const SELECT_DESEMBOLSO_DO_TITULO = `
 /** `pp_verba_devolucoes`: o estorno da verba de produção. */
 export const SELECT_DEVOLUCAO_DE_VERBA = `
         id, tenant_id, empresa_id, valor, data_pagamento, data_pagamento_primeira,
-        pago_em, pago_por,
+        pago_em, pago_por, created_at,
         pp:pedidos_compra!pedido_compra_id(id, codigo, servico, job_id,
           plano_conta_tipo_id, plano_conta_subtipo_id,
           verba_producao, tipo_verba, verba_titular_nome,
           responsavel:profiles!responsavel_verba_id(nome),
-          job:jobs(id, codigo, nome, nome_financeiro)
+          job:jobs(id, codigo, nome, nome_financeiro, cliente:clientes!jobs_cliente_id_fkey(nome_fantasia), projeto:projetos(nome))
         )
 `;
 
@@ -212,7 +218,7 @@ export const SELECT_ITEM_EM_REMESSA = "origem_id, retido, remessa:cnab_remessas!
 
 /** `faturas_cartao` fechadas ou pagas: a fatura desce como UM título. */
 export const SELECT_FATURA_DO_TITULO =
-  "id, codigo, competencia_fechamento, data_vencimento, status, valor_cobrado, " +
+  "id, codigo, competencia_fechamento, data_vencimento, status, valor_cobrado, created_at, " +
   "cartao:cartoes_credito!inner(nome, ultimos_4_digitos, empresa_id), " +
   // A perna bancária do pagamento: é dela que saem "Pago em",
   // "Conta" e "Centro de custo" na conferência da baixa. Sem isso a
@@ -538,7 +544,20 @@ export function montarTitulosAPagar(e: {
   /** Os subtipos ativos do plano de contas: o tipo com um só completa o
    *  centro de custo do título que veio sem subtipo (decisão 251). */
   subtipos: SubtipoDoPlano[] | null;
+  /** Os juros e multa das baixas (lançamento próprio, decisão 290), para a
+   *  coluna "Juros e multa" da visão (328). `null` onde ninguém os mostra. */
+  juros: Array<{ valor: number | string; juros_de_lancamento_id: string | null }> | null;
 }): TituloRow[] {
+  const jurosPorBaixa = new Map<string, number>();
+  for (const j of e.juros ?? []) {
+    if (!j.juros_de_lancamento_id) continue;
+    jurosPorBaixa.set(j.juros_de_lancamento_id, (jurosPorBaixa.get(j.juros_de_lancamento_id) ?? 0) + Number(j.valor));
+  }
+  const jurosDe = (baixas: BaixaDoTitulo[] | undefined) =>
+    r2((baixas ?? []).reduce((s, b) => s + (b.lancamentoId ? (jurosPorBaixa.get(b.lancamentoId) ?? 0) : 0), 0));
+  // O dia em Brasília: às 22h o UTC já é amanhã.
+  const dia = (quando: string | null | undefined) => (quando ? diaIsoBr(quando) : null);
+
   // -------------------------------------------------------------------
   // Títulos a pagar — a visão unificada
   // -------------------------------------------------------------------
@@ -747,6 +766,18 @@ export function montarTitulosAPagar(e: {
         compra_id: "",
         compra_total: 0,
         estornado: 0,
+        visao: {
+          documento: pp.codigo,
+          cliente: pp.cliente_nome,
+          projeto: pp.projeto_nome,
+          emissao_nf: pp.notas_fiscais?.notas.find((n) => n.registrada && n.emissao)?.emissao ?? null,
+          criado_em: dia(pp.created_at),
+          aprovado_em: dia(pp.aprovada_em),
+          solicitante: pp.emitida_por_nome,
+          aprovado_por: pp.aprovada_por_nome,
+          observacoes: pp.especificacoes?.trim() || null,
+          juros: jurosDe(baixasDaParcela.get(par.id)),
+        },
       });
     }
   }
@@ -774,6 +805,11 @@ export function montarTitulosAPagar(e: {
     parcela_total: number | null;
     parcela_de_avulsa_id: string | null;
     fornecedor_id: string | null;
+    codigo: string | null;
+    created_at: string;
+    aprovada_em: string | null;
+    criado_por_profile: { nome: string } | null;
+    aprovada_por_profile: { nome: string } | null;
     fornecedor: { nome: string | null; razao_social: string | null } | null;
     folha: { tipo: string; tipo_folha_ferias: string | null } | null;
   }>) {
@@ -861,6 +897,18 @@ export function montarTitulosAPagar(e: {
       // duas (29/08/2026).
       compra_total: 0,
       estornado: 0,
+      visao: {
+        documento: a.codigo,
+        cliente: null,
+        projeto: null,
+        emissao_nf: null,
+        criado_em: dia(a.created_at),
+        aprovado_em: dia(a.aprovada_em),
+        solicitante: a.criado_por_profile?.nome ?? null,
+        aprovado_por: a.aprovada_por_profile?.nome ?? null,
+        observacoes: null,
+        juros: jurosDe(baixasDaAvulsa.get(a.id)),
+      },
     });
   }
 
@@ -912,6 +960,10 @@ export function montarTitulosAPagar(e: {
     empresa_id: string;
     forma_pagamento: FormaPagamento | null;
     cartao_credito_id: string | null;
+    created_at: string;
+    aprovada_em: string | null;
+    criado_por_profile: { nome: string } | null;
+    aprovada_por_profile: { nome: string } | null;
     fornecedor: { nome: string | null; razao_social: string | null } | null;
     parcelas: Array<{
       id: string;
@@ -993,6 +1045,18 @@ export function montarTitulosAPagar(e: {
         compra_id: "",
         compra_total: 0,
         estornado: 0,
+        visao: {
+          documento: des.codigo,
+          cliente: null,
+          projeto: null,
+          emissao_nf: null,
+          criado_em: dia(des.created_at),
+          aprovado_em: dia(des.aprovada_em),
+          solicitante: des.criado_por_profile?.nome ?? null,
+          aprovado_por: des.aprovada_por_profile?.nome ?? null,
+          observacoes: null,
+          juros: jurosDe(baixasDoDesembolso.get(par.id)),
+        },
       });
     }
   }
@@ -1007,6 +1071,7 @@ export function montarTitulosAPagar(e: {
     data_pagamento_primeira: string | null;
     pago_em: string | null;
     pago_por: string | null;
+    created_at: string;
     pp: {
       id: string;
       codigo: string;
@@ -1018,7 +1083,13 @@ export function montarTitulosAPagar(e: {
       tipo_verba: TipoVerba | null;
       verba_titular_nome: string | null;
       responsavel: { nome: string } | null;
-      job: { id: string; codigo: string; nome: string } | null;
+      job: {
+        id: string;
+        codigo: string;
+        nome: string;
+        cliente: { nome_fantasia: string | null } | null;
+        projeto: { nome: string } | null;
+      } | null;
     } | null;
   }>) {
     const baixa = baixaPorDevolucao.get(dev.id);
@@ -1084,6 +1155,18 @@ export function montarTitulosAPagar(e: {
       compra_id: "",
       compra_total: 0,
       estornado: 0,
+      visao: {
+        documento: dev.pp?.codigo ?? null,
+        cliente: dev.pp?.job?.cliente?.nome_fantasia ?? null,
+        projeto: dev.pp?.job?.projeto?.nome ?? null,
+        emissao_nf: null,
+        criado_em: dia(dev.created_at),
+        aprovado_em: null,
+        solicitante: null,
+        aprovado_por: null,
+        observacoes: null,
+        juros: 0,
+      },
     });
   }
 
@@ -1179,6 +1262,18 @@ export function montarTitulosAPagar(e: {
       compra_id: "",
       compra_total: 0,
       estornado: 0,
+      visao: {
+        documento: f.codigo,
+        cliente: null,
+        projeto: null,
+        emissao_nf: null,
+        criado_em: dia(f.created_at),
+        aprovado_em: null,
+        solicitante: null,
+        aprovado_por: null,
+        observacoes: null,
+        juros: 0,
+      },
     });
   }
 

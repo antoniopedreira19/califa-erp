@@ -21,6 +21,8 @@
  *   * em Contas a Pagar, a Data de vencimento vem antes da prevista, com o
  *     "venceu há X dias" nela, e o lápis e o "Reverter" ficam na prevista
  *     (decisão 321);
+ *   * em Contas a Pagar, a pessoa escolhe as colunas e a ordem (`visao`,
+ *     decisão 328), e a Ação fica colada à direita;
  *   * "Baixar" encostado à esquerda da Ação, a 6px da borda, e o ⓘ a 8px.
  */
 
@@ -90,7 +92,55 @@ export const ITEM_TIPO: Record<ItemDaFatura["tipo"], [string, string]> = {
 // A planilha
 // ---------------------------------------------------------------------------
 
+type ChaveDoTitulo = Exclude<ChaveDaColuna, "sel" | "saldo" | "acao">;
+
+/** As colunas escolhidas pela pessoa, na ordem dela (decisão 328). */
+export interface ColunasDaVisao<L> {
+  colunas: Array<{
+    chave: string;
+    /** Em px; na Descrição, o mínimo. */
+    largura: number;
+    /** `null` na coluna que a planilha já desenha; nas outras, o texto. */
+    texto: { de: (l: L) => string; direita: boolean; mono: boolean } | null;
+  }>;
+}
+
+/** As células de uma linha pela `key` de cada uma: com a visão, saem na ordem
+ *  dela (a seleção primeiro e a Ação por último, sempre); sem, como estão. */
+function Celulas<L>({
+  visao,
+  extra,
+  children,
+}: {
+  visao: ColunasDaVisao<L> | undefined;
+  /** A célula da coluna que a planilha não desenha. */
+  extra: (c: ColunasDaVisao<L>["colunas"][number]) => React.ReactNode;
+  children: React.ReactNode;
+}) {
+  if (!visao) return <>{children}</>;
+  const prontas = new Map<string, React.ReactNode>();
+  React.Children.forEach(children, (c) => {
+    if (React.isValidElement(c) && c.key !== null) prontas.set(String(c.key), c);
+  });
+  return (
+    <>
+      {prontas.get("sel")}
+      {visao.colunas.map((c) => (
+        <React.Fragment key={c.chave}>{prontas.get(c.chave) ?? extra(c)}</React.Fragment>
+      ))}
+      {prontas.get("acao")}
+    </>
+  );
+}
+
+/** A Ação colada à direita, com sombra só quando há coluna atrás dela. */
+const ACAO_FIXA =
+  "sticky right-0 z-[1] group-data-[mais=sim]/planilha:shadow-[-10px_0_10px_-10px_rgba(0,0,0,0.25)]";
+
 export interface PropsDaPlanilha<L extends LinhaDaPlanilha> {
+  /** As colunas da visão, só em Contas a Pagar. Com ela a planilha não tem
+   *  linha de total: a tela mostra os dela. */
+  visao?: ColunasDaVisao<L>;
   /** Já filtradas e na ordem; com `saldo` quando a tela mostra o saldo
    *  previsto (calculado antes do filtro). */
   linhas: Array<L & { saldo?: number }>;
@@ -115,7 +165,7 @@ export interface PropsDaPlanilha<L extends LinhaDaPlanilha> {
   /** A coluna Data de vencimento, à esquerda da prevista (decisão 321). */
   colunaVencimento?: boolean;
   /** O título de cada coluna com o filtro (`useFiltrosDeColuna().titulo`). */
-  titulo: (chave: Exclude<ChaveDaColuna, "sel" | "saldo" | "acao">) => React.ReactNode;
+  titulo: (chave: ChaveDoTitulo) => React.ReactNode;
   cabecalhoDaSelecao: React.ReactNode;
   caixa: (l: L) => React.ReactNode;
   onBaixar: (l: L) => void;
@@ -208,7 +258,7 @@ function TextoCortado({
 }
 
 export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<L>) {
-  const grade = colunasDaGrade({
+  const gradeCompleta = colunasDaGrade({
     saldo: !!p.mostrarSaldo,
     status: !!p.colunaStatus,
     creditoFino: !!p.creditoFino,
@@ -216,7 +266,30 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
     semJob: !!p.semJob,
     vencimento: !!p.colunaVencimento,
   });
-  const chaves = grade.map(([k]) => k);
+  const grade: Array<[string, number | null]> = p.visao
+    ? [
+        ["sel", 36],
+        ...p.visao.colunas.map((c): [string, number | null] => [c.chave, c.chave === "descricao" ? null : c.largura]),
+        ["acao", 120],
+      ]
+    : gradeCompleta;
+  const larguraMinima = p.visao ? 36 + 120 + p.visao.colunas.reduce((s, c) => s + c.largura, 0) : undefined;
+  const chaves = grade.map(([k]) => k as ChaveDaColuna);
+  const caixa = React.useRef<HTMLDivElement>(null);
+  const [mais, setMais] = React.useState(false);
+  const comVisao = p.visao !== undefined;
+  const medir = React.useCallback(() => {
+    const c = caixa.current;
+    if (c) setMais(c.scrollLeft + c.clientWidth < c.scrollWidth - 1);
+  }, []);
+  React.useEffect(() => {
+    const c = caixa.current;
+    if (!comVisao || !c) return;
+    const ro = new ResizeObserver(medir);
+    ro.observe(c);
+    if (c.firstElementChild) ro.observe(c.firstElementChild);
+    return () => ro.disconnect();
+  }, [comVisao, medir]);
   const [comItens, setComItens] = React.useState<Set<string>>(() => new Set());
   const alternarItens = (chave: string) =>
     setComItens((atual) => {
@@ -235,8 +308,16 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
   const ultimo = p.linhas[p.linhas.length - 1];
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
-      <table className={cn("w-full table-fixed text-sm", p.colunaVencimento ? "min-w-[1540px]" : "min-w-[1480px]")}>
+    <div
+      ref={caixa}
+      onScroll={comVisao ? medir : undefined}
+      data-mais={mais ? "sim" : undefined}
+      className="group/planilha overflow-x-auto rounded-xl border border-border bg-card"
+    >
+      <table
+        className={cn("w-full table-fixed text-sm", !comVisao && (p.colunaVencimento ? "min-w-[1540px]" : "min-w-[1480px]"))}
+        style={{ minWidth: larguraMinima }}
+      >
         <colgroup>
           {grade.map(([k, w]) => (
             <col key={k} style={w ? { width: w } : undefined} />
@@ -244,16 +325,25 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
         </colgroup>
         <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
           <tr>
-            <th className="py-2 pl-3 pr-1 text-center">{p.cabecalhoDaSelecao}</th>
-            {p.colunaVencimento && <th className="px-3 py-3 text-left font-semibold">{p.titulo("vencimento")}</th>}
-            <th className="px-3 py-3 text-left font-semibold">{p.titulo("data")}</th>
+            <Celulas
+              visao={p.visao}
+              extra={(c) => (
+                <th className={cn("px-3 py-3 font-semibold", c.texto?.direita ? "text-right" : "text-left")}>
+                  {p.titulo(c.chave as ChaveDoTitulo)}
+                </th>
+              )}
+            >
+            <th key="sel" className="py-2 pl-3 pr-1 text-center">{p.cabecalhoDaSelecao}</th>
+            {p.colunaVencimento && <th key="vencimento" className="px-3 py-3 text-left font-semibold">{p.titulo("vencimento")}</th>}
+            <th key="data" className="px-3 py-3 text-left font-semibold">{p.titulo("data")}</th>
             <th
+              key="credito"
               className={cn("py-3 font-semibold", p.creditoFino ? "px-1 text-center" : "px-3 text-right")}
               title={p.creditoFino ? "Nenhum título deste módulo entra na conta como crédito." : undefined}
             >
               {p.creditoFino ? "Crédito" : p.titulo("credito")}
             </th>
-            <th className="px-3 py-3 text-right font-semibold">{p.titulo("debito")}</th>
+            <th key="debito" className="px-3 py-3 text-right font-semibold">{p.titulo("debito")}</th>
             {p.mostrarSaldo && (
               <th
                 className="px-3 py-3 text-right font-semibold"
@@ -262,15 +352,25 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
                 Saldo previsto
               </th>
             )}
-            <th className="px-3 py-3 text-left font-semibold">{p.titulo("descricao")}</th>
-            {!p.semContraparte && <th className="px-3 py-3 text-left font-semibold">{p.titulo("contraparte")}</th>}
-            {!p.semJob && <th className="px-3 py-3 text-left font-semibold">{p.titulo("job")}</th>}
-            <th className="px-3 py-3 text-left font-semibold">{p.titulo("centro")}</th>
-            <th className="px-3 py-3 text-center font-semibold">{p.titulo("tri")}</th>
-            <th className="px-3 py-3 text-left font-semibold">{p.titulo("empresa")}</th>
-            <th className="px-3 py-3 text-left font-semibold">{p.titulo("reg")}</th>
-            {p.colunaStatus && <th className="px-3 py-3 text-center font-semibold">{p.titulo("status")}</th>}
-            <th className="px-3 py-3 text-left font-semibold">Ação</th>
+            <th key="descricao" className="px-3 py-3 text-left font-semibold">{p.titulo("descricao")}</th>
+            {!p.semContraparte && <th key="contraparte" className="px-3 py-3 text-left font-semibold">{p.titulo("contraparte")}</th>}
+            {!p.semJob && <th key="job" className="px-3 py-3 text-left font-semibold">{p.titulo("job")}</th>}
+            <th key="centro" className="px-3 py-3 text-left font-semibold">{p.titulo("centro")}</th>
+            <th key="tri" className="px-3 py-3 text-center font-semibold">{p.titulo("tri")}</th>
+            <th key="empresa" className="px-3 py-3 text-left font-semibold">{p.titulo("empresa")}</th>
+            <th key="reg" className="px-3 py-3 text-left font-semibold">{p.titulo("reg")}</th>
+            {p.colunaStatus && <th key="status" className="px-3 py-3 text-center font-semibold">{p.titulo("status")}</th>}
+            <th
+              key="acao"
+              className={cn(
+                "px-3 py-3 text-left font-semibold",
+                // O fundo do cabeçalho é translúcido: fixo, precisa do opaco.
+                comVisao && cn(ACAO_FIXA, "bg-[color-mix(in_srgb,hsl(var(--muted))_40%,white)]"),
+              )}
+            >
+              Ação
+            </th>
+            </Celulas>
           </tr>
         </thead>
         <tbody>
@@ -300,7 +400,7 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
             </React.Fragment>
           ))}
         </tbody>
-        {p.linhas.length > 0 && (
+        {p.linhas.length > 0 && !comVisao && (
           <tfoot>
             <tr className={cn(TOTAL_LISTA, "text-xs")}>
               <td />
@@ -509,6 +609,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
 }) {
   const { coluna } = colunaDoValor(l, p.contaId);
   const modulo = p.contaId === null;
+  const comVisao = p.visao !== undefined;
   const transferenciaNoModulo = modulo && l.transferencia !== null;
   // Na conta, o título que entra noutra (o rendimento da aplicação) não
   // mexe no saldo desta.
@@ -635,20 +736,39 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
 
   return (
     <tr className="border-b border-border transition-colors last:border-0 hover:bg-muted/30">
-      <td className={cn("py-2 pl-3 pr-1 text-center", sinal && "shadow-[inset_3px_0_0_0_#10b981]")}>
+      <Celulas
+        visao={p.visao}
+        extra={(c) => {
+          const texto = c.texto?.de(l) ?? "—";
+          return (
+            <td
+              className={cn(
+                "px-3 py-2 text-xs",
+                c.texto?.direita && "text-right",
+                c.texto?.mono && "font-mono",
+                texto === "—" && "text-muted-foreground",
+              )}
+            >
+              <TextoCortado className="block truncate" texto={texto}>
+                {texto}
+              </TextoCortado>
+            </td>
+          );
+        }}
+      >
+      <td key="sel" className={cn("py-2 pl-3 pr-1 text-center", sinal && "shadow-[inset_3px_0_0_0_#10b981]")}>
         {!l.pagoEm && !cancelado && p.caixa(l)}
       </td>
+      {p.colunaVencimento && <CelulaDoVencimento key="vencimento" l={l} situacao={situacao} />}
       {p.colunaVencimento && (
-        <>
-          <CelulaDoVencimento l={l} situacao={situacao} />
-          <CelulaDaDataPrevista
-            data={l.pagoEm ?? l.dataPrevista}
-            depoisDoVencimento={situacao.tipo === "depois_do_vencimento"}
-            recebe={recebe}
-            aoEditar={l.editaData && !l.pagoEm && !cancelado ? () => p.onEditarData(l) : null}
-            aoReverter={reverter}
-          />
-        </>
+        <CelulaDaDataPrevista
+          key="data"
+          data={l.pagoEm ?? l.dataPrevista}
+          depoisDoVencimento={situacao.tipo === "depois_do_vencimento"}
+          recebe={recebe}
+          aoEditar={l.editaData && !l.pagoEm && !cancelado ? () => p.onEditarData(l) : null}
+          aoReverter={reverter}
+        />
       )}
       {!p.colunaVencimento && (
       <td className="whitespace-nowrap px-3 py-2">
@@ -709,8 +829,8 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
         ) : null}
       </td>
       )}
-      {celulaDoValor("credito")}
-      {celulaDoValor("debito")}
+      <React.Fragment key="credito">{celulaDoValor("credito")}</React.Fragment>
+      <React.Fragment key="debito">{celulaDoValor("debito")}</React.Fragment>
       {p.mostrarSaldo && (
         <td
           className={cn(
@@ -721,7 +841,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
           {outraConta || l.saldo === undefined ? <span className="text-muted-foreground/50">—</span> : formatBRL(l.saldo)}
         </td>
       )}
-      <td className="px-3 py-2 text-xs">
+      <td key="descricao" className="px-3 py-2 text-xs">
         <TextoCortado
           className="line-clamp-2 break-words leading-snug"
           texto={l.urgente?.justificativa ? `${l.descricao} — Urgente: “${l.urgente.justificativa}”` : l.descricao}
@@ -777,7 +897,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
         </TextoCortado>
       </td>
       {!p.semContraparte && (
-        <td className="px-3 py-2 text-xs">
+        <td key="contraparte" className="px-3 py-2 text-xs">
           <TextoCortado className="block truncate" texto={l.contraparte}>
             {l.contraparte}
             {/* Asterisco da decisão 067: o cadastro de hoje já não é o que este
@@ -791,7 +911,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
         </td>
       )}
       {!p.semJob && (
-        <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
+        <td key="job" className="whitespace-nowrap px-3 py-2 font-mono text-xs">
           {l.job ? (
             // Decisão 243: o nome do job (o do financeiro) sempre
             // ao passar o mouse, não só quando o código está cortado.
@@ -807,18 +927,18 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
           )}
         </td>
       )}
-      <td className="px-3 py-2 text-xs">
+      <td key="centro" className="px-3 py-2 text-xs">
         <CelulaDoCentro l={l} />
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-center font-mono text-xs text-muted-foreground">
+      <td key="tri" className="whitespace-nowrap px-3 py-2 text-center font-mono text-xs text-muted-foreground">
         {trimestreDe(dataEfetiva(l, p.hoje))}
       </td>
-      <td className="px-3 py-2 text-xs">
+      <td key="empresa" className="px-3 py-2 text-xs">
         <TextoCortado className="block truncate" texto={l.empresa ?? "—"}>
           {l.empresa ?? "—"}
         </TextoCortado>
       </td>
-      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">
+      <td key="reg" className="whitespace-nowrap px-3 py-2 font-mono text-xs">
         {textoReg === "—" ? (
           <span className="text-muted-foreground">—</span>
         ) : (
@@ -829,11 +949,11 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
         {criterioReg && <span className="block text-[10px] leading-tight text-muted-foreground">{criterioReg}</span>}
       </td>
       {p.colunaStatus && (
-        <td className="px-2 py-2 text-center">
+        <td key="status" className="px-2 py-2 text-center">
           <SeloDoStatus l={l} />
         </td>
       )}
-      <td className="py-2 pl-1.5 pr-2">
+      <td key="acao" className={cn("py-2 pl-1.5 pr-2", comVisao && cn(ACAO_FIXA, "bg-card"))}>
         <span className="flex items-center justify-start gap-2">
           {cancelado ? null : l.pagoEm ? (
             <button
@@ -875,6 +995,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
           {p.detalhes(l)}
         </span>
       </td>
+      </Celulas>
     </tr>
   );
 }

@@ -501,9 +501,23 @@ export interface OpcoesDosFiltros {
    * filtro de antes não diz nada sobre eles.
    */
   contexto?: string;
+  /**
+   * Os filtros e a ordem moram na tela, e não aqui (decisão 328): a visão de
+   * Contas a Pagar os salva junto das colunas. Com ele, `guardarEm` não vale.
+   * A função recebe o estado de agora: duas mudanças no mesmo clique somam.
+   */
+  controlado?: { funil: Funil; mudar: (muda: (f: Funil) => Funil) => void };
 }
 
 type Ordenacao = { coluna: string; direcao: DirecaoDaOrdem };
+
+/** Os filtros e a ordem dos títulos das colunas. */
+export interface Funil {
+  filtros: Record<string, FiltroDaColuna>;
+  ordenacao: Ordenacao | null;
+}
+
+const FUNIL_VAZIO: Funil = { filtros: {}, ordenacao: null };
 
 const PREFIXO_GUARDADO = "filtro-de-coluna:";
 
@@ -529,10 +543,11 @@ function lerGuardado(
 export function useFiltrosDeColuna<L>(
   linhas: L[],
   colunas: ColunaFiltravel<L>[],
-  { guardarEm, contexto = "" }: OpcoesDosFiltros = {},
+  { guardarEm, contexto = "", controlado }: OpcoesDosFiltros = {},
 ) {
-  const [filtros, setFiltros] = React.useState<Record<string, FiltroDaColuna>>({});
-  const [ordenacao, setOrdenacao] = React.useState<Ordenacao | null>(null);
+  const [daqui, setDaqui] = React.useState<Funil>(FUNIL_VAZIO);
+  const { filtros, ordenacao } = controlado?.funil ?? daqui;
+  const mudar = controlado?.mudar ?? setDaqui;
   /** O contexto cujos filtros já foram lidos da aba. Antes disso nada é
    *  gravado — senão o estado vazio do primeiro desenho apagaria o que
    *  estava guardado. */
@@ -542,13 +557,13 @@ export function useFiltrosDeColuna<L>(
   // filtro, e ler antes da hidratação faria as duas versões divergirem) e
   // a cada troca de contexto — que, sem guardado do contexto novo, zera.
   useEfeitoAntesDaPintura(() => {
-    if (!guardarEm) return;
+    if (!guardarEm || controlado) return;
     const chaves = new Set(colunas.map((c) => c.chave));
     const guardado = lerGuardado(guardarEm, contexto);
-    setFiltros(
-      guardado ? Object.fromEntries(Object.entries(guardado.filtros).filter(([k]) => chaves.has(k))) : {},
-    );
-    setOrdenacao(guardado?.ordenacao && chaves.has(guardado.ordenacao.coluna) ? guardado.ordenacao : null);
+    setDaqui({
+      filtros: guardado ? Object.fromEntries(Object.entries(guardado.filtros).filter(([k]) => chaves.has(k))) : {},
+      ordenacao: guardado?.ordenacao && chaves.has(guardado.ordenacao.coluna) ? guardado.ordenacao : null,
+    });
     setLidoPara(contexto);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guardarEm, contexto]);
@@ -646,9 +661,9 @@ export function useFiltrosDeColuna<L>(
         faixa={c.faixa}
         valores={valores[j]}
         filtro={filtros[chave] ?? FILTRO_VAZIO}
-        onFiltro={(f) => setFiltros((atual) => ({ ...atual, [chave]: f }))}
+        onFiltro={(f) => definir(chave, f)}
         ordem={ordenacao?.coluna === chave ? ordenacao.direcao : null}
-        onOrdem={(d) => setOrdenacao(d ? { coluna: chave, direcao: d } : null)}
+        onOrdem={(d) => mudar((a) => ({ ...a, ordenacao: d ? { coluna: chave, direcao: d } : null }))}
         alinhar={c.alinhar}
         rotuloSemGrupo={c.rotuloSemGrupo ?? (c.tipo === "data" ? "(sem data)" : "(vazio)")}
         className={className}
@@ -657,14 +672,13 @@ export function useFiltrosDeColuna<L>(
   }
 
   function limpar() {
-    setFiltros({});
-    setOrdenacao(null);
+    mudar(() => FUNIL_VAZIO);
   }
 
   /** Põe um filtro numa coluna por fora do título (a etiqueta do bloco, na
    *  aba PPs, filtra a Origem pelos itens dele). */
   function definir(chave: string, f: FiltroDaColuna) {
-    setFiltros((atual) => ({ ...atual, [chave]: f }));
+    mudar((a) => ({ ...a, filtros: { ...a.filtros, [chave]: f } }));
   }
 
   return {

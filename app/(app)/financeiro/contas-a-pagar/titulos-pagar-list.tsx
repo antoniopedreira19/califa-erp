@@ -90,9 +90,11 @@ import {
   ORIGENS_PAGAR_NO_LOTE,
   type OrigemPagarNoLote,
 } from "@/lib/financeiro/baixa-em-lote";
-import { BarraDosFiltrosDeColuna, useFiltrosDeColuna } from "@/components/ui/filtro-de-coluna";
+import { BarraDosFiltrosDeColuna, useFiltrosDeColuna, type ColunaFiltravel } from "@/components/ui/filtro-de-coluna";
 import { PlanilhaDeTitulos } from "@/components/financeiro/planilha-de-titulos/planilha";
 import { colunasFiltraveis } from "@/components/financeiro/planilha-de-titulos/colunas";
+import { celulaData, celulaTexto, celulaValor, passaNaColuna } from "@/lib/calculos/filtro-de-coluna";
+import type { ConfigDaVisao, FiltrosDaVisao } from "@/lib/validations/visao-do-grid";
 import { BotaoDetalhes, type AcaoDoDetalhe } from "@/components/financeiro/detalhes-do-titulo/botao-detalhes";
 import type { ExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
 import { linhaAPagar, prepararContexto, type FolhaTipoBadge, type Linha } from "../conciliacao/linhas-da-aba";
@@ -106,9 +108,14 @@ import { ExportarRemessaCnabDialog } from "./remessa-cnab-dialog";
 import { ExportarXlsxDialog, type Abrangencia } from "./exportar-xlsx-dialog";
 import { detalhesParaExportar } from "./actions-exportar-xlsx";
 import type { FiltroDaExportacao } from "./_exportar-contas-a-pagar-xlsx";
+import type { VisoesSalvas } from "./visao/carregar";
+import { useVisoes } from "./visao/use-visoes";
+import { BarraDaVisao, type PedidoDeNome } from "./visao/barra";
+import { PainelDaVisao, type AbaDoPainel } from "./visao/painel";
+import { RodapeDeTotais, TitulosEmCards } from "./visao/rodape-e-cards";
+import { CONFIG_PADRAO, campo, comStatus, filtrosEmTexto, mostrar, passaNosFiltros, tituloDe } from "./visao/modelo";
 import {
   PaginacaoDaLista,
-  POR_PAGINA_PADRAO,
   usePaginacao,
   type PorPagina,
 } from "@/components/financeiro/paginacao-da-lista";
@@ -279,6 +286,22 @@ export interface TituloRow {
    * se ainda cabe estorno e qual o teto. Sempre 0 fora do cartão.
    */
   estornado: number;
+  /** O que só as colunas e os filtros da visão mostram (decisão 328).
+   *  Obrigatório: origem que não tem o dado manda `null` explícito. */
+  visao: {
+    /** PP-00841, DES-0004, o código do avulso, o da fatura. */
+    documento: string | null;
+    cliente: string | null;
+    projeto: string | null;
+    emissao_nf: string | null;
+    criado_em: string | null;
+    aprovado_em: string | null;
+    solicitante: string | null;
+    aprovado_por: string | null;
+    observacoes: string | null;
+    /** Juros e multa das baixas (lançamento próprio, decisão 290). */
+    juros: number;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -363,6 +386,12 @@ function ehParcial(r: TituloRow): boolean {
   return r.status === "a_pagar" && r.baixas.length > 0 && faltaPagar(r) > 0.004;
 }
 
+function casaStatus(r: TituloRow, status: StatusFiltro): boolean {
+  if (status === "todos") return true;
+  if (status === "aguardando_prestacao") return verbaAguardaProducao(r.verba_situacao);
+  return status === "parcial" ? ehParcial(r) : r.status === status;
+}
+
 /** Com o sinal da devolução de verba. */
 function comSinal(r: TituloRow, v: number): number {
   return r.origem === "pp_devolucao_verba" ? -v : v;
@@ -389,10 +418,38 @@ function pagoNasDatas(r: TituloRow, casa: (data: string) => boolean): number {
 // (`../conciliacao/alvos-da-baixa.ts`) desde a decisão 196.
 // ---------------------------------------------------------------------------
 
-/** O título a pagar por trás da linha da planilha (a lista só monta linhas
- *  a pagar). */
-function tituloDe(l: Linha): TituloRow {
-  return l.t as TituloRow;
+/**
+ * Os títulos das colunas com o filtro (decisão 165), para as colunas pedidas:
+ * as da planilha, com a célula dela; as que só a visão tem, com o campo.
+ */
+function colunasDoFunil(chaves: string[], hoje: string): ColunaFiltravel<Linha>[] {
+  const daPlanilha = colunasFiltraveis({
+    contaId: null,
+    hoje,
+    rotuloContraparte: "Fornecedor",
+    status: true,
+    vencimento: true,
+  }) as ColunaFiltravel<Linha>[];
+  return chaves.flatMap((chave): ColunaFiltravel<Linha>[] => {
+    const c = campo(chave);
+    if (c.daPlanilha) return daPlanilha.filter((x) => x.chave === chave);
+    const numero = c.tipo === "valor" || c.tipo === "numero";
+    return [
+      {
+        chave,
+        rotulo: c.rotulo,
+        tipo: c.tipo === "data" || c.tipo === "valor" ? c.tipo : "texto",
+        faixa: c.tipo === "valor",
+        alinhar: numero ? "right" : "left",
+        celula: (l) => {
+          const v = c.ler(l, hoje);
+          if (c.tipo === "data") return celulaData(v as string | null);
+          if (c.tipo === "valor") return celulaValor(v as number | null, formatMoney);
+          return celulaTexto(v === null ? null : String(v), typeof v === "number" ? v : undefined);
+        },
+      },
+    ];
+  });
 }
 
 interface Props {
@@ -448,6 +505,8 @@ interface Props {
   /** O número do Resumo da Central que abriu a lista (decisão 315). `null`
    *  abre a lista inteira. */
   recorteInicial: RecorteDoResumo | null;
+  /** As visões da pessoa e a que abre primeiro (decisão 328). */
+  visoesSalvas: VisoesSalvas;
   /** O seletor de empresas do cabeçalho em texto ("Todas as empresas",
    *  "Hitlab, CCH"): entra no resumo do Exportar XLSX. */
   empresasDoFiltro: string;
@@ -491,13 +550,39 @@ export function TitulosPagarList({
   extras,
   pagosNoCartao,
   recorteInicial,
+  visoesSalvas,
   empresasDoFiltro,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
 
-  const [statusFiltro, setStatusFiltro] = React.useState<StatusFiltro>("a_pagar");
-  const [filtroOrigem, setFiltroOrigem] = React.useState<"todas" | OrigemTitulo>("todas");
+  // A visão aberta (decisão 328) guarda o status, a origem, os filtros, o
+  // funil dos títulos, as colunas, os títulos por página e o modo. Chegando
+  // pelo Resumo, abre limpa: a lista tem de somar o número clicado.
+  const v = useVisoes(visoesSalvas, recorteInicial !== null);
+  const { config } = v;
+  const filtros = config.filtros;
+  const mudarFiltros = (muda: (f: FiltrosDaVisao) => FiltrosDaVisao) => v.mudar((c) => ({ ...c, filtros: muda(c.filtros) }));
+  const [painel, setPainel] = React.useState<AbaDoPainel | null>(null);
+  const [pedidoDeNome, setPedidoDeNome] = React.useState<PedidoDeNome>(null);
+  const statusFiltro: StatusFiltro = filtros.status;
+  const setStatusFiltro = (s: StatusFiltro) => mudarFiltros((f) => comStatus(f, s));
+  const filtroOrigem: "todas" | OrigemTitulo = filtros.origem;
+  const setFiltroOrigem = (origem: FiltrosDaVisao["origem"]) => mudarFiltros((f) => ({ ...f, origem }));
+  const contexto = React.useMemo(
+    () =>
+      prepararContexto({
+        hoje,
+        empresas: nomesDasEmpresas,
+        tipos,
+        subtipos,
+        cartoes,
+        contas,
+        centroDoImposto: {},
+        extras,
+      }),
+    [hoje, nomesDasEmpresas, tipos, subtipos, cartoes, contas, extras],
+  );
   const [busca, setBusca] = React.useState("");
   // Filtro de período — só aplica quando o filtro de status inclui pagos.
   // Filtra por `pago_em` (ISO local). Datas vazias = sem limite naquele lado.
@@ -514,20 +599,32 @@ export function TitulosPagarList({
     });
   }, [rowsBruto, pagosNoCartao, recorte, hoje]);
 
-  // Recorte pelo filtro de status — o resto do componente enxerga só isso.
+  // As linhas da planilha, uma vez só: os filtros da visão leem delas, e a
+  // lista, o painel e as contagens usam as mesmas.
+  const todasAsLinhas = React.useMemo(() => noRecorte.map((r) => linhaAPagar(r, contexto)), [noRecorte, contexto]);
+  const linhaDoTitulo = React.useMemo(() => new Map(todasAsLinhas.map((l) => [tituloDe(l), l])), [todasAsLinhas]);
+
+  // Recorte pelo status e pelos filtros da visão — o resto do componente
+  // enxerga só isso.
   const rows = React.useMemo(
-    () =>
-      noRecorte.filter((r) =>
-        statusFiltro === "todos"
-          ? true
-          : statusFiltro === "aguardando_prestacao"
-            ? verbaAguardaProducao(r.verba_situacao)
-            : statusFiltro === "parcial"
-              ? ehParcial(r)
-              : r.status === statusFiltro,
-      ),
-    [noRecorte, statusFiltro],
+    () => todasAsLinhas.filter((l) => casaStatus(tituloDe(l), filtros.status) && passaNosFiltros(l, filtros, hoje)).map(tituloDe),
+    [todasAsLinhas, filtros, hoje],
   );
+
+  /** Quantos títulos uma visão mostra, para o seletor. */
+  function contarNaVisao(c: ConfigDaVisao): number {
+    const funil = colunasDoFunil(Object.keys(c.funil.filtros), hoje);
+    return todasAsLinhas.filter(
+      (l) =>
+        casaStatus(tituloDe(l), c.filtros.status) &&
+        (c.filtros.origem === "todas" || tituloDe(l).origem === c.filtros.origem) &&
+        passaNosFiltros(l, c.filtros, hoje) &&
+        funil.every((k) => {
+          const cel = k.celula(l);
+          return passaNaColuna(Array.isArray(cel) ? cel : [cel], c.funil.filtros[k.chave], !!k.faixa);
+        }),
+    ).length;
+  }
 
   const [baixando, setBaixando] = React.useState<TituloRow | null>(null);
   // Decisão 253: o "Reverter aprovação" de PP, desembolso e folha ainda sem
@@ -556,12 +653,12 @@ export function TitulosPagarList({
 
   React.useEffect(() => {
     if (!baixarAposCriar) return;
-    const nova = rows.find((r) => r.origem !== "pp" && r.id === baixarAposCriar);
+    const nova = rowsBruto.find((r) => r.origem !== "pp" && r.id === baixarAposCriar);
     if (!nova) return;
     setBaixarAposCriar(null);
     setErroAcao(null);
     setBaixando(nova);
-  }, [rows, baixarAposCriar]);
+  }, [rowsBruto, baixarAposCriar]);
 
   React.useEffect(() => {
     if (!toast) return;
@@ -662,52 +759,40 @@ export function TitulosPagarList({
   // Desde a decisão 195 a lista é a planilha de títulos: as linhas saem do
   // título pela mesma montagem da conciliação (`linhaAPagar`), e o filtro
   // pelo título vale sobre as colunas novas.
-  const contexto = React.useMemo(
-    () =>
-      prepararContexto({
-        hoje,
-        empresas: nomesDasEmpresas,
-        tipos,
-        subtipos,
-        cartoes,
-        contas,
-        centroDoImposto: {},
-        extras,
-      }),
-    [hoje, nomesDasEmpresas, tipos, subtipos, cartoes, contas, extras],
-  );
-  const linhasDoTopo = React.useMemo(() => doTopo.map((r) => linhaAPagar(r, contexto)), [doTopo, contexto]);
+  const linhasDoTopo = React.useMemo(() => doTopo.map((r) => linhaDoTitulo.get(r)!), [doTopo, linhaDoTitulo]);
   // Filtro por "People" (folha): nenhum título de folha tem fornecedor ou
   // job vinculado. A coluna de Fornecedor fica só com "—" e a de Job só com
   // "Não Vinculado" — some junto com o filtro quando a aba é People.
-  const semContrapartePorFolha = filtroOrigem === "folha";
-  const semJobPorFolha = filtroOrigem === "folha";
-  const colunasDoFiltro = React.useMemo(
-    () =>
-      colunasFiltraveis({
-        contaId: null,
-        hoje,
-        rotuloContraparte: "Fornecedor",
-        status: true,
-        vencimento: true,
-        semContraparte: semContrapartePorFolha,
-        semJob: semJobPorFolha,
-      }),
-    [hoje, semContrapartePorFolha, semJobPorFolha],
+  const colunasDaVisao = React.useMemo(
+    () => config.colunas.filter((c) => filtroOrigem !== "folha" || (c !== "contraparte" && c !== "job")),
+    [config.colunas, filtroOrigem],
   );
-  const colunas = useFiltrosDeColuna<Linha>(linhasDoTopo, colunasDoFiltro, { guardarEm: "contas-a-pagar-planilha" });
+  const colunasDoFiltro = React.useMemo(() => colunasDoFunil(colunasDaVisao, hoje), [colunasDaVisao, hoje]);
+  const colunasDaPlanilha = React.useMemo(
+    () => ({
+      colunas: colunasDaVisao.map((chave) => {
+        const c = campo(chave);
+        const numero = c.tipo === "valor" || c.tipo === "numero";
+        return {
+          chave,
+          largura: c.largura,
+          texto: c.daPlanilha
+            ? null
+            : { de: (l: Linha) => mostrar(c, l, hoje), direita: numero, mono: numero || c.tipo === "data" },
+        };
+      }),
+    }),
+    [colunasDaVisao, hoje],
+  );
+  const colunas = useFiltrosDeColuna<Linha>(linhasDoTopo, colunasDoFiltro, {
+    controlado: { funil: config.funil, mudar: (muda) => v.mudar((c) => ({ ...c, funil: muda(c.funil) })) },
+  });
   const filtrados = colunas.visiveis;
   /** "Ver todos": tira o recorte da lista e da URL. */
   function limparRecorte() {
     setRecorte(null);
     window.history.replaceState(null, "", urlSemRecorte(window.location.href));
   }
-  // Chegando pelo Resumo, os filtros guardados dos títulos das colunas saem:
-  // a lista tem de somar o número clicado.
-  React.useEffect(() => {
-    if (recorteInicial) colunas.limpar();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const tipoDoRecorte = tipos.find((t) => t.id === recorte?.grupo);
   const textoDoRecorte = recorte
     ? descreverRecorte(
@@ -725,11 +810,12 @@ export function TitulosPagarList({
   // resumo, chips e o "marcar todos" seguem sobre `filtrados` inteiro.
   // Qualquer filtro (empresa, status, origem, busca, período, títulos das
   // colunas) ou a troca da quantidade por página volta para a página 1.
-  const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
+  const { porPagina } = config;
+  const setPorPagina = (n: PorPagina) => v.mudar((c) => ({ ...c, porPagina: n }));
   const chaveDaPaginacao = JSON.stringify([
     empresasDoFiltro,
-    statusFiltro,
-    filtroOrigem,
+    v.ativa.id,
+    filtros,
     busca.trim().toLowerCase(),
     dataDe,
     dataAte,
@@ -853,10 +939,11 @@ export function TitulosPagarList({
     return {
       emAberto: aPagar.reduce((s, r) => s + comSinal(r, faltaPagar(r)), 0),
       semana: aPagar
-        .filter(
-          (r) =>
-            r.data_pagamento && r.data_pagamento >= hoje && r.data_pagamento <= limite,
-        )
+        .filter((r) => {
+          // Pelo vencimento, como a visão "Vencendo em 7 dias" (decisão 328).
+          const vence = r.venc_original ?? r.data_pagamento;
+          return vence && vence >= hoje && vence <= limite;
+        })
         .reduce((s, r) => s + comSinal(r, faltaPagar(r)), 0),
       pagosHoje: rowsBruto.reduce((s, r) => s + pagoNasDatas(r, (d) => d === hoje), 0),
       pagosMes: rowsBruto.reduce(
@@ -944,6 +1031,7 @@ export function TitulosPagarList({
   const filtrosDaExportacao: FiltroDaExportacao[] = [
     { rotulo: "Empresa", valor: empresasDoFiltro },
     { rotulo: "Aba", valor: "Títulos a Pagar" },
+    { rotulo: "Visão", valor: `${v.ativa.nome}${v.alterada(v.ativa.id) ? " (com alterações não salvas)" : ""}` },
     { rotulo: "Status", valor: ROTULO_DO_STATUS_FILTRO[statusFiltro] },
     { rotulo: "Origem", valor: CHIP_ORIGEM.find((c) => c.key === filtroOrigem)?.label ?? "Todas as origens" },
     ...(textoDoRecorte ? [{ rotulo: "Do Resumo", valor: textoDoRecorte }] : []),
@@ -954,6 +1042,7 @@ export function TitulosPagarList({
           valor: dataDe && dataAte ? `${dataCurta(dataDe)} a ${dataCurta(dataAte)}` : dataDe ? `a partir de ${dataCurta(dataDe)}` : `até ${dataCurta(dataAte)}`,
         }]
       : []),
+    ...filtrosEmTexto(filtros).map((f) => ({ rotulo: f.rotulo, valor: f.valor })),
     ...colunas.emTexto.filtros.map((f) => ({ rotulo: `Coluna ${f.rotulo}`, valor: f.valor })),
     { rotulo: "Ordem", valor: colunas.emTexto.ordem ?? "A da tela (urgentes primeiro, depois a data)" },
   ];
@@ -981,8 +1070,99 @@ export function TitulosPagarList({
     setToast(`Planilha exportada: ${nome}`);
   }
 
+  const titulosFiltrados = React.useMemo(() => filtrados.map(tituloDe), [filtrados]);
+
+  const caixaDe = (l: Linha) => {
+    const r = tituloDe(l);
+    const chaveLote = chaveDoLoteAPagar(r);
+    const motivoLote = motivoForaDoLoteAPagar(r) ?? selecao.foraDaOrigem(chaveLote);
+    return (
+      <span title={motivoLote ?? undefined}>
+        <CaixaDaLinha
+          marcado={selecao.marcado(chaveLote)}
+          onAlternar={() => selecao.alternar(chaveLote)}
+          disponivel={motivoLote === null}
+          motivo={motivoLote ?? undefined}
+        />
+      </span>
+    );
+  };
+
+  const detalhesDe = (l: Linha) => {
+    const r = tituloDe(l);
+    // As ações que moravam soltas na linha (decisão 195): o olho do
+    // parcial e, desde a 253, o "Reverter aprovação" (que também fica
+    // embaixo da data prevista).
+    const acoes: AcaoDoDetalhe[] = [];
+    if (ehParcial(r)) {
+      acoes.push({
+        rotulo: "Ver as baixas",
+        icone: Eye,
+        onClick: () => {
+          setErroAcao(null);
+          setConferindo(r);
+        },
+      });
+    }
+    if (reversivel(r)) {
+      acoes.push({
+        rotulo: "Reverter aprovação",
+        icone: Undo2,
+        onClick: () => {
+          setErroAcao(null);
+          setRevertendo(r);
+        },
+      });
+    }
+    return (
+      <BotaoDetalhes
+        chave={l.chave}
+        titulo={l.descricao}
+        recebimento={l.entra}
+        job={l.job}
+        vencimentoDiferente={l.vencimento && l.vencimento !== l.dataPrevista ? l.vencimento : null}
+        retencoes={l.valor.retencoes}
+        rateio={l.rateio}
+        acoes={acoes}
+      />
+    );
+  };
+
   return (
     <div className="space-y-4">
+      <BarraDaVisao
+        v={v}
+        contar={contarNaVisao}
+        onPainel={setPainel}
+        pedido={pedidoDeNome}
+        onPedido={setPedidoDeNome}
+        aviso={setToast}
+      />
+      <PainelDaVisao
+        aba={painel}
+        onAba={setPainel}
+        onFechar={() => setPainel(null)}
+        visao={v.ativa}
+        config={config}
+        linhas={todasAsLinhas}
+        hoje={hoje}
+        onAplicar={(c) => {
+          v.mudar(() => c);
+          setPainel(null);
+        }}
+        onSalvar={async (c) => {
+          // Primeiro vale na sessão: se a gravação falhar, nada se perde.
+          v.mudar(() => c);
+          setPainel(null);
+          if (v.ativa.sistema) {
+            setPedidoDeNome({ acao: "salvar_como", config: c });
+            return;
+          }
+          const erro = await v.salvar(c);
+          setToast(erro ?? `Visão “${v.ativa.nome}” salva.`);
+        }}
+      />
+
       {/* Linha 1: Status (esquerda) + botões de ação (direita extrema). */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -1042,10 +1222,10 @@ export function TitulosPagarList({
               regionais={regionais}
               cartoes={cartoes}
               onCriadaParaBaixa={(id) => {
-                setFiltroOrigem("todas");
                 setBusca("");
-                // O lançamento novo tem de aparecer: os títulos também limpam.
-                colunas.limpar();
+                // O lançamento novo tem de aparecer: os filtros da visão e os
+                // dos títulos também limpam (só na sessão).
+                v.mudar((c) => ({ ...c, filtros: CONFIG_PADRAO.filtros, funil: CONFIG_PADRAO.funil }));
                 setBaixarAposCriar(id);
               }}
               trigger={
@@ -1190,31 +1370,34 @@ export function TitulosPagarList({
           junto, para continuar mais apagada que a vazia. Só nesta tela: a
           caixa é compartilhada (`baixa-em-lote.tsx`). */}
       <div className="[&_input[type=checkbox]:not(:checked):not(:indeterminate):not(:disabled):not(:hover)]:opacity-55 [&_input[type=checkbox]:disabled]:opacity-20">
+      {config.modo === "cards" ? (
+        <TitulosEmCards
+          linhas={daPagina}
+          colunas={colunasDaVisao}
+          hoje={hoje}
+          vazio="Nenhum título encontrado com esses filtros."
+          caixa={caixaDe}
+          detalhes={detalhesDe}
+          onBaixar={(l) => {
+            setErroAcao(null);
+            setBaixando(tituloDe(l));
+          }}
+          onVerBaixas={(l) => {
+            setErroAcao(null);
+            setConferindo(tituloDe(l));
+          }}
+        />
+      ) : (
       <PlanilhaDeTitulos<Linha>
+        visao={colunasDaPlanilha}
         linhas={daPagina}
         contaId={null}
         hoje={hoje}
         colunaStatus
         colunaVencimento
-        semContraparte={semContrapartePorFolha}
-        semJob={semJobPorFolha}
         titulo={(chave) => colunas.titulo(chave)}
         cabecalhoDaSelecao={<CaixaDoCabecalho {...selecao.cabecalho} />}
-        caixa={(l) => {
-          const r = tituloDe(l);
-          const chaveLote = chaveDoLoteAPagar(r);
-          const motivoLote = motivoForaDoLoteAPagar(r) ?? selecao.foraDaOrigem(chaveLote);
-          return (
-            <span title={motivoLote ?? undefined}>
-              <CaixaDaLinha
-                marcado={selecao.marcado(chaveLote)}
-                onAlternar={() => selecao.alternar(chaveLote)}
-                disponivel={motivoLote === null}
-                motivo={motivoLote ?? undefined}
-              />
-            </span>
-          );
-        }}
+        caixa={caixaDe}
         onBaixar={(l) => {
           setErroAcao(null);
           setBaixando(tituloDe(l));
@@ -1236,45 +1419,7 @@ export function TitulosPagarList({
             setRevertendo(r);
           };
         }}
-        detalhes={(l) => {
-          const r = tituloDe(l);
-          // As ações que moravam soltas na linha (decisão 195): o olho do
-          // parcial e, desde a 253, o "Reverter aprovação" (que também fica
-          // embaixo da data prevista).
-          const acoes: AcaoDoDetalhe[] = [];
-          if (ehParcial(r)) {
-            acoes.push({
-              rotulo: "Ver as baixas",
-              icone: Eye,
-              onClick: () => {
-                setErroAcao(null);
-                setConferindo(r);
-              },
-            });
-          }
-          if (reversivel(r)) {
-            acoes.push({
-              rotulo: "Reverter aprovação",
-              icone: Undo2,
-              onClick: () => {
-                setErroAcao(null);
-                setRevertendo(r);
-              },
-            });
-          }
-          return (
-            <BotaoDetalhes
-              chave={l.chave}
-              titulo={l.descricao}
-              recebimento={l.entra}
-              job={l.job}
-              vencimentoDiferente={l.vencimento && l.vencimento !== l.dataPrevista ? l.vencimento : null}
-              retencoes={l.valor.retencoes}
-              rateio={l.rateio}
-              acoes={acoes}
-            />
-          );
-        }}
+        detalhes={detalhesDe}
         vazio={
           doTopo.length > 0
             ? "Nenhum título com esse filtro."
@@ -1287,7 +1432,10 @@ export function TitulosPagarList({
               : "Nenhum título encontrado com esses filtros."
         }
       />
+      )}
       </div>
+
+      <RodapeDeTotais titulos={titulosFiltrados} selecionados={selecionadosRows} />
 
       <PaginacaoDaLista
         total={filtrados.length}

@@ -14,6 +14,7 @@ import { ContagemNosSeletoresProvider } from "@/components/ui/contagem-nos-selet
 import { ContasPagarTabs } from "./contas-pagar-tabs";
 import { lerTab } from "./contas-pagar-tab-url";
 import { TitulosPagarList } from "./titulos-pagar-list";
+import { carregarVisoes } from "./visao/carregar";
 import { montarDadosDaRemessa } from "./titulos-da-remessa";
 import { carregarExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
 import { carregarFaturasNaBaixa } from "@/lib/data/faturas-na-baixa";
@@ -171,6 +172,8 @@ export default async function PedidosCompraFinanceiroPage({
     // do `await Promise.all`, somando 2 round-trips desnecessários).
     faturasAbertasRes,
     faturasFechadasPagasRes,
+    jurosRes,
+    visoesSalvas,
   ] = await Promise.all([
     // Página a página (15/11/2026): o PostgREST corta em 1.000 linhas sem
     // aviso, e com 1.045 PPs enviadas as 45 mais antigas sumiam da lista —
@@ -473,6 +476,19 @@ export default async function PedidosCompraFinanceiroPage({
       .select(SELECT_FATURA_DO_TITULO)
       .eq("tenant_id", session.activeTenant.id)
       .in("status", ["fechada", "paga"]),
+    // Os juros e multa pendurados nas baixas (decisão 290), para a coluna da
+    // visão. São poucos: só a baixa paga com atraso tem.
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("lancamentos_financeiros")
+        .select("id, valor, juros_de_lancamento_id")
+        .eq("tenant_id", session.activeTenant.id)
+        .not("juros_de_lancamento_id", "is", null)
+        .order("id")
+        .range(de, ate),
+    ),
+    // As visões salvas de quem está na tela (decisão 328).
+    carregarVisoes(supabase, session.activeTenant.id, session.profile.id),
   ]);
 
   if (error) console.error("[financeiro.pp.list]", error.message);
@@ -485,6 +501,7 @@ export default async function PedidosCompraFinanceiroPage({
   if (recorrentesRes.erro) console.error("[financeiro.recorrentes.list]", recorrentesRes.erro);
   if (cartoesRes.error) console.error("[financeiro.cartoes.list]", cartoesRes.error.message);
   if (desembolsosTitulosRes.error) console.error("[financeiro.desembolsos_titulos.list]", desembolsosTitulosRes.error.message);
+  if (jurosRes.error) console.error("[financeiro.juros.list]", jurosRes.error.message);
   if (devolucoesRes.error) console.error("[financeiro.devolucoes.list]", devolucoesRes.error.message);
   if (ppsDeOutrasEmpresasRes.error) console.error("[financeiro.pp.contagem_outras_empresas]", ppsDeOutrasEmpresasRes.error.message);
 
@@ -635,6 +652,7 @@ export default async function PedidosCompraFinanceiroPage({
     remessasItens: remessasItensRes.data,
     tipos: tiposRes.data,
     subtipos: subtiposRes.data,
+    juros: jurosRes.data,
   });
 
   // Aba "Cartão" — TODOS os títulos de cartão (a pagar + pagos). O filtro
@@ -1027,6 +1045,7 @@ export default async function PedidosCompraFinanceiroPage({
               rows={titulosNaoCartao}
               pagosNoCartao={pagosNoCartao}
               recorteInicial={lerRecorte(searchParams)}
+              visoesSalvas={visoesSalvas}
               hoje={hojeISO}
               nomesDasEmpresas={Object.fromEntries(
                 ((empresasRes.data ?? []) as Array<{ id: string; razao_social: string | null; nome_fantasia: string | null }>).map(

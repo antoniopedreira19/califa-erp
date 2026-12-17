@@ -409,6 +409,8 @@ export async function carregarTitulosDaConciliacao(
     remessasItens: remessasItensRes.data,
     tipos,
     subtipos: subtiposRes.data ?? [],
+    // A conciliação não mostra os juros das baixas.
+    juros: null,
   }).filter((t) => t.forma_pagamento !== "cartao_credito" && t.status === "a_pagar");
 
   // ---- A receber: o "Em aberto" de Títulos a Receber ----
