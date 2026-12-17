@@ -31,6 +31,8 @@ import { ContaAvulsaDrawer } from "./conta-avulsa-drawer";
 import { CartaoCapa, FILTRO_DA_CAPA_VAZIO, type FiltroDaCapa } from "./cartao-capa";
 import { CartaoFatura } from "./cartao-fatura";
 import { CartaoHistoricoTela } from "./cartao-historico-tela";
+import { useHistoricoDosCartoes } from "./use-historico-dos-cartoes";
+import type { CartaoSemCadastro, FaturaNoCartao } from "@/lib/historico-cartoes/no-cartao";
 
 /** A fatura que o card da capa mostra: a aberta mais antiga do cartão
  *  (é a que o financeiro fecha primeiro), ou a fechada que espera baixa. */
@@ -80,6 +82,9 @@ export interface CartaoTabProps {
   titulos: TituloRow[];
   /** `?historico=1`: abre no histórico da planilha (decisão 316). */
   abrirHistorico: boolean;
+  /** As faturas da planilha de cada cartão cadastrado (decisão 334). */
+  historicoPorCartao: Record<string, FaturaNoCartao[]>;
+  semCadastro: CartaoSemCadastro[];
   tipos: PlanoContaTipo[];
   subtipos: PlanoContaSubtipo[];
   /** Daqui para baixo, o que o drawer de conta avulsa precisa para o
@@ -99,6 +104,31 @@ export function CartaoTab(props: CartaoTabProps) {
   const [filtroDaCapa, setFiltroDaCapa] = React.useState<FiltroDaCapa>(FILTRO_DA_CAPA_VAZIO);
 
   const [noHistorico, setNoHistorico] = React.useState(props.abrirHistorico);
+  const [cartaoDoHistorico, setCartaoDoHistorico] = React.useState<string | null>(null);
+
+  // O mês da planilha não tem nada no servidor: troca aqui, sem refazer a
+  // página. Vale até a página trazer outro cartão ou outra competência.
+  const [mesLocal, setMesLocal] = React.useState<string | null>(null);
+  const daPagina = props.tela ? `${props.tela.cartaoId}|${props.tela.competencia}` : "";
+  React.useEffect(() => setMesLocal(null), [daPagina]);
+  const tela = props.tela && mesLocal ? { ...props.tela, competencia: mesLocal, extrato: null } : props.tela;
+  const doCartao = (tela && props.historicoPorCartao[tela.cartaoId]) || [];
+  const naPlanilha = !!tela && !tela.extrato && doCartao.some((h) => h.competencia === tela.competencia);
+  const historico = useHistoricoDosCartoes(props.tipos, props.subtipos, (!props.tela && noHistorico) || naPlanilha);
+
+  function trocarCompetencia(c: string) {
+    if (!props.tela) return;
+    // Com fatura no sistema, quem monta o extrato é o servidor.
+    const daPaginaAtual = c === props.tela.competencia;
+    if (!daPaginaAtual && props.tela.faturas.some((f) => f.competencia === c)) {
+      irPara(props.tela.cartaoId, c);
+      return;
+    }
+    setMesLocal(daPaginaAtual ? null : c);
+    const url = new URL(window.location.href);
+    url.searchParams.set("competencia", c);
+    window.history.replaceState(null, "", url.toString());
+  }
 
   // O histórico não depende do servidor da página: troca na hora, e a URL
   // acompanha para o recarregar e o voltar acharem a mesma tela.
@@ -149,21 +179,30 @@ export function CartaoTab(props: CartaoTabProps) {
 
   if (!props.tela && noHistorico) {
     return (
-      <CartaoHistoricoTela tipos={props.tipos} subtipos={props.subtipos} onVoltar={() => mostrarHistorico(false)} />
+      <CartaoHistoricoTela historico={historico} cartaoInicial={cartaoDoHistorico} onVoltar={() => mostrarHistorico(false)} />
     );
   }
 
-  if (!props.tela) {
+  if (!tela) {
     return (
       <CartaoCapa
         capa={props.capa}
+        historico={props.historicoPorCartao}
+        semCadastro={props.semCadastro}
+        onAbrirHistorico={(chave) => {
+          setCartaoDoHistorico(chave);
+          mostrarHistorico(true);
+        }}
         pending={pending}
         onAbrir={(id) => irPara(id)}
         lancarPagamento={
           <>
             <button
               type="button"
-              onClick={() => mostrarHistorico(true)}
+              onClick={() => {
+                setCartaoDoHistorico(null);
+                mostrarHistorico(true);
+              }}
               className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-white px-3.5 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:border-california-red hover:text-california-red"
             >
               <History className="h-4 w-4" />
@@ -182,7 +221,11 @@ export function CartaoTab(props: CartaoTabProps) {
     <CartaoFatura
       cartoes={props.cartoes}
       capa={props.capa}
-      tela={props.tela}
+      tela={tela}
+      historico={doCartao}
+      renderHistorico={(f) => (
+        <CartaoHistoricoTela historico={historico} embutida={{ chaves: f.chaves, vencimento: f.vencimento }} onVoltar={() => irPara(null)} />
+      )}
       faturasDoCartao={props.faturasDoCartao}
       titulos={props.titulos}
       tipos={props.tipos}
@@ -191,7 +234,7 @@ export function CartaoTab(props: CartaoTabProps) {
       pending={pending}
       onVoltar={() => irPara(null)}
       onTrocarCartao={(id) => irPara(id)}
-      onTrocarCompetencia={(c) => irPara(props.tela!.cartaoId, c)}
+      onTrocarCompetencia={trocarCompetencia}
       lancarPagamento={lancarPagamento}
     />
   );

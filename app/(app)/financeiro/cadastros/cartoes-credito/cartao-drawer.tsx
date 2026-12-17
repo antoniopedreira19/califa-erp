@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { criarCartao, atualizarCartao } from "./actions";
 import type { CartaoCredito, BandeiraCartao } from "@/lib/types";
+import type { FinalDoHistorico } from "@/lib/historico-cartoes/no-cartao";
 
 /** Chave da opção "nenhuma": o Radix Select não aceita item com valor vazio. */
 const SEM_EMPRESA = "__sem_empresa__";
@@ -32,12 +33,14 @@ type Props =
   | {
       mode: "criar";
       empresas: EmpresaOpcao[];
+      finaisDoHistorico: FinalDoHistorico[];
       trigger?: React.ReactNode;
     }
   | {
       mode: "editar";
       cartao: CartaoCredito;
       empresas: EmpresaOpcao[];
+      finaisDoHistorico: FinalDoHistorico[];
       trigger?: React.ReactNode;
       open?: boolean;
       onOpenChange?: (open: boolean) => void;
@@ -52,6 +55,7 @@ export function CartaoDrawer(props: Props) {
   const isEditar = props.mode === "editar";
   const cartao = isEditar ? (props as Extract<Props, { mode: "editar" }>).cartao : undefined;
 
+  const [finais, setFinais] = React.useState<string[]>(cartao?.finais_anteriores ?? []);
   const [bandeira, setBandeira] = React.useState<string>(
     cartao?.bandeira ?? ""
   );
@@ -70,9 +74,11 @@ export function CartaoDrawer(props: Props) {
   React.useEffect(() => {
     if (open && isEditar && cartao) {
       setBandeira(cartao.bandeira);
+      setFinais(cartao.finais_anteriores);
     }
     if (open && !isEditar) {
       setBandeira("");
+      setFinais([]);
     }
     if (!open) {
       setError(null);
@@ -112,6 +118,7 @@ export function CartaoDrawer(props: Props) {
       banco,
       bandeira: bandeira as BandeiraCartao,
       ultimos_4_digitos,
+      finais_anteriores: finais,
       dono,
       dia_vencimento_fatura: isNaN(dia) ? undefined : dia,
       dia_fechamento_fatura: isNaN(diaFecha) ? undefined : diaFecha,
@@ -262,6 +269,29 @@ export function CartaoDrawer(props: Props) {
                 />
               </div>
             </div>
+
+            {props.finaisDoHistorico.length > 0 && (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium leading-none">Cartões que este substituiu</legend>
+                <div className="divide-y divide-border rounded-xl border border-border">
+                  {props.finaisDoHistorico.map((f) => (
+                    <label key={f.final} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted/40">
+                      <input
+                        type="checkbox"
+                        checked={finais.includes(f.final)}
+                        onChange={(e) => setFinais((v) => (e.target.checked ? [...v, f.final] : v.filter((x) => x !== f.final)))}
+                        className="h-4 w-4 accent-california-red"
+                      />
+                      <span className="shrink-0 whitespace-nowrap font-mono">•••• {f.final}</span>
+                      <span className="ml-auto text-right text-xs text-muted-foreground">{f.rotulo}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  As faturas deles no histórico aparecem dentro deste cartão.
+                </p>
+              </fieldset>
+            )}
 
             {/* Fechamento e vencimento na MESMA linha: são um par, e ler
                 um sem o outro é o que confundia (28/08/2026). */}

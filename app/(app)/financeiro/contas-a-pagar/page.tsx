@@ -46,6 +46,8 @@ import {
   competenciaDaData,
   lerCompetencia,
 } from "@/lib/cartoes/competencia";
+import type { FaturaDoHistorico } from "@/lib/historico-cartoes/lancamento";
+import { historicoPorCartao } from "@/lib/historico-cartoes/no-cartao";
 import type { FaturaDoCartao } from "./fechar-fatura-dialog";
 import { RecorrentesList } from "./recorrentes-list";
 import { carregarRecorrencias } from "./recorrencias/carregar";
@@ -174,6 +176,7 @@ export default async function PedidosCompraFinanceiroPage({
     faturasFechadasPagasRes,
     jurosRes,
     visoesSalvas,
+    historicoFaturasRes,
   ] = await Promise.all([
     // Página a página (15/11/2026): o PostgREST corta em 1.000 linhas sem
     // aviso, e com 1.045 PPs enviadas as 45 mais antigas sumiam da lista —
@@ -321,12 +324,12 @@ export default async function PedidosCompraFinanceiroPage({
       .select("id, nome, ativo, empresa_id")
       .eq("tenant_id", session.activeTenant.id)
       .order("nome"),
-    // Cartões de crédito ativos (para o drawer de conta avulsa e Task 10)
+    // Cartões de crédito (para o drawer de conta avulsa e Task 10). Os inativos
+    // vêm junto só para o histórico saber que o final é de um cartão encerrado.
     supabase
       .from("cartoes_credito")
-      .select("id, nome, banco, bandeira, ultimos_4_digitos, dia_vencimento_fatura, dia_fechamento_fatura")
+      .select("id, nome, banco, bandeira, ultimos_4_digitos, dia_vencimento_fatura, dia_fechamento_fatura, finais_anteriores, ativo")
       .eq("tenant_id", session.activeTenant.id)
-      .eq("ativo", true)
       .order("nome"),
     // Desembolsos — todos os pedidos para a aba de conferência (decisão
     // 264), com parcelas, rateio e comprovantes.
@@ -489,6 +492,9 @@ export default async function PedidosCompraFinanceiroPage({
     ),
     // As visões salvas de quem está na tela (decisão 328).
     carregarVisoes(supabase, session.activeTenant.id, session.profile.id),
+    // As faturas da planilha de cartões, só os totais por mês (decisão 334):
+    // umas 230 linhas somadas no banco. Os lançamentos vêm pela rota.
+    supabase.rpc("historico_cartoes_faturas", { p_tenant_id: session.activeTenant.id }),
   ]);
 
   if (error) console.error("[financeiro.pp.list]", error.message);
@@ -727,7 +733,8 @@ export default async function PedidosCompraFinanceiroPage({
     (d) => d.status === "em_avaliacao",
   ).length;
 
-  const cartoesList = (cartoesRes.data ?? []).map(
+  const cartoesAtivos = (cartoesRes.data ?? []).filter((c: { ativo: boolean }) => c.ativo);
+  const cartoesList = cartoesAtivos.map(
     (c: {
       id: string;
       nome: string;
@@ -893,9 +900,18 @@ export default async function PedidosCompraFinanceiroPage({
     };
   });
 
+  if (historicoFaturasRes.error) console.error("[contas-a-pagar.historico-cartoes]", historicoFaturasRes.error.message);
+  const historicoDosCartoes = historicoPorCartao(
+    cartoesAtivos as Array<{ id: string; ultimos_4_digitos: string; finais_anteriores: string[] }>,
+    (historicoFaturasRes.data ?? []) as FaturaDoHistorico[],
+    (cartoesRes.data ?? [])
+      .filter((c: { ativo: boolean }) => !c.ativo)
+      .flatMap((c: { ultimos_4_digitos: string; finais_anteriores: string[] }) => [c.ultimos_4_digitos, ...c.finais_anteriores]),
+  );
+
   // Dentro do cartão: a fatura da competência pedida, como extrato. Sem
-  // competência na URL, a da fatura em curso; sem fatura nenhuma, o mês de
-  // hoje. A leitura do extrato é a única ida ao banco fora do
+  // competência na URL, a da fatura em curso; sem ela, a última da
+  // planilha; sem fatura nenhuma, o mês de hoje. A leitura do extrato é a única ida ao banco fora do
   // `Promise.all` — depende de saber QUAL fatura tem aquela competência.
   let tela: FaturaTela | null = null;
   if (cartaoSelId && cartoesList.some((c) => c.id === cartaoSelId)) {
@@ -924,6 +940,7 @@ export default async function PedidosCompraFinanceiroPage({
     const competencia =
       lerCompetencia(searchParams?.competencia) ??
       (emCursoDoCartao ? lerCompetencia(emCursoDoCartao.competencia) : null) ??
+      lerCompetencia(historicoDosCartoes.porCartao[cartaoSelId]?.[0]?.competencia) ??
       competenciaAtual();
     const chave = chaveCompetencia(competencia);
     const faturaSel = faturasSel.find((f) => f.competencia === chave) ?? null;
@@ -1124,6 +1141,8 @@ export default async function PedidosCompraFinanceiroPage({
               faturasDoCartao={faturasDoCartao}
               titulos={titulosCartao}
               abrirHistorico={searchParams?.historico === "1"}
+              historicoPorCartao={historicoDosCartoes.porCartao}
+              semCadastro={historicoDosCartoes.semCadastro}
               tipos={tiposRes.data ?? []}
               subtipos={subtiposRes.data ?? []}
               tenantId={session.activeTenant.id}

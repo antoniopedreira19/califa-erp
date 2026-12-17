@@ -21,6 +21,7 @@ import {
   ChevronRight,
   CreditCard,
   Download,
+  History,
   Unlock,
 } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -56,6 +57,8 @@ import {
 import { FecharFaturaDialog, type FaturaDoCartao } from "./fechar-fatura-dialog";
 import { FaturaExtrato, chaveDoTitulo } from "./fatura-extrato";
 import { ChipStatus, subtituloDoCartao } from "./cartao-capa";
+import { MarcaDoCartao } from "@/components/financeiro/marca-do-cartao";
+import type { FaturaNoCartao } from "@/lib/historico-cartoes/no-cartao";
 import type { CartaoDaCapa, FaturaTela } from "./cartao-tab";
 
 export function CartaoFatura({
@@ -72,7 +75,12 @@ export function CartaoFatura({
   onTrocarCartao,
   onTrocarCompetencia,
   lancarPagamento,
+  historico,
+  renderHistorico,
 }: {
+  /** As faturas da planilha deste cartão e dos que ele substituiu. */
+  historico: FaturaNoCartao[];
+  renderHistorico: (f: FaturaNoCartao) => React.ReactNode;
   cartoes: CartaoOption[];
   capa: CartaoDaCapa[];
   tela: FaturaTela;
@@ -94,6 +102,8 @@ export function CartaoFatura({
   const competencia = lerCompetencia(tela.competencia)!;
   const extrato = tela.extrato;
   const fatura = extrato?.fatura ?? null;
+  // No mesmo mês, a fatura do sistema vence: a da planilha segue no Histórico.
+  const daPlanilha = fatura ? null : historico.find((h) => h.competencia === tela.competencia) ?? null;
   // A soma que o fechamento usa vem da faixa já calculada na página; é
   // ela que o dialog de fechar recebe.
   const faturaDoCartao = fatura ? faturasDoCartao.find((f) => f.id === fatura.id) ?? null : null;
@@ -139,6 +149,8 @@ export function CartaoFatura({
           <ChevronLeft className="h-3.5 w-3.5" />
           Cartões
         </button>
+
+        {cartao && <MarcaDoCartao banco={cartao.banco} bandeira={cartao.bandeira} className="h-[34px] w-[54px]" />}
 
         <div className="min-w-[300px]">
           <Select value={tela.cartaoId} onValueChange={onTrocarCartao}>
@@ -188,12 +200,22 @@ export function CartaoFatura({
           </button>
           <CalendarioDeFaturas
             faturas={tela.faturas}
+            historico={historico}
             competencia={tela.competencia}
             onEscolher={onTrocarCompetencia}
           />
         </div>
 
-        {fatura ? (
+        {daPlanilha ? (
+          <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+              <History className="h-3 w-3" />
+              histórico da planilha
+            </span>
+            final {daPlanilha.finais.join(" e ")} · vence {rotuloCurto(lerCompetencia(daPlanilha.vencimento)!)} · {daPlanilha.itens}{" "}
+            {daPlanilha.itens === 1 ? "item" : "itens"}
+          </span>
+        ) : fatura ? (
           <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
             <span className="font-mono font-semibold text-[#b3323c]">{fatura.codigo}</span>
             <ChipStatus status={fatura.status} />
@@ -222,7 +244,7 @@ export function CartaoFatura({
 
         <div className="ml-auto flex items-center gap-2">
           {lancarPagamento}
-          {fatura ? (
+          {daPlanilha ? null : fatura ? (
             <a
               href={`/api/financeiro/cartao/faturas/${fatura.id}/export`}
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:border-california-red hover:text-california-red"
@@ -262,7 +284,9 @@ export function CartaoFatura({
       {/* ---------------------------------------------------------------- */}
       {/* Números e tabela                                                   */}
       {/* ---------------------------------------------------------------- */}
-      {!extrato || !kpis ? (
+      {daPlanilha ? (
+        renderHistorico(daPlanilha)
+      ) : !extrato || !kpis ? (
         <div className="rounded-2xl border border-dashed border-border py-16 text-center">
           <p className="text-sm text-muted-foreground">
             {cartao ? cartao.nome : "Este cartão"} não tem fatura de{" "}
@@ -464,10 +488,12 @@ export function CartaoFatura({
  */
 function CalendarioDeFaturas({
   faturas,
+  historico,
   competencia,
   onEscolher,
 }: {
   faturas: FaturaTela["faturas"];
+  historico: FaturaNoCartao[];
   competencia: string;
   onEscolher: (competencia: string) => void;
 }) {
@@ -479,7 +505,10 @@ function CalendarioDeFaturas({
     setAno(atual.ano);
   }, [atual.ano]);
 
-  const porChave = new Map(faturas.map((f) => [f.competencia, f]));
+  const porChave = new Map<string, { total: number; dica: string; planilha: boolean }>([
+    ...historico.map((h) => [h.competencia, { total: h.total, dica: `Histórico da planilha · final ${h.finais.join(" e ")}`, planilha: true }] as const),
+    ...faturas.map((f) => [f.competencia, { total: f.total, dica: `${f.codigo} · ${f.status}`, planilha: false }] as const),
+  ]);
 
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
@@ -530,13 +559,13 @@ function CalendarioDeFaturas({
                   setAberto(false);
                   onEscolher(chave);
                 }}
-                title={f ? `${f.codigo} · ${f.status}` : "Sem fatura"}
+                title={f ? f.dica : "Sem fatura"}
                 className={cn(
                   "rounded-lg border px-1 py-1.5 text-center text-[11.5px] transition-colors",
                   on
                     ? "border-california-red bg-california-red font-semibold text-white"
                     : f
-                      ? "border-border bg-white hover:border-california-red/50"
+                      ? cn("bg-white hover:border-california-red/50", f.planilha ? "border-dashed border-slate-300" : "border-border")
                       : "border-border/60 bg-muted/30 text-muted-foreground/60 hover:border-border",
                 )}
               >
@@ -553,6 +582,9 @@ function CalendarioDeFaturas({
             );
           })}
         </div>
+        {historico.length > 0 && (
+          <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">Tracejado: histórico da planilha.</p>
+        )}
       </PopoverContent>
     </Popover>
   );
