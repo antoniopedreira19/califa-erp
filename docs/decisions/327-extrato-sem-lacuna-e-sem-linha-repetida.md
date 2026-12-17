@@ -1,7 +1,7 @@
 # 327 — O extrato sem lacuna e sem linha repetida
 
 **Data:** 2026-12-17
-**Status:** aceita em 17/12/2026 e implementada. Em aberto: a primeira importação de conta nova e a
+**Status:** aceita em 17/12/2026 e implementada; revista em 17/12/2026 (a suspeita da CS em 03/11 conferida). Em aberto: a primeira importação de conta nova e a
 rede do "dia que não fecha em zero" (ver "Pendente").
 **Quem decidiu:** Tiago, pelo protótipo "Extrato sem lacuna e sem linha repetida"
 (https://claude.ai/artifact/Y1f9KDhCVcGozztv4mKPGU, 17/12/2026).
@@ -85,7 +85,14 @@ Dois buracos na importação do OFX da Conciliação automática:
   manual, a definir). Decidido em 17/12: não travar até isso existir.
 - **A rede do "dia que não fecha em zero"** nas contas com aplicação automática (o 03/12 do BB teria
   dado + R$ 100 mil). O Tiago não tem certeza de que todo dia zera. Fica para quando houver essa
-  confirmação.
-- **Possível linha repetida antiga na California Santander, em 03/11/2026:** 3 linhas de − R$ 13.000
-  com históricos diferentes. Se uma delas sobrar, o aviso de sobra vai mostrar na primeira
-  reimportação desse período. Não foi mexido.
+  confirmação. Se for feita, a soma do dia deixa de fora as linhas ignoradas: o 03/11 da California
+  Santander só parecia não zerar por causa de 11 lotes provisórios ignorados (− R$ 1.184.140,57).
+
+## Conferido depois (17/12/2026)
+
+- **As 3 linhas de − R$ 13.000 da California Santander em 03/11/2026 não são repetidas.** São 3
+  pagamentos reais: a PP-00656 (o PIX agendado que o extrato-pj de 31/10 já trazia com a data de
+  03/11) e dois salários pagos por PAGFOR (doc 031103), conciliados pela planilha. Prova: sem os 11
+  lotes provisórios ignorados, as 259 linhas de 03/11 somam R$ 0,00 (a conta zera todo dia com a
+  aplicação automática), e a planilha do financeiro tem as mesmas 3 saídas nesse dia. Nada foi
+  mexido.
