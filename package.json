@@ -25,7 +25,8 @@
     "test:periodo-experiencia": "node --import tsx --test lib/rh/periodo-experiencia.test.ts",
     "test:escopo-default-colaborador": "node --import tsx --test lib/auth/escopo-default-colaborador.test.ts",
     "test:empresa-members": "node --import tsx --test lib/auth/empresa-members.test.ts",
-    "atualizar:bancos": "tsx scripts/atualizar-bancos-febraban.ts"
+    "atualizar:bancos": "tsx scripts/atualizar-bancos-febraban.ts",
+    "test:sql:13": "node --import tsx --test supabase/tests/recalcular-status-folha-13.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.4",
