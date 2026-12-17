@@ -16,6 +16,8 @@ import { TabelaLinhas, type LinhaRow } from "./tabela-linhas";
 import { BotaoExportar } from "./botao-exportar";
 import { BotaoRecalcular } from "./botao-recalcular";
 import { BotaoFecharParcela } from "./botao-fechar-parcela";
+import { FaixaProgresso } from "./_components/faixa-progresso";
+import type { FolhaResumida } from "./_components/badge-estado-linha";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +78,33 @@ export default async function DecimoTerceiroDetalhePage({ params }: Props) {
   if (errLinhas) {
     console.error("[rh.decimo-terceiro.detalhe] linhas:", errLinhas.message);
     throw new Error(`Falha ao carregar linhas da folha: ${errLinhas.message}`);
+  }
+
+  // Carrega estado atual de folhas_pagamento de cada linha (para badge + checkbox)
+  const linhaIdsParaFp = (linhasRaw ?? []).map((l) => (l as { id: string }).id);
+  let folhasPorLinha: Record<string, FolhaResumida[]> = {};
+  if (linhaIdsParaFp.length > 0) {
+    const { data: fpsRaw, error: errFps } = await supabase
+      .from("folhas_pagamento")
+      .select("decimo_terceiro_linha_id, tipo, status")
+      .in("decimo_terceiro_linha_id", linhaIdsParaFp)
+      .in("tipo", [
+        "decimo_terceiro_1a_parcela",
+        "decimo_terceiro_2a_parcela",
+      ])
+      .eq("tenant_id", session.activeTenant.id);
+    if (errFps) {
+      console.error("[rh.decimo-terceiro.detalhe] fps:", errFps.message);
+    } else {
+      for (const fp of fpsRaw ?? []) {
+        const linhaId = fp.decimo_terceiro_linha_id as string;
+        if (!folhasPorLinha[linhaId]) folhasPorLinha[linhaId] = [];
+        folhasPorLinha[linhaId].push({
+          tipo: fp.tipo as FolhaResumida["tipo"],
+          status: fp.status,
+        });
+      }
+    }
   }
 
   type EmpresaEmbed = { nome_fantasia: string } | { nome_fantasia: string }[] | null;
@@ -224,9 +253,13 @@ export default async function DecimoTerceiroDetalhePage({ params }: Props) {
         />
       </div>
 
+      <FaixaProgresso folhaId={folha.id} />
+
       <TabelaLinhas
         linhas={linhas}
         podeEditar={podeEditar}
+        folhaId={folha.id}
+        folhasPorLinha={folhasPorLinha}
       />
     </div>
   );

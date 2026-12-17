@@ -19,7 +19,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DialogEditarLinha } from "./dialog-editar-linha";
+import {
+  BadgeEstadoLinha,
+  estadoDaLinha,
+  type FolhaResumida,
+} from "./_components/badge-estado-linha";
+import {
+  BarraSelecao,
+  useSelecaoLinhas,
+  type LinhaSelecaoRow,
+} from "./_components/barra-selecao";
 
 export interface ParteBreakdownRow {
   primeira_parcela: number;
@@ -86,14 +97,34 @@ function formatarData(iso: string): string {
 interface Props {
   linhas: LinhaRow[];
   podeEditar: boolean;
+  folhaId: string;
+  /** Mapa de linhaId → array de folhas_pagamento resumidas. */
+  folhasPorLinha: Record<string, FolhaResumida[]>;
 }
 
 type OrdemCampo = "nome" | "admissao" | "salario";
 type OrdemDirecao = "asc" | "desc";
 
-export function TabelaLinhas({ linhas, podeEditar }: Props) {
+export function TabelaLinhas({ linhas, podeEditar, folhaId, folhasPorLinha }: Props) {
   const [linhaAberta, setLinhaAberta] = React.useState<LinhaRow | null>(null);
   const [expandidas, setExpandidas] = React.useState<Set<string>>(new Set());
+
+  // Linhas com folhas para seleção
+  const linhasSelecao: LinhaSelecaoRow[] = React.useMemo(
+    () =>
+      linhas.map((l) => ({
+        id: l.id,
+        nome: l.nome,
+        avos: l.avos,
+        primeira_parcela: l.primeira_parcela,
+        segunda_parcela: l.segunda_parcela,
+        folhas: folhasPorLinha[l.id] ?? [],
+      })),
+    [linhas, folhasPorLinha],
+  );
+
+  const { selecionadas, toggle, limparSelecao, selecionarTodasPendentes } =
+    useSelecaoLinhas(linhasSelecao);
 
   const [busca, setBusca] = React.useState("");
   const [filtroEmpresa, setFiltroEmpresa] = React.useState<string>("__all__");
@@ -186,6 +217,15 @@ export function TabelaLinhas({ linhas, podeEditar }: Props) {
 
   return (
     <div className="space-y-4">
+      <BarraSelecao
+        folhaId={folhaId}
+        linhas={linhasSelecao}
+        selecionadas={selecionadas}
+        onToggle={toggle}
+        onSelecionarTodasPendentes={selecionarTodasPendentes}
+        onLimparSelecao={limparSelecao}
+      />
+
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-[260px] flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -250,6 +290,19 @@ export function TabelaLinhas({ linhas, podeEditar }: Props) {
         <table className="w-full border-collapse text-sm">
           <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
             <tr>
+              {/* Coluna checkbox: seleção */}
+              <th className="px-2 py-3 w-8 text-center">
+                <MenuSelecao
+                  temSelecionadas={selecionadas.size > 0}
+                  onSelecionar1a={() => selecionarTodasPendentes(1)}
+                  onSelecionar2a={() => selecionarTodasPendentes(2)}
+                  onSelecionarTodas={() => selecionarTodasPendentes("todas")}
+                  onLimpar={limparSelecao}
+                />
+              </th>
+              {/* Coluna status */}
+              <th className="px-2 py-3 w-28 text-left font-medium">Status</th>
+              {/* Coluna expand (híbrido) */}
               <th className="px-2 py-3 w-8"></th>
               <th className="px-4 py-3 text-left font-medium">
                 <HeaderOrdenavel
@@ -315,7 +368,7 @@ export function TabelaLinhas({ linhas, podeEditar }: Props) {
           <tbody>
             {linhasFiltradas.length === 0 && (
               <tr>
-                <td colSpan={13} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                <td colSpan={15} className="px-4 py-10 text-center text-sm text-muted-foreground">
                   Nenhum colaborador bate com os filtros.
                 </td>
               </tr>
@@ -323,12 +376,33 @@ export function TabelaLinhas({ linhas, podeEditar }: Props) {
             {linhasFiltradas.map((l) => {
               const ehHibrido = l.parte_clt != null && l.parte_pj != null;
               const expandida = expandidas.has(l.id);
+              const folhasDaLinha = folhasPorLinha[l.id] ?? [];
+              const estado = estadoDaLinha({ avos: l.avos }, folhasDaLinha);
+              const mostraCheckbox =
+                estado !== "concluido" && estado !== "sem_direito";
+              const estaSelecionada = selecionadas.has(l.id);
               return (
                 <React.Fragment key={l.id}>
                   <tr
                     onClick={() => podeEditar && setLinhaAberta(l)}
-                    className={`border-t border-border transition-colors ${podeEditar ? "cursor-pointer hover:bg-muted/40" : ""}`}
+                    className={`border-t border-border transition-colors ${podeEditar ? "cursor-pointer hover:bg-muted/40" : ""} ${estaSelecionada ? "bg-california-red/5" : ""}`}
                   >
+                    {/* Checkbox */}
+                    <td className="px-2 py-3 text-center">
+                      {mostraCheckbox && (
+                        <Checkbox
+                          checked={estaSelecionada}
+                          onCheckedChange={() => toggle(l.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`Selecionar ${l.nome}`}
+                        />
+                      )}
+                    </td>
+                    {/* Badge de estado */}
+                    <td className="px-2 py-3">
+                      <BadgeEstadoLinha estado={estado} />
+                    </td>
+                    {/* Expand (híbrido) */}
                     <td className="px-2 py-3 text-center">
                       {ehHibrido && (
                         <button
@@ -420,6 +494,8 @@ export function TabelaLinhas({ linhas, podeEditar }: Props) {
                     <>
                       <tr className="bg-muted/20 border-t border-border/50 text-xs">
                         <td className="px-2 py-2"></td>
+                        <td className="px-2 py-2"></td>
+                        <td className="px-2 py-2"></td>
                         <td className="px-4 py-2 pl-10 text-muted-foreground italic">
                           Parte CLT
                         </td>
@@ -452,6 +528,8 @@ export function TabelaLinhas({ linhas, podeEditar }: Props) {
                         <td className="px-4 py-2"></td>
                       </tr>
                       <tr className="bg-muted/20 border-t border-border/50 text-xs">
+                        <td className="px-2 py-2"></td>
+                        <td className="px-2 py-2"></td>
                         <td className="px-2 py-2"></td>
                         <td className="px-4 py-2 pl-10 text-muted-foreground italic">
                           Parte PJ (recibo)
@@ -531,5 +609,85 @@ function HeaderOrdenavel({
       {label}
       <Icon className="h-3 w-3" />
     </button>
+  );
+}
+
+function MenuSelecao({
+  temSelecionadas,
+  onSelecionar1a,
+  onSelecionar2a,
+  onSelecionarTodas,
+  onLimpar,
+}: {
+  temSelecionadas: boolean;
+  onSelecionar1a: () => void;
+  onSelecionar2a: () => void;
+  onSelecionarTodas: () => void;
+  onLimpar: () => void;
+}) {
+  const [aberto, setAberto] = React.useState(false);
+
+  function handleOpcao(fn: () => void) {
+    fn();
+    setAberto(false);
+  }
+
+  return (
+    <div className="relative inline-flex">
+      <button
+        type="button"
+        title="Opções de seleção"
+        onClick={() => setAberto((v) => !v)}
+        className="inline-flex items-center gap-0.5 rounded p-1 text-muted-foreground hover:bg-muted/80 transition-colors"
+      >
+        <Checkbox
+          checked={temSelecionadas}
+          aria-label="Seleção"
+          className="pointer-events-none"
+        />
+        <ChevronDown className="h-3 w-3" />
+      </button>
+      {aberto && (
+        <>
+          {/* backdrop para fechar ao clicar fora */}
+          <div
+            className="fixed inset-0 z-10"
+            onClick={() => setAberto(false)}
+          />
+          <div className="absolute left-0 top-full z-20 mt-1 w-56 rounded-lg border border-border bg-card shadow-lg text-xs font-normal normal-case tracking-normal text-foreground">
+            <button
+              type="button"
+              className="w-full px-3 py-2 text-left hover:bg-muted/60 rounded-t-lg transition-colors"
+              onClick={() => handleOpcao(onSelecionar1a)}
+            >
+              Selecionar todas pendentes 1ª
+            </button>
+            <button
+              type="button"
+              className="w-full px-3 py-2 text-left hover:bg-muted/60 transition-colors"
+              onClick={() => handleOpcao(onSelecionar2a)}
+            >
+              Selecionar todas pendentes 2ª
+            </button>
+            <button
+              type="button"
+              className="w-full px-3 py-2 text-left hover:bg-muted/60 transition-colors"
+              onClick={() => handleOpcao(onSelecionarTodas)}
+            >
+              Selecionar todas pendentes
+            </button>
+            {temSelecionadas && (
+              <button
+                type="button"
+                className="w-full px-3 py-2 text-left hover:bg-muted/60 rounded-b-lg transition-colors text-muted-foreground"
+                onClick={() => handleOpcao(onLimpar)}
+              >
+                Limpar seleção
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
