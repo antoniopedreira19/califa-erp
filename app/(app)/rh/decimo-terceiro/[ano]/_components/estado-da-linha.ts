@@ -68,7 +68,9 @@ export function estadoDaLinha(
 
 export function linhaTemPendente(estado: EstadoLinha): boolean {
   return (
-    estado !== "concluido" &&
-    estado !== "sem_direito"
+    estado === "1a_pendente" ||
+    estado === "1a_devolvida" ||
+    estado === "2a_pendente" ||
+    estado === "2a_devolvida"
   );
 }

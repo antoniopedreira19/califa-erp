@@ -24,6 +24,7 @@ import { DialogEditarLinha } from "./dialog-editar-linha";
 import {
   BadgeEstadoLinha,
   estadoDaLinha,
+  linhaTemPendente,
   type FolhaResumida,
 } from "./_components/badge-estado-linha";
 import {
@@ -378,8 +379,7 @@ export function TabelaLinhas({ linhas, podeEditar, folhaId, folhasPorLinha }: Pr
               const expandida = expandidas.has(l.id);
               const folhasDaLinha = folhasPorLinha[l.id] ?? [];
               const estado = estadoDaLinha({ avos: l.avos }, folhasDaLinha);
-              const mostraCheckbox =
-                estado !== "concluido" && estado !== "sem_direito";
+              const mostraCheckbox = linhaTemPendente(estado);
               const estaSelecionada = selecionadas.has(l.id);
               return (
                 <React.Fragment key={l.id}>
@@ -627,6 +627,15 @@ function MenuSelecao({
 }) {
   const [aberto, setAberto] = React.useState(false);
 
+  React.useEffect(() => {
+    if (!aberto) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAberto(false);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [aberto]);
+
   function handleOpcao(fn: () => void) {
     fn();
     setAberto(false);
@@ -637,12 +646,14 @@ function MenuSelecao({
       <button
         type="button"
         title="Opções de seleção"
+        aria-haspopup="listbox"
+        aria-expanded={aberto}
         onClick={() => setAberto((v) => !v)}
         className="inline-flex items-center gap-0.5 rounded p-1 text-muted-foreground hover:bg-muted/80 transition-colors"
       >
         <Checkbox
           checked={temSelecionadas}
-          aria-label="Seleção"
+          aria-hidden="true"
           className="pointer-events-none"
         />
         <ChevronDown className="h-3 w-3" />

@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 
-interface ProgessoRow {
+interface ProgressoRow {
   parcela: 1 | 2;
   elegiveis: number;
   enviadas: number;
@@ -26,7 +26,7 @@ export async function FaixaProgresso({ folhaId }: Props) {
     return null;
   }
 
-  const rows = (data ?? []) as ProgessoRow[];
+  const rows = (data ?? []) as ProgressoRow[];
   const p1 = rows.find((r) => r.parcela === 1);
   const p2 = rows.find((r) => r.parcela === 2);
 
@@ -60,7 +60,7 @@ function LinhaProgresso({
   row,
 }: {
   label: string;
-  row: ProgessoRow;
+  row: ProgressoRow;
 }) {
   const partes: string[] = [];
   if (row.enviadas > 0) partes.push(`${row.enviadas} enviadas`);

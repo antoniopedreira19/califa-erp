@@ -106,7 +106,7 @@ export function BarraSelecao({
             className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-california-red/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
-            Enviar selecionadas ({totalEnviaveis})
+            Enviar selecionadas ({totalSelecionadas})
           </button>
         </div>
       </div>
