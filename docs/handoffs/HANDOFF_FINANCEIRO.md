@@ -10294,3 +10294,12 @@ para dizer o mesmo que a coluna de Títulos a Pagar. Só o rótulo: a coluna con
 ⚠️ **O período da visão não se perde no botão de Status (2026-12-17), decisão 328.** Em "Atrasados",
 clicar em Pagos, Todos ou Aguardando prestação apagava o filtro, e voltar para A pagar listava todos os
 títulos em aberto. Agora ele fica suspenso (`periodoValendo`, em `visao/modelo.ts`) e volta junto.
+
+⚠️ **O histórico dentro do cartão (2026-12-17), decisão 334.** Na aba Cartão, o cartão cadastrado
+mostra as faturas da planilha do próprio final e dos finais que substituiu
+(`cartoes_credito.finais_anteriores`, em Cadastros › Cartões de Crédito). A regra é pura, em
+`lib/historico-cartoes/no-cartao.ts`; no mesmo mês, a fatura do sistema vence. A capa ganhou a
+miniatura com a cor do banco e a bandeira (`components/financeiro/marca-do-cartao.tsx`) e separa
+Ativos de Encerrados. A lista do histórico é uma só para a aba (`useHistoricoDosCartoes`). A soma
+por fatura entra no `Promise.all` da página (uma linha por fatura, ~230). Nada disso entra na DRE,
+no fluxo de caixa ou na conciliação.

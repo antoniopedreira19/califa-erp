@@ -235,7 +235,13 @@ export function CartaoHistorico({
   onClassificar,
   onSalvarLancamento,
   onVoltar,
+  embutida = null,
+  cartaoInicial = null,
 }: {
+  /** Dentro do cartão: a fatura vem de fora, e o cabeçalho é o do cartão. */
+  embutida?: { chaves: string[]; vencimento: string } | null;
+  /** O cartão em que o Histórico abre; sem ele, o primeiro em uso. */
+  cartaoInicial?: string | null;
   /** Nunca vazia: sem carga, quem responde é a `CartaoHistoricoTela`. */
   cartoes: CartaoDoHistorico[];
   lancamentos: LancamentoDoHistorico[];
@@ -258,9 +264,11 @@ export function CartaoHistorico({
   }, [toast]);
   const [modo, setModo] = React.useState<ModoDoHistorico>("fatura");
   // Abre no primeiro cartão em uso, na última fatura dele.
-  const [cartaoId, setCartaoId] = React.useState(() => cartoes[0].chave);
+  const [cartaoId, setCartaoId] = React.useState(() => cartoes.find((c) => c.chave === cartaoInicial)?.chave ?? cartoes[0].chave);
   const [cartaoDosTodos, setCartaoDosTodos] = React.useState<string>("todos");
-  const [competencia, setCompetencia] = React.useState(() => ultimaFatura(lancamentos, cartoes[0].chave));
+  const [mesEscolhido, setCompetencia] = React.useState(() => ultimaFatura(lancamentos, cartaoId));
+  const competencia = embutida?.vencimento ?? mesEscolhido;
+  const chavesDaFatura = embutida ? embutida.chaves.join("+") : cartaoId;
   const [busca, setBusca] = React.useState("");
   const [verificar, setVerificar] = React.useState<null | Pendencia>(null);
   const [mostrar, setMostrar] = React.useState(PAGINA);
@@ -286,7 +294,7 @@ export function CartaoHistorico({
   const doPeriodo = React.useMemo(() => {
     if (modo === "fatura") {
       return lancamentos
-        .filter((l) => chaveDoCartao(l) === cartaoId && l.vencimento === competencia)
+        .filter((l) => l.vencimento === competencia && chavesDaFatura.split("+").includes(chaveDoCartao(l)))
         .sort((a, b) => (a.data ?? "9999").localeCompare(b.data ?? "9999") || a.linha - b.linha);
     }
     const q = semAcento(busca.trim());
@@ -301,7 +309,7 @@ export function CartaoHistorico({
           semAcento(l.observacao ?? "").includes(q),
       )
       .sort((a, b) => (b.data ?? "").localeCompare(a.data ?? "") || a.linha - b.linha);
-  }, [modo, lancamentos, cartaoId, competencia, cartaoDosTodos, busca]);
+  }, [modo, lancamentos, chavesDaFatura, competencia, cartaoDosTodos, busca]);
 
   // O que falta classificar, do que está à vista. O lançamento entra na
   // fatura e nos totais do mesmo jeito.
@@ -327,14 +335,14 @@ export function CartaoHistorico({
   );
   const colunas = useFiltrosDeColuna(base, colunasDoModo, {
     guardarEm: `contas-a-pagar-cartao-historico-${modo}`,
-    contexto: modo === "fatura" ? `${cartaoId}|${competencia}` : cartaoDosTodos,
+    contexto: modo === "fatura" ? `${chavesDaFatura}|${competencia}` : cartaoDosTodos,
   });
 
-  React.useEffect(() => setMostrar(PAGINA), [modo, cartaoId, competencia, cartaoDosTodos, busca, verificar, colunas.visiveis.length]);
+  React.useEffect(() => setMostrar(PAGINA), [modo, chavesDaFatura, competencia, cartaoDosTodos, busca, verificar, colunas.visiveis.length]);
 
   // A seleção sobrevive à busca e aos filtros (dá para juntar estabelecimentos)
   // e zera ao trocar de fatura, de cartão ou de modo.
-  React.useEffect(() => setMarcados(new Set()), [modo, cartaoId, competencia, cartaoDosTodos]);
+  React.useEffect(() => setMarcados(new Set()), [modo, chavesDaFatura, competencia, cartaoDosTodos]);
   const selecionados = React.useMemo(() => lancamentos.filter((l) => marcados.has(l.codigo)), [lancamentos, marcados]);
   const marcadosNaLista = colunas.visiveis.reduce((n, l) => n + (marcados.has(l.codigo) ? 1 : 0), 0);
   const todosMarcados = colunas.visiveis.length > 0 && marcadosNaLista === colunas.visiveis.length;
@@ -358,6 +366,7 @@ export function CartaoHistorico({
   return (
     <div className="space-y-4">
       {/* Cabeçalho de uma linha */}
+      {!embutida && (
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -493,6 +502,8 @@ export function CartaoHistorico({
           </Dica>
         </div>
       </div>
+
+      )}
 
       {/* Números */}
       {(modo === "todos" || doPeriodo.length > 0) && (

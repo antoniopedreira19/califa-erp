@@ -35,6 +35,30 @@ async function checarGate(): Promise<
   return { ok: true, session, supabase: createClient() };
 }
 
+/** Um final só pode ter um dono: senão a mesma fatura entraria em dois cartões. */
+async function finalDeOutroCartao(
+  gate: Extract<Awaited<ReturnType<typeof checarGate>>, { ok: true }>,
+  dados: { ultimos_4_digitos: string; finais_anteriores?: string[] },
+  id: string | null,
+): Promise<string | null> {
+  const finais = dados.finais_anteriores ?? [];
+  if (finais.length === 0) return null;
+  if (finais.includes(dados.ultimos_4_digitos)) {
+    return `O final ${dados.ultimos_4_digitos} é o deste cartão: ele não substitui a si mesmo.`;
+  }
+  const { data, error } = await gate.supabase
+    .from("cartoes_credito")
+    .select("id, nome, ultimos_4_digitos, finais_anteriores")
+    .eq("tenant_id", gate.session.activeTenant.id);
+  if (error) return `Falha ao conferir os finais: ${error.message}`;
+  for (const c of data ?? []) {
+    if (c.id === id) continue;
+    const repetido = finais.find((f) => f === c.ultimos_4_digitos || (c.finais_anteriores as string[]).includes(f));
+    if (repetido) return `O final ${repetido} já é do cartão "${c.nome}".`;
+  }
+  return null;
+}
+
 export async function criarCartao(input: unknown): Promise<Result> {
   const parsed = criarCartaoSchema.safeParse(input);
   if (!parsed.success) {
@@ -45,6 +69,8 @@ export async function criarCartao(input: unknown): Promise<Result> {
   }
   const gate = await checarGate();
   if (!gate.ok) return gate;
+  const conflito = await finalDeOutroCartao(gate, parsed.data, null);
+  if (conflito) return { ok: false, message: conflito };
 
   const { data, error } = await gate.supabase
     .from("cartoes_credito")
@@ -93,6 +119,8 @@ export async function atualizarCartao(input: unknown): Promise<Result> {
   const gate = await checarGate();
   if (!gate.ok) return gate;
   const { id, ...patch } = parsed.data;
+  const conflito = await finalDeOutroCartao(gate, parsed.data, id);
+  if (conflito) return { ok: false, message: conflito };
 
   const { error } = await gate.supabase
     .from("cartoes_credito")

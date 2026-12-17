@@ -4827,6 +4827,9 @@ export interface CartaoCredito {
   banco: string;
   bandeira: BandeiraCartao;
   ultimos_4_digitos: string;
+  /** Os finais que este cartão substituiu: as faturas deles no histórico
+   *  aparecem dentro deste cartão (decisão 334). */
+  finais_anteriores: string[];
   dono: string;
   dia_vencimento_fatura: number;
   /** Dia em que a fatura FECHA — decide em qual fatura a compra cai.

@@ -15,6 +15,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { CartaoCredito } from "@/lib/types";
 import { bandeiraCartaoLabel } from "@/lib/types";
 import { CartaoDrawer, type EmpresaOpcao } from "./cartao-drawer";
+import type { FinalDoHistorico } from "@/lib/historico-cartoes/no-cartao";
 import { inativarCartao, reativarCartao } from "./actions";
 
 type StatusFiltro = "ativos" | "inativos" | "todos";
@@ -22,10 +23,19 @@ type StatusFiltro = "ativos" | "inativos" | "todos";
 export function CartoesList({
   rows,
   empresas,
+  finaisDoHistorico,
 }: {
   rows: CartaoCredito[];
   empresas: EmpresaOpcao[];
+  /** Os finais da planilha de cartões, para "Cartões que este substituiu" (decisão 334). */
+  finaisDoHistorico: FinalDoHistorico[];
 }) {
+  // O final que é de um cartão cadastrado não pode ter sido substituído por outro.
+  const finaisLivres = (id: string | null) => {
+    const deOutros = new Set(rows.filter((c) => c.id !== id).flatMap((c) => [c.ultimos_4_digitos, ...c.finais_anteriores]));
+    const proprio = rows.find((c) => c.id === id)?.ultimos_4_digitos;
+    return finaisDoHistorico.filter((f) => f.final !== proprio && !deOutros.has(f.final));
+  };
   const router = useRouter();
   const [busca, setBusca] = React.useState("");
   const [status, setStatus] = React.useState<StatusFiltro>("ativos");
@@ -94,7 +104,7 @@ export function CartoesList({
             </SelectContent>
           </Select>
         </div>
-        <CartaoDrawer mode="criar" empresas={empresas} />
+        <CartaoDrawer mode="criar" empresas={empresas} finaisDoHistorico={finaisLivres(null)} />
       </div>
 
       {filtered.length === 0 ? (
@@ -213,6 +223,7 @@ export function CartoesList({
       {editando && (
         <CartaoDrawer
           empresas={empresas}
+          finaisDoHistorico={finaisLivres(editando.id)}
           mode="editar"
           cartao={editando}
           open={!!editando}

@@ -20,6 +20,13 @@ export const criarCartaoSchema = z.object({
   ultimos_4_digitos: z
     .string()
     .regex(/^\d{4}$/, "Digite exatamente 4 números."),
+  // Os finais que este cartão substituiu (decisão 334). Opcional: sem o campo,
+  // a edição não mexe no que está gravado.
+  finais_anteriores: z
+    .array(z.string().regex(/^\d{4}$/, "Cada final tem 4 números."))
+    .max(20, "São finais demais para um cartão.")
+    .transform((v) => [...new Set(v)])
+    .optional(),
   dono: z.string().trim().min(2, "Informe o dono do cartão.").max(80),
   // Informativo, não restritivo (28/08/2026). As contas bancárias da
   // California pagam despesa de mais de uma empresa, e o cartão segue a

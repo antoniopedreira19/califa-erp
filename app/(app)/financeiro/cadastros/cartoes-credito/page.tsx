@@ -4,6 +4,8 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { CartoesList } from "./cartoes-list";
 import type { CartaoCredito } from "@/lib/types";
+import type { FaturaDoHistorico } from "@/lib/historico-cartoes/lancamento";
+import { finaisDoHistorico } from "@/lib/historico-cartoes/no-cartao";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 
@@ -19,8 +21,8 @@ export default async function CartoesCreditoPage() {
   }
 
   const supabase = createClient();
-  // As duas em paralelo, nunca em série (docs/PERFORMANCE.md).
-  const [{ data, error }, empresasRes] = await Promise.all([
+  // As três em paralelo, nunca em série (docs/PERFORMANCE.md).
+  const [{ data, error }, empresasRes, historicoRes] = await Promise.all([
     supabase
       .from("cartoes_credito")
       .select("*")
@@ -35,11 +37,16 @@ export default async function CartoesCreditoPage() {
       .eq("ativo", true)
       .order("principal", { ascending: false })
       .order("razao_social"),
+    supabase.rpc("historico_cartoes_faturas", { p_tenant_id: session.activeTenant.id }),
   ]);
 
   if (error) console.error("[cadastros.cartoes]", error.message);
   if (empresasRes.error) {
     console.error("[cadastros.cartoes.empresas]", empresasRes.error.message);
+  }
+
+  if (historicoRes.error) {
+    console.error("[cadastros.cartoes.historico]", historicoRes.error.message);
   }
 
   const empresas = (empresasRes.data ?? []).map(
@@ -61,7 +68,11 @@ export default async function CartoesCreditoPage() {
         />
       </div>
 
-      <CartoesList rows={data ?? []} empresas={empresas} />
+      <CartoesList
+        rows={data ?? []}
+        empresas={empresas}
+        finaisDoHistorico={finaisDoHistorico((historicoRes.data ?? []) as FaturaDoHistorico[])}
+      />
     </div>
   );
 }
