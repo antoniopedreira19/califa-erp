@@ -1265,30 +1265,21 @@ export async function enviarSelecionadasDecimoTerceiro(
 
   if (!result.ok) return result;
 
-  // Audit: 1 evento por parcela enviada (evita 1 evento por linha)
-  if (result.audit_1a.linhas_ids.length > 0) {
+  // Audit: 1 evento por envio, com o nome da ação derivado da parcela
+  if (result.audit.linhas_ids.length > 0) {
     await logAuditEvent({
-      acao: "decimo_terceiro.parcela_1a.enviada_parcial",
+      acao:
+        input.parcela === 1
+          ? "decimo_terceiro.parcela_1a.enviada_parcial"
+          : "decimo_terceiro.parcela_2a.enviada_parcial",
       tenantId,
       entidadeTipo: "decimo_terceiro_folha",
       entidadeId: input.folhaId,
       metadata: {
-        linhas_ids: result.audit_1a.linhas_ids,
-        total_linhas: result.audit_1a.linhas_ids.length,
-        valor_total: result.audit_1a.valor_total,
-      },
-    });
-  }
-  if (result.audit_2a.linhas_ids.length > 0) {
-    await logAuditEvent({
-      acao: "decimo_terceiro.parcela_2a.enviada_parcial",
-      tenantId,
-      entidadeTipo: "decimo_terceiro_folha",
-      entidadeId: input.folhaId,
-      metadata: {
-        linhas_ids: result.audit_2a.linhas_ids,
-        total_linhas: result.audit_2a.linhas_ids.length,
-        valor_total: result.audit_2a.valor_total,
+        parcela: input.parcela,
+        linhas_ids: result.audit.linhas_ids,
+        total_linhas: result.audit.linhas_ids.length,
+        valor_total: result.audit.valor_total,
       },
     });
   }
@@ -1298,9 +1289,8 @@ export async function enviarSelecionadasDecimoTerceiro(
 
   return {
     ok: true,
-    enviadas_1a: result.enviadas_1a,
-    enviadas_2a: result.enviadas_2a,
-    puladas_sem_pendente: result.puladas_sem_pendente,
+    enviadas: result.enviadas,
+    puladas: result.puladas,
     novo_status: result.novo_status,
   };
 }

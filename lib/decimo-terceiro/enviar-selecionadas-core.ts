@@ -21,15 +21,15 @@ import type { EnviarSelecionadasInput, DecimoTerceiroFolhaStatus } from "@/lib/t
 export type EnviarSelecionadasCoreResult =
   | {
       ok: true;
-      enviadas_1a: number;
-      enviadas_2a: number;
-      puladas_sem_pendente: number;
+      /** Quantas linhas efetivamente viraram folhas_pagamento (1ª ou 2ª — depende do input.parcela). */
+      enviadas: number;
+      /** Linhas puladas por já estar em status terminal ou por valor=0. */
+      puladas: number;
       novo_status: DecimoTerceiroFolhaStatus;
       /** Ano da folha — usado pela action para revalidatePath com ano. */
       folha_ano: number;
-      /** IDs das folhas_pagamento inseridas (pra audit de quem chama). */
-      audit_1a: { linhas_ids: string[]; valor_total: number };
-      audit_2a: { linhas_ids: string[]; valor_total: number };
+      /** IDs e valor total para audit. */
+      audit: { linhas_ids: string[]; valor_total: number };
     }
   | { ok: false; message: string };
 
@@ -47,10 +47,13 @@ export async function enviarSelecionadasCore(
   userId: string,
   input: EnviarSelecionadasInput,
 ): Promise<EnviarSelecionadasCoreResult> {
-  const { folhaId, linhaIds } = input;
+  const { folhaId, linhaIds, parcela } = input;
 
   if (!linhaIds.length) {
     return { ok: false, message: "Nenhuma linha selecionada." };
+  }
+  if (parcela !== 1 && parcela !== 2) {
+    return { ok: false, message: "Parcela inválida (deve ser 1 ou 2)." };
   }
 
   // 1. Carrega o cabeçalho da folha (precisa do ano pra competencia_ano)
@@ -108,7 +111,7 @@ export async function enviarSelecionadasCore(
     return { ok: false, message: `Falha ao carregar folhas_pagamento: ${errFps.message}` };
   }
 
-  // Mapas: linhaId → estado de cada parcela
+  // Mapa: linhaId → fps da PARCELA ESCOLHIDA pelo usuário (via tab)
   // "terminal" = enviada | aprovada | paga (não deixa reenviar)
   // "pendente_correcao" = devolvida → reenvio via UPDATE
   type ParcelaEstado = {
@@ -116,26 +119,23 @@ export async function enviarSelecionadasCore(
     status: string;
     origem: string;
   };
-  const estados1a = new Map<string, ParcelaEstado[]>();
-  const estados2a = new Map<string, ParcelaEstado[]>();
+  const estadosDaParcela = new Map<string, ParcelaEstado[]>();
+
+  const tipoAlvo =
+    parcela === 1 ? "decimo_terceiro_1a_parcela" : "decimo_terceiro_2a_parcela";
 
   for (const fp of fpsExistentes ?? []) {
+    if (fp.tipo !== tipoAlvo) continue;
     const linhaId = fp.decimo_terceiro_linha_id as string;
     const item: ParcelaEstado = {
       id: fp.id as string,
       status: fp.status as string,
       origem: fp.origem as string,
     };
-    if (fp.tipo === "decimo_terceiro_1a_parcela") {
-      if (!estados1a.has(linhaId)) estados1a.set(linhaId, []);
-      estados1a.get(linhaId)!.push(item);
-    } else if (fp.tipo === "decimo_terceiro_2a_parcela") {
-      if (!estados2a.has(linhaId)) estados2a.set(linhaId, []);
-      estados2a.get(linhaId)!.push(item);
-    }
+    if (!estadosDaParcela.has(linhaId)) estadosDaParcela.set(linhaId, []);
+    estadosDaParcela.get(linhaId)!.push(item);
   }
 
-  // Status terminais: impedem novo INSERT (mas pendente_correcao pode ser reenviado)
   const TERMINAIS = new Set(["enviada", "aprovada", "paga"]);
 
   function temTerminal(estados: ParcelaEstado[] | undefined): boolean {
@@ -148,7 +148,6 @@ export async function enviarSelecionadasCore(
 
   const agora = new Date().toISOString();
 
-  // Acumula o que vai ser inserido e o que vai ser atualizado
   type FolhaParaInserir = {
     tenant_id: string;
     colaborador_id: string;
@@ -166,45 +165,27 @@ export async function enviarSelecionadasCore(
     created_by: string;
   };
 
-  const inserts1a: FolhaParaInserir[] = [];
-  const inserts2a: FolhaParaInserir[] = [];
-  const updates1a: string[] = []; // ids para UPDATE de pendente_correcao
-  const updates2a: string[] = [];
+  const inserts: FolhaParaInserir[] = [];
+  const updates: string[] = []; // ids para UPDATE de pendente_correcao
 
   // Para audit
-  const auditLinhasIds1a: string[] = [];
-  let auditValor1a = 0;
-  const auditLinhasIds2a: string[] = [];
-  let auditValor2a = 0;
+  const auditLinhasIds: string[] = [];
+  let auditValor = 0;
 
-  let enviadas1a = 0;
-  let enviadas2a = 0;
-  let puladasSemPendente = 0;
+  let enviadas = 0;
+  let puladas = 0;
 
   for (const l of linhas ?? []) {
-    const e1a = estados1a.get(l.id);
-    const e2a = estados2a.get(l.id);
+    const estadosLinha = estadosDaParcela.get(l.id);
 
-    // Determina qual parcela está pendente
-    let parcelaPendente: 1 | 2 | null = null;
-    let ehDevolucao1a = false;
-    let ehDevolucao2a = false;
-
-    if (!temTerminal(e1a)) {
-      // 1ª não tem terminal → enviar 1ª
-      parcelaPendente = 1;
-      const devolvidas = getDevolvidas(e1a);
-      ehDevolucao1a = devolvidas.length > 0;
-    } else if (!temTerminal(e2a)) {
-      // 1ª tem terminal, 2ª não tem → enviar 2ª
-      parcelaPendente = 2;
-      const devolvidas = getDevolvidas(e2a);
-      ehDevolucao2a = devolvidas.length > 0;
-    } else {
-      // Ambas terminais → pular
-      puladasSemPendente++;
+    // Parcela da linha já está em status terminal? → pula
+    if (temTerminal(estadosLinha)) {
+      puladas++;
       continue;
     }
+
+    const devolvidas = getDevolvidas(estadosLinha);
+    const ehDevolucao = devolvidas.length > 0;
 
     const linhaParaMontar: LinhaParaMontar = {
       decimo_terceiro_linha_id: l.id,
@@ -222,29 +203,24 @@ export async function enviarSelecionadasCore(
         l.parte_clt_segunda_parcela != null ? Number(l.parte_clt_segunda_parcela) : null,
     };
 
-    const folhasMontadas = montarFolhasParcela(linhaParaMontar, parcelaPendente);
+    const folhasMontadas = montarFolhasParcela(linhaParaMontar, parcela);
 
     if (folhasMontadas.length === 0) {
-      // avos=0 ou valor=0 → montarFolhasParcela retornou vazio → pula
-      puladasSemPendente++;
+      // valor da parcela = 0 (ou avos=0) → nada a enviar → pula
+      puladas++;
       continue;
     }
 
-    const competenciaMes = parcelaPendente === 1 ? 11 : 12;
-    const diaVencimento = parcelaPendente === 1 ? "30" : "20";
+    const competenciaMes = parcela === 1 ? 11 : 12;
+    const diaVencimento = parcela === 1 ? "30" : "20";
 
-    if (parcelaPendente === 1) {
-      enviadas1a++;
-      auditLinhasIds1a.push(l.id);
-    } else {
-      enviadas2a++;
-      auditLinhasIds2a.push(l.id);
-    }
+    enviadas++;
+    auditLinhasIds.push(l.id);
 
     for (const montada of folhasMontadas) {
       // Aplica desconto INSS/IRRF na 2ª parcela CLT (mesmo padrão de fecharParcela)
       let salarioBase = montada.salario_base;
-      if (parcelaPendente === 2 && montada.origem === "contabilidade") {
+      if (parcela === 2 && montada.origem === "contabilidade") {
         if (l.snapshot_tipo_contratacao === "clt") {
           salarioBase -= Number(l.desconto_inss) + Number(l.desconto_irrf);
         } else if (l.snapshot_tipo_contratacao === "clt_recibo") {
@@ -253,6 +229,8 @@ export async function enviarSelecionadasCore(
             Number(l.parte_clt_desconto_irrf ?? 0);
         }
       }
+
+      auditValor += salarioBase;
 
       const folhaDados: FolhaParaInserir = {
         tenant_id: tenantId,
@@ -271,48 +249,28 @@ export async function enviarSelecionadasCore(
         created_by: userId,
       };
 
-      if (parcelaPendente === 1) {
-        auditValor1a += salarioBase;
-        if (ehDevolucao1a) {
-          // UPDATE: busca o id da folha devolvida pra essa origem
-          const devolvida = getDevolvidas(e1a).find(
-            (d) => d.origem === montada.origem,
-          );
-          if (devolvida) {
-            updates1a.push(devolvida.id);
-          } else {
-            // Origem não encontrada na devolução → INSERT (pode acontecer em híbridos)
-            inserts1a.push(folhaDados);
-          }
+      if (ehDevolucao) {
+        // UPDATE: busca o id da folha devolvida pra essa origem
+        const devolvida = devolvidas.find((d) => d.origem === montada.origem);
+        if (devolvida) {
+          updates.push(devolvida.id);
         } else {
-          inserts1a.push(folhaDados);
+          // Origem não encontrada na devolução → INSERT (pode acontecer em híbridos)
+          inserts.push(folhaDados);
         }
       } else {
-        auditValor2a += salarioBase;
-        if (ehDevolucao2a) {
-          const devolvida = getDevolvidas(e2a).find(
-            (d) => d.origem === montada.origem,
-          );
-          if (devolvida) {
-            updates2a.push(devolvida.id);
-          } else {
-            inserts2a.push(folhaDados);
-          }
-        } else {
-          inserts2a.push(folhaDados);
-        }
+        inserts.push(folhaDados);
       }
     }
   }
 
   // 5. Executa INSERTs idempotentes (ON CONFLICT DO NOTHING)
-  const todasInserts = [...inserts1a, ...inserts2a];
   const folhasInseridas: string[] = [];
 
-  if (todasInserts.length > 0) {
+  if (inserts.length > 0) {
     const { data: inseridas, error: errInsert } = await supabase
       .from("folhas_pagamento")
-      .upsert(todasInserts, {
+      .upsert(inserts, {
         onConflict:
           "tenant_id,competencia_ano,competencia_mes,colaborador_id,origem,tipo,tipo_folha_ferias",
         ignoreDuplicates: true,
@@ -325,19 +283,18 @@ export async function enviarSelecionadasCore(
   }
 
   // 6. Executa UPDATEs de devolução (pendente_correcao → enviada)
-  const todosUpdates = [...updates1a, ...updates2a];
-  if (todosUpdates.length > 0) {
+  if (updates.length > 0) {
     const { error: errUpdate } = await supabase
       .from("folhas_pagamento")
       .update({ status: "enviada", enviada_em: agora, enviada_por: userId })
-      .in("id", todosUpdates);
+      .in("id", updates);
     if (errUpdate) {
       return {
         ok: false,
         message: `Falha ao reenviar folhas devolvidas: ${errUpdate.message}`,
       };
     }
-    folhasInseridas.push(...todosUpdates);
+    folhasInseridas.push(...updates);
   }
 
   // 7. Replica alocação pra cada folha nova (mesma lógica de fecharParcela)
@@ -366,12 +323,10 @@ export async function enviarSelecionadasCore(
 
   return {
     ok: true,
-    enviadas_1a: enviadas1a,
-    enviadas_2a: enviadas2a,
-    puladas_sem_pendente: puladasSemPendente,
+    enviadas,
+    puladas,
     novo_status: folhaAtualizada.status as DecimoTerceiroFolhaStatus,
     folha_ano: folha.ano,
-    audit_1a: { linhas_ids: auditLinhasIds1a, valor_total: auditValor1a },
-    audit_2a: { linhas_ids: auditLinhasIds2a, valor_total: auditValor2a },
+    audit: { linhas_ids: auditLinhasIds, valor_total: auditValor },
   };
 }

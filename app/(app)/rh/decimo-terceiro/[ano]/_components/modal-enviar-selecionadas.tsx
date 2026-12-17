@@ -66,6 +66,7 @@ export function ModalEnviarSelecionadas({
     const result = await enviarSelecionadasDecimoTerceiro({
       folhaId,
       linhaIds: linhas.map((l) => l.id),
+      parcela,
     });
 
     if (!result.ok) {

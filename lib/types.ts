@@ -6500,17 +6500,21 @@ export type ActionResult<T = Record<string, never>> =
   | ({ ok: true } & T)
   | { ok: false; message: string };
 
-/** Input da action enviarSelecionadasDecimoTerceiro (envio parcial por linha). */
+/** Input da action enviarSelecionadasDecimoTerceiro (envio parcial por linha).
+ *  A parcela é escolhida pelo usuário via tab na UI — a action envia exatamente
+ *  essa parcela de cada linha (sem decidir sozinha baseada no estado). */
 export type EnviarSelecionadasInput = {
   folhaId: string;
   linhaIds: string[];
+  parcela: 1 | 2;
 };
 
 /** Resultado da action enviarSelecionadasDecimoTerceiro. */
 export type EnviarSelecionadasResult = ActionResult<{
-  enviadas_1a: number;
-  enviadas_2a: number;
-  puladas_sem_pendente: number;
+  /** Linhas efetivamente enviadas (viraram folhas_pagamento) da parcela pedida. */
+  enviadas: number;
+  /** Linhas puladas por já estar em status terminal ou por valor=0 na parcela. */
+  puladas: number;
   novo_status: DecimoTerceiroFolhaStatus;
 }>;
 
