@@ -21,8 +21,16 @@
  *                o título do Faturar é que tem, e ele substitui a previsão);
  *   PIS/COFINS . dia `pis_cofins_dia` do mês seguinte, antecipando;
  *   IRPJ/CSLL .. 3 cotas, no último dia útil de cada mês do trimestre seguinte.
- * Sem mês (a nota 2 em diante nasce sem, Tiago, 15/12/2026), as datas ficam
- * vazias até o financeiro escolher. É só previsão: o Faturar prevalece.
+ * Sem mês, as datas ficam vazias até o financeiro escolher: toda nota nasce
+ * sem mês (Tiago, 16/12/2026; antes, a 1ª vinha da data prevista de
+ * faturamento). É só previsão: o Faturar prevalece.
+ *
+ * As datas ficam presas aos dias em que o tributo pode vencer
+ * (`dataPossivel`): o ISS no dia de qualquer CNPJ do cadastro fiscal (5 em
+ * Salvador, 10 em São Paulo e Fortaleza…), o PIS/COFINS no dia 25 e o
+ * IRPJ/CSLL no último dia útil do mês. Escolher a data do ISS, do PIS ou da
+ * COFINS diz o mês de faturamento (o anterior ao do vencimento), e o resto
+ * da nota se preenche pelo padrão de Salvador (`mesPelaData`).
  *
  * Funções puras: a tela recalcula a cada mudança, e a action não depende
  * disto (ela confere só a soma).
@@ -79,6 +87,9 @@ export function composicaoDaAliquota(aliquota: number): Record<TributoBR, number
 export interface CalendarioFiscal {
   /** O dia do ISS: sempre o de Salvador (decisão 318) — a previsão não tem CNPJ. */
   iss: { dia: number; regra: RegraDoVencimento; municipio: string };
+  /** Os dias de ISS de todos os CNPJs ativos do cadastro fiscal, um por
+   *  município: as datas que o ISS pode ter (Tiago, 16/12/2026). */
+  issPossiveis: Array<{ dia: number; regra: RegraDoVencimento; municipio: string }>;
   pisCofins: { dia: number; municipio: string };
   feriados: FeriadoDoVencimento[];
 }
@@ -224,3 +235,73 @@ export function destrincharImpostos(args: {
 /** "2027-01-01" → "jan/2027". */
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 export const mesCurtoDaNota = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]}/${mes.slice(0, 4)}`;
+
+// ---------- As datas possíveis de cada tributo (16/12/2026) ----------
+
+/** "2027-01-10" → "2026-12-01": o mês de faturamento que o vencimento diz. */
+export function mesPelaData(data: string): string {
+  const [y, m] = data.slice(0, 7).split("-").map(Number);
+  return m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`;
+}
+
+/** O ISS, o PIS e a COFINS dizem o mês da nota; o IRPJ e a CSLL não (a
+ *  cota de um mês vale para três faturamentos do trimestre). */
+export const dataDizOMes = (t: TributoDaPrevisao | null | undefined) =>
+  t === "ISS" || t === "PIS" || t === "COFINS";
+
+/** As opções de ISS, agrupadas por dia: "dia 10 · São Paulo, Fortaleza". */
+export function diasDoIss(cal: CalendarioFiscal) {
+  const lista = cal.issPossiveis.length ? cal.issPossiveis : [cal.iss];
+  const porDia = new Map<string, { dia: number; regra: RegraDoVencimento; municipios: string[] }>();
+  for (const o of lista) {
+    const k = `${o.dia}-${o.regra}`;
+    const atual = porDia.get(k) ?? { dia: o.dia, regra: o.regra, municipios: [] };
+    if (!atual.municipios.includes(o.municipio)) atual.municipios.push(o.municipio);
+    porDia.set(k, atual);
+  }
+  return [...porDia.values()].sort((a, b) => a.dia - b.dia);
+}
+
+/**
+ * A data serve para o tributo? Devolve a regra que ela cumpre ("dia 10 do
+ * mês seguinte · São Paulo, Fortaleza") ou nulo. As int. taxes e a linha
+ * sem tributo aceitam qualquer data.
+ */
+export function regraDaData(
+  tributo: TributoDaPrevisao | null | undefined,
+  data: string,
+  cal: CalendarioFiscal,
+): string | null {
+  if (data.length !== 10) return null;
+  if (!tributo || tributo === "IR_INT" || tributo === "IOF") return "data à mão";
+  const competencia = mesPelaData(data).slice(0, 7);
+  if (tributo === "ISS") {
+    const lista = cal.issPossiveis.length ? cal.issPossiveis : [cal.iss];
+    const casam = lista.filter(
+      (o) => vencimentoNoMesSeguinte(competencia, o.dia, o.regra, cal.feriados, o.municipio).data === data,
+    );
+    if (!casam.length) return null;
+    const dias = [...new Set(casam.map((o) => o.dia))];
+    return `dia ${dias.join(" ou ")} do mês seguinte · ${[...new Set(casam.map((o) => o.municipio))].join(", ")}`;
+  }
+  if (tributo === "PIS" || tributo === "COFINS") {
+    const v = vencimentoNoMesSeguinte(competencia, cal.pisCofins.dia, "antecipa", cal.feriados, cal.pisCofins.municipio);
+    return v.data === data ? `dia ${cal.pisCofins.dia} do mês seguinte` : null;
+  }
+  const ultimo = ajustarVencimento(ultimoDiaDoMes(data.slice(0, 7)), "ultimo_util", cal.feriados, cal.pisCofins.municipio);
+  return ultimo.data === data ? "último dia útil do mês" : null;
+}
+
+/** O que vai embaixo do calendário: os dias que o tributo aceita. */
+export function legendaDoTributo(tributo: TributoDaPrevisao | null | undefined, cal: CalendarioFiscal): string | null {
+  if (tributo === "ISS") {
+    return `ISS: ${diasDoIss(cal)
+      .map((o) => `dia ${o.dia} (${o.municipios.join(", ")})`)
+      .join(" · ")}, prorrogando no fim de semana e no feriado.`;
+  }
+  if (tributo === "PIS" || tributo === "COFINS") {
+    return `PIS e COFINS: dia ${cal.pisCofins.dia}, antecipando no fim de semana e no feriado.`;
+  }
+  if (tributo === "IRPJ" || tributo === "CSLL") return "IRPJ e CSLL: último dia útil de cada mês.";
+  return null;
+}

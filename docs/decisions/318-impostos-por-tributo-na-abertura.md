@@ -1,7 +1,9 @@
 # 318 — A previsão de impostos da abertura nasce destrinchada por tributo
 
 **Data:** 2026-12-15
-**Status:** aceita e implementada em 15/12/2026, conferida no Sandbox.
+**Status:** aceita e implementada em 15/12/2026, conferida no Sandbox. Revista em 16 e 17/12/2026
+(nota sem mês, datas presas aos vencimentos, % sobre a nota, notas recolhidas): ver "Revisão de
+16–17/12/2026".
 **Quem decidiu:** Tiago, a pedido do financeiro (áudio de 14/12/2026), no protótipo
 "Impostos por tributo na abertura" (artifact https://claude.ai/artifact/Gk2zQAihSUoek3fdAmudJT,
 duas rodadas: escolheu o modo **C · cotas na mesma linha**).
@@ -27,12 +29,12 @@ e com datas sem regra: o AMB-1108/26 fatura em agosto/2027 e tinha o ISS em 01/0
 |---|---|---|
 | D1 | Composição | A dos 19,53% das abas de faturamento da Planilha Fin: ISS 5 · PIS 0,65 · COFINS 3 · CSLL (32% × 9%) 2,88 · IRPJ = IR (32% × 15%) 4,8 + Ad. IR (32% × 10%) 3,2. A parte de cada tributo é a fração dele nos 19,53 do imposto previsto |
 | D2 | Uma nota por parcela | Cada parcela de recebimento é uma nota prevista; o imposto dela se reparte pelos tributos |
-| D3 | Mês de faturamento | A 1ª nota usa o mês da data prevista de faturamento do job; no job mensal (Fee/Always On), cada nota é a do mês dela; as outras **nascem sem mês** e o financeiro escolhe na faixa da nota (Tiago, 15/12) |
+| D3 | Mês de faturamento | **Toda nota nasce sem mês e sem datas** ("Selecione o mês"), também a 1ª e as do job mensal (Fee/Always On): o mês de faturamento nem sempre é o da parcela. O financeiro escolhe o mês na faixa da nota, ou escolhe a data do ISS, do PIS ou da COFINS, que diz o mês (R1). ⚠️ Até 16/12 a 1ª nota vinha do mês da data prevista de faturamento e a do mensal, do mês dela |
 | D4 | Vencimentos | ISS no **dia de Salvador** (dia 5 do mês seguinte, prorrogando dia não útil, lido do cadastro fiscal da matriz); PIS/COFINS no `pis_cofins_dia` (25) do mês seguinte, antecipando; IRPJ/CSLL em 3 cotas, no último dia útil de cada mês do trimestre seguinte. Feriados do cadastro fiscal |
 | D5 | Sem CNPJ | A previsão **não se liga a CNPJ nenhum**: só serve ao fluxo de caixa e é substituída pelo título no Faturar, que é quem tem o CNPJ e vai para a apuração (Tiago, 15/12). Por isso o ISS usa sempre o dia de Salvador |
 | D6 | Internacional | Os impostos BR se destrincham como em D1; as int. taxes viram duas linhas próprias, **IR (int. taxes)** e **IOF** (17,64 : 0,37), com a data escolhida à mão |
 | D7 | Outra alíquota | Fora dos 19,53 (exceção da 206), PIS, COFINS, IRPJ e CSLL ficam nos 14,53 e a diferença sai do ISS (17,03 → ISS 2,5). Abaixo de 14,53, tudo encolhe na proporção |
-| D8 | Tela (modo C) | Uma linha por imposto; no IRPJ e na CSLL, as 3 cotas ficam lado a lado, cada uma com a sua data e o valor embaixo, e o valor da linha é o total (mudá-lo reparte em 3). A faixa de cada nota mostra o valor, o imposto e o **Faturada em**. Trocar o mês refaz as datas da nota, também no cronograma ajustado à mão |
+| D8 | Tela (modo C) | Uma linha por imposto; no IRPJ e na CSLL, as 3 cotas ficam lado a lado, cada uma com a sua data e o valor embaixo, e o valor da linha é o total (mudá-lo reparte em 3). A faixa de cada nota mostra o valor, o imposto, a situação e o **Faturada em**, e recolhe as linhas da nota (R4). Trocar o mês refaz as datas da nota, também no cronograma ajustado à mão |
 | D9 | Ajuste à mão | Como na 100: mexer em valor solta o cronograma; **Refazer pelas notas** volta à sugestão |
 | D10 | Fluxo de caixa | A descrição diz o tributo: "Recolhimento de impostos · ISS · TES-1050/26", "… · IRPJ 1/3 · …". O consumo pelo faturado continua o da entrega 2 do fiscal (da data mais próxima para a mais distante) |
 
@@ -48,7 +50,8 @@ como antes; na primeira edição, **Refazer pelas notas** as destrincha. A foto 
 
 - `lib/calculos/impostos-por-tributo.ts` — a composição, os vencimentos e o destrinche (puros, com testes).
 - `lib/data/calendario-fiscal-da-abertura.ts` — o dia de Salvador, o do PIS/COFINS e os feriados.
-- `app/(app)/financeiro/abertura-de-job/[jobId]/impostos-por-tributo-ui.tsx` — a faixa da nota e a linha das cotas.
+- `app/(app)/financeiro/abertura-de-job/[jobId]/impostos-por-tributo-ui.tsx` — o cabeçalho da nota
+  (`CabecalhoDaNota`, que recolhe), o seletor do mês e a linha das cotas.
 - `abertura-form.tsx`, `actions.ts` (as duas gravações), `lib/validations/abertura-financeiro.ts`,
   `imposto-previsto.ts` (`intTaxesPrevisto`), `lib/fiscal/fluxo-fiscal*.ts` (a descrição).
 
@@ -64,3 +67,20 @@ como antes; na primeira edição, **Refazer pelas notas** as destrincha. A foto 
   impostos") e, escolhido o mês, as datas se preencheram.
 - **Não conferido na tela:** a abertura de um job da fila com imposto (não havia nenhum no
   Sandbox). Ela usa o mesmo formulário e a mesma gravação da edição.
+
+## Revisão de 16–17/12/2026
+
+O Tiago viu a 318 na produção e pediu os ajustes abaixo, validados no mesmo protótipo (rodadas v3 e
+v4).
+
+| # | Tema | Decisão |
+|---|---|---|
+| R1 | Nota vazia | Toda nota nasce sem mês e sem datas, também a do mensal (D3). Escolher a data do ISS, do PIS ou da COFINS diz o mês de faturamento (o anterior ao do vencimento) e preenche os outros impostos da nota pelo padrão de Salvador. A data do IRPJ e da CSLL não diz o mês: uma cota serve a três meses de faturamento |
+| R2 | Datas possíveis | O calendário de cada tributo só deixa os dias em que ele vence: ISS no dia de **qualquer** CNPJ ativo do cadastro fiscal (hoje 5 em Salvador, 10 em São Paulo e Fortaleza, 20 em Santo André), prorrogando; PIS/COFINS no dia 25, antecipando; IRPJ/CSLL no último dia útil do mês. Embaixo da data, a regra que ela cumpre ("dia 10 do mês seguinte · São Paulo, Fortaleza"). O padrão continua Salvador (D4, D5) |
+| R3 | Percentual | O % de cada imposto é sobre o **valor da nota**: cada nota soma a alíquota (19,53%), e o rodapé do bloco dá a do job. ⚠️ Até 16/12 era sobre o imposto total (somava 100%); de 16 a 17/12 no protótipo, sobre o valor do job |
+| R4 | Várias notas | Cada parcela é uma nota com a sua cadeia de impostos, como no mensal (12 notas são mais de 60 linhas). A faixa da nota vira um cabeçalho que abre e fecha: com uma nota só, aberta; com várias, fechadas, com o resumo dos vencimentos numa linha e a situação (pronta, falta o mês, falta data). "Abrir todas as notas" mostra a lista inteira. Escolhida entre três formas (uma linha por nota com os tributos em colunas; um cartão por nota; esta) |
+
+Conferido em 17/12/2026 no Sandbox (admin@sandbox.local), sem salvar: TET-1010/26 (em revisão, uma
+linha antiga) → **Refazer pelas notas** → a nota "Nov" nasceu sem mês e sem datas; escolhido o mês,
+ISS, PIS, COFINS e as cotas se preencheram, com o % somando 19,53. O job mensal de 12 notas e as
+duas notas foram conferidos no protótipo, com os componentes reais.

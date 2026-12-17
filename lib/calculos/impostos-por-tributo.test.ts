@@ -8,12 +8,21 @@ import {
   composicaoDaAliquota,
   destrincharImpostos,
   emTresCotas,
+  legendaDoTributo,
   mesesDasCotas,
+  mesPelaData,
+  regraDaData,
   type CalendarioFiscal,
 } from "./impostos-por-tributo";
 
 const CAL: CalendarioFiscal = {
   iss: { dia: 5, regra: "prorroga", municipio: "Salvador" },
+  issPossiveis: [
+    { dia: 5, regra: "prorroga", municipio: "Salvador" },
+    { dia: 10, regra: "prorroga", municipio: "São Paulo" },
+    { dia: 10, regra: "prorroga", municipio: "Fortaleza" },
+    { dia: 20, regra: "prorroga", municipio: "Santo André" },
+  ],
   pisCofins: { dia: 25, municipio: "Salvador" },
   feriados: [
     { data: "2027-04-21", nome: "Tiradentes", municipio: null },
@@ -119,3 +128,26 @@ test("centavos: R$ 1.000,01 em 3 cotas fecha na última", () => {
 function r2(n: number) {
   return Math.round(n * 100) / 100;
 }
+
+test("a data diz o mês de faturamento: o anterior ao do vencimento", () => {
+  assert.equal(mesPelaData("2027-01-11"), "2026-12-01");
+  assert.equal(mesPelaData("2027-03-25"), "2027-02-01");
+});
+
+test("ISS só nos dias dos CNPJs do cadastro, ajustados pelo fim de semana", () => {
+  assert.match(regraDaData("ISS", "2027-01-05", CAL)!, /dia 5 .*Salvador/);
+  // 10/01/2027 é domingo: São Paulo e Fortaleza prorrogam para segunda, 11.
+  assert.equal(regraDaData("ISS", "2027-01-10", CAL), null);
+  assert.match(regraDaData("ISS", "2027-01-11", CAL)!, /dia 10 .*São Paulo, Fortaleza/);
+  assert.match(regraDaData("ISS", "2027-01-20", CAL)!, /Santo André/);
+  assert.equal(regraDaData("ISS", "2027-01-06", CAL), null);
+  assert.match(legendaDoTributo("ISS", CAL)!, /dia 10 \(São Paulo, Fortaleza\)/);
+});
+
+test("PIS/COFINS só no dia 25, IRPJ/CSLL só no último dia útil; int. taxes em qualquer dia", () => {
+  assert.ok(regraDaData("PIS", "2027-01-25", CAL));
+  assert.equal(regraDaData("COFINS", "2027-01-26", CAL), null);
+  assert.ok(regraDaData("IRPJ", "2027-01-29", CAL));
+  assert.equal(regraDaData("CSLL", "2027-01-31", CAL), null);
+  assert.ok(regraDaData("IR_INT", "2027-01-31", CAL));
+});

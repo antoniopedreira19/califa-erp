@@ -10240,3 +10240,11 @@ migration `20261217600001`. Ficaram fora da rolagem, até o Tiago decidir, as 76
 recorrência vencidas em dias já conciliados. Rolagem conferida no Sandbox
 (`rolar_previsoes_vencidas(tenant)`): as três PPs de 08/10 foram para 17/12 e a de 20/11, com o dia
 ainda pendente, ficou.
+
+⚠️ **A previsão de impostos da abertura, revista (2026-12-17), decisão 318.** Toda nota nasce sem
+mês e sem datas, também a do mensal. O calendário de cada tributo só aceita os dias de vencimento
+(ISS: dia de qualquer CNPJ ativo do cadastro fiscal), e a data do ISS, do PIS ou da COFINS diz o mês
+e preenche o resto. O % é sobre o valor da nota (cada nota soma 19,53%). Com várias notas, a faixa de
+cada uma recolhe as linhas dela (`CabecalhoDaNota` em `impostos-por-tributo-ui.tsx`). Os dias do ISS
+saem de `issPossiveis` (`calendario-fiscal-da-abertura.ts`, todos os estabelecimentos ativos); CNPJ
+novo no cadastro fiscal entra sozinho no calendário. Sem migration.

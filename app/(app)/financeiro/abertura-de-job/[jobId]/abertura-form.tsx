@@ -102,18 +102,25 @@ import {
   type RecebimentoLinha,
 } from "../curva";
 import {
+  dataDizOMes,
   destrincharImpostos,
+  legendaDoTributo,
+  mesPelaData,
+  regraDaData,
   vencimentosDaNota,
   type CalendarioFiscal,
   type TributoDaPrevisao,
 } from "@/lib/calculos/impostos-por-tributo";
 import {
-  FaixaDaNota,
+  CabecalhoDaNota,
+  LegendaDoCalendario,
   LinhaDasCotas,
+  type DiasDoTributo,
   RegraDoTributo,
   RotuloDoTributo,
   linhaDentroDaCota,
   numeroDaLinhaDeImposto,
+  type NotaDoImposto,
 } from "./impostos-por-tributo-ui";
 import {
   abrirJobNoFinanceiro,
@@ -449,6 +456,18 @@ function formatMoedaTexto(n: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+/** A data que a regra dá ao tributo no mês da nota (decisão 318). */
+function dataDaRegraDoMes(
+  tributo: TributoDaPrevisao,
+  cota: number | null | undefined,
+  v: ReturnType<typeof vencimentosDaNota>,
+): string | undefined {
+  if (tributo === "ISS") return v.iss.data;
+  if (tributo === "PIS" || tributo === "COFINS") return v.pisCofins.data;
+  if ((tributo === "IRPJ" || tributo === "CSLL") && cota) return v.cotas[cota - 1]?.data;
+  return undefined;
 }
 
 function formatPercentual(n: number): string {
@@ -901,15 +920,11 @@ export function AberturaForm({
   >(mesesGravados);
   const origemDaParcela = (l: LinhaPrevisaoForm, i: number) =>
     l.mes ? mesCurto(l.mes) : `R${String(i + 1).padStart(2, "0")}`;
-  const mesDaNota = (nota: number): string | null => {
-    if (mesesDasNotas[nota] !== undefined) return mesesDasNotas[nota];
-    const parcela = recebimento[nota - 1];
-    if (parcela?.mes) return parcela.mes;
-    if (nota === 1 && job.data_prevista_faturamento) {
-      return `${job.data_prevista_faturamento.slice(0, 7)}-01`;
-    }
-    return null;
-  };
+  // 16/12/2026: toda nota nasce sem mês ("Selecione o mês") e sem datas,
+  // também a 1ª e a do job mensal: o mês de faturamento nem sempre é o da
+  // parcela (Tiago, 17/12/2026). O mês vem do financeiro: escolhido na
+  // faixa da nota ou dito pela data do ISS, do PIS ou da COFINS.
+  const mesDaNota = (nota: number): string | null => mesesDasNotas[nota] ?? null;
   const porTributo = calendarioFiscal !== null;
   const sugestaoPorTributo = calendarioFiscal
     ? destrincharImpostos({
@@ -979,10 +994,29 @@ export function AberturaForm({
   const impostos = (impostosSoltos ?? impostosSugeridos).map((l) => {
     const chave = chaveDaLinha(l);
     const s = chave ? regraPorChave.get(chave) : undefined;
-    return s
+    const comRegra = s
       ? { ...l, regra: s.regra, motivo: s.motivo, dataDaRegra: s.data || null }
       : l;
+    return calendarioFiscal && l.tributo
+      ? { ...comRegra, regraDaData: regraDaData(l.tributo, l.data, calendarioFiscal) }
+      : comRegra;
   });
+
+  /** O calendário de cada tributo só abre os dias em que ele vence
+   *  (16/12/2026); as int. taxes e a linha sem tributo, qualquer dia. */
+  const iso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const diasDoTributo = (linha: LinhaImpostoForm): DiasDoTributo | undefined => {
+    const cal = calendarioFiscal;
+    const t = linha.tributo;
+    if (!cal || !t || t === "IR_INT" || t === "IOF") return undefined;
+    const mes = linha.nota ? mesDaNota(linha.nota) : null;
+    return {
+      desabilitado: (d) => regraDaData(t, iso(d), cal) === null,
+      legenda: legendaDoTributo(t, cal),
+      mesInicial: mes ? dataDaRegraDoMes(t, linha.cota, vencimentosDaNota(mes.slice(0, 7), cal)) : undefined,
+    };
+  };
   const impostosSeguem = impostosSoltos === null;
   const linhasImp = impostos.map((l) => ({
     data: l.data,
@@ -1004,6 +1038,32 @@ export function AberturaForm({
           !mesDaNota(l.nota),
       )?.origem ?? null)
     : null;
+  // ---------- Várias notas (17/12/2026) ----------
+  // Cada parcela de recebimento é uma nota com a sua cadeia de impostos,
+  // como no job mensal. A faixa de cada nota recolhe as linhas dela: com
+  // uma nota só, ela fica aberta; com várias, nascem fechadas.
+  const notasDoImposto: NotaDoImposto[] = porTributo
+    ? recebimento.map((l, i) => ({
+        nota: i + 1,
+        origem: origemDaParcela(l, i),
+        valor: parseMoeda(l.valorTexto),
+        mes: mesDaNota(i + 1),
+      }))
+    : [];
+  const variasNotas = notasDoImposto.length > 1;
+  const impostosPorNota = porTributo && impostos.some((l) => l.nota && l.tributo);
+  const linhasDaNota = (nota: number): Array<[LinhaImpostoForm, number]> =>
+    impostos.flatMap((l, i) => (l.nota === nota ? [[l, i] as [LinhaImpostoForm, number]] : []));
+  const [notasAbertas, setNotasAbertas] = React.useState<Record<number, boolean>>({});
+  const notaAberta = (nota: number) => notasAbertas[nota] ?? !variasNotas;
+  const alternarNota = (nota: number) => setNotasAbertas((a) => ({ ...a, [nota]: !notaAberta(nota) }));
+  const abrirTodasAsNotas = (abrir: boolean) =>
+    setNotasAbertas(Object.fromEntries(notasDoImposto.map((n) => [n.nota, abrir])));
+  const todasAbertas = notasDoImposto.every((n) => notaAberta(n.nota));
+  /** A base do percentual de uma linha de imposto: o valor da nota dela. */
+  const baseDaLinha = (l: LinhaImpostoForm) =>
+    l.nota && recebimento[l.nota - 1] ? parseMoeda(recebimento[l.nota - 1].valorTexto) : faturamentoPrevisto;
+
   const impValoresOk = linhasImp.every((l) => l.valor > 0 || (ehRevisao && l.valor === 0));
 
   // ---------- Linha zerada na revisão (30/10/2026) ----------
@@ -1412,7 +1472,7 @@ export function AberturaForm({
                 : !semDesembolso && !curvaBate
                   ? "A curva precisa somar o custo previsto."
                   : !semImposto && notaSemMes
-                    ? `Escolha o mês de faturamento da nota ${notaSemMes} nos impostos.`
+                    ? `Selecione o mês de faturamento da nota ${notaSemMes} nos impostos.`
                   : !semImposto && !impDatasOk
                     ? "Preencha a data de todos os recolhimentos de impostos."
                     : !semImposto && !impValoresOk
@@ -1567,29 +1627,40 @@ export function AberturaForm({
 
   /** Decisão 318: o mês de faturamento de uma nota mudou. As datas da nota
    *  voltam à regra do mês novo (também no cronograma ajustado à mão); os
-   *  valores ficam. */
-  function escolherMesDaNota(nota: number, mes: string) {
+   *  valores ficam. `fixa` é a data que o financeiro escolheu e disse o mês
+   *  (16/12/2026): ela fica como escolhida, e o resto segue o padrão. */
+  function escolherMesDaNota(nota: number, mes: string, fixa?: { id: string; data: string }) {
     setMesesDasNotas((m) => ({ ...m, [nota]: mes }));
-    setDatasImposto((d) =>
-      Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith(`n${nota}-`))),
-    );
+    setDatasImposto((d) => {
+      const out = Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith(`n${nota}-`)));
+      return fixa && impostosSoltos === null ? { ...out, [fixa.id]: fixa.data } : out;
+    });
     if (impostosSoltos !== null && calendarioFiscal) {
       const v = vencimentosDaNota(mes.slice(0, 7), calendarioFiscal);
       setImpostosSoltos(
         impostos.map((l) => {
+          if (fixa && l.id === fixa.id) return { ...l, data: fixa.data };
           if (l.nota !== nota || !l.tributo) return l;
-          const data =
-            l.tributo === "ISS"
-              ? v.iss.data
-              : l.tributo === "PIS" || l.tributo === "COFINS"
-                ? v.pisCofins.data
-                : (l.tributo === "IRPJ" || l.tributo === "CSLL") && l.cota
-                  ? v.cotas[l.cota - 1].data
-                  : l.data;
-          return { ...l, data };
+          return { ...l, data: dataDaRegraDoMes(l.tributo, l.cota, v) ?? l.data };
         }),
       );
     }
+  }
+
+  /** A data de um imposto mudou. A do ISS, do PIS ou da COFINS diz o mês de
+   *  faturamento da nota (o anterior ao do vencimento): se for outro, a
+   *  nota passa a esse mês e os outros impostos dela se refazem pelo
+   *  padrão de Salvador (Tiago, 16/12/2026). A do IRPJ e da CSLL não diz o
+   *  mês: muda só a cota. */
+  function escolherDataDoImposto(linha: LinhaImpostoForm, data: string) {
+    if (data && linha.nota && dataDizOMes(linha.tributo)) {
+      const mes = mesPelaData(data);
+      if (mes !== mesDaNota(linha.nota)) {
+        escolherMesDaNota(linha.nota, mes, { id: linha.id, data });
+        return;
+      }
+    }
+    atualizarImposto(linha.id, { data });
   }
 
   function distribuirImpostos() {
@@ -1953,6 +2024,133 @@ export function AberturaForm({
 
   /** Na revisão pela planilha o rodapé sai da aba e fica embaixo de todas
    *  elas (o contêiner é das abas do job). */
+  /** Uma linha do cronograma de impostos (a das cotas junta as 3). */
+  function linhaDoImposto(linha: LinhaImpostoForm, i: number): React.ReactNode {
+    if (linhaDentroDaCota(linha)) return null;
+    if (linha.tributo && linha.cota) {
+      return (
+        <React.Fragment key={linha.id}>
+          <LinhaDasCotas
+            linhas={impostos}
+            i={i}
+            travado={travado}
+            base={baseDaLinha(linha)}
+            dias={diasDoTributo(linha)}
+            onValores={(valores) =>
+              mexerNosImpostos((atual) =>
+                atual.map((x) => (valores[x.id] ? { ...x, valorTexto: valores[x.id] } : x)),
+              )
+            }
+            onData={(id, data) => atualizarImposto(id, { data })}
+            onRemover={(ids) =>
+              mexerNosImpostos((atual) =>
+                atual.length > ids.length ? atual.filter((x) => !ids.includes(x.id)) : atual,
+              )
+            }
+          />
+        </React.Fragment>
+      );
+    }
+    const valor = parseMoeda(linha.valorTexto);
+    // O percentual é sobre o valor da nota: cada nota
+    // soma a alíquota (19,53%), e o job também.
+    const base = baseDaLinha(linha);
+    const pct = base > 0 ? (valor / base) * 100 : 0;
+    const dias = diasDoTributo(linha);
+
+    return (
+      <React.Fragment key={linha.id}>
+      <tr className="border-b border-b-[#f4f2f2]">
+        <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
+          {numeroDaLinhaDeImposto(impostos, i)}
+        </td>
+        <td className="px-4 py-2.5">
+          <div className="flex items-start gap-3">
+          <RotuloDoTributo linha={linha} />
+          <div className="w-[190px]">
+            {travado ? (
+              <LinhaTravada texto={formatDataBr(linha.data)} />
+            ) : (
+              /* Soltar ou prender o cronograma troca a
+                 origem das datas: a key remonta o
+                 seletor, que não é controlado. */
+              <DatePicker
+                key={`${linha.id}-${impostosSeguem ? "segue" : "solto"}-${linha.data}`}
+                name={`imposto-data-${linha.id}`}
+                defaultValue={linha.data}
+                className="h-9 text-[13px]"
+                dateDisabled={dias?.desabilitado}
+                legenda={dias?.legenda ? <LegendaDoCalendario texto={dias.legenda} /> : undefined}
+                mesInicial={dias?.mesInicial}
+                onDateChange={(d) => escolherDataDoImposto(linha, d ? iso(d) : "")}
+              />
+            )}
+            {linha.origem && !linha.tributo && (
+              <span className="mt-1 block text-[10.5px] font-medium text-muted-foreground">
+                {`Referente à parcela ${linha.origem}`}
+              </span>
+            )}
+            <RegraDoTributo linha={linha} />
+          </div>
+          </div>
+        </td>
+        <td className="px-4 py-2.5">
+          {travado ? (
+            <p className="text-right font-mono text-[13px] font-semibold">
+              {formatCurrency(valor)}
+            </p>
+          ) : (
+            <div className="ml-auto flex h-9 w-[180px] items-center gap-1.5 rounded-lg border border-border px-3">
+              <span className="text-xs font-semibold text-muted-foreground">
+                R$
+              </span>
+              <input
+                aria-label={`Valor do recolhimento ${i + 1}`}
+                value={linha.valorTexto}
+                onChange={(e) =>
+                  atualizarImposto(linha.id, {
+                    valorTexto: e.target.value,
+                  })
+                }
+                onBlur={() =>
+                  atualizarImposto(linha.id, {
+                    valorTexto: formatMoedaTexto(
+                      parseMoeda(linha.valorTexto),
+                    ),
+                  })
+                }
+                inputMode="decimal"
+                className="w-full min-w-0 border-0 bg-transparent text-right font-mono text-[13px] font-semibold outline-none"
+              />
+            </div>
+          )}
+        </td>
+        <td className="px-4 py-2.5 text-right font-mono text-[12.5px] text-muted-foreground">
+          {base > 0 ? formatPercentual(pct) : "—"}
+        </td>
+        <td className="px-4 py-2.5">
+          {travado ? null : (
+            <button
+              type="button"
+              onClick={() => removerDoImposto(linha.id)}
+              disabled={!podeRemover(impostos, linha.id)}
+              aria-label={`Remover o recolhimento ${i + 1}`}
+              title={
+                !podeRemover(impostos, linha.id)
+                  ? "O cronograma precisa de pelo menos uma data"
+                  : "Remover data"
+              }
+              className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-border bg-white text-california-red transition-colors hover:bg-california-red/5 disabled:cursor-not-allowed disabled:text-[#d7d7d7] disabled:hover:bg-white"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </td>
+      </tr>
+      </React.Fragment>
+    );
+  }
+
   function noRodapeDasAbas(el: React.ReactElement) {
     return pelaPlanilha && revisaoPelaPlanilha?.rodape
       ? createPortal(el, revisaoPelaPlanilha.rodape)
@@ -3776,6 +3974,16 @@ export function AberturaForm({
                                     ? `Sobra de ${formatCurrency(Math.abs(difImpostos))}`
                                     : `Falta ${formatCurrency(Math.abs(difImpostos))}`}
                               </span>
+                              {impostosPorNota && variasNotas && (
+                                <button
+                                  type="button"
+                                  onClick={() => abrirTodasAsNotas(!todasAbertas)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-muted-foreground transition-colors hover:border-[#d7d7d7] hover:text-foreground"
+                                >
+                                  {todasAbertas ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                                  {todasAbertas ? "Fechar todas as notas" : "Abrir todas as notas"}
+                                </button>
+                              )}
                               {!travado && !impostosSeguem && (
                                 <button
                                   type="button"
@@ -3828,153 +4036,35 @@ export function AberturaForm({
                       </tr>
                     ) : (
                       <>
-                        {impostos.map((linha, i) => {
-                          // Decisão 318: a faixa de cada nota, e as cotas do IRPJ e da
-                          // CSLL juntas na linha da 1ª.
-                          if (linhaDentroDaCota(linha)) return null;
-                          const faixa = (
-                            <FaixaDaNota
-                              linhas={impostos}
-                              i={i}
-                              travado={travado}
-                              mes={linha.nota ? mesDaNota(linha.nota) : null}
-                              valorDaNota={
-                                linha.nota && recebimento[linha.nota - 1]
-                                  ? parseMoeda(recebimento[linha.nota - 1].valorTexto)
-                                  : null
-                              }
-                              hojeIso={hojeIso}
-                              onMes={(mes) => linha.nota && escolherMesDaNota(linha.nota, mes)}
-                            />
-                          );
-                          if (linha.tributo && linha.cota) {
-                            return (
-                              <React.Fragment key={linha.id}>
-                                {faixa}
-                                <LinhaDasCotas
-                                  linhas={impostos}
-                                  i={i}
-                                  travado={travado}
-                                  impostoPrevisto={impostoPrevisto}
-                                  onValores={(valores) =>
-                                    mexerNosImpostos((atual) =>
-                                      atual.map((x) => (valores[x.id] ? { ...x, valorTexto: valores[x.id] } : x)),
-                                    )
-                                  }
-                                  onData={(id, data) => atualizarImposto(id, { data })}
-                                  onRemover={(ids) =>
-                                    mexerNosImpostos((atual) =>
-                                      atual.length > ids.length ? atual.filter((x) => !ids.includes(x.id)) : atual,
-                                    )
-                                  }
-                                />
-                              </React.Fragment>
-                            );
-                          }
-                          const valor = parseMoeda(linha.valorTexto);
-                          const pct =
-                            impostoPrevisto > 0
-                              ? (valor / impostoPrevisto) * 100
-                              : 0;
-
-                          return (
-                            <React.Fragment key={linha.id}>
-                            {faixa}
-                            <tr className="border-b border-b-[#f4f2f2]">
-                              <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
-                                {numeroDaLinhaDeImposto(impostos, i)}
-                              </td>
-                              <td className="px-4 py-2.5">
-                                <div className="flex items-start gap-3">
-                                <RotuloDoTributo linha={linha} />
-                                <div className="w-[190px]">
-                                  {travado ? (
-                                    <LinhaTravada texto={formatDataBr(linha.data)} />
-                                  ) : (
-                                    /* Soltar ou prender o cronograma troca a
-                                       origem das datas: a key remonta o
-                                       seletor, que não é controlado. */
-                                    <DatePicker
-                                      key={`${linha.id}-${impostosSeguem ? "segue" : "solto"}-${linha.data}`}
-                                      name={`imposto-data-${linha.id}`}
-                                      defaultValue={linha.data}
-                                      className="h-9 text-[13px]"
-                                      onDateChange={(d) =>
-                                        atualizarImposto(linha.id, {
-                                          data: d
-                                            ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-                                            : "",
-                                        })
-                                      }
-                                    />
-                                  )}
-                                  {linha.origem && !linha.tributo && (
-                                    <span className="mt-1 block text-[10.5px] font-medium text-muted-foreground">
-                                      {`Referente à parcela ${linha.origem}`}
-                                    </span>
-                                  )}
-                                  <RegraDoTributo linha={linha} />
-                                </div>
-                                </div>
-                              </td>
-                              <td className="px-4 py-2.5">
-                                {travado ? (
-                                  <p className="text-right font-mono text-[13px] font-semibold">
-                                    {formatCurrency(valor)}
-                                  </p>
-                                ) : (
-                                  <div className="ml-auto flex h-9 w-[180px] items-center gap-1.5 rounded-lg border border-border px-3">
-                                    <span className="text-xs font-semibold text-muted-foreground">
-                                      R$
-                                    </span>
-                                    <input
-                                      aria-label={`Valor do recolhimento ${i + 1}`}
-                                      value={linha.valorTexto}
-                                      onChange={(e) =>
-                                        atualizarImposto(linha.id, {
-                                          valorTexto: e.target.value,
-                                        })
-                                      }
-                                      onBlur={() =>
-                                        atualizarImposto(linha.id, {
-                                          valorTexto: formatMoedaTexto(
-                                            parseMoeda(linha.valorTexto),
-                                          ),
-                                        })
-                                      }
-                                      inputMode="decimal"
-                                      className="w-full min-w-0 border-0 bg-transparent text-right font-mono text-[13px] font-semibold outline-none"
-                                    />
-                                  </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-2.5 text-right font-mono text-[12.5px] text-muted-foreground">
-                                {impostoPrevisto > 0
-                                  ? formatPercentual(pct)
-                                  : "—"}
-                              </td>
-                              <td className="px-4 py-2.5">
-                                {travado ? null : (
-                                  <button
-                                    type="button"
-                                    onClick={() => removerDoImposto(linha.id)}
-                                    disabled={!podeRemover(impostos, linha.id)}
-                                    aria-label={`Remover o recolhimento ${i + 1}`}
-                                    title={
-                                      !podeRemover(impostos, linha.id)
-                                        ? "O cronograma precisa de pelo menos uma data"
-                                        : "Remover data"
-                                    }
-                                    className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-border bg-white text-california-red transition-colors hover:bg-california-red/5 disabled:cursor-not-allowed disabled:text-[#d7d7d7] disabled:hover:bg-white"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                            </React.Fragment>
-                          );
-                        })}
+                        {impostosPorNota ? (
+                          <>
+                            {notasDoImposto.map((n) => {
+                              const ls = linhasDaNota(n.nota);
+                              if (ls.length === 0) return null;
+                              const aberta = notaAberta(n.nota);
+                              return (
+                                <React.Fragment key={`nota-${n.nota}`}>
+                                  <CabecalhoDaNota
+                                    nota={n}
+                                    linhas={ls.map(([l]) => l)}
+                                    varias={variasNotas}
+                                    travado={travado}
+                                    hojeIso={hojeIso}
+                                    aberta={aberta}
+                                    onAlternar={variasNotas ? () => alternarNota(n.nota) : undefined}
+                                    onMes={(mes) => escolherMesDaNota(n.nota, mes)}
+                                  />
+                                  {aberta && ls.map(([l, i]) => linhaDoImposto(l, i))}
+                                </React.Fragment>
+                              );
+                            })}
+                            {impostos.map((l, i) => (l.nota ? null : linhaDoImposto(l, i)))}
+                          </>
+                        ) : (
+                          // Sem tributo (cronograma de antes de 15/12/2026, ou
+                          // sem cadastro fiscal): uma linha por parcela.
+                          impostos.map((linha, i) => linhaDoImposto(linha, i))
+                        )}
                         <tr className="bg-muted/40">
                           <td className="px-4 py-2.5" />
                           <td className="px-4 py-2.5">
@@ -3998,9 +4088,9 @@ export function AberturaForm({
                             </strong>
                           </td>
                           <td className="px-4 py-2.5 text-right font-mono text-xs text-muted-foreground">
-                            {impostoPrevisto > 0
+                            {faturamentoPrevisto > 0
                               ? formatPercentual(
-                                  (somaDosImpostos / impostoPrevisto) * 100,
+                                  (somaDosImpostos / faturamentoPrevisto) * 100,
                                 )
                               : "—"}
                           </td>
