@@ -1475,14 +1475,7 @@ async function fecharParcela(
 import {
   enviarSelecionadasCore,
 } from "@/lib/decimo-terceiro/enviar-selecionadas-core";
-import type { EnviarSelecionadasInput, DecimoTerceiroFolhaStatus } from "@/lib/types";
-
-export type EnviarSelecionadasResult = ActionResult<{
-  enviadas_1a: number;
-  enviadas_2a: number;
-  puladas_sem_pendente: number;
-  novo_status: DecimoTerceiroFolhaStatus;
-}>;
+import type { EnviarSelecionadasInput, EnviarSelecionadasResult } from "@/lib/types";
 
 /**
  * Envia parcelas pendentes das linhas selecionadas ao Financeiro.
@@ -1542,7 +1535,7 @@ export async function enviarSelecionadasDecimoTerceiro(
     });
   }
 
-  revalidatePath(`/rh/decimo-terceiro`);
+  revalidatePath(`/rh/decimo-terceiro/${result.folha_ano}`);
   revalidatePath("/financeiro/contas-a-pagar");
 
   return {

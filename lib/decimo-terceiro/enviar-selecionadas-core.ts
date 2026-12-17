@@ -25,6 +25,8 @@ export type EnviarSelecionadasCoreResult =
       enviadas_2a: number;
       puladas_sem_pendente: number;
       novo_status: DecimoTerceiroFolhaStatus;
+      /** Ano da folha — usado pela action para revalidatePath com ano. */
+      folha_ano: number;
       /** IDs das folhas_pagamento inseridas (pra audit de quem chama). */
       audit_1a: { linhas_ids: string[]; valor_total: number };
       audit_2a: { linhas_ids: string[]; valor_total: number };
@@ -368,6 +370,7 @@ export async function enviarSelecionadasCore(
     enviadas_2a: enviadas2a,
     puladas_sem_pendente: puladasSemPendente,
     novo_status: folhaAtualizada.status as DecimoTerceiroFolhaStatus,
+    folha_ano: folha.ano,
     audit_1a: { linhas_ids: auditLinhasIds1a, valor_total: auditValor1a },
     audit_2a: { linhas_ids: auditLinhasIds2a, valor_total: auditValor2a },
   };

@@ -6492,11 +6492,24 @@ export interface DecimoTerceiroAdiantamento {
   created_by: string | null;
 }
 
+/** Tipo genérico de retorno para server actions do projeto. */
+export type ActionResult<T = Record<string, never>> =
+  | ({ ok: true } & T)
+  | { ok: false; message: string };
+
 /** Input da action enviarSelecionadasDecimoTerceiro (envio parcial por linha). */
 export type EnviarSelecionadasInput = {
   folhaId: string;
   linhaIds: string[];
 };
+
+/** Resultado da action enviarSelecionadasDecimoTerceiro. */
+export type EnviarSelecionadasResult = ActionResult<{
+  enviadas_1a: number;
+  enviadas_2a: number;
+  puladas_sem_pendente: number;
+  novo_status: DecimoTerceiroFolhaStatus;
+}>;
 
 
 // ---------- Módulo fiscal · entrega 1 (02/10/2026) ----------
