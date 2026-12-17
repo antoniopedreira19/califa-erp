@@ -86,7 +86,11 @@ bater linha a linha. Nada guardava o que o banco disse.
      `20261216900001_bb_resgate_de_0312_duplicado.sql`. Na produção, os
      únicos FITIDs repetidos do BB (145 linhas, 142 FITIDs) eram esse e os 2
      de outubro, antes do início da conta: a regra não teria barrado nenhuma
-     linha verdadeira.
+     linha verdadeira. As 2 de outubro (−R$ 36.755,00 em 23/10 e
+     R$ 300.000,00 em 26/10, que o extrato de 06/11 trouxe com outro texto e
+     estavam só ignoradas) foram apagadas em 17/12/2026 pela migration
+     `20261217100001_bb_linhas_repetidas_de_outubro.sql`; a BB California
+     ficou sem FITID repetido e os saldos dos dias não mudaram.
 
    Na produção a regra casava 9 pares (26/10 ×2, 03/11 ×4, 16/11 ×3), todos
    repetição confirmada (6 já ignorados à mão como "Repetida"); nenhuma
@@ -182,6 +186,6 @@ bater linha a linha. Nada guardava o que o banco disse.
    ⚠️ (16/12/2026) Ignorar não basta para a linha **repetida**: a linha
    ignorada continua na soma do saldo do banco dos dias
    (`saldos_dos_dias_da_conta`), e a diferença fica. A repetida só sai
-   apagada (por migration, como a de 16/12).
+   apagada (por migration, como a de 16/12 e a de 17/12).
 2. **Agência e número no cadastro.** Das contas reais, só a California
    Santander os tem; as outras precisam ser completadas para importar.

@@ -10197,3 +10197,10 @@ o "Desfazer" da tela, linha repetida apagada, os dois passos na auditoria com `v
 04/12 a BB California e o Rende Fácil voltaram a bater em zero. Para não repetir, a importação do BB
 reconhece a linha com o mesmo dia, valor e FITID (`mesmoFitid`), e o aviso da linha reconhecida
 deixou de falar só do Santander. Conferido no Sandbox, na conta "BB Teste".
+
+⚠️ **As duas linhas repetidas de outubro do BB (2026-12-17), decisão 198.** As cópias de −R$ 36.755,00
+(23/10) e R$ 300.000,00 (26/10), que o extrato de 06/11 trouxe com outro texto e o mesmo FITID e que
+estavam só ignoradas desde então, foram apagadas com o OK do Tiago pela migration
+`20261217100001_bb_linhas_repetidas_de_outubro.sql` (travas: ignorada, sem conciliação, sem nada
+ligado, original conciliada; `extrato.linha_repetida_apagada` na auditoria). A BB California ficou com
+142 linhas e nenhum FITID repetido; os saldos dos dias e do Rende Fácil ficaram iguais aos de antes.
