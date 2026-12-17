@@ -10213,3 +10213,14 @@ nela já escolhida (como o avulso da 286); o mútuo usa o modo "linha" do formul
 na hora. Entre CNPJs diferentes, a transferência oferece "Lançar como mútuo", e o mútuo no mesmo CNPJ
 oferece "Lançar como transferência". Sem migration: as funções do banco são as do Recebimento avulso e
 dos Mútuos. Código em `contas-a-pagar/transferencia-e-mutuo-no-avulso.tsx`.
+
+## ⚠️ Nota de 2026-12-17 — envio de save em lote na faixa Saves (decisão 325)
+
+- **Uma linha por envio:** os pedidos que a produção mandou juntos (mesmo
+  `lote_id`) aparecem como "Envio de N linhas", com o valor somado. O pop-up
+  "Aprovar save" lista as linhas do envio.
+- **Aprova-se ou recusa-se o envio inteiro:** a aprovação é a revisão da
+  abertura de sempre (`decidir_lote_save`, com os espelhos contando todos os
+  pedidos do envio); a recusa volta todas as linhas, com uma justificativa
+  só. Na planilha do job no financeiro, as linhas do envio vêm destacadas.
+- Na Comunicação do job, a recusa de um envio é um cartão só.

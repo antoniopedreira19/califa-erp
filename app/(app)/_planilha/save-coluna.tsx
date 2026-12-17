@@ -34,6 +34,12 @@ import {
 } from "@/components/ui/tooltip";
 import { cn, formatCurrency } from "@/lib/utils";
 import { SAVE } from "./blocos";
+import {
+  CabecalhoDaSelecaoDoSave,
+  CelulaDaSelecaoDoSave,
+  CelulaSaveTravada,
+  useSaveEmLote,
+} from "./save-em-lote";
 import type {
   SaveAprovacaoMomento,
   SaveAprovacaoSituacao,
@@ -189,7 +195,10 @@ export function CabecalhoSaveFaixa() {
 
 /** Sub-cabeçalho da coluna: é AQUI que "Save" aparece escrito, na mesma
  *  linha de "Grupo · Item" e "Tipo". */
-export function CabecalhoSaveColuna() {
+export function CabecalhoSaveColuna({ escopo }: { escopo?: string } = {}) {
+  // Save em lote (decisão 325): com a seleção ligada, a caixa de "todas".
+  const selecao = useSaveEmLote(escopo);
+  if (selecao) return <CabecalhoDaSelecaoDoSave className={SAVE.cabecalho} />;
   return (
     <th className={SAVE.cabecalho} title="Save — crédito entre jobs">
       Save
@@ -212,6 +221,13 @@ interface CelulaProps {
    *  é assim que o financeiro e a versão aprovada leem sem editar. */
   onAbrir?: () => void;
   disabled?: boolean;
+  /** Save em lote (decisão 325): a planilha e a linha. Com a seleção desta
+   *  planilha ligada, a célula vira a caixa de marcar. */
+  lote?: { escopo: string; linhaId: string };
+  /** Por que o save desta linha não abre agora (o "Editar planilha" aberto,
+   *  por exemplo). Com ele, a linha sem save mostra o "+" cinza com cadeado
+   *  e o motivo, em vez do "+" vermelho que não fazia nada. */
+  motivoTravado?: string | null;
 }
 
 /** A célula da coluna Save numa linha de item.
@@ -227,7 +243,10 @@ export function CelulaSave({
   totalOrcado,
   onAbrir,
   disabled,
+  lote,
+  motivoTravado,
 }: CelulaProps) {
+  const selecao = useSaveEmLote(lote?.escopo);
   const consome = !estado.emSave && estado.origens.length > 0;
 
   const { conteudo, titulo } = React.useMemo(() => {
@@ -361,14 +380,20 @@ export function CelulaSave({
     };
   }, [estado, moeda, totalOrcado, consome]);
 
+  const classeDaCelula = cn(
+    SAVE.celula,
+    estado.emSave && SAVE.hachura,
+    consome && SAVE.bordaConsome,
+  );
+  if (selecao && lote) {
+    return <CelulaDaSelecaoDoSave linhaId={lote.linhaId} className={classeDaCelula} />;
+  }
+  if (!onAbrir && motivoTravado && !linhaTocaSave(estado)) {
+    return <CelulaSaveTravada className={classeDaCelula} motivo={motivoTravado} />;
+  }
+
   return (
-    <td
-      className={cn(
-        SAVE.celula,
-        estado.emSave && SAVE.hachura,
-        consome && SAVE.bordaConsome,
-      )}
-    >
+    <td className={classeDaCelula}>
       <Tooltip>
         <TooltipTrigger asChild>
           {onAbrir ? (

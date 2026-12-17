@@ -20,6 +20,7 @@ import { logAuditEvent } from "@/lib/auth/audit";
 import { checarPermissao } from "@/lib/permissoes-server";
 import { origensParaOBanco } from "@/lib/data/saves";
 import type { OrigemDeSave } from "@/lib/types";
+import type { PedidoDoLote } from "@/lib/calculos/save-em-lote";
 
 export type ActionResult =
   | { ok: true }
@@ -407,6 +408,136 @@ export async function retirarTodosOsSaves(
     entidadeTipo: "versoes_orcamento",
     entidadeId: versaoId,
     metadata: (data ?? {}) as Record<string, unknown>,
+  });
+
+  revalidatePath(`/orcamentos`, "layout");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// O SAVE EM LOTE (decisão 325)
+// ---------------------------------------------------------------------------
+//
+// As linhas marcadas na planilha da versão, de uma vez. No orçamento o save
+// não tem envio próprio: ele vai com o job no "Enviar para abertura" e é
+// aprovado ou reprovado na abertura (decisão 155) — então aqui só se grava
+// a versão, numa transação (`versao_save_lote`), com os gatilhos de sempre
+// conferindo cada linha (teto do orçado, BV, linha que gera e consome).
+//
+// Com todas as linhas da versão marcadas, o pop-up pode ligar o orçamento
+// inteiro (decisão 154): aí a gravação é pelas funções de sempre
+// (`versao_save_gerar_tudo`, `versao_save_consumir_tudo`/`_avulso`).
+//
+// A permissão é a do save de uma linha (`orcamentos.marcar_em_save`:
+// administrador e GP), e não a do orçamento inteiro: o lote mexe linha a
+// linha.
+
+export async function aplicarSaveEmLoteNoOrcamento(
+  versaoId: string,
+  pedido: PedidoDoLote,
+): Promise<ActionResult> {
+  const session = await requireSession();
+  const gate = await checarPermissao(session, "orcamentos.marcar_em_save", {
+    versao_id: versaoId,
+    lote: pedido.acao,
+  });
+  if (!gate.ok) return gate;
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+
+  const ids = pedido.acao === "consome" ? pedido.linhas.map((l) => l.id) : pedido.linhas;
+  if (ids.length === 0) return { ok: false, message: "Marque ao menos uma linha." };
+  if (new Set(ids).size !== ids.length) return { ok: false, message: "Uma linha apareceu duas vezes." };
+
+  const { data: versao, error: errVersao } = await supabase
+    .from("versoes_orcamento")
+    .select("id, orcamento:orcamentos!orcamento_id!inner(cliente_id)")
+    .eq("id", versaoId)
+    .eq("tenant_id", tenantId)
+    .maybeSingle<{ id: string; orcamento: { cliente_id: string | null } }>();
+  if (errVersao) {
+    console.error("[save.lote.orcamento.versao]", errVersao.message);
+    return { ok: false, message: "Não foi possível carregar a versão. Tente de novo." };
+  }
+  if (!versao) return { ok: false, message: "Versão não encontrada." };
+
+  // ---- orçamento inteiro (decisão 154), pelas funções de sempre ----
+  if (pedido.acao === "gera" && pedido.dedicar) {
+    return gerarSaveNoOrcamentoInteiro(versaoId);
+  }
+  if (pedido.acao === "consome" && pedido.dedicarA) {
+    return consumirSaldoNoOrcamentoInteiro(versaoId, pedido.dedicarA);
+  }
+
+  let itens: Array<{ linha: string; origens?: OrigemDeSave[] }>;
+  if (pedido.acao === "consome") {
+    // As origens de todas as linhas: job ou save avulso (decisão 247), numa
+    // leitura só, e sempre do cliente do orçamento.
+    const todas = pedido.linhas.flatMap((l) => l.origens);
+    const idsOrigem = [...new Set(todas.map((o) => o.jobOrigemId).filter(Boolean))];
+    if (idsOrigem.length === 0) return { ok: false, message: "Selecione ao menos um saldo." };
+    const [jobsRes, avulsosRes] = await Promise.all([
+      supabase.from("jobs").select("id, cliente_id").eq("tenant_id", tenantId).in("id", idsOrigem),
+      supabase.from("saves_avulsos").select("id, cliente_id").eq("tenant_id", tenantId).in("id", idsOrigem),
+    ]);
+    if (jobsRes.error || avulsosRes.error) {
+      console.error("[save.lote.orcamento.origens]", (jobsRes.error ?? avulsosRes.error)?.message);
+      return { ok: false, message: "Não foi possível conferir os saldos escolhidos. Tente de novo." };
+    }
+    const clienteDe = new Map<string, string | null>();
+    const avulsos = new Set<string>();
+    for (const j of (jobsRes.data ?? []) as Array<{ id: string; cliente_id: string | null }>) {
+      clienteDe.set(j.id, j.cliente_id);
+    }
+    for (const a of (avulsosRes.data ?? []) as Array<{ id: string; cliente_id: string | null }>) {
+      clienteDe.set(a.id, a.cliente_id);
+      avulsos.add(a.id);
+    }
+    for (const id of idsOrigem) {
+      if (!clienteDe.has(id)) return { ok: false, message: "Um dos saldos escolhidos não foi encontrado." };
+      if (clienteDe.get(id) !== versao.orcamento.cliente_id) {
+        return { ok: false, message: "O consumo de save só pode usar saldo do mesmo cliente deste orçamento." };
+      }
+    }
+    itens = pedido.linhas.map((l) => {
+      const porOrigem = new Map<string, number>();
+      for (const o of l.origens) {
+        const v = Number(o.valor || 0);
+        if (o.jobOrigemId && v > 0) porOrigem.set(o.jobOrigemId, (porOrigem.get(o.jobOrigemId) ?? 0) + v);
+      }
+      return {
+        linha: l.id,
+        origens: [...porOrigem.entries()].map(([id, v]) => {
+          const valor = Math.round(v * 100) / 100;
+          return avulsos.has(id) ? { save_avulso_id: id, valor } : { job_origem_id: id, valor };
+        }),
+      };
+    });
+    if (itens.some((i) => (i.origens ?? []).length === 0)) {
+      return { ok: false, message: "Cada linha precisa de ao menos um saldo com valor." };
+    }
+  } else {
+    itens = ids.map((id) => ({ linha: id }));
+  }
+
+  const { data, error } = await supabase.rpc("versao_save_lote", {
+    p_versao_id: versaoId,
+    p_acao: pedido.acao,
+    p_itens: itens,
+  });
+  if (error) {
+    console.error("[save.lote.orcamento]", error.message);
+    // As recusas do banco e dos gatilhos já falam português e nomeiam a
+    // linha e o saldo.
+    return { ok: false, message: error.message };
+  }
+
+  await logAuditEvent({
+    acao: `save.lote.orcamento.${pedido.acao}`,
+    tenantId,
+    entidadeTipo: "versoes_orcamento",
+    entidadeId: versaoId,
+    metadata: { linhas: ids, mudaram: data, itens },
   });
 
   revalidatePath(`/orcamentos`, "layout");

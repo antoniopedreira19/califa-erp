@@ -48,6 +48,11 @@ import {
 } from "@/app/(app)/_planilha/lugar-da-barra";
 import { SemBotaoDoHistorico } from "./versoes/[versaoId]/historico-do-orcamento";
 import { ImportarPlanilhaVersao } from "./versoes/importar-planilha-versao";
+import { RodapeDoSaveDoOrcamento } from "./versoes/[versaoId]/save-em-lote-do-orcamento";
+import {
+  escopoDoLoteDoOrcamento,
+  linhasDoLoteDoOrcamento,
+} from "./versoes/[versaoId]/save-em-lote-linhas";
 
 /** `2026-07` — a chave do mês na URL. */
 function chaveDoMes(mes: string): string {
@@ -207,12 +212,39 @@ export function PlanilhaMensal({
             .map((mes) => ({ mes, rotulo: rotuloMes(mes) })),
         };
 
+  // SAVE EM LOTE (decisão 325): na vista Total a seleção é da versão
+  // inteira, os meses todos, na ordem da tela; o grupo leva o mês no nome,
+  // porque o mesmo agrupamento se repete mês a mês. O rodapé é um só,
+  // abaixo dos meses. Na tela de um mês, a planilha do mês cuida dos dois.
+  const secoesDoLote = dados.flatMap((d) =>
+    d.grupos.map((g) => ({ grupo: g, itens: itensPorGrupo.get(g.id) ?? [] })),
+  );
+  const nomeDoGrupoNoLote = Object.fromEntries(
+    dados.flatMap((d) => d.grupos.map((g) => [g.id, `${rotuloMesCurto(d.mes.mes)} · ${g.nome}`])),
+  );
+  const linhasDoLote = linhasDoLoteDoOrcamento(secoesDoLote, nomeDoGrupoNoLote, savePorItem, bvsPorItem);
+  const loteDaVersao = { linhas: linhasDoLote };
+  const rodapeDoLote =
+    !readOnly && podeMarcarSave && !interno ? (
+      <RodapeDoSaveDoOrcamento
+        versaoId={versao.id}
+        escopo={escopoDoLoteDoOrcamento(versao.id, null)}
+        linhas={linhasDoLote}
+        itensDaVersao={itens}
+        saldosDeSave={saldosDeSave}
+        moeda={moeda}
+        percentualHonorarios={honorarios}
+        percentualImposto={imposto}
+        internacional={planilha.internacional}
+      />
+    ) : null;
+
   const temBv = Object.keys(bvsPorItem).length > 0;
   const calha = !readOnly ? "pr-[154px]" : temBv ? "pr-[124px]" : undefined;
 
   function planilhaDoMes(
     d: (typeof dados)[number],
-    opcoes: { semTotais?: boolean } = {},
+    opcoes: { semTotais?: boolean; daVersao?: boolean } = {},
   ) {
     return (
       <PlanilhaVersao
@@ -251,6 +283,7 @@ export function PlanilhaMensal({
         mes={{ id: d.mes.id, nome: nomeDoMes(d.mes.mes) }}
         semTotais={opcoes.semTotais}
         tituloTotais={`Totais de ${nomeDoMes(d.mes.mes)}`}
+        loteDaVersao={opcoes.daVersao ? loteDaVersao : undefined}
         subtituloTotais="Orçado × Planejado · valores calculados a partir dos itens do mês."
       />
     );
@@ -390,9 +423,11 @@ export function PlanilhaMensal({
               // Decisão 226: um botão de Histórico só, no primeiro mês.
               conteudo:
                 k === 0 ? (
-                  planilhaDoMes(d, { semTotais: true })
+                  planilhaDoMes(d, { semTotais: true, daVersao: true })
                 ) : (
-                  <SemBotaoDoHistorico>{planilhaDoMes(d, { semTotais: true })}</SemBotaoDoHistorico>
+                  <SemBotaoDoHistorico>
+                    {planilhaDoMes(d, { semTotais: true, daVersao: true })}
+                  </SemBotaoDoHistorico>
                 ),
             }))}
           />
@@ -411,6 +446,7 @@ export function PlanilhaMensal({
             titulo="Totais do trimestre"
             subtitulo="Orçado × Planejado · soma dos meses."
           />
+          {rodapeDoLote}
         </div>
       )}
 

@@ -40,6 +40,7 @@ import {
   enfileirarSavesDoJob,
   espelhosDaAprovacao,
   jobJaFoiDevolvido,
+  pedidosDoEnvioDeSave,
 } from "./aprovacao-save";
 import type { SaveAprovacaoMomento, SaveAprovacaoTipo } from "@/lib/types";
 import type { EspelhosDoJob } from "@/lib/data/espelhos-do-job";
@@ -1707,6 +1708,10 @@ export async function editarRegistroDaAbertura(
   // conferido a RPC aprova.
   let aprovacao: {
     id: string;
+    /** Envio em lote (decisão 325): aprova-se o envio inteiro. */
+    loteId: string | null;
+    /** Todos os pedidos que a revisão aprova (um, fora do lote). */
+    ids: string[];
     tipo: SaveAprovacaoTipo;
     momento: SaveAprovacaoMomento;
     errataId: string | null;
@@ -1720,7 +1725,7 @@ export async function editarRegistroDaAbertura(
   if (aprovarSaveId) {
     const { data: pedido, error: pedidoErr } = await supabase
       .from("saves_aprovacoes")
-      .select("id, job_id, situacao, tipo, momento, errata_id, item_descricao, grupo_nome, valor")
+      .select("id, job_id, situacao, tipo, momento, errata_id, item_descricao, grupo_nome, valor, lote_id")
       .eq("id", aprovarSaveId)
       .eq("tenant_id", session.activeTenant.id)
       .eq("job_id", jobId)
@@ -1734,6 +1739,7 @@ export async function editarRegistroDaAbertura(
         item_descricao: string;
         grupo_nome: string | null;
         valor: number | string;
+        lote_id: string | null;
       }>();
     if (pedidoErr) console.error("[abertura-job.aprovar-save.pedido]", pedidoErr.message);
     if (!pedido) {
@@ -1746,16 +1752,20 @@ export async function editarRegistroDaAbertura(
           "Este pedido de save já foi decidido — outra pessoa pode ter aprovado ou recusado enquanto você revisava.",
       };
     }
+    // Envio em lote (decisão 325): todos os pedidos dele que aguardam.
+    const envio = await pedidosDoEnvioDeSave(supabase, session.activeTenant.id, jobId, pedido.id);
     const totais = await espelhosDaAprovacao(
       supabase,
       session.activeTenant.id,
       jobId,
-      pedido.id,
+      envio.ids,
       pedido.momento,
     );
     if (!totais.ok) return { ok: false, message: totais.message };
     aprovacao = {
       id: pedido.id,
+      loteId: envio.loteId,
+      ids: envio.ids,
       tipo: pedido.tipo,
       momento: pedido.momento,
       errataId: pedido.errata_id ?? null,
@@ -1887,7 +1897,7 @@ export async function editarRegistroDaAbertura(
     supabase,
     session.activeTenant.id,
     jobId,
-    aprovacao?.id ?? null,
+    aprovacao?.ids ?? null,
   );
   if (!custoLido.ok) return { ok: false, message: custoLido.message };
   // Na troca do Interno (decisão 240), os três números são os de depois da
@@ -2018,7 +2028,7 @@ export async function editarRegistroDaAbertura(
     session.activeTenant.id,
     jobId,
     parsed.data.recebimento,
-    aprovarSaveId ? [aprovarSaveId] : [],
+    aprovacao?.ids ?? [],
     troca
       ? { mensal: troca.depois.faturamentoPorMes !== null, meses: troca.depois.faturamentoPorMes }
       : null,
@@ -2056,7 +2066,7 @@ export async function editarRegistroDaAbertura(
         supabase,
         session.activeTenant.id,
         jobId,
-        aprovarSaveId ? [aprovarSaveId] : [],
+        aprovacao?.ids ?? [],
       );
   if (!imposto) {
     return {
@@ -2103,14 +2113,23 @@ export async function editarRegistroDaAbertura(
   // `job_aberto`) e muda a situação — numa transação só. Se ela recusar,
   // nada deste registro foi gravado ainda.
   if (aprovacao) {
-    const { error: rpcErr } = await supabase.rpc("decidir_pedido_save", {
-      p_id: aprovacao.id,
-      p_decisao: "aprovar",
-      p_justificativa: null,
-      p_totais: aprovacao.totais,
-      // O registro logo abaixo é que encerra a revisão.
-      p_revisao: "manter",
-    });
+    // Envio em lote (decisão 325): o envio inteiro, numa transação.
+    const { error: rpcErr } = aprovacao.loteId
+      ? await supabase.rpc("decidir_lote_save", {
+          p_lote_id: aprovacao.loteId,
+          p_decisao: "aprovar",
+          p_justificativa: null,
+          p_totais: aprovacao.totais,
+          p_revisao: "manter",
+        })
+      : await supabase.rpc("decidir_pedido_save", {
+          p_id: aprovacao.id,
+          p_decisao: "aprovar",
+          p_justificativa: null,
+          p_totais: aprovacao.totais,
+          // O registro logo abaixo é que encerra a revisão.
+          p_revisao: "manter",
+        });
     if (rpcErr) {
       console.error("[abertura-job.aprovar-save.rpc]", rpcErr.message);
       if (projetoNovo?.ok) {
@@ -2125,6 +2144,8 @@ export async function editarRegistroDaAbertura(
       entidadeId: jobId,
       metadata: {
         pedido_id: aprovacao.id,
+        lote_id: aprovacao.loteId,
+        pedidos: aprovacao.ids,
         tipo: aprovacao.tipo,
         momento: aprovacao.momento,
         item: aprovacao.itemDescricao,

@@ -845,7 +845,9 @@ export async function revisaoPendenteDoJob(
   supabase: SupabaseClient,
   tenantId: string,
   jobId: string,
-  ignorar: string | null = null,
+  /** Pedidos que vão sair junto (o cancelado, ou os de um envio em lote —
+   *  decisão 325): não seguram a revisão. */
+  ignorar: string | string[] | null = null,
 ): Promise<{
   emRevisao: boolean;
   /** Toda errata pendente nasceu de um pedido de save. */
@@ -908,8 +910,9 @@ export async function revisaoPendenteDoJob(
   const lista = (pedidos ?? []) as { id: string; errata_id: string; situacao: string }[];
   const erratasDeSave = new Set(lista.map((p) => p.errata_id));
   const soDeSave = idsErratas.every((id) => erratasDeSave.has(id));
+  const ignorados = new Set(Array.isArray(ignorar) ? ignorar : ignorar ? [ignorar] : []);
   const pedidosAguardando = lista.filter(
-    (p) => p.situacao === "aguardando" && p.id !== ignorar,
+    (p) => p.situacao === "aguardando" && !ignorados.has(p.id),
   ).length;
   return {
     emRevisao,

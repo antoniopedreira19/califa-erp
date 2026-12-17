@@ -21,6 +21,7 @@ import {
   type PortalOption,
 } from "./enviar-faturamento-dialog";
 import { useModoErrataAtivo } from "./modo-errata";
+import { useSaveEmLoteAtivo } from "@/app/(app)/_planilha/save-em-lote";
 import { BarraFaturamentoMensal } from "./barra-faturamento-mensal";
 import type {
   FaturamentoDoEnvioUnico,
@@ -273,6 +274,9 @@ export function BarraAcoesJob({
   // Enquanto a errata está aberta quem fala no rodapé é a barra dela: o
   // design tem UMA barra com três estados, não duas empilhadas.
   const errataAberta = useModoErrataAtivo();
+  // Save em lote (decisão 325): a barra da seleção toma o rodapé, como a
+  // barra da errata.
+  const loteDoSaveAtivo = useSaveEmLoteAtivo();
   /** Modo de seleção da aba PPs (18/11/2026): a barra sai e volta em fade
    *  para quem está escolhendo PPs focar no "Total selecionado". O evento
    *  vem do <JobPPsSection>. Aplicado DIRETO no sticky bottom-0 — um
@@ -280,7 +284,7 @@ export function BarraAcoesJob({
   const escondida = useBarraEscondidaPelaSelecao();
   const classesDoFade = fadeDaSelecao(escondida);
 
-  if (errataAberta) return null;
+  if (errataAberta || loteDoSaveAtivo) return null;
 
   if (cancelamentoPendente) {
     return (

@@ -60,7 +60,7 @@ export async function lerRecusasDeSaveDoJob(
   const { data, error } = await supabase
     .from("saves_aprovacoes")
     .select(
-      "id, tipo, item_descricao, grupo_nome, mes_do_pedido, valor, substitui_id, justificativa, decidido_em, decidido_por",
+      "id, tipo, item_descricao, grupo_nome, mes_do_pedido, valor, substitui_id, justificativa, decidido_em, decidido_por, lote_id",
     )
     .eq("tenant_id", tenantId)
     .eq("job_id", jobId)
@@ -71,7 +71,32 @@ export async function lerRecusasDeSaveDoJob(
     console.error("[job-chat.recusas-save]", error.message);
     return [];
   }
-  const linhas = (data ?? []) as any[];
+  // Envio em lote (decisão 325): a recusa é do envio inteiro — um cartão
+  // só, com as linhas dele, e não um por linha com a mesma justificativa.
+  const linhas: any[] = [];
+  const doLote = new Map<string, any>();
+  for (const l of (data ?? []) as any[]) {
+    if (!l.lote_id) {
+      linhas.push(l);
+      continue;
+    }
+    const ja = doLote.get(l.lote_id);
+    if (!ja) {
+      const novo = { ...l, itens: [l.item_descricao] };
+      doLote.set(l.lote_id, novo);
+      linhas.push(novo);
+      continue;
+    }
+    ja.itens.push(l.item_descricao);
+    ja.valor = Number(ja.valor ?? 0) + Number(l.valor ?? 0);
+  }
+  for (const l of doLote.values()) {
+    if (l.itens.length > 1) {
+      l.item_descricao = `${l.itens.length} linhas: ${l.itens.join(", ")}`;
+      l.grupo_nome = null;
+      l.mes_do_pedido = null;
+    }
+  }
   const idsPessoas = [
     ...new Set(linhas.map((l) => l.decidido_por as string | null).filter(Boolean)),
   ] as string[];

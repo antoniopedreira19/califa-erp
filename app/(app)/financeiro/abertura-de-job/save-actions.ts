@@ -32,7 +32,7 @@ import type {
   SaveAprovacaoMomento,
   SaveAprovacaoTipo,
 } from "@/lib/types";
-import { linhaSemOSave } from "./aprovacao-save";
+import { linhaSemOSave, pedidosDoEnvioDeSave } from "./aprovacao-save";
 
 export type RecusaResult = { ok: true } | { ok: false; message: string };
 
@@ -93,7 +93,7 @@ export async function recusarPedidoDeSave(
   const { data: pedido, error: pedidoErr } = await supabase
     .from("saves_aprovacoes")
     .select(
-      "id, job_id, job_item_orcado_id, tipo, situacao, momento, valor, item_descricao, grupo_nome, origens_antes",
+      "id, job_id, job_item_orcado_id, tipo, situacao, momento, valor, item_descricao, grupo_nome, origens_antes, lote_id",
     )
     .eq("id", pedidoId)
     .eq("tenant_id", tenantId)
@@ -108,6 +108,7 @@ export async function recusarPedidoDeSave(
       item_descricao: string;
       grupo_nome: string | null;
       origens_antes: OrigemDeSave[] | null;
+      lote_id: string | null;
     }>();
   if (pedidoErr) console.error("[save.recusar.pedido]", pedidoErr.message);
   if (!pedido) return { ok: false, message: "Pedido de save não encontrado." };
@@ -116,6 +117,48 @@ export async function recusarPedidoDeSave(
       ok: false,
       message: "Este pedido de save já foi decidido — outra pessoa pode ter aprovado ou recusado enquanto você escrevia.",
     };
+  }
+
+  // ---- Envio em lote (decisão 325): recusa-se o envio inteiro ----
+  // Todo pedido de lote nasce no job aberto (`save_pedir_lote`): o
+  // financeiro ainda não contava as linhas, então os espelhos não mudam e
+  // não há errata. A revisão fecha sozinha se o envio era a única
+  // pendência.
+  if (pedido.lote_id) {
+    const envio = await pedidosDoEnvioDeSave(supabase, tenantId, pedido.job_id, pedido.id);
+    const pendente = await revisaoPendenteDoJob(supabase, tenantId, pedido.job_id, envio.ids);
+    const revisaoDoLote = pendente.podeFechar ? "fechar" : "manter";
+    const { data: recusados, error: loteErr } = await supabase.rpc("decidir_lote_save", {
+      p_lote_id: pedido.lote_id,
+      p_decisao: "recusar",
+      p_justificativa: texto,
+      p_totais: null,
+      p_revisao: revisaoDoLote,
+    });
+    if (loteErr) {
+      console.error("[save.recusar.lote]", loteErr.message);
+      return { ok: false, message: loteErr.message };
+    }
+    await logAuditEvent({
+      acao: "save.lote.recusado",
+      tenantId,
+      entidadeTipo: "job",
+      entidadeId: pedido.job_id,
+      metadata: {
+        lote_id: pedido.lote_id,
+        pedidos: envio.ids,
+        recusados,
+        tipo: pedido.tipo,
+        justificativa: texto,
+        revisao: revisaoDoLote,
+      },
+    });
+    revalidatePath("/financeiro");
+    revalidatePath("/financeiro/abertura-de-job");
+    revalidatePath(`/financeiro/jobs/${pedido.job_id}`);
+    revalidatePath(`/jobs/${pedido.job_id}`);
+    revalidatePath("/jobs");
+    return { ok: true };
   }
 
   // ---- Os números e a revisão ----

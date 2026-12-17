@@ -4179,7 +4179,7 @@ export function AberturaForm({
                 aprovação de um save a linha do pedido vem em destaque. */}
             <AtalhoDaPlanilhaInterna
               job={job}
-              destacarItens={aprovacaoSave?.linhaId ? [aprovacaoSave.linhaId] : []}
+              destacarItens={aprovacaoSave?.linhaIds ?? []}
               linhasDaRevisao={linhasDaRevisao}
             />
             {/* A planilha do job de origem do consumo, logo abaixo da

@@ -7053,3 +7053,22 @@ sócio, documentos do RH e guias do fiscal. Conferido no Sandbox
   `produtor_envia_pp_do_job` e gatilho em `projeto_responsaveis`
   (migration `20261215995001`). O job de pagamentos segue com a chave da
   equipe dele (282).
+
+
+## ⚠️ Nota de 2026-12-17 — save em lote na Planilha Interna (decisão 325)
+
+- **Botão "Save"** ao lado de "Colunas", no job aberto: "Selecionar linhas" ou
+  "Selecionar todas". As caixas entram na coluna Save, no agrupamento e no
+  cabeçalho; Shift + clique marca um intervalo.
+- **Rodapé do lote:** do tipo da barra da errata, no lugar do rodapé de
+  Faturamento e Encerramento enquanto se marcam as linhas. "Definir save de
+  N linhas" abre o pop-up com as abas Gerar / Consumir / Retirar.
+- **Envio em lote:** gerar e consumir vão ao financeiro num envio só, como
+  a errata (uma errata com N linhas, pedidos com o mesmo `lote_id`). O
+  financeiro aprova ou recusa o envio inteiro.
+- **Consumo:** saldos escolhidos um por vez, com busca, e o valor de cada
+  um; faltou, sobrou ou passou do livre, bloqueia.
+- **O "+" que não abria:** com o "Editar planilha" aberto (ou sem
+  permissão, ou com pedido de cancelamento, ou pela página do Comitê) o "+"
+  fica cinza, com cadeado e o motivo.
+- O job devolvido continua linha a linha.

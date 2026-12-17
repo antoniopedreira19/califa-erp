@@ -314,6 +314,13 @@ export function ResumoDaAberturaAnterior({
               .filter(Boolean)
               .join(" · ")}
           </span>
+          {/* Envio em lote (decisão 325): as linhas do envio, que se aprova
+              inteiro. */}
+          {aprovacaoSave.linhasDoLote.length > 0 && (
+            <span className="text-[12px] text-muted-foreground">
+              {aprovacaoSave.linhasDoLote.map((l) => l.itemDescricao).join(" · ")}
+            </span>
+          )}
           <span className="text-[12px] text-muted-foreground">
             {gera ? "crédito" : "consumo"}{" "}
             <span className="font-mono font-semibold text-foreground">

@@ -54,6 +54,7 @@ import {
   classesDaLinhaComSave,
   type EstadoSaveDaLinha,
 } from "@/app/(app)/_planilha/save-coluna";
+import { CaixaDoGrupoDoSave } from "@/app/(app)/_planilha/save-em-lote";
 import { AlcaDaColunaSave } from "@/app/(app)/_planilha/exibir-colunas";
 import {
   direcaoDaTecla,
@@ -217,6 +218,9 @@ interface Props {
    *  estado mas não deixa mexer: é como o financeiro e a versão aprovada
    *  leem a planilha. */
   onAbrirSave?: (item: VersaoOrcamentoItem) => void;
+  /** Save em lote (decisão 325): a planilha desta tabela na seleção de
+   *  linhas. Ausente ⇒ a coluna Save nunca vira caixa de marcar. */
+  escopoDoLote?: string;
   /** Blocos ocultáveis pelo menu "Exibir" (03/09/2026). Default: visíveis
    *  — é assim que as agregadas e o rascunho do projeto leem a planilha.
    *  Escondido, o bloco sai da grade INTEIRA: faixa, sub-cabeçalho,
@@ -565,6 +569,7 @@ export function ItensTable({
   onAlternarSave: onAlternarSaveProp,
   savePorItem,
   onAbrirSave,
+  escopoDoLote,
   orcadoVisivel = true,
   rentabilidadeVisivel = true,
   moedaEstrangeira,
@@ -1529,7 +1534,7 @@ export function ItensTable({
 
               {/* Linha 2 — sub-cabeçalho de colunas */}
               <tr className="bg-muted/40">
-                {saveVisivel && <CabecalhoSaveColuna />}
+                {saveVisivel && <CabecalhoSaveColuna escopo={escopoDoLote} />}
                 <th className="text-left font-semibold px-3 py-2 border-r border-r-border">
                   Grupo · Item
                 </th>
@@ -1679,6 +1684,7 @@ export function ItensTable({
                         className={LINHA_GRUPO_NOME}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
+                          {saveVisivel && <CaixaDoGrupoDoSave escopo={escopoDoLote} grupoId={grupo.id} />}
                           <button
                             type="button"
                             onClick={() => onAlternarGrupo(grupo.id)}
@@ -1866,6 +1872,7 @@ export function ItensTable({
                           >
                             {saveVisivel && (
                               <CelulaSave
+                                lote={escopoDoLote ? { escopo: escopoDoLote, linhaId: item.id } : undefined}
                                 estado={save}
                                 moeda={moeda}
                                 totalOrcado={totais.orcado}

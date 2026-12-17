@@ -128,6 +128,9 @@ export function AprovarSaveDialog({
 }) {
   if (!save) return null;
   const gera = save.tipo === "gera";
+  // Envio em lote (decisão 325): várias linhas, aprovadas ou recusadas
+  // juntas, como a errata.
+  const lote = save.lote;
 
   const dados: { rotulo: string; valor: string; mono?: boolean }[] = [
     { rotulo: "Job", valor: save.jobNome },
@@ -139,15 +142,19 @@ export function AprovarSaveDialog({
     { rotulo: "Empresa", valor: save.empresaNome ?? "—" },
     { rotulo: "Cliente", valor: save.clienteNome ?? "—" },
     { rotulo: "GP Responsável", valor: save.responsavelNome ?? "—" },
-    {
-      rotulo: "Linha",
-      valor:
-        [save.grupoNome, save.itemDescricao].filter(Boolean).join(" · ") || "—",
-    },
-    {
-      rotulo: "Tipo de custo",
-      valor: save.tipoCusto ? tipoCustoLabel(save.tipoCusto) : "—",
-    },
+    ...(lote
+      ? []
+      : [
+          {
+            rotulo: "Linha",
+            valor:
+              [save.grupoNome, save.itemDescricao].filter(Boolean).join(" · ") || "—",
+          },
+          {
+            rotulo: "Tipo de custo",
+            valor: save.tipoCusto ? tipoCustoLabel(save.tipoCusto) : "—",
+          },
+        ]),
     {
       rotulo: "Enviado",
       valor: [save.enviado_em_label, save.enviadoPorNome]
@@ -171,9 +178,25 @@ export function AprovarSaveDialog({
             <div className="min-w-0 flex-1">
               <DialogTitle className="text-[19px]">
                 {gera ? "Aprovar save" : "Aprovar consumo de save"}
+                {lote && ` · ${lote.linhas.length} linhas`}
               </DialogTitle>
               <DialogDescription className="pt-1.5 text-[13.5px] leading-relaxed">
-                {gera ? (
+                {lote ? (
+                  <>
+                    A produção enviou {lote.linhas.length} linhas do{" "}
+                    <strong className="font-mono text-foreground">
+                      {save.jobCodigo}
+                    </strong>{" "}
+                    de uma vez,{" "}
+                    {gera
+                      ? "como save"
+                      : save.origens.some((o) => o.avulso)
+                        ? "pagas com saldo de save"
+                        : "pagas com saldo de save de outro job"}
+                    . O envio se aprova ou recusa inteiro, como a errata.
+                    Confira as linhas na planilha interna antes de aprovar.
+                  </>
+                ) : gera ? (
                   <>
                     A produção marcou esta linha do{" "}
                     <strong className="font-mono text-foreground">
@@ -203,6 +226,31 @@ export function AprovarSaveDialog({
           {dados.map((d) => (
             <LinhaDado key={d.rotulo} rotulo={d.rotulo} valor={d.valor} mono={d.mono} />
           ))}
+          {lote && (
+            <div className="border-t border-border pt-2.5">
+              <p className="mb-1.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                Linhas do envio · {lote.linhas.length}
+              </p>
+              <div className="flex flex-col gap-1">
+                {lote.linhas.map((l) => (
+                  <div key={l.pedidoId} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 text-[12.5px]">
+                      {[l.grupoNome, l.itemDescricao].filter(Boolean).join(" · ")}
+                      {!gera && l.origens.length > 0 && (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {l.origens.map((o) => o.codigo).join(" + ")}
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0 font-mono text-[12.5px] font-semibold">
+                      {formatCurrency(l.valor)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {gera ? (
             <>
               <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5">
@@ -217,7 +265,7 @@ export function AprovarSaveDialog({
                   orçado da linha; isto é o que a nota cobra por causa dela
                   — orçado + honorários + impostos. */}
               <LinhaDado
-                rotulo="Faturamento desta linha"
+                rotulo={lote ? "Faturamento destas linhas" : "Faturamento desta linha"}
                 valor={
                   save.faturamentoDaLinha === null
                     ? "—"
@@ -336,9 +384,11 @@ export function AprovarSaveDialog({
           <div className="min-w-0">
             <p className="text-[13px] font-semibold">Visualizar planilha interna</p>
             <p className="text-[11.5px] text-muted-foreground">
-              {gera
-                ? "A linha deste save aparece destacada"
-                : "A linha deste consumo aparece destacada"}
+              {lote
+                ? "As linhas deste envio aparecem destacadas"
+                : gera
+                  ? "A linha deste save aparece destacada"
+                  : "A linha deste consumo aparece destacada"}
             </p>
           </div>
           <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />

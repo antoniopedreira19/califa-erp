@@ -55,6 +55,7 @@ import {
   type LinhaDoEspelho,
 } from "@/lib/data/espelhos-do-job";
 import { origensParaOBanco, revisaoPendenteDoJob } from "@/lib/data/saves";
+import type { PedidoDoLote } from "@/lib/calculos/save-em-lote";
 import type {
   JobStatus,
   OrigemDeSave,
@@ -1099,4 +1100,335 @@ export async function enviarSavesParaAprovacao(
 
   revalidarTelasDoSave(jobId);
   return { ok: true, quantidade: qtd };
+}
+
+// ---------------------------------------------------------------------------
+// SAVE EM LOTE no job aberto (decisão 325)
+// ---------------------------------------------------------------------------
+
+/** Os pedidos de save das linhas marcadas, de uma leitura só. */
+interface PedidoDaLinha {
+  id: string;
+  job_item_orcado_id: string;
+  tipo: SaveAprovacaoTipo;
+  situacao: SaveAprovacaoSituacao;
+  momento: SaveAprovacaoMomento;
+  origens_antes: OrigemDeSave[];
+}
+
+const linhasTexto = (n: number) => `${n} ${n === 1 ? "linha" : "linhas"}`;
+
+/**
+ * O lote do job aberto: as linhas marcadas na Planilha Interna, de uma vez.
+ *
+ *  - **gera / consome** — vão ao financeiro num ENVIO SÓ, como a errata
+ *    (Tiago, 17/12/2026): `save_pedir_lote` faz numa transação o que
+ *    `save_pedir` faz linha a linha, com UMA errata de N linhas e os pedidos
+ *    amarrados pelo `lote_id`. O financeiro aprova ou recusa o envio
+ *    inteiro (`decidir_lote_save`).
+ *  - **retira** — como hoje, não vai à aprovação: `save_retirar_lote` cancela
+ *    os pedidos que aguardam, arquiva as recusas e retira o aprovado e o
+ *    nunca enviado, com UMA errata para o que já contava para o financeiro.
+ *
+ * Só no job aberto (`aberto`, `em_producao`). O job devolvido continua
+ * linha a linha pelo pop-up, que grava direto na cópia.
+ *
+ * Os números são os do FINANCEIRO (`totaisDoFinanceiro`), como no pedido de
+ * uma linha. Cada linha da errata leva o efeito dela sozinha.
+ */
+export async function aplicarSaveEmLoteNoJob(
+  jobId: string,
+  pedido: PedidoDoLote,
+): Promise<ActionResult> {
+  const session = await requireSession();
+  const gate = await checarPermissao(session, "jobs.consumir_save");
+  if (!gate.ok) return gate;
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+
+  const ids = pedido.acao === "consome" ? pedido.linhas.map((l) => l.id) : pedido.linhas;
+  if (ids.length === 0) return { ok: false, message: "Marque ao menos uma linha." };
+  if (new Set(ids).size !== ids.length) return { ok: false, message: "Uma linha apareceu duas vezes." };
+
+  // ---- as origens do consumo: job ou save avulso, do cliente deste job ----
+  let origensPorLinha = new Map<string, OrigemDeSave[]>();
+  if (pedido.acao === "consome") {
+    try {
+      const todas = await origensParaOBanco(
+        supabase,
+        tenantId,
+        pedido.linhas.flatMap((l) => l.origens),
+      );
+      const avulsos = new Set(todas.filter((o) => o.save_avulso_id).map((o) => o.save_avulso_id as string));
+      origensPorLinha = new Map(
+        pedido.linhas.map((l) => {
+          const porOrigem = new Map<string, number>();
+          for (const o of l.origens) {
+            const v = Number(o.valor || 0);
+            if (o.jobOrigemId && v > 0) porOrigem.set(o.jobOrigemId, (porOrigem.get(o.jobOrigemId) ?? 0) + v);
+          }
+          return [
+            l.id,
+            [...porOrigem.entries()].map(([id, v]) => {
+              const valor = Math.round(v * 100) / 100;
+              return avulsos.has(id) ? { save_avulso_id: id, valor } : { job_origem_id: id, valor };
+            }),
+          ];
+        }),
+      );
+      if ([...origensPorLinha.values()].some((o) => o.length === 0)) {
+        return { ok: false, message: "Cada linha precisa de ao menos um saldo com valor." };
+      }
+      if (todas.some((o) => o.job_origem_id === jobId)) {
+        return { ok: false, message: "Um job não pode consumir o próprio saldo de save." };
+      }
+    } catch (e) {
+      console.error("[save.lote.origens]", (e as Error).message);
+      return { ok: false, message: "Não foi possível conferir as origens do consumo. Tente de novo." };
+    }
+  }
+
+  // Leituras independentes, em paralelo (docs/PERFORMANCE.md).
+  const [job, lida, linhasRes, pedidosRes, origemRecusada] = await Promise.all([
+    lerStatusDoJob(supabase, tenantId, jobId),
+    lerBaseDosEspelhos(supabase, tenantId, jobId),
+    supabase
+      .from("jobs_itens_orcado")
+      .select("id, item, cancelada_em")
+      .eq("job_id", jobId)
+      .eq("tenant_id", tenantId)
+      .in("id", ids),
+    supabase
+      .from("saves_aprovacoes")
+      .select("id, job_item_orcado_id, tipo, situacao, momento, origens_antes")
+      .eq("job_id", jobId)
+      .eq("tenant_id", tenantId)
+      .in("job_item_orcado_id", ids)
+      .in("situacao", ["aguardando", "recusado", "aprovado"]),
+    pedido.acao === "consome"
+      ? conferirOrigensDoCliente(supabase, tenantId, jobId, [...origensPorLinha.values()].flat())
+      : Promise.resolve(null),
+  ]);
+  if (!job) return { ok: false, message: "Job não encontrado." };
+  if (!jobAceitaSave(job.status)) return { ok: false, message: mensagemJobNaoMudaSave(job.status) };
+  if (!lida.ok) return lida;
+  if (linhasRes.error || pedidosRes.error) {
+    console.error("[save.lote.ler]", (linhasRes.error ?? pedidosRes.error)?.message);
+    return { ok: false, message: "Não foi possível carregar as linhas marcadas. Tente de novo." };
+  }
+  if (origemRecusada) return { ok: false, message: origemRecusada };
+  const base = lida.base;
+  const linhas = (linhasRes.data ?? []) as Array<{ id: string; item: string; cancelada_em: string | null }>;
+  if (linhas.length !== ids.length) return { ok: false, message: "Uma das linhas marcadas não é deste job." };
+  const pedidos = (pedidosRes.data ?? []) as unknown as PedidoDaLinha[];
+  const pedidoDe = (linha: string, situacao: SaveAprovacaoSituacao) =>
+    pedidos.find((p) => p.job_item_orcado_id === linha && p.situacao === situacao) ?? null;
+  const itemDe = (id: string) => base.itens.find((i) => i.id === id);
+  for (const id of ids) {
+    if (!itemDe(id)) return { ok: false, message: "Uma das linhas marcadas não é deste job." };
+  }
+
+  const antes = totaisDoFinanceiro(base.itens, base);
+
+  // =========================================================================
+  // Gerar e consumir: o envio em lote ao financeiro
+  // =========================================================================
+  if (pedido.acao !== "retira") {
+    const tipo: SaveAprovacaoTipo = pedido.acao === "gera" ? "gera" : "consome";
+    for (const l of linhas) {
+      // Decisão 151: a linha cancelada por errata não gera nem consome save.
+      if (l.cancelada_em) return { ok: false, message: `"${l.item}" foi cancelada por errata: não gera nem consome save.` };
+      const alvo = itemDe(l.id)!;
+      if (tipo === "gera" && alvo.save_consumido > 0) {
+        return { ok: false, message: `"${l.item}" é paga por saldo de save. Retire o consumo antes de transformá-la em save.` };
+      }
+      if (tipo === "consome") {
+        if (alvo.em_save) return { ok: false, message: `"${l.item}" gera save e por isso não consome saldo.` };
+        const total = (origensPorLinha.get(l.id) ?? []).reduce((s, o) => s + o.valor, 0);
+        if (total > alvo.total_orcado + 0.005) {
+          return { ok: false, message: `O consumo de "${l.item}" não pode passar do orçado da linha.` };
+        }
+        const barrado = await portaDoConsumo(supabase, tenantId, jobId, base, alvo.grupo_id);
+        if (barrado) return { ok: false, message: `"${l.item}": ${barrado}` };
+      }
+    }
+
+    const mudar = (i: LinhaDoEspelho): LinhaDoEspelho =>
+      tipo === "gera"
+        ? { ...i, em_save: true }
+        : { ...i, save_consumido: (origensPorLinha.get(i.id) ?? []).reduce((s, o) => s + o.valor, 0) };
+    const depoisItens = base.itens.map((i) => (ids.includes(i.id) ? mudar(i) : i));
+    const depois = totaisDoFinanceiro(depoisItens, base);
+    const pPedidos = ids.map((id) => {
+      const sozinha = totaisDoFinanceiro(
+        base.itens.map((i) => (i.id === id ? mudar(i) : i)),
+        base,
+      );
+      return {
+        linha: id,
+        tipo,
+        origens: tipo === "consome" ? (origensPorLinha.get(id) ?? []) : [],
+        efeito_valor_job: dinheiro(sozinha.valorJob - antes.valorJob),
+        efeito_faturamento_previsto: dinheiro(sozinha.faturamentoPrevisto - antes.faturamentoPrevisto),
+      };
+    });
+    const comAvulso = [...origensPorLinha.values()].flat().some((o) => !!o.save_avulso_id);
+    const titulo =
+      tipo === "gera"
+        ? `Save em lote: ${linhasTexto(ids.length)} ${ids.length === 1 ? "vira" : "viram"} crédito`
+        : `Save em lote: ${linhasTexto(ids.length)} ${ids.length === 1 ? "passa" : "passam"} a ser pagas por saldo de ${comAvulso ? "save" : "outro job"}`;
+    const errata = errataDe(titulo, antes, depois);
+
+    const { data: loteId, error } = await supabase.rpc("save_pedir_lote", {
+      p_job_id: jobId,
+      p_pedidos: pPedidos,
+      p_numeros: numerosDe(antes, depois),
+      p_errata: errata,
+    });
+    if (error) {
+      console.error("[save.lote.pedir]", error.message);
+      // As recusas da RPC e dos gatilhos (saldo, PP, BV, pedido em aberto)
+      // já nomeiam a linha e o problema em pt-BR.
+      return { ok: false, message: error.message };
+    }
+
+    await logAuditEvent({
+      acao: "save.lote.enviado",
+      tenantId,
+      entidadeTipo: "job",
+      entidadeId: jobId,
+      metadata: {
+        lote_id: loteId,
+        tipo,
+        linhas: pPedidos,
+        titulo: errata.titulo,
+        valor_job_antes: errata.valor_job_antes,
+        valor_job_depois: errata.valor_job_depois,
+        faturamento_previsto_antes: errata.faturamento_previsto_antes,
+        faturamento_previsto_depois: errata.faturamento_previsto_depois,
+      },
+    });
+
+    revalidarTelasDoSave(jobId);
+    return { ok: true };
+  }
+
+  // =========================================================================
+  // Retirar: cancelar, arquivar e retirar, com uma errata só
+  // =========================================================================
+  // A mesma ordem de prioridade da RPC (e do pop-up da linha): pedido que
+  // aguarda → recusa → aprovado → nunca enviado.
+  let depoisItens = base.itens;
+  const daErrata: string[] = [];
+  const cancelados: string[] = [];
+  for (const l of linhas) {
+    const alvo = itemDe(l.id)!;
+    const aguardando = pedidoDe(l.id, "aguardando");
+    const recusado = pedidoDe(l.id, "recusado");
+    const aprovado = pedidoDe(l.id, "aprovado");
+    let tipo: SaveAprovacaoTipo | null = null;
+    let consumoQueFica = 0;
+    if (aguardando) {
+      cancelados.push(aguardando.id);
+      tipo = aguardando.tipo;
+      if (aguardando.momento !== "job_aberto") {
+        // O financeiro já contava este pedido: cancelar é errata, e a linha
+        // volta ao consumo de logo antes dele.
+        consumoQueFica = (aguardando.origens_antes ?? []).reduce((s, o) => s + Number(o.valor ?? 0), 0);
+        daErrata.push(l.id);
+      }
+    } else if (recusado) {
+      tipo = null;
+    } else if (aprovado) {
+      tipo = aprovado.tipo;
+      daErrata.push(l.id);
+    } else if (alvo.em_save) {
+      tipo = "gera";
+      daErrata.push(l.id);
+    } else if (alvo.save_consumido > 0) {
+      tipo = "consome";
+      daErrata.push(l.id);
+    } else {
+      return { ok: false, message: `"${l.item}" não tem save para retirar.` };
+    }
+    // Mexer no consumo passa pela porta do consumo (decisão 099, §14).
+    if (tipo === "consome") {
+      const barrado = await portaDoConsumo(supabase, tenantId, jobId, base, alvo.grupo_id);
+      if (barrado) return { ok: false, message: `"${l.item}": ${barrado}` };
+    }
+    if (daErrata.includes(l.id) && tipo) {
+      depoisItens = semOSave(depoisItens, l.id, tipo, consumoQueFica);
+    }
+  }
+
+  let pTotais: TotaisParaRpc | null = null;
+  let pErrata: ErrataDeSave | null = null;
+  let pRevisao: "manter" | "fechar" = "manter";
+  const pItens = ids.map((id) => {
+    const depoisDaLinha = daErrata.includes(id) ? depoisItens.find((i) => i.id === id) : undefined;
+    if (!depoisDaLinha) return { linha: id };
+    const sozinha = totaisDoFinanceiro(
+      base.itens.map((i) => (i.id === id ? depoisDaLinha : i)),
+      base,
+    );
+    return {
+      linha: id,
+      efeito_valor_job: dinheiro(sozinha.valorJob - antes.valorJob),
+      efeito_faturamento_previsto: dinheiro(sozinha.faturamentoPrevisto - antes.faturamentoPrevisto),
+    };
+  });
+  if (daErrata.length > 0) {
+    const depois = totaisDoFinanceiro(depoisItens, base);
+    pTotais = totaisParaRpc(depoisItens, base);
+    pErrata = errataDe(
+      `Save em lote: ${linhasTexto(daErrata.length)} ${daErrata.length === 1 ? "sai" : "saem"} do save`,
+      antes,
+      depois,
+    );
+  } else if (cancelados.length > 0) {
+    // Só cancelamento de pedido do job aberto: a revisão fecha sozinha se
+    // não sobrar outro pedido aguardando (como no cancelamento de um).
+    const revisao = await revisaoPendenteDoJob(supabase, tenantId, jobId, cancelados);
+    pRevisao = revisao.podeFechar ? "fechar" : "manter";
+  }
+
+  const { data: mudaram, error } = await supabase.rpc("save_retirar_lote", {
+    p_job_id: jobId,
+    p_itens: pItens,
+    p_totais: pTotais,
+    p_errata: pErrata,
+    p_revisao: pRevisao,
+  });
+  if (error) {
+    console.error("[save.lote.retirar]", error.message);
+    // Inclui o "saldo já começou a ser consumido" do gatilho da linha.
+    return { ok: false, message: error.message };
+  }
+
+  await logAuditEvent({
+    acao: "save.lote.retirado",
+    tenantId,
+    entidadeTipo: "job",
+    entidadeId: jobId,
+    metadata: {
+      linhas: ids,
+      mudaram,
+      pedidos_cancelados: cancelados,
+      linhas_da_errata: daErrata,
+      revisao: pRevisao,
+      espelhos: pTotais,
+      ...(pErrata
+        ? {
+            titulo: pErrata.titulo,
+            valor_job_antes: pErrata.valor_job_antes,
+            valor_job_depois: pErrata.valor_job_depois,
+            faturamento_previsto_antes: pErrata.faturamento_previsto_antes,
+            faturamento_previsto_depois: pErrata.faturamento_previsto_depois,
+          }
+        : {}),
+    },
+  });
+
+  revalidarTelasDoSave(jobId);
+  return { ok: true };
 }

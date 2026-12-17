@@ -72,7 +72,14 @@ import {
   registrarErrataDeSave,
   retirarSave,
   type ActionResult as ResultadoDaAcaoDeSave,
+  aplicarSaveEmLoteNoJob,
 } from "./save-errata-actions";
+import {
+  MenuSaveDoJob,
+  RodapeDoSaveEmLote,
+  desligarSaveEmLote,
+} from "@/app/(app)/_planilha/save-em-lote";
+import type { LinhaDoLote, PedidoDoLote } from "@/lib/calculos/save-em-lote";
 import {
   BotaoRecolherTodos,
   useGruposRecolhiveis,
@@ -306,6 +313,11 @@ interface Props {
    *  status do job decide o modo (pedido ou direto); telas de leitura
    *  mandam `false`. */
   podeMexerNoSave: boolean;
+  /** Por que `podeMexerNoSave` veio falso na tela do job (o papel, o pedido
+   *  de cancelamento, a decisão do Comitê). Com ele, a linha sem save mostra
+   *  o "+" cinza com o motivo (decisão 325), em vez do "+" que não fazia
+   *  nada. Ausente nas telas de leitura. */
+  motivoSemSave?: string | null;
   /** GERAR, editar e cancelar PP. Separado de `podeAcoes` desde
    *  08/09/2026 (decisão 056): a PP passou a nascer na pré-abertura,
    *  enquanto errata e BV continuam esperando a abertura. O envio ao
@@ -687,6 +699,7 @@ function PlanilhaDoJob({
   categoriasMap,
   podeAcoes,
   podeMexerNoSave,
+  motivoSemSave = null,
   podeExportarInterna = false,
   podeGerarPP = false,
   papelEnviaPP,
@@ -1756,6 +1769,103 @@ function PlanilhaDoJob({
       : (dadosDosMeses.find((d) => d.chave === mesDaTela) ??
         dadosDosMeses[0] ??
         null);
+  // ---- SAVE EM LOTE (decisão 325) -----------------------------------------
+  // Só no job aberto (o modo "pedido"): o lote vai ao financeiro num envio
+  // só. O job devolvido continua linha a linha, pelo pop-up. A planilha da
+  // Mídia Off e a versão antiga do histórico ficam de fora.
+  const loteNoJob = modoDoSave === "pedido" && !midia && !vendoAntiga;
+  // O "+" que não abre (o defeito de 17/12/2026): com o "Editar planilha"
+  // aberto, ou sem permissão, a linha sem save mostra o motivo.
+  // Vale para toda tela em que o "+" de uma linha sem save não abre.
+  const motivoDoSaveTravado: string | null = interno
+    ? null
+    : vendoAntiga
+      ? "Versão antiga do histórico: só para consulta."
+      : modoFinanceiro
+        ? "Na planilha do financeiro o save é só para consulta: quem mexe é o administrador ou o GP, na planilha do job."
+        : errata.ativo && modoDoSave !== null
+          ? "Com o “Editar planilha” aberto, o save fica parado: ele é uma errata à parte, que vai ao financeiro. Conclua ou feche a edição para mexer no save."
+          : modoDoSave !== null
+            ? null
+            : jobAceitaAcoesPlanilha(job.status as JobStatus) || job.status === "rejeitado_financeiro"
+              ? motivoSemSave
+              : job.status === "aguardando_abertura"
+                ? "O save deste job só muda depois que o financeiro abrir o job. Até lá, vale o save do orçamento."
+                : job.status === "encerrado" || job.status === "finalizado"
+                  ? "Job enviado para encerramento: o save está congelado."
+                  : job.status === "cancelado"
+                    ? "Job cancelado não muda o save."
+                    : null;
+  // Uma seleção por tela: no mensal, a do mês aberto, ou o trimestre todo.
+  const escopoDoLote = `job:${job.id}:${mesSelecionado?.mes.id ?? "todas"}`;
+  const linhasDoLote = React.useMemo<LinhaDoLote[]>(() => {
+    if (!loteNoJob) return [];
+    const nomeDoGrupo = new Map(grupos.map((g) => [g.id, g.nome]));
+    const gruposDaTela = mesSelecionado ? mesSelecionado.grupos : gruposDaPlanilha;
+    return gruposDaTela.flatMap((g) =>
+      g.itens
+        // As mesmas linhas da tabela: a cancelada só aparece com o "Exibir".
+        .filter((it) => canceladasVisiveis || !it.cancelada_em)
+        .map((it) => {
+          const e = savePorItem[it.id] ?? SAVE_VAZIO;
+          const porta = portaDoConsumo(it);
+          return {
+            id: it.id,
+            grupoId: g.id,
+            grupoNome: nomeDoGrupo.get(g.id) ?? g.nome,
+            nome: it.item,
+            orcado: Number(it.total_orcado ?? 0),
+            emSave: it.em_save === true || e.emSave,
+            origens: e.origens.map((o) => ({ id: o.jobId, codigo: o.codigo, valor: o.valor, avulso: o.avulso })),
+            situacaoGera: situacaoDoSave(e, "gera"),
+            situacaoConsumo: situacaoDoSave(e, "consome"),
+            cancelada: !!it.cancelada_em,
+            travaGera: gerarTravadoPor(it)
+              ? "tem PP ou BV ativos: o save só é gerado depois de cancelá-los"
+              : null,
+            travaConsumo: porta
+              ? porta.motivo === "mes"
+                ? `o mês dela (${porta.mes}) já foi enviado para faturamento`
+                : porta.peloFinanceiro
+                  ? "o job já foi faturado pelo financeiro"
+                  : "o job já foi enviado para faturamento"
+              : null,
+            destinos: e.destinos.map((d) => d.codigo),
+          };
+        }),
+    );
+    // As funções de porta leem o mesmo estado que já está nas dependências.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loteNoJob, mesSelecionado, gruposDaPlanilha, grupos, savePorItem, canceladasVisiveis, ppsPorItemId, bvsPorItem, realizadosMap, mesesEnviados, jaEnviadoParaFaturamento]);
+  const simularLote = React.useCallback(
+    (mudancas: Record<string, { emSave: boolean; consumido: number }>) => {
+      const depois = paraTotais(
+        itens.map((i) => {
+          const m = mudancas[i.id];
+          return m ? { ...i, em_save: m.emSave, save_consumido: m.consumido } : i;
+        }),
+      );
+      return {
+        antes: { valorJob: totaisAntes.valorJob, faturamentoPrevisto: totaisAntes.faturamentoPrevisto },
+        depois: { valorJob: depois.valorJob, faturamentoPrevisto: depois.faturamentoPrevisto },
+      };
+    },
+    [itens, paraTotais, totaisAntes],
+  );
+  const aplicarLote = React.useCallback(
+    async (pedido: PedidoDoLote) => {
+      const r = await aplicarSaveEmLoteNoJob(job.id, pedido);
+      if (r.ok) router.refresh();
+      return r;
+    },
+    [job.id, router],
+  );
+  // O "Editar planilha" e a seleção mexem nas mesmas linhas: abrir a errata
+  // encerra a seleção.
+  React.useEffect(() => {
+    if (errata.ativo) desligarSaveEmLote();
+  }, [errata.ativo]);
+
   // O que acompanha a alteração do financeiro (decisão 115): o pop-up mostra
   // o antes → depois de cada parcela que muda. No mensal só andam os meses
   // mexidos; no job normal, o faturamento do job inteiro.
@@ -1954,6 +2064,8 @@ function PlanilhaDoJob({
           // duas mexem na mesma linha.
           onAbrirSave={!errata.ativo && !interno && !vendoAntiga ? setLinhaSave : undefined}
           abrirSaveSoComSave={modoDoSave === null}
+          escopoDoLote={loteNoJob ? escopoDoLote : undefined}
+          motivoDoSaveTravado={motivoDoSaveTravado}
           destacarItens={destacarItens}
           destaque={vendoAntiga ? "historico" : "save"}
           linhasDaRevisao={linhasDaRevisao}
@@ -2377,6 +2489,15 @@ function PlanilhaDoJob({
         <div className="flex items-center gap-3">
           {historico && !errata.ativo && historico.botao}
           <ChaveBrutoLiquido visao={visao} onChange={setVisao} />
+          {loteNoJob && !interno && (
+            <MenuSaveDoJob
+              escopo={escopoDoLote}
+              linhas={linhasDoLote}
+              travadoPor={errata.ativo ? motivoDoSaveTravado : null}
+              // A seleção mora na coluna Save: ela abre junto (decisão 107).
+              onSelecionar={() => setSaveLigado(true)}
+            />
+          )}
           <MenuExibirColunas
             titulo="Colunas"
             blocos={[
@@ -2864,6 +2985,19 @@ function PlanilhaDoJob({
           onDesfazer={errata.desfazer}
           podeDesfazer={errata.podeDesfazer}
           onSalvar={() => void salvarSoVermelhas()}
+        />
+      )}
+
+      {loteNoJob && !interno && (
+        <RodapeDoSaveEmLote
+          escopo={escopoDoLote}
+          contexto="job"
+          modoNoJob="pedido"
+          linhas={linhasDoLote}
+          saldos={saldosDeSave}
+          moeda={versao.moeda}
+          simular={simularLote}
+          aplicar={aplicarLote}
         />
       )}
 

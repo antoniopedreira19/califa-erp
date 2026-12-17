@@ -697,6 +697,16 @@ export default async function JobDetailPage({
             categoriasMap={categoriasMap}
             podeAcoes={podeAcoesPlanilha && !comPedido && !emDecisao}
             podeMexerNoSave={podeMexerNoSave && !comPedido && !emDecisao}
+            // Decisão 325: o "+" do save que não abre diz por quê.
+            motivoSemSave={
+              !podeMexerNoSave
+                ? "O save do job é do administrador e dos GPs."
+                : comPedido
+                  ? "Job com pedido de cancelamento em análise: o save fica parado até o financeiro decidir."
+                  : emDecisao
+                    ? "Planilha aberta pelo Comitê: só para consulta."
+                    : null
+            }
             podeExportarInterna={podeExportarInterna}
             podeGerarPP={podeGerarPP && !comPedido && !emDecisao}
             comiteDaPP={comiteDaPP}

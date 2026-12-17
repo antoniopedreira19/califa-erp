@@ -183,8 +183,11 @@ export async function custoPrevistoDoFinanceiro(
   supabase: SupabaseClient,
   tenantId: string,
   jobId: string,
-  aprovando: string | null,
+  /** O pedido que a revisão aprova — ou os de um envio em lote (decisão
+   *  325), que se aprova inteiro. */
+  aprovando: string | string[] | null,
 ): Promise<{ ok: true; custo: number } | { ok: false; message: string }> {
+  const aprovados = new Set(Array.isArray(aprovando) ? aprovando : aprovando ? [aprovando] : []);
   // As leituras são independentes: vão juntas (docs/PERFORMANCE.md).
   const [itensRes, pedidosRes, midiaDoJob] = await Promise.all([
     supabase
@@ -229,7 +232,7 @@ export async function custoPrevistoDoFinanceiro(
       pedido.momento === "job_aberto" &&
       pedido.tipo === "gera" &&
       pedido.jobItemOrcadoId &&
-      pedido.id !== aprovando
+      !aprovados.has(pedido.id)
     ) {
       devolver.add(pedido.jobItemOrcadoId);
     }
@@ -369,7 +372,17 @@ export async function aprovarSavesNaAbertura(
  * abertura" e os números que o formulário mostra e valida.
  */
 export interface AprovacaoDeSave {
+  /** O pedido do link (`?aprovarSave=`). No envio em lote, um deles. */
   pedidoId: string;
+  /** Envio em lote (decisão 325): aprova-se o envio inteiro. `null` no
+   *  pedido de uma linha. */
+  loteId: string | null;
+  /** Todos os pedidos que esta aprovação decide (um só, fora do lote). */
+  pedidoIds: string[];
+  /** As linhas a destacar na planilha (uma por pedido; as removidas saem). */
+  linhaIds: string[];
+  /** No lote, cada linha do envio, para a faixa e o histórico. */
+  linhasDoLote: Array<{ grupoNome: string | null; itemDescricao: string; valor: number }>;
   /** A linha do pedido (`jobs_itens_orcado.id`) — é ela que a planilha do
    *  job destaca na aba Planilha Interna (decisão 099). `null` quando a
    *  linha foi removida: aí não há o que destacar, e a RPC já recusa a
@@ -409,14 +422,50 @@ export async function espelhosDaAprovacao(
   supabase: SupabaseClient,
   tenantId: string,
   jobId: string,
-  pedidoId: string,
+  /** O pedido, ou os pedidos de um envio em lote (decisão 325). */
+  pedidoId: string | string[],
   momento: SaveAprovacaoMomento,
 ): Promise<{ ok: true; totais: TotaisParaRpc | null } | { ok: false; message: string }> {
   if (momento !== "job_aberto") return { ok: true, totais: null };
   const lida = await lerBaseDosEspelhos(supabase, tenantId, jobId);
   if (!lida.ok) return { ok: false, message: lida.message };
   // No mensal leva junto a parte de save dos meses já enviados.
-  return { ok: true, totais: totaisParaRpc(lida.base.itens, lida.base, [pedidoId]) };
+  const contar = Array.isArray(pedidoId) ? pedidoId : [pedidoId];
+  return { ok: true, totais: totaisParaRpc(lida.base.itens, lida.base, contar) };
+}
+
+/**
+ * Os pedidos que a aprovação do link decide: o pedido, ou — no envio em
+ * lote (decisão 325) — todos os do envio que ainda aguardam. O financeiro
+ * aprova ou recusa o envio inteiro (Tiago, 17/12/2026). Link de pedido que
+ * não é deste job devolve só o id, e quem chama recusa adiante.
+ */
+export async function pedidosDoEnvioDeSave(
+  supabase: SupabaseClient,
+  tenantId: string,
+  jobId: string,
+  pedidoId: string | undefined | null,
+): Promise<{ loteId: string | null; ids: string[] }> {
+  if (!pedidoId) return { loteId: null, ids: [] };
+  const { data: p, error } = await supabase
+    .from("saves_aprovacoes")
+    .select("id, lote_id")
+    .eq("id", pedidoId)
+    .eq("tenant_id", tenantId)
+    .eq("job_id", jobId)
+    .maybeSingle<{ id: string; lote_id: string | null }>();
+  if (error) console.error("[abertura-job.envio-de-save]", error.message);
+  if (!p?.lote_id) return { loteId: null, ids: [pedidoId] };
+  const { data: doLote, error: loteErr } = await supabase
+    .from("saves_aprovacoes")
+    .select("id")
+    .eq("lote_id", p.lote_id)
+    .eq("tenant_id", tenantId)
+    .eq("job_id", jobId)
+    .eq("situacao", "aguardando");
+  if (loteErr) console.error("[abertura-job.envio-de-save.lote]", loteErr.message);
+  const ids = ((doLote ?? []) as { id: string }[]).map((x) => x.id);
+  return { loteId: p.lote_id, ids: ids.length > 0 ? ids : [pedidoId] };
 }
 
 /**
@@ -431,11 +480,11 @@ export async function carregarAprovacaoDeSave(
   pedidoId: string | undefined,
 ): Promise<{ ok: true; aprovacao: AprovacaoDeSave } | { ok: false } | null> {
   if (!pedidoId) return null;
+  const SELECT_DO_PEDIDO =
+    "id, job_id, job_item_orcado_id, situacao, tipo, momento, item_descricao, grupo_nome, mes_do_pedido, valor, origens, enviado_por, enviado_em, errata_id, lote_id, valor_job_antes, valor_job_depois, faturamento_previsto_antes, faturamento_previsto_depois";
   const { data: p, error } = await supabase
     .from("saves_aprovacoes")
-    .select(
-      "id, job_id, job_item_orcado_id, situacao, tipo, momento, item_descricao, grupo_nome, mes_do_pedido, valor, origens, enviado_por, enviado_em, errata_id, valor_job_antes, valor_job_depois, faturamento_previsto_antes, faturamento_previsto_depois",
-    )
+    .select(SELECT_DO_PEDIDO)
     .eq("id", pedidoId)
     .eq("tenant_id", tenantId)
     .eq("job_id", jobId)
@@ -443,7 +492,38 @@ export async function carregarAprovacaoDeSave(
   if (error) console.error("[abertura-job.aprovacao-save]", error.message);
   if (!p || p.situacao !== "aguardando") return { ok: false };
 
-  const origens = (p.origens ?? []) as OrigemDeSave[];
+  // Envio em lote (decisão 325): a aprovação é do envio inteiro — todos os
+  // pedidos dele que ainda aguardam.
+  let doEnvio: any[] = [p];
+  if (p.lote_id) {
+    const { data: lote, error: loteErr } = await supabase
+      .from("saves_aprovacoes")
+      .select(SELECT_DO_PEDIDO)
+      .eq("lote_id", p.lote_id)
+      .eq("tenant_id", tenantId)
+      .eq("job_id", jobId)
+      .eq("situacao", "aguardando")
+      .order("enviado_em", { ascending: true });
+    if (loteErr) {
+      console.error("[abertura-job.aprovacao-save.lote]", loteErr.message);
+      return { ok: false };
+    }
+    doEnvio = (lote ?? []) as any[];
+    if (doEnvio.length === 0) return { ok: false };
+  }
+  const pedidoIds = doEnvio.map((x) => x.id as string);
+
+  // As origens do envio, somadas por origem (no lote, várias linhas podem
+  // beber do mesmo saldo).
+  const somaPorOrigem = new Map<string, OrigemDeSave>();
+  for (const x of doEnvio) {
+    for (const o of (x.origens ?? []) as OrigemDeSave[]) {
+      const id = idDaOrigem(o);
+      const ja = somaPorOrigem.get(id);
+      somaPorOrigem.set(id, { ...o, valor: Number(ja?.valor ?? 0) + Number(o.valor ?? 0) });
+    }
+  }
+  const origens = [...somaPorOrigem.values()];
 
   const [pessoaRes, origensRes, espelhos, jobRes] = await Promise.all([
     p.enviado_por
@@ -455,7 +535,7 @@ export async function carregarAprovacaoDeSave(
       : Promise.resolve({ data: null, error: null }),
     // O código do job, ou o nome do save avulso (decisão 247).
     rotulosDasOrigens(supabase, origens),
-    espelhosDaAprovacao(supabase, tenantId, jobId, p.id, p.momento),
+    espelhosDaAprovacao(supabase, tenantId, jobId, pedidoIds, p.momento),
     supabase
       .from("jobs")
       .select("valor_total, faturamento_previsto, faturamento_save_previsto")
@@ -486,13 +566,26 @@ export async function carregarAprovacaoDeSave(
     ok: true,
     aprovacao: {
       pedidoId: p.id,
+      loteId: p.lote_id ?? null,
+      pedidoIds,
+      linhaIds: doEnvio.map((x) => x.job_item_orcado_id as string | null).filter((v): v is string => Boolean(v)),
+      linhasDoLote: p.lote_id
+        ? doEnvio.map((x) => ({
+            grupoNome: grupoDoPedido(x.grupo_nome ?? null, x.mes_do_pedido ?? null),
+            itemDescricao: x.item_descricao as string,
+            valor: Number(x.valor ?? 0),
+          }))
+        : [],
       linhaId: p.job_item_orcado_id ?? null,
       tipo: p.tipo as SaveAprovacaoTipo,
       momento: p.momento as SaveAprovacaoMomento,
-      itemDescricao: p.item_descricao,
+      // No envio em lote, o resumo do envio; as linhas vão em `linhasDoLote`.
+      itemDescricao: p.lote_id
+        ? `Envio de save · ${doEnvio.length} ${doEnvio.length === 1 ? "linha" : "linhas"}`
+        : p.item_descricao,
       // No mensal, com o mês na frente (24/09/2026).
-      grupoNome: grupoDoPedido(p.grupo_nome ?? null, p.mes_do_pedido ?? null),
-      valor: Number(p.valor ?? 0),
+      grupoNome: p.lote_id ? null : grupoDoPedido(p.grupo_nome ?? null, p.mes_do_pedido ?? null),
+      valor: doEnvio.reduce((s, x) => s + Number(x.valor ?? 0), 0),
       origens: origens
         .map((o) => ({
           jobId: idDaOrigem(o),

@@ -6151,3 +6151,18 @@ motivo ficava no fim da janela, depois do Descritivo.
 - **Troca mídia ↔ tradicional:** a RPC refaz os meses nas duas; o formulário não pergunta também "entrar no mensal".
 - **Leituras do modelo que pegavam a categoria** passaram ao efetivo: conferência da planilha na abertura, saves da abertura, errata (meses enviados), alteração do financeiro, histórico do job, exportação do projeto e o mês novo pela errata (`registrar_errata_do_job`).
 - **Conferido no Sandbox:** "ZZ Teste Mídia tradicional mensal (300)" criado pela tela (Fim 31/12 automático, meses out–dez, tipo A, planejado espelhado, "Copiar itens" para novembro e dezembro, aprovação pedindo os meses e indo ao Comitê pelo resultado); TET-1010/26 (convertido) com "Meses do job" e o faturamento de novembro.
+
+
+## ⚠️ Nota de 2026-12-17 — save em lote na planilha do orçamento (decisão 325)
+
+- **Menu "Save":** "Selecionar linhas" e "Selecionar todas" no lugar de
+  "Gerar save em todas as linhas" e "Consumir um saldo do cliente…";
+  "Retirar todos os saves" ficou. Com o orçamento inteiro ligado (154), a
+  seleção trava com o motivo; o produtor só tem o "Retirar todos".
+- **Rodapé do lote** no lugar do rodapé de aprovação enquanto se marcam as
+  linhas. O pop-up (Gerar / Consumir / Retirar) grava só na planilha: o save
+  vai ao financeiro com o job, no "Enviar para abertura".
+- **Orçamento inteiro pelo lote:** com todas as linhas da versão marcadas,
+  a caixa "Orçamento de save" (gerar) ou "Orçamento pago por …" (um saldo
+  que paga tudo) liga o modo da 154.
+- Linha com BV fica de fora do "gerar" (linha em save não aceita BV).

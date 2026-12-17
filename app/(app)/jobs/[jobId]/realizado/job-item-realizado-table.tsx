@@ -141,6 +141,7 @@ import {
   linhaTocaSave,
   type EstadoSaveDaLinha,
 } from "@/app/(app)/_planilha/save-coluna";
+import { CaixaDoGrupoDoSave } from "@/app/(app)/_planilha/save-em-lote";
 import { AlcaDaColunaSave } from "@/app/(app)/_planilha/exibir-colunas";
 import {
   formatarTaxa,
@@ -283,6 +284,12 @@ interface Props {
    *  têm save, consumo ou pedido; a linha sem save não tem o que mostrar.
    *  `false` onde o save se edita: abre em todas. */
   abrirSaveSoComSave: boolean;
+  /** Save em lote (decisão 325): a planilha desta tabela na seleção de
+   *  linhas. Ausente ⇒ a coluna Save nunca vira caixa de marcar. */
+  escopoDoLote?: string;
+  /** Por que o save não abre agora (o "Editar planilha" aberto, ou o papel
+   *  sem permissão). A linha sem save mostra o "+" cinza com o motivo. */
+  motivoDoSaveTravado?: string | null;
   /** Ids das linhas (`jobs_itens_orcado.id`) em destaque — a linha do
    *  pedido de save que o financeiro está aprovando, quando a planilha do
    *  job no financeiro abre a partir da aprovação (decisão 099,
@@ -816,6 +823,8 @@ export function JobItemRealizadoTable({
   savePorItem,
   onAbrirSave,
   abrirSaveSoComSave,
+  escopoDoLote,
+  motivoDoSaveTravado = null,
   destacarItens,
   destaque = "save",
   linhasDaRevisao,
@@ -1564,7 +1573,7 @@ export function JobItemRealizadoTable({
               </th>
             </tr>
             <tr className="bg-muted/40">
-              {saveVisivel && <CabecalhoSaveColuna />}
+              {saveVisivel && <CabecalhoSaveColuna escopo={escopoDoLote} />}
               <th className="text-left font-semibold px-3 py-2 border-r border-r-border">Grupo · Item</th>
               <th className="text-left font-semibold px-3 py-2 border-r border-r-border">Tipo</th>
               <th className="text-left font-semibold px-3 py-2 border-r border-r-border">Categoria</th>
@@ -1645,6 +1654,7 @@ export function JobItemRealizadoTable({
                       className={LINHA_GRUPO_NOME}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
+                        {saveVisivel && <CaixaDoGrupoDoSave escopo={escopoDoLote} grupoId={grupo.id} />}
                         <button
                           type="button"
                           onClick={() => onAlternarGrupo(grupo.id)}
@@ -1922,6 +1932,8 @@ export function JobItemRealizadoTable({
                       >
                         {saveVisivel && (
                           <CelulaSave
+                            lote={escopoDoLote ? { escopo: escopoDoLote, linhaId: item.id } : undefined}
+                            motivoTravado={motivoDoSaveTravado}
                             estado={savePorItem?.[item.id] ?? SAVE_VAZIO}
                             moeda={moeda}
                             totalOrcado={Number(item.total_orcado ?? 0)}

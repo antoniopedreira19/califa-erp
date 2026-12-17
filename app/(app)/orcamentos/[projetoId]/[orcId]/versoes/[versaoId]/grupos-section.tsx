@@ -59,6 +59,8 @@ interface Props {
   saveVisivel?: boolean;
   savePorItem?: Record<string, EstadoSaveDaLinha>;
   onAbrirSave?: (item: VersaoOrcamentoItem) => void;
+  /** Save em lote (decisão 325): a planilha desta seção na seleção. */
+  escopoDoLote?: string;
   /** Liga e desliga a coluna Save. Ausente ⇒ o menu some. */
   onAlternarSave?: () => void;
   /** O botão "Save" do orçamento inteiro (decisão 154), ao lado do
@@ -95,6 +97,7 @@ export function GruposSection({
   saveVisivel,
   savePorItem,
   onAbrirSave,
+  escopoDoLote,
   onAlternarSave,
   controleDoSave,
   faixaDoSave,
@@ -236,6 +239,7 @@ export function GruposSection({
         onAlternarSave={onAlternarSave}
         savePorItem={savePorItem}
         onAbrirSave={onAbrirSave}
+        escopoDoLote={escopoDoLote}
         orcadoVisivel={orcadoVisivel}
         rentabilidadeVisivel={rentabilidadeVisivel}
         rotuloTotal={rotuloTotal}

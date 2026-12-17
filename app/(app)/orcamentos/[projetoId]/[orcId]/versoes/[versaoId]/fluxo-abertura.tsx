@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSaveEmLoteAtivo } from "@/app/(app)/_planilha/save-em-lote";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,7 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import type { JobStatus } from "@/lib/types";
 import {
@@ -271,6 +272,9 @@ export function FluxoAbertura({
   abrirRevisao = false,
 }: Props) {
   const router = useRouter();
+  // Save em lote (decisão 325): enquanto as linhas são marcadas, a barra do
+  // lote ocupa o rodapé — como a barra da errata no job, uma barra só.
+  const loteDoSaveAtivo = useSaveEmLoteAtivo();
   const [modal, setModal] = React.useState<Modal>(null);
   const [pending, startTransition] = React.useTransition();
   // O formulário vive AQUI, não no modal: é o que faz "Voltar e revisar"
@@ -609,7 +613,7 @@ export function FluxoAbertura({
           abaixo do cabeçalho, acima dos totais. Ver <BannersEstado>. */}
 
       {/* Barra de ação — gruda no rodapé da viewport enquanto a página rola. */}
-      <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-4 rounded-t-2xl border border-b-0 border-border bg-white/95 px-5 py-2 shadow-[0_-4px_16px_-8px_rgba(0,0,0,0.12)] backdrop-blur">
+      <div className={cn("sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-4 rounded-t-2xl border border-b-0 border-border bg-white/95 px-5 py-2 shadow-[0_-4px_16px_-8px_rgba(0,0,0,0.12)] backdrop-blur", loteDoSaveAtivo && "hidden")}>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {etapa === "rascunho" && aguardandoComite && pedidoDoComite && (
             <>

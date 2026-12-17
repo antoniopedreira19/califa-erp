@@ -76,11 +76,14 @@ export function RecusarSaveDialog({
             <CornerUpLeft className="h-5 w-5" />
           </div>
           <DialogTitle className="pt-4 text-[19px]">
-            {`${gera ? "Recusar o save" : "Recusar o consumo"} de “${save.itemDescricao}”?`}
+            {save.lote
+              ? `Recusar o envio de save de ${save.lote.linhas.length} linhas?`
+              : `${gera ? "Recusar o save" : "Recusar o consumo"} de “${save.itemDescricao}”?`}
           </DialogTitle>
           <DialogDescription className="text-[13.5px] leading-relaxed">
-            Escreva por que o save não pode ser aprovado. A justificativa fica
-            registrada no pop-up de save da linha, para a produção corrigir.
+            {save.lote
+              ? "O envio se recusa inteiro, como a errata: as linhas voltam ao que eram antes. Escreva por que ele não pode ser aprovado — a justificativa fica no pop-up de save de cada linha, para a produção corrigir."
+              : "Escreva por que o save não pode ser aprovado. A justificativa fica registrada no pop-up de save da linha, para a produção corrigir."}
           </DialogDescription>
         </DialogHeader>
 

@@ -267,6 +267,23 @@ export interface SaveNaFila {
   valorJobDepois: number | null;
   faturamentoPrevistoAntes: number | null;
   faturamentoPrevistoDepois: number | null;
+  /**
+   * Envio de save em lote (decisão 325): os pedidos que a produção mandou
+   * juntos viram UMA linha da faixa, aprovada ou recusada inteira. O `id`
+   * acima é o do primeiro pedido (é ele que vai no link da aprovação), e
+   * os campos de valor somam o envio. `null` no pedido de uma linha.
+   */
+  lote: {
+    id: string;
+    linhas: Array<{
+      pedidoId: string;
+      grupoNome: string | null;
+      itemDescricao: string;
+      valor: number;
+      faturamentoDaLinha: number | null;
+      origens: { codigo: string; valor: number; avulso: boolean }[];
+    }>;
+  } | null;
 }
 
 /**
@@ -859,6 +876,14 @@ async function revisoesPendentes(
       naoVale.set(p.errata_id, "recusado");
     }
   }
+  // Envio em lote (decisão 325): uma errata, vários pedidos. Ela só "não
+  // vale" quando nenhum pedido dela segue vivo — cancelar uma linha do
+  // envio não derruba as outras.
+  for (const [errataId, situacoes] of pedidosPorErrata) {
+    if (situacoes.some((s) => s === "aguardando" || s === "aprovado" || s === "substituido")) {
+      naoVale.delete(errataId);
+    }
+  }
 
   if (fotosRes.error) {
     console.error("[abertura-job.revisoes.fotos]", fotosRes.error.message);
@@ -1086,7 +1111,7 @@ export async function listarSavesNaFila(tenantId: string): Promise<SaveNaFila[]>
   const { data, error } = await supabase
     .from("saves_aprovacoes")
     .select(
-      "id, job_id, job_item_orcado_id, item_descricao, grupo_nome, mes_do_pedido, tipo, momento, valor, origens, enviado_por, enviado_em, errata_id, valor_job_antes, valor_job_depois, faturamento_previsto_antes, faturamento_previsto_depois",
+      "id, job_id, job_item_orcado_id, item_descricao, grupo_nome, mes_do_pedido, tipo, momento, valor, origens, enviado_por, enviado_em, errata_id, lote_id, valor_job_antes, valor_job_depois, faturamento_previsto_antes, faturamento_previsto_depois",
     )
     .eq("tenant_id", tenantId)
     .eq("situacao", "aguardando")
@@ -1306,7 +1331,60 @@ export async function listarSavesNaFila(tenantId: string): Promise<SaveNaFila[]>
       valorJobDepois: numOuNulo(p.valor_job_depois),
       faturamentoPrevistoAntes: numOuNulo(p.faturamento_previsto_antes),
       faturamentoPrevistoDepois: numOuNulo(p.faturamento_previsto_depois),
+      lote: p.lote_id ? { id: p.lote_id as string, linhas: [] } : null,
     });
+  }
+  return juntarEnviosEmLote(saida);
+}
+
+/**
+ * Os pedidos de um envio em lote (decisão 325) numa linha só da faixa: o
+ * financeiro aprova ou recusa o envio inteiro. A linha fica na posição do
+ * primeiro pedido, com o valor e as origens somados; cada pedido vira uma
+ * entrada em `lote.linhas`, para o pop-up mostrar o que está sendo
+ * aprovado. Pedido sem lote passa como está.
+ */
+export function juntarEnviosEmLote(pedidos: SaveNaFila[]): SaveNaFila[] {
+  const saida: SaveNaFila[] = [];
+  const doLote = new Map<string, SaveNaFila>();
+  for (const s of pedidos) {
+    const linha = {
+      pedidoId: s.id,
+      grupoNome: s.grupoNome,
+      itemDescricao: s.itemDescricao,
+      valor: s.valor,
+      faturamentoDaLinha: s.faturamentoDaLinha,
+      origens: s.origens.map((o) => ({ codigo: o.codigo, valor: o.valor, avulso: o.avulso })),
+    };
+    if (!s.lote) {
+      saida.push(s);
+      continue;
+    }
+    const ja = doLote.get(s.lote.id);
+    if (!ja) {
+      const novo: SaveNaFila = { ...s, lote: { id: s.lote.id, linhas: [linha] } };
+      doLote.set(s.lote.id, novo);
+      saida.push(novo);
+      continue;
+    }
+    ja.lote!.linhas.push(linha);
+    ja.valor = Math.round((ja.valor + s.valor) * 100) / 100;
+    ja.faturamentoDaLinha =
+      ja.faturamentoDaLinha === null || s.faturamentoDaLinha === null
+        ? null
+        : Math.round((ja.faturamentoDaLinha + s.faturamentoDaLinha) * 100) / 100;
+    for (const o of s.origens) {
+      const igual = ja.origens.find((x) => x.jobId === o.jobId);
+      if (igual) igual.valor = Math.round((igual.valor + o.valor) * 100) / 100;
+      else ja.origens.push({ ...o });
+    }
+    ja.origens.sort((a, b) => b.valor - a.valor);
+  }
+  for (const s of doLote.values()) {
+    const n = s.lote!.linhas.length;
+    s.itemDescricao = `Envio de ${n} ${n === 1 ? "linha" : "linhas"}`;
+    s.grupoNome = null;
+    s.tipoCusto = null;
   }
   return saida;
 }

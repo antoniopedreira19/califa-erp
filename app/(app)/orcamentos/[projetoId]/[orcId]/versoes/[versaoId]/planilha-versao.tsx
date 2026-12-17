@@ -40,7 +40,14 @@ import type { SaldoDeSave } from "@/lib/data/saves";
 import { GruposSection } from "./grupos-section";
 import { NovoGrupoInline } from "./novo-grupo-inline";
 import { TotaisCard } from "./totais-card";
-import { marcarSaveDaLinha, salvarConsumoDeSave } from "./save-actions";
+import {
+  marcarSaveDaLinha,
+  salvarConsumoDeSave,
+} from "./save-actions";
+import { useSaveEmLote } from "@/app/(app)/_planilha/save-em-lote";
+import { RodapeDoSaveDoOrcamento } from "./save-em-lote-do-orcamento";
+import { escopoDoLoteDoOrcamento, linhasDoLoteDoOrcamento } from "./save-em-lote-linhas";
+import type { LinhaDoLote } from "@/lib/calculos/save-em-lote";
 import {
   AvisoSaveDaLinha,
   FaixaSaveDoOrcamento,
@@ -123,6 +130,11 @@ interface Props {
   semTotais?: boolean;
   tituloTotais?: string;
   subtituloTotais?: string;
+  /** Vista Total do mensal (decisão 325): a seleção do save em lote é da
+   *  versão inteira — as linhas de todos os meses, com o mês no nome do
+   *  grupo — e o rodapé dela é da `PlanilhaMensal`, abaixo dos meses. Na
+   *  tela de um mês fica ausente: a seleção é só do mês. */
+  loteDaVersao?: { linhas: LinhaDoLote[] };
 }
 
 /** Decisão 226: com uma versão antiga escolhida no Histórico do orçamento,
@@ -190,6 +202,7 @@ function PlanilhaVersaoBase({
   semTotais,
   tituloTotais,
   subtituloTotais,
+  loteDaVersao,
 }: Props) {
   // ⚠️ FIXA em "bruto" desde 08/09/2026 (decisão 062). O BV saiu do
   // planejado, então nesta tela as duas vistas dariam o mesmo número — e
@@ -205,6 +218,12 @@ function PlanilhaVersaoBase({
   const temSave =
     savePorPadrao || saveConsumoJobId !== null || Object.keys(savePorItem).length > 0;
   const [saveVisivel, setSaveVisivel] = React.useState(temSave);
+  // A versão passou a ter save (o save em lote gravou e a página foi
+  // relida): a coluna abre, como abria com o menu antigo do orçamento
+  // inteiro (decisão 107). Só na virada: recolhida depois, fica recolhida.
+  React.useEffect(() => {
+    if (temSave) setSaveVisivel(true);
+  }, [temSave]);
   const [linhaAberta, setLinhaAberta] =
     React.useState<VersaoOrcamentoItem | null>(null);
   const [avisoDaLinha, setAvisoDaLinha] = React.useState(false);
@@ -253,6 +272,19 @@ function PlanilhaVersaoBase({
   // save", nem formulário da linha.
   const saveEditavel = editavel && podeMarcarSave && !interno;
 
+  // ---- SAVE EM LOTE (decisão 325) ----------------------------------------
+  // Uma seleção por planilha. Na vista Total do mensal cada mês é uma
+  // planilha, mas a seleção atravessa os meses (`loteDaVersao`), e o
+  // rodapé é o da `PlanilhaMensal`; na tela de um mês, ela é só do mês.
+  const escopoDoLote = escopoDoLoteDoOrcamento(versaoId, loteDaVersao ? null : (mes?.id ?? null));
+  const linhasDoLote = React.useMemo(
+    () => loteDaVersao?.linhas ?? linhasDoLoteDoOrcamento(secoes, nomeDoGrupo, savePorItem, bvsPorItem),
+    [loteDaVersao, secoes, nomeDoGrupo, savePorItem, bvsPorItem],
+  );
+  // Com a seleção ligada, a coluna Save aparece em todos os meses: é nela
+  // que moram as caixas.
+  const selecionando = useSaveEmLote(saveEditavel ? escopoDoLote : undefined) !== null;
+
   const linhaDoDialog: LinhaDoSave | null = linhaAberta
     ? {
         id: linhaAberta.id,
@@ -291,7 +323,7 @@ function PlanilhaVersaoBase({
           bvsPorItem={bvsPorItem}
           fornecedores={fornecedores}
           versaoLabel={versaoLabel}
-          saveVisivel={saveVisivel && !interno}
+          saveVisivel={(saveVisivel || selecionando) && !interno}
           savePorItem={savePorItem}
           onAbrirSave={
             editavel && !interno
@@ -302,6 +334,7 @@ function PlanilhaVersaoBase({
               : undefined
           }
           onAlternarSave={interno ? undefined : () => setSaveVisivel((v) => !v)}
+          escopoDoLote={saveEditavel ? escopoDoLote : undefined}
           moedaEstrangeira={moedaEstrangeira}
           interno={interno}
           midiaTradicional={midiaTradicional}
@@ -310,9 +343,13 @@ function PlanilhaVersaoBase({
             editavel && !interno ? (
               <MenuSaveDoOrcamento
                 resumo={resumo}
-                // Ligar um modo abre a coluna: a marca de cada linha só
-                // aparece nela (decisão 107). Retirar não recolhe.
-                onMudou={() => setSaveVisivel(true)}
+                escopo={escopoDoLote}
+                linhas={linhasDoLote}
+                podeMarcarSave={podeMarcarSave}
+                mesDaSelecao={mes && !loteDaVersao ? mes.nome : null}
+                // A seleção mora na coluna Save: ela abre junto (decisão
+                // 107 — a marca de cada linha só aparece nela).
+                onSelecionar={() => setSaveVisivel(true)}
               />
             ) : undefined
           }
@@ -349,6 +386,20 @@ function PlanilhaVersaoBase({
           linhasEmExcecao={linhasEmExcecao}
           titulo={tituloTotais}
           subtitulo={subtituloTotais}
+        />
+      )}
+
+      {saveEditavel && !loteDaVersao && (
+        <RodapeDoSaveDoOrcamento
+          versaoId={versaoId}
+          escopo={escopoDoLote}
+          linhas={linhasDoLote}
+          itensDaVersao={linhasDaVersao}
+          saldosDeSave={saldosDeSave}
+          moeda={moeda}
+          percentualHonorarios={percentualHonorarios}
+          percentualImposto={percentualImposto}
+          internacional={internacional}
         />
       )}
 

@@ -99,6 +99,14 @@ export type AuditAction =
   | "save.pedido.cancelado"
   | "save.pedido.arquivado"
   | "save.retirado"
+  // Save em lote (decisão 325): no job, um envio com várias linhas, que o
+  // financeiro aprova ou recusa inteiro; no orçamento, grava direto.
+  | "save.lote.enviado"
+  | "save.lote.recusado"
+  | "save.lote.retirado"
+  | "save.lote.orcamento.gera"
+  | "save.lote.orcamento.consome"
+  | "save.lote.orcamento.retira"
   | "item_bv.lancado"
   | "item_bv.editado"
   | "item_bv.confirmado"
