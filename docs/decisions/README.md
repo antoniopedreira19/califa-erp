@@ -329,6 +329,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 323 | [O organograma de pessoas, em People](323-organograma-de-pessoas.md) | 2026-12-16 |
 | 324 | [Transferência e mútuo no lançamento avulso a pagar](324-transferencia-e-mutuo-no-avulso-a-pagar.md) | 2026-12-17 |
 | 325 | [Save em lote: marcar várias linhas e definir o save de todas](325-save-em-lote.md) | 2026-12-17 |
+| 326 | [O título que fecha no centavo, o CNPJ pela raiz e a previsão que rola com o banco](326-titulo-que-fecha-no-centavo-e-previsao-que-rola-com-o-banco.md) | 2026-12-17 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

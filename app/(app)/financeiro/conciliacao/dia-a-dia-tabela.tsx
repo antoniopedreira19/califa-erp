@@ -349,6 +349,29 @@ function creditosDoFornecedor(t: Extract<Candidato, { k: "titulo" }>, aRecuperar
 }
 
 const ROTULO_DO_TIPO: Record<Candidato["k"], string> = { baixa: "baixado", titulo: "em aberto", planilha: "planilha" };
+
+/**
+ * Decisão 326: o título que já estava vencido no dia em que o dinheiro passou
+ * pelo banco. No lugar de "em aberto", "inadimplente" no a receber e
+ * "vencido" no a pagar (as palavras do Contas a Receber e da planilha de
+ * títulos), no mesmo filtro. A data continua a previsão: é por ela que a lista
+ * busca e ordena. O vencimento e o atraso ficam na dica.
+ */
+function vencidoNoBanco(c: Candidato, dataDoBanco: string) {
+  if (c.k !== "titulo") return null;
+  const venc = c.t.vencOrig;
+  if (!venc || venc >= dataDoBanco || (c.t.lado !== "receber" && c.t.lado !== "pagar" && c.t.lado !== "imposto")) return null;
+  const dias = diasEntre(venc, dataDoBanco);
+  const atraso = `${dias} ${dias === 1 ? "dia" : "dias"} de atraso`;
+  const qual = c.t.lado === "receber" ? "Previsão de recebimento" : "Data prevista";
+  return {
+    venc,
+    atraso,
+    rotulo: c.t.lado === "receber" ? "inadimplente" : "vencido",
+    dica: `Venceu em ${ddmm(venc)}: ${atraso} na data do banco (${ddmm(dataDoBanco)}). ${qual}: ${ddmm(c.data)}.`,
+  };
+}
+const rotuloDoItem = (c: Candidato, dataDoBanco: string) => vencidoNoBanco(c, dataDoBanco)?.rotulo ?? ROTULO_DO_TIPO[c.k];
 const ROTULO_DO_AJUSTE: Record<Ajuste, string> = { juros: "juros e multa", retencao: "retenção na fonte", parcial: "baixa parcial", correcao: "corrige a baixa", valor: "valor do banco", amais: "pago a mais, a recuperar", abater: "abatido do valor a recuperar", desconto: "desconto do fornecedor", arredondamento: "arredondamento" };
 
 /** As siglas do Tipo, como a planilha do financeiro escreve (decisão 243). */
@@ -2900,6 +2923,7 @@ function CelulasDoItem({
 }) {
   const e = extras(c, p);
   const outraData = c.data !== dataDoBanco;
+  const vencido = vencidoNoBanco(c, dataDoBanco);
   const SIS = "sis cursor-pointer";
   return (
     <>
@@ -2914,7 +2938,7 @@ function CelulasDoItem({
             ) : (
               ddmm(c.data)
             )}
-            <span className="block font-sans text-[10px] text-muted-foreground">{ROTULO_DO_TIPO[c.k]}</span>
+            <span className="block font-sans text-[10px] text-muted-foreground">{vencido ? <span title={vencido.dica} className="font-semibold text-[#b3323c]">{vencido.rotulo}</span> : ROTULO_DO_TIPO[c.k]}</span>
           </span>
         </span>
       </td>
@@ -3008,7 +3032,7 @@ function CelulasDaSugestao({ c, p, dataDoBanco, onAbrir, dispensar, campo }: { c
           <span className="inline-block w-5 shrink-0" />
           <span className="leading-tight">
             {c.data !== dataDoBanco ? `${ddmm(c.data)} → ${ddmm(dataDoBanco)}` : ddmm(c.data)}
-            <span className="block font-sans text-[10px]">sugestão · {ROTULO_DO_TIPO[c.k]}</span>
+            <span className="block font-sans text-[10px]">sugestão · {rotuloDoItem(c, dataDoBanco)}</span>
           </span>
         </span>
       </td>
@@ -3936,7 +3960,23 @@ function Adicionar({
   const falta = trocando && !daSugestao ? r2(c.falta + trocando.valor) : c.falta;
   const daLista = new Set([...(sugestao?.itens.map((i) => i.id) ?? []), ...(trocando ? [trocando.id] : [])]);
   const livre = (x: ItemDaLista) => !naLinha.has(x.id) && !daLista.has(x.id) && Math.sign(x.valor) === Math.sign(mov.valor);
-  const noPeriodo = (x: ItemDaLista) => janela === null || Math.abs(diasEntre(mov.data, x.data)) <= janela;
+  // Decisão 326: o título que fecha a linha no centavo aparece sempre, mesmo
+  // fora da janela de datas (o caso da NF 6446: a previsão longe do dia em
+  // que o dinheiro entrou). O resto da lista continua na janela.
+  const fechaNoCentavo = (x: ItemDaLista) => x.k === "titulo" && cents(x.valor) === cents(falta) && Math.sign(x.valor) === Math.sign(falta);
+  const noPeriodo = (x: ItemDaLista) => janela === null || Math.abs(diasEntre(mov.data, x.data)) <= janela || fechaNoCentavo(x);
+  /** A distância entre a previsão do título que fecha a conta e a data do banco, por extenso, para a dica (decisão 326). */
+  const distanciaDoBanco = (x: ItemDaLista, fecha: boolean): string | null => {
+    if (!fecha || x.k !== "titulo") return null;
+    const d = diasEntre(mov.data, x.data);
+    if (d === 0) return null;
+    const n = Math.abs(d);
+    const qual = x.t.lado === "receber" ? "Previsão de recebimento" : "Data prevista";
+    const vencido = vencidoNoBanco(x, mov.data);
+    const venc = vencido ? ` Venceu em ${ddmm(vencido.venc)}: ${vencido.atraso} na data do banco.` : x.t.vencOrig && x.t.vencOrig !== x.data ? ` Vencimento: ${ddmm(x.t.vencOrig)}.` : "";
+    const fora = janela !== null && n > janela ? ` Aparece mesmo fora dos ± ${janela} dias porque fecha a conta no centavo.` : "";
+    return `${qual}: ${ddmm(x.data)}, ${n} ${n === 1 ? "dia" : "dias"} ${d > 0 ? "depois" : "antes"} da data do banco (${ddmm(mov.data)}).${venc}${fora}`;
+  };
   // 10/12/2026, o dia com muitas pendentes travava o navegador (caso 13 de
   // docs/PERFORMANCE.md): a lista, as contagens e as combinações eram montadas
   // a cada desenho de CADA linha pendente, com a lista fechada (o conteúdo do
@@ -3996,6 +4036,8 @@ function Adicionar({
   const linha = ({ x, fecha }: (typeof lista)[number], aoEscolher?: () => void, selo?: React.ReactNode) => {
     if (x.k === "pp") return linhaSemTitulo(x, fecha);
     const e = extras(x, p);
+    const vencido = vencidoNoBanco(x, mov.data);
+    const distancia = distanciaDoBanco(x, fecha);
     return (
       <button
         key={x.id}
@@ -4011,7 +4053,16 @@ function Adicionar({
       >
         <span className="leading-tight">
           <span className="font-mono font-semibold">{ddmm(x.data)}</span>
-          <span className="block text-[10px] text-muted-foreground">{x.k === "titulo" && arDoTitulo(x.t.id, p.banco.aRecuperar) ? <span className="font-semibold text-violet-700">a recuperar</span> : ROTULO_DO_TIPO[x.k]}</span>
+          <span className="block text-[10px] text-muted-foreground">
+            {x.k === "titulo" && arDoTitulo(x.t.id, p.banco.aRecuperar) ? (
+              <span className="font-semibold text-violet-700">a recuperar</span>
+            ) : vencido || distancia ? (
+              // A dica preguiçosa (`TxtPassivo`, docs/PERFORMANCE.md caso 17): só monta quando o mouse chega.
+              <TxtPassivo acima t={vencido ? vencido.rotulo : ROTULO_DO_TIPO[x.k]} dica={distancia ?? vencido?.dica} className={vencido ? "font-semibold text-[#b3323c]" : undefined} />
+            ) : (
+              ROTULO_DO_TIPO[x.k]
+            )}
+          </span>
         </span>
         <span className={cn("whitespace-nowrap text-right font-mono", x.valor < 0 ? "text-california-red" : "text-emerald-700")}>
           <ValorComLetra v={x.valor} sigla={e.tipo} />

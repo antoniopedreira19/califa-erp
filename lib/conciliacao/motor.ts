@@ -27,8 +27,14 @@
  *   4b. de 2 a 6 títulos da mesma contraparte, do dia, que somam a linha;
  *   5.  juros e multa no boleto e na guia;
  *   5b. o título a até R$ 2,00 da linha, pelo arredondamento (decisão 307):
- *       o último antes de desistir, só quando nada acima achou;
+ *       só quando nada acima achou;
+ *   6.  o título de OUTRA data com o valor exato e o CNPJ do histórico da
+ *       mesma empresa (decisão 326): só sugestão, a conferir;
  *   7.  sem correspondência.
+ *
+ * O CNPJ do histórico e o do título se comparam pela RAIZ (decisão 326): os
+ * 8 primeiros caracteres, iguais na matriz e nas filiais. A TED da matriz
+ * (0001) que paga a nota emitida para a filial (0002) é do mesmo cliente.
  *
  * Função pura: recebe o que o sistema tem e devolve, para cada linha, o
  * estado, a confiança e o motivo. Os nomes dos campos são os do protótipo,
@@ -267,7 +273,59 @@ export function formaDaBaixaPeloHistorico(h: string): "pix" | "transferencia" | 
 
 export function cnpjDoHistorico(h: string): string | null {
   const m = (h || "").match(/\b(\d{14})\b/);
-  return m ? m[1] : null;
+  if (m) return m[1];
+  // O CNPJ alfanumérico (desde julho de 2026): letras nas 12 primeiras
+  // posições. Só vale com o dígito verificador certo, para um código
+  // qualquer do banco não passar por CNPJ (decisão 326).
+  for (const x of (h || "").toUpperCase().match(/\b[0-9A-Z]{12}\d{2}\b/g) ?? []) {
+    if (/[A-Z]/.test(x) && cnpjValido(x)) return x;
+  }
+  return null;
+}
+
+/** O documento só com letras e dígitos, em maiúsculas (o CNPJ alfanumérico tem letras). */
+export function documentoLimpo(doc: string | null | undefined): string | null {
+  const x = (doc ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+  return x || null;
+}
+
+/**
+ * O dígito verificador do CNPJ, numérico ou alfanumérico (a regra da Receita
+ * para o alfanumérico: cada caractere vale o código ASCII menos 48, e os
+ * pesos e o módulo 11 são os de sempre).
+ */
+export function cnpjValido(cnpj: string): boolean {
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(cnpj)) return false;
+  const dv = (base: string) => {
+    let soma = 0;
+    let peso = 2;
+    for (let i = base.length - 1; i >= 0; i--) {
+      soma += (base.charCodeAt(i) - 48) * peso;
+      peso = peso === 9 ? 2 : peso + 1;
+    }
+    const resto = soma % 11;
+    return resto < 2 ? 0 : 11 - resto;
+  };
+  const d1 = dv(cnpj.slice(0, 12));
+  const d2 = dv(cnpj.slice(0, 12) + d1);
+  return cnpj.slice(12) === `${d1}${d2}`;
+}
+
+/** A raiz do CNPJ: os 8 primeiros caracteres, iguais na matriz e nas filiais. O CPF fica inteiro. */
+export function raizDoDocumento(doc: string | null | undefined): string | null {
+  if (!doc) return null;
+  return doc.length === 14 ? doc.slice(0, 8) : doc;
+}
+
+/** O motivo, quando o CNPJ do histórico é o do título ou de outro estabelecimento da mesma empresa. */
+function textoDoCnpj(doHistorico: string | null, doTitulo: string | null): string | null {
+  if (!mesmaEmpresa(doHistorico, doTitulo)) return null;
+  return doHistorico === doTitulo ? "CNPJ do histórico é o do cliente" : "CNPJ do histórico é de outro estabelecimento da mesma empresa";
+}
+
+/** O histórico e o título são da mesma empresa: o mesmo CNPJ ou outro estabelecimento dela (decisão 326). */
+export function mesmaEmpresa(doHistorico: string | null | undefined, doTitulo: string | null | undefined): boolean {
+  return !!doHistorico && !!doTitulo && raizDoDocumento(doHistorico) === raizDoDocumento(doTitulo);
 }
 
 // As retenções que mais aparecem, para reconhecer a diferença do banco.
@@ -341,7 +399,7 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
     vencLegalISO: somaDias(t.vencOrig ?? t.vencimento, deslocamento),
     centsLiquido: cents(t.liquido),
     centsValor: cents(t.valor),
-    cnpjLimpo: t.cnpj ? t.cnpj.replace(/\D/g, "") : null,
+    cnpjLimpo: documentoLimpo(t.cnpj),
     entra: t.lado === "receber" || !!t.entra,
   }));
   const porT = new Map<TituloDoMotor, TituloPronto>(titulosProntos.map((tp) => [tp.t, tp]));
@@ -519,7 +577,7 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
     const d = Math.abs(diasEntre(tp.vencISO, m.data));
     s += d === 0 ? 20 : d <= 3 ? 15 : d <= 7 ? 5 : d > 20 ? -25 : 0;
     if (tp.t.forma && (tp.t.forma === aux.forma || (aux.forma === "boleto" && tp.t.forma === "guia"))) s += 10;
-    if (aux.cnpjDoHistorico && tp.cnpjLimpo && aux.cnpjDoHistorico === tp.cnpjLimpo) s += 30;
+    if (mesmaEmpresa(aux.cnpjDoHistorico, tp.cnpjLimpo)) s += 30;
     return s;
   };
 
@@ -579,7 +637,7 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
     r.motivo = [
       "valor exato",
       titulo.retencao ? "pelo líquido, depois da retenção" : null,
-      aux.cnpjDoHistorico && tp.cnpjLimpo && aux.cnpjDoHistorico === tp.cnpjLimpo ? "CNPJ do histórico é o do cliente" : null,
+      textoDoCnpj(aux.cnpjDoHistorico, tp.cnpjLimpo),
       d === 0 ? "mesma data" : d === 1 ? "1 dia de diferença" : `${d} dias de diferença`,
       mesmos ? `há ${mesmos + 1} títulos de ${fmt(r.mov.valor)} — confira o fornecedor` : null,
     ]
@@ -681,7 +739,7 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
     for (const tp of cands) {
       const t = tp.t;
       if (usados.has(t.id) || guardado(t) || tp.centsLiquido >= alvo) continue;
-      if (cnpj && tp.cnpjLimpo && tp.cnpjLimpo !== cnpj) continue;
+      if (cnpj && tp.cnpjLimpo && !mesmaEmpresa(cnpj, tp.cnpjLimpo)) continue;
       porContraparte.set(t.contraparte, [...(porContraparte.get(t.contraparte) ?? []), t]);
     }
     // 10/12/2026 (caso 13 de docs/PERFORMANCE.md): quantas combinações há e a
@@ -759,7 +817,7 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
           !usados.has(tp.t.id) &&
           !guardado(tp.t) &&
           aceita.includes(tp.t.origem) &&
-          !(cnpj && tp.cnpjLimpo && tp.cnpjLimpo !== cnpj) &&
+          !(cnpj && tp.cnpjLimpo && !mesmaEmpresa(cnpj, tp.cnpjLimpo)) &&
           tp.centsLiquido !== aux.centsValor &&
           Math.abs(tp.centsLiquido - aux.centsValor) <= limiteCents,
       )
@@ -773,6 +831,52 @@ export function casar<M extends MovimentoDoMotor>(movimentos: M[], sistema: Sist
     r.diferenca = r2(Math.abs(r.mov.valor) - t.liquido);
     r.confianca = "media";
     r.motivo = `O título de ${fmt(t.liquido)} de ${t.contraparte} fica a ${fmt(Math.abs(r.diferenca))} do banco: arredondamento, até ${fmt(LIMITE_DO_ARREDONDAMENTO)}.${perto.length > 1 ? ` Há ${perto.length} títulos perto deste valor no dia: confira.` : ""}`;
+  });
+
+  // 6. Outra data, pelo CNPJ (decisão 326, 17/12/2026; o caso da NF 6446): a
+  //    linha que nada acima casou procura, em QUALQUER data, o título em
+  //    aberto com o valor exato e o CNPJ do histórico da mesma empresa
+  //    (pela raiz). Fora do dia a data não confirma nada, então fica sempre
+  //    como sugestão a conferir (confiança média, nunca entre as prontas): a
+  //    regra do mesmo dia da decisão 254 continua para todo o resto. Sem
+  //    CNPJ no histórico, nada muda. Entre vários, o de data mais perto.
+  res.forEach((r) => {
+    if (r.estado !== "sem_par") return;
+    const aux = movPronto.get(r)!;
+    const cnpj = aux.cnpjDoHistorico;
+    if (!cnpj) return;
+    const entra = r.mov.valor >= 0;
+    const distancia = (tp: TituloPronto) => Math.abs(diasEntre(tp.vencISO, r.mov.data));
+    const cands = titulosProntos
+      .filter(
+        (tp) =>
+          tp.entra === entra &&
+          tp.centsLiquido === aux.centsValor &&
+          !usados.has(tp.t.id) &&
+          !guardado(tp.t) &&
+          mesmaEmpresa(cnpj, tp.cnpjLimpo),
+      )
+      .sort((a, b) => distancia(a) - distancia(b));
+    if (!cands.length) return;
+    const tp = cands[0];
+    const t = tp.t;
+    usados.add(t.id);
+    for (const c of cands) r.candidatos.push({ t: c.t, s: pontuar(r.mov, c, aux) });
+    r.estado = "sugestao";
+    r.titulo = t;
+    r.pontos = pontuar(r.mov, tp, aux);
+    r.empate = cands.length - 1;
+    r.confianca = "media";
+    const d = diasEntre(r.mov.data, tp.vencISO);
+    const n = Math.abs(d);
+    r.motivo = [
+      "valor exato",
+      textoDoCnpj(cnpj, tp.cnpjLimpo),
+      n === 0 ? "mesma data" : `previsão ${n} ${n === 1 ? "dia" : "dias"} ${d > 0 ? "depois" : "antes"} do banco — confira`,
+      cands.length > 1 ? `há ${cands.length} títulos de ${fmt(r.mov.valor)} dessa empresa — confira` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   });
 
   // 7. O que sobrou.

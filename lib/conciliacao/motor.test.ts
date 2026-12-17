@@ -12,6 +12,11 @@ import assert from "node:assert/strict";
 import { lerOfx } from "./ofx";
 import {
   casar,
+  cnpjDoHistorico,
+  cnpjValido,
+  documentoLimpo,
+  mesmaEmpresa,
+  raizDoDocumento,
   correcaoDaBaixa,
   correcaoDaBaixaCabe,
   ehCerto,
@@ -65,21 +70,23 @@ test("a contagem com os dados do protótipo, pela regra do mesmo dia (decisão 2
   const { ofx, sistema } = await cenario();
   const res = casar(ofx.movimentos, sistema);
   // Antes da 254 eram 40 sugestões altas, 2 diferenças, 2 combinações e 1 sem
-  // par: o que casava com título de outro dia agora fica sem par.
+  // par: o que casava com título de outro dia agora fica sem par. Desde a 326,
+  // a TED com o CNPJ do cliente e o valor exato da NF 1188 (da véspera) volta
+  // como sugestão média, a conferir.
   assert.deepEqual(contagem(res), {
     "regra:alta": 5,
     "sugestao:alta": 36,
     "combinacao:alta": 1,
     "par:alta": 2,
     "divergencia:media": 1,
-    sem_par: 8,
-    "sugestao:media": 3,
+    sem_par: 7,
+    "sugestao:media": 4,
     "ja_lancado:alta": 1,
     "soma:alta": 1,
   });
 });
 
-test("linha a linha: o mesmo resultado do protótipo onde ele casava no dia, e nada de outro dia", async () => {
+test("linha a linha: o mesmo resultado do protótipo onde ele casava no dia, e de outro dia só pelo CNPJ (326)", async () => {
   const { ofx, sistema, protoCasar } = await cenario();
   const nosso = casar(ofx.movimentos, sistema);
   const dele = protoCasar(ofx.movimentos, sistema, { recomendada: true }) as Array<
@@ -87,8 +94,10 @@ test("linha a linha: o mesmo resultado do protótipo onde ele casava no dia, e n
   >;
   assert.equal(nosso.length, dele.length);
   nosso.forEach((r, i) => {
-    // Nada do que o motor sugere é de outro dia.
-    for (const t of [r.titulo, ...(r.titulos ?? [])]) if (t) assert.equal(t.vencimento, r.mov.data, `linha ${i}: título de outro dia`);
+    // Nada do que o motor sugere é de outro dia, salvo a sugestão média pelo
+    // CNPJ do histórico com o valor exato (decisão 326).
+    const peloCnpj = r.estado === "sugestao" && r.confianca === "media" && /CNPJ do histórico/.test(r.motivo ?? "");
+    for (const t of [r.titulo, ...(r.titulos ?? [])]) if (t && !peloCnpj) assert.equal(t.vencimento, r.mov.data, `linha ${i}: título de outro dia`);
     if (r.lancamento) assert.equal(r.lancamento.data, r.mov.data, `linha ${i}: baixa de outro dia`);
     // E onde o protótipo casava só com o que é do dia, o resultado é o dele.
     const p = dele[i];
@@ -314,4 +323,53 @@ test("retencaoQueExplica: folha com NF explica o ISS de 2%; sem NF, não", async
   assert.equal(comNf?.retidos.ISS, 100);
   assert.equal(retencaoQueExplica({ ...base, comNf: false }, 4900), null);
   assert.equal(retencaoQueExplica(base, 4900), null);
+});
+
+// --- Decisão 326: o CNPJ pela raiz e o título de outra data -------------------
+
+test("326: a TED da matriz paga a nota da filial em outra data: sugestão média, nunca alta", () => {
+  // 11.222.333/0001-81 (matriz) e a filial 0002: a mesma raiz.
+  const t = titulo("nf", 70000.46, { lado: "receber", origem: "nf", vencimento: "2026-12-21", cnpj: "11222333000262" });
+  const [r] = casar([mov(0, 70000.46, "TED-CONC 11222333000181 CLIENTE", "2026-12-11")], { ...vazio, titulos: [t] });
+  assert.equal(r.estado, "sugestao");
+  assert.equal(r.titulo?.id, "nf");
+  assert.equal(r.confianca, "media");
+  assert.match(r.motivo ?? "", /outro estabelecimento da mesma empresa/);
+  assert.match(r.motivo ?? "", /previsão 10 dias depois do banco/);
+});
+
+test("326: sem CNPJ no histórico, ou de outra empresa, o título de outra data continua de fora", () => {
+  const t = titulo("nf", 5000, { lado: "receber", origem: "nf", vencimento: "2026-12-21", cnpj: "11.222.333/0001-81" });
+  const semCnpj = casar([mov(0, 5000, "TED RECEBIDA CLIENTE", "2026-12-11")], { ...vazio, titulos: [t] });
+  assert.equal(semCnpj[0].estado, "sem_par");
+  const outra = casar([mov(0, 5000, "TED RECEBIDA 00000000000191 OUTRO", "2026-12-11")], { ...vazio, titulos: [t] });
+  assert.equal(outra[0].estado, "sem_par");
+});
+
+test("326: entre dois títulos da mesma empresa e do mesmo valor, o de data mais perto, e o empate pede conferência", () => {
+  const a = titulo("longe", 900, { lado: "receber", origem: "nf", vencimento: "2026-12-30", cnpj: "11222333000181" });
+  const b = titulo("perto", 900, { lado: "receber", origem: "nf", vencimento: "2026-12-14", cnpj: "11222333000181" });
+  const [r] = casar([mov(0, 900, "TED RECEBIDA 11222333000181", "2026-12-11")], { ...vazio, titulos: [a, b] });
+  assert.equal(r.titulo?.id, "perto");
+  assert.equal(r.empate, 1);
+  assert.equal(r.confianca, "media");
+});
+
+test("326: no dia, a filial conta como o CNPJ do cliente (mesmos pontos da matriz)", () => {
+  const t = titulo("pp", 1200, { vencimento: "2026-10-19", cnpj: "11222333000262" });
+  const [r] = casar([mov(0, -1200, "PIX ENVIADO 11222333000181", "2026-10-19")], { ...vazio, titulos: [t] });
+  assert.equal(r.estado, "sugestao");
+  assert.equal(r.confianca, "alta");
+  assert.match(r.motivo ?? "", /mesma empresa/);
+});
+
+test("326: o CNPJ alfanumérico do histórico vale só com o dígito verificador certo", () => {
+  assert.equal(cnpjValido("11222333000181"), true);
+  assert.equal(cnpjValido("12ABC34501DE35"), true);
+  assert.equal(cnpjValido("12ABC34501DE36"), false);
+  assert.equal(cnpjDoHistorico("PIX RECEBIDO 12ABC34501DE35 CLIENTE"), "12ABC34501DE35");
+  assert.equal(cnpjDoHistorico("PIX RECEBIDO 12ABC34501DE36 CLIENTE"), null);
+  assert.equal(cnpjDoHistorico("TED 11222333000181"), "11222333000181");
+  assert.equal(raizDoDocumento(documentoLimpo("12.ABC.345/01DE-35")), "12ABC345");
+  assert.equal(mesmaEmpresa("12ABC34501DE35", documentoLimpo("12.abc.345/0002-00")), true);
 });

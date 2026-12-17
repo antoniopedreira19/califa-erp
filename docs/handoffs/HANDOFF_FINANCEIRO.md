@@ -10224,3 +10224,19 @@ dos Mútuos. Código em `contas-a-pagar/transferencia-e-mutuo-no-avulso.tsx`.
   pedidos do envio); a recusa volta todas as linhas, com uma justificativa
   só. Na planilha do job no financeiro, as linhas do envio vêm destacadas.
 - Na Comunicação do job, a recusa de um envio é um cartão só.
+
+⚠️ **O título que fecha no centavo, o CNPJ pela raiz e a previsão que rola com o banco (2026-12-17),
+decisão 326.** O caso da NF 6446: a TED de 11/12 não achava o título, porque a previsão tinha rolado
+para 21/12 sem olhar o banco e o motor comparava o CNPJ inteiro (matriz × filial). Mudou:
+(1) no "Adicionar lançamento" da Conciliação automática, o título que fecha a linha no centavo
+aparece sempre em "Fecha a conta", mesmo fora dos ± 7 dias; (2) "inadimplente" (a receber) e
+"vencido" (a pagar) no lugar de "em aberto" quando o título já estava vencido na data do banco, com a
+data ainda a da previsão e o vencimento, o atraso e a distância por extenso na dica preguiçosa
+(`TxtPassivo`, caso 17 de docs/PERFORMANCE.md); (3) o motor compara o CNPJ pela raiz, lê o CNPJ
+alfanumérico com dígito verificador e ganhou o passo 6, a sugestão média do título de outra data com
+o valor exato e o CNPJ da mesma empresa; (4) a rotina diária só rola a previsão com o dia dela sem
+pendência no banco, e agora também no a pagar (parcelas de PP e de desembolso, avulsos), pela
+migration `20261217600001`. Ficaram fora da rolagem, até o Tiago decidir, as 76 ocorrências de
+recorrência vencidas em dias já conciliados. Rolagem conferida no Sandbox
+(`rolar_previsoes_vencidas(tenant)`): as três PPs de 08/10 foram para 17/12 e a de 20/11, com o dia
+ainda pendente, ficou.
