@@ -160,27 +160,29 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, podeEdi
               lideresAtuais={lideresAtuais}
             />
           )}
-          <button
-            type="button"
-            onClick={() =>
-              colaborador.status === "ativo"
-                ? setInativarOpen(true)
-                : setReativandoOpen(true)
-            }
-            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          >
-            {colaborador.status === "ativo" ? (
-              <>
-                <PowerOff className="h-3.5 w-3.5" />
-                Inativar
-              </>
-            ) : (
-              <>
-                <Power className="h-3.5 w-3.5" />
-                Reativar
-              </>
-            )}
-          </button>
+          {podeEditar && (
+            <button
+              type="button"
+              onClick={() =>
+                colaborador.status === "ativo"
+                  ? setInativarOpen(true)
+                  : setReativandoOpen(true)
+              }
+              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              {colaborador.status === "ativo" ? (
+                <>
+                  <PowerOff className="h-3.5 w-3.5" />
+                  Inativar
+                </>
+              ) : (
+                <>
+                  <Power className="h-3.5 w-3.5" />
+                  Reativar
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 

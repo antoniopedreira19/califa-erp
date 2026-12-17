@@ -37,6 +37,8 @@ interface Props {
   rescisao: RescisaoAtiva | null;
   nfs: NfDaRescisao[];
   dataEncerramento: string | null;
+  podeAnexarNf: boolean;
+  podeAnexarTermo: boolean;
 }
 
 const STATUS_STYLE: Record<RescisaoStatus, { chip: string; dot: string }> = {
@@ -63,7 +65,13 @@ const brl = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
-export function CardRescisao({ rescisao, nfs, dataEncerramento }: Props) {
+export function CardRescisao({
+  rescisao,
+  nfs,
+  dataEncerramento,
+  podeAnexarNf,
+  podeAnexarTermo,
+}: Props) {
   if (!rescisao) {
     return (
       <div className="rounded-2xl border border-border bg-white p-5 shadow-soft">
@@ -125,11 +133,13 @@ export function CardRescisao({ rescisao, nfs, dataEncerramento }: Props) {
         <SlotNfRescisao
           rescisaoId={rescisao.id}
           nfs={nfs}
+          podeAnexar={podeAnexarNf}
         />
         <SlotTermoQuitacao
           rescisaoId={rescisao.id}
           nome={rescisao.termo_quitacao_nome}
           uploadedAt={rescisao.termo_quitacao_uploaded_at}
+          podeAnexar={podeAnexarTermo}
         />
       </div>
     </div>
@@ -149,7 +159,15 @@ function HeaderRescisao() {
   );
 }
 
-function SlotNfRescisao({ rescisaoId, nfs }: { rescisaoId: string; nfs: NfDaRescisao[] }) {
+function SlotNfRescisao({
+  rescisaoId,
+  nfs,
+  podeAnexar,
+}: {
+  rescisaoId: string;
+  nfs: NfDaRescisao[];
+  podeAnexar: boolean;
+}) {
   const envio = useEnvioDeNfs("rescisao", rescisaoId);
   return (
     <div className="rounded-xl border border-border bg-background p-4 space-y-3">
@@ -160,25 +178,28 @@ function SlotNfRescisao({ rescisaoId, nfs }: { rescisaoId: string; nfs: NfDaResc
 
       {nfs.length === 0 && (
         <p className="text-xs text-muted-foreground">
-          Nenhuma NF anexada. Aceita vários PDFs, de até 4 MB cada.
+          Nenhuma NF anexada.
+          {podeAnexar && " Aceita vários PDFs, de até 4 MB cada."}
         </p>
       )}
-      <ArquivosDaNf arquivos={nfs} envio={envio} podeRemover />
+      <ArquivosDaNf arquivos={nfs} envio={envio} podeRemover={podeAnexar} />
 
-      {envio.campo}
-      <button
-        type="button"
-        onClick={envio.escolher}
-        disabled={envio.enviando}
-        className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
-      >
-        {envio.enviando ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Upload className="h-3.5 w-3.5" />
-        )}
-        {envio.enviando ? "Enviando…" : nfs.length > 0 ? "Adicionar arquivos" : "Anexar NF"}
-      </button>
+      {podeAnexar && envio.campo}
+      {podeAnexar && (
+        <button
+          type="button"
+          onClick={envio.escolher}
+          disabled={envio.enviando}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
+        >
+          {envio.enviando ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Upload className="h-3.5 w-3.5" />
+          )}
+          {envio.enviando ? "Enviando…" : nfs.length > 0 ? "Adicionar arquivos" : "Anexar NF"}
+        </button>
+      )}
     </div>
   );
 }
@@ -187,10 +208,12 @@ function SlotTermoQuitacao({
   rescisaoId,
   nome,
   uploadedAt,
+  podeAnexar,
 }: {
   rescisaoId: string;
   nome: string | null;
   uploadedAt: string | null;
+  podeAnexar: boolean;
 }) {
   const router = useRouter();
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -263,7 +286,9 @@ function SlotTermoQuitacao({
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Anexe o termo assinado pelo colaborador. Aceita PDF até 10 MB.
+          {podeAnexar
+            ? "Anexe o termo assinado pelo colaborador. Aceita PDF até 10 MB."
+            : "Termo assinado ainda não anexado."}
         </p>
       )}
 
@@ -279,19 +304,21 @@ function SlotTermoQuitacao({
           onChange={handleArquivo}
           className="hidden"
         />
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
-        >
-          {pending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Upload className="h-3.5 w-3.5" />
-          )}
-          {existe ? "Substituir" : "Anexar termo"}
-        </button>
+        {podeAnexar && (
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
+          >
+            {pending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Upload className="h-3.5 w-3.5" />
+            )}
+            {existe ? "Substituir" : "Anexar termo"}
+          </button>
+        )}
         {existe && (
           <>
             <button
@@ -303,15 +330,17 @@ function SlotTermoQuitacao({
               <Download className="h-3.5 w-3.5" />
               Baixar
             </button>
-            <button
-              type="button"
-              onClick={handleRemover}
-              disabled={pending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-muted-foreground hover:text-california-red transition-colors disabled:opacity-50"
-            >
-              <History className="h-3.5 w-3.5" />
-              Remover
-            </button>
+            {podeAnexar && (
+              <button
+                type="button"
+                onClick={handleRemover}
+                disabled={pending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-muted-foreground hover:text-california-red transition-colors disabled:opacity-50"
+              >
+                <History className="h-3.5 w-3.5" />
+                Remover
+              </button>
+            )}
           </>
         )}
       </div>

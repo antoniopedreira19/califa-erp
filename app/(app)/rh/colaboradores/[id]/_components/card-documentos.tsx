@@ -28,6 +28,8 @@ interface Props {
   colaboradorId: string;
   tipoContratacao: TipoContratacao;
   documentos: ColaboradorDocumento[];
+  /** Sem a alçada de editar (Financeiro), só abre os arquivos. */
+  podeEditar: boolean;
 }
 
 const TIPOS_EXTRA: ColaboradorDocumentoTipo[] = ["foto", "outro"];
@@ -47,6 +49,7 @@ export function CardDocumentos({
   colaboradorId,
   tipoContratacao,
   documentos,
+  podeEditar,
 }: Props) {
   const router = useRouter();
   const [removendo, setRemovendo] = React.useState<string | null>(null);
@@ -185,7 +188,7 @@ export function CardDocumentos({
                     ))}
                 </div>
 
-                {ehContrato && !vazio && (
+                {podeEditar && ehContrato && !vazio && (
                   <Button
                     type="button"
                     size="sm"
@@ -208,24 +211,27 @@ export function CardDocumentos({
                 ehContrato ? (
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-[11px] text-muted-foreground">
-                      Anexe o contrato assinado do colaborador (PDF, JPG, PNG
-                      ou HEIC — até 10 MB).
+                      {podeEditar
+                        ? "Anexe o contrato assinado do colaborador (PDF, JPG, PNG ou HEIC — até 10 MB)."
+                        : "Contrato assinado ainda não anexado."}
                     </p>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-[11px] gap-1 shrink-0"
-                      disabled={enviandoContrato}
-                      onClick={() => inputContratoRef.current?.click()}
-                    >
-                      {enviandoContrato ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Paperclip className="h-3 w-3" />
-                      )}
-                      Anexar contrato assinado
-                    </Button>
+                    {podeEditar && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px] gap-1 shrink-0"
+                        disabled={enviandoContrato}
+                        onClick={() => inputContratoRef.current?.click()}
+                      >
+                        {enviandoContrato ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Paperclip className="h-3 w-3" />
+                        )}
+                        Anexar contrato assinado
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[11px] text-muted-foreground">
@@ -258,16 +264,18 @@ export function CardDocumentos({
                       >
                         <Download className="h-3.5 w-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => remover(a.id)}
-                        disabled={removendo === a.id}
-                        className="text-muted-foreground hover:text-destructive disabled:opacity-40"
-                        aria-label="Remover"
-                        title="Remover"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {podeEditar && (
+                        <button
+                          type="button"
+                          onClick={() => remover(a.id)}
+                          disabled={removendo === a.id}
+                          className="text-muted-foreground hover:text-destructive disabled:opacity-40"
+                          aria-label="Remover"
+                          title="Remover"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

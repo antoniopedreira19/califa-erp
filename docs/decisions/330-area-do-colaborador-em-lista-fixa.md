@@ -34,5 +34,10 @@ a mesma área tinha grafias diferentes ("CRIACAO" e "CRIAÇÃO"), que viravam gr
 ⚠️ **O Financeiro não vê mais o "Editar" no perfil (2026-12-17).** Ele abria o painel e só descobria ao
 salvar que não podia. Os seis botões "Editar" do perfil (dados do colaborador, informações pessoais,
 endereço, diversidade e saúde, contato de emergência e dados bancários) só aparecem para quem tem
-`rh.colaboradores.editar`. A permissão não mudou. As outras ações do perfil (inativar, alocação, salário,
-documentos e acesso) ainda aparecem para o Financeiro, e o servidor as recusa.
+`rh.colaboradores.editar`. A permissão não mudou.
+
+⚠️ **O perfil do colaborador é só leitura para o Financeiro (2026-12-17).** Pelo mesmo motivo, saíram da
+tela dele as outras ações que o servidor já recusava: inativar ou reativar, alterar a alocação, registrar
+mudança de salário, anexar ou remover documento, convidar, vincular, alterar papel, editar empresas e
+desvincular. Anexar ou remover NF e termo de quitação segue `rh.nf.anexar_qualquer`; a própria NF a
+pessoa continua anexando, seja qual for o papel. Abrir documento, baixar NF e ver o histórico continuam.

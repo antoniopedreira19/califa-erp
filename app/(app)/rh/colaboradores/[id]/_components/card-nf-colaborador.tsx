@@ -42,6 +42,8 @@ export function CardNfColaborador(props: {
   backlog: BacklogPendente[];
   anoVigente: number;
   mesVigente: number;
+  /** Admin e RH em qualquer NF; a própria pessoa, na dela. */
+  podeAnexar: boolean;
 }) {
   const envio = useEnvioDeNfs("folha_mensal", props.folhaVigenteId);
   const [histOpen, setHistOpen] = React.useState(false);
@@ -102,7 +104,9 @@ export function CardNfColaborador(props: {
           <div>
             <h2 className="text-lg font-semibold">Nota Fiscal</h2>
             <p className="text-xs text-muted-foreground">
-              Anexe a NF do mês para receber na janela de pagamento.
+              {props.podeAnexar
+                ? "Anexe a NF do mês para receber na janela de pagamento."
+                : "NF do mês, para a janela de pagamento."}
             </p>
           </div>
         </div>
@@ -151,24 +155,26 @@ export function CardNfColaborador(props: {
         )}
       </div>
 
-      <ArquivosDaNf arquivos={props.nfsVigentes} envio={envio} podeRemover />
+      <ArquivosDaNf arquivos={props.nfsVigentes} envio={envio} podeRemover={props.podeAnexar} />
 
       <div className="flex items-center gap-2">
-        {envio.campo}
-        <button
-          type="button"
-          onClick={envio.escolher}
-          disabled={envio.enviando || !props.folhaVigenteId}
-          title={props.folhaVigenteId ? undefined : "A folha deste mês ainda não foi gerada."}
-          className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
-        >
-          {envio.enviando ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Upload className="h-4 w-4" />
-          )}
-          {envio.enviando ? "Enviando…" : primeira ? "Adicionar arquivos" : "Anexar NF"}
-        </button>
+        {props.podeAnexar && envio.campo}
+        {props.podeAnexar && (
+          <button
+            type="button"
+            onClick={envio.escolher}
+            disabled={envio.enviando || !props.folhaVigenteId}
+            title={props.folhaVigenteId ? undefined : "A folha deste mês ainda não foi gerada."}
+            className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-california-red-hover disabled:opacity-50 transition-all"
+          >
+            {envio.enviando ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Upload className="h-4 w-4" />
+            )}
+            {envio.enviando ? "Enviando…" : primeira ? "Adicionar arquivos" : "Anexar NF"}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setHistOpen(true)}
@@ -182,6 +188,7 @@ export function CardNfColaborador(props: {
       {histOpen && (
         <HistoricoNfModal
           colaboradorId={props.colaboradorId}
+          podeAnexar={props.podeAnexar}
           open={histOpen}
           onOpenChange={setHistOpen}
         />

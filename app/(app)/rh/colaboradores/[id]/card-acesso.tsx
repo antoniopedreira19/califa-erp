@@ -42,6 +42,8 @@ type Props = {
   regionais: Pick<Regional, "id" | "nome" | "empresa_id">[];
   escopoInicial: EscopoDefault;
   escopoAtual: EscopoColaboradorAtual | null;
+  /** Sem a alçada de editar (Financeiro), o card é só leitura. */
+  podeEditar: boolean;
 };
 
 type EstadoAcesso = "sem_acesso" | "convite_pendente" | "vinculado";
@@ -84,6 +86,7 @@ export function CardAcesso({
   regionais,
   escopoInicial,
   escopoAtual,
+  podeEditar,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
@@ -138,6 +141,7 @@ export function CardAcesso({
           emailColaborador={colaborador.email}
           onConvidar={() => setModalConvidar(true)}
           onVincular={() => setModalVincular(true)}
+          podeEditar={podeEditar}
         />
       )}
 
@@ -147,6 +151,7 @@ export function CardAcesso({
           invitedAt={acesso.invited_at}
           onReenviar={handleReenviar}
           onCancelar={() => setConfirmandoDesvincular(true)}
+          podeEditar={podeEditar}
           pending={pending}
         />
       )}
@@ -161,6 +166,7 @@ export function CardAcesso({
           onAlterarRole={() => setModalRole(true)}
           onEditarEscopo={() => setModalEditarEscopo(true)}
           onDesvincular={() => setConfirmandoDesvincular(true)}
+          podeEditar={podeEditar}
           pending={pending}
         />
       )}
@@ -245,10 +251,12 @@ function EstadoSemAcesso({
   emailColaborador,
   onConvidar,
   onVincular,
+  podeEditar,
 }: {
   emailColaborador: string | null;
   onConvidar: () => void;
   onVincular: () => void;
+  podeEditar: boolean;
 }) {
   const temEmail = !!emailColaborador?.trim();
   return (
@@ -266,8 +274,9 @@ function EstadoSemAcesso({
       </div>
 
       <p className="text-sm text-muted-foreground">
-        Esse colaborador ainda não tem login no sistema. Pra que ele veja o
-        próprio perfil e solicite férias, envie um convite por email.
+        Esse colaborador ainda não tem login no sistema.
+        {podeEditar &&
+          " Pra que ele veja o próprio perfil e solicite férias, envie um convite por email."}
       </p>
 
       {temEmail && (
@@ -279,26 +288,28 @@ function EstadoSemAcesso({
         </div>
       )}
 
-      <div className="flex items-center gap-3 pt-2 flex-wrap">
-        <button
-          type="button"
-          onClick={onConvidar}
-          disabled={!temEmail}
-          className="inline-flex items-center gap-2 rounded-lg bg-california-red px-3 py-1.5 text-sm font-medium text-white hover:bg-california-red/90 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <KeyRound className="h-3.5 w-3.5" />
-          Convidar
-        </button>
-        <button
-          type="button"
-          onClick={onVincular}
-          className="text-sm font-medium text-california-red hover:underline"
-        >
-          ou vincular a usuário existente
-        </button>
-      </div>
+      {podeEditar && (
+        <div className="flex items-center gap-3 pt-2 flex-wrap">
+          <button
+            type="button"
+            onClick={onConvidar}
+            disabled={!temEmail}
+            className="inline-flex items-center gap-2 rounded-lg bg-california-red px-3 py-1.5 text-sm font-medium text-white hover:bg-california-red/90 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            Convidar
+          </button>
+          <button
+            type="button"
+            onClick={onVincular}
+            className="text-sm font-medium text-california-red hover:underline"
+          >
+            ou vincular a usuário existente
+          </button>
+        </div>
+      )}
 
-      {!temEmail && (
+      {podeEditar && !temEmail && (
         <p className="text-xs text-amber-700">
           Esse colaborador não tem email cadastrado. Edite os dados antes de
           convidar.
@@ -315,12 +326,14 @@ function EstadoConvitePendente({
   invitedAt,
   onReenviar,
   onCancelar,
+  podeEditar,
   pending,
 }: {
   email: string | null;
   invitedAt: string | null;
   onReenviar: () => void;
   onCancelar: () => void;
+  podeEditar: boolean;
   pending: boolean;
 }) {
   return (
@@ -344,24 +357,26 @@ function EstadoConvitePendente({
         o colaborador definir a senha.
       </p>
 
-      <div className="flex items-center gap-2 pt-2">
-        <button
-          type="button"
-          onClick={onReenviar}
-          disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
-        >
-          Reenviar convite
-        </button>
-        <button
-          type="button"
-          onClick={onCancelar}
-          disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
-        >
-          Cancelar convite
-        </button>
-      </div>
+      {podeEditar && (
+        <div className="flex items-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onReenviar}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
+          >
+            Reenviar convite
+          </button>
+          <button
+            type="button"
+            onClick={onCancelar}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
+          >
+            Cancelar convite
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -387,6 +402,7 @@ function EstadoVinculado({
   onAlterarRole,
   onEditarEscopo,
   onDesvincular,
+  podeEditar,
   pending,
 }: {
   nome: string;
@@ -397,6 +413,7 @@ function EstadoVinculado({
   onAlterarRole: () => void;
   onEditarEscopo: () => void;
   onDesvincular: () => void;
+  podeEditar: boolean;
   pending: boolean;
 }) {
   const ehAdmin = role === "administrador";
@@ -444,39 +461,41 @@ function EstadoVinculado({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 pt-2 flex-wrap">
-        <button
-          type="button"
-          onClick={onAlterarRole}
-          disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-          Alterar papel
-        </button>
-        <button
-          type="button"
-          onClick={onEditarEscopo}
-          disabled={pending || ehAdmin}
-          title={
-            ehAdmin
-              ? "Administradores têm acesso a todas as empresas por padrão."
-              : undefined
-          }
-          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium hover:bg-muted transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Building2 className="h-3.5 w-3.5" />
-          Editar acesso a empresas
-        </button>
-        <button
-          type="button"
-          onClick={onDesvincular}
-          disabled={pending}
-          className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
-        >
-          Desvincular
-        </button>
-      </div>
+      {podeEditar && (
+        <div className="flex items-center gap-2 pt-2 flex-wrap">
+          <button
+            type="button"
+            onClick={onAlterarRole}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Alterar papel
+          </button>
+          <button
+            type="button"
+            onClick={onEditarEscopo}
+            disabled={pending || ehAdmin}
+            title={
+              ehAdmin
+                ? "Administradores têm acesso a todas as empresas por padrão."
+                : undefined
+            }
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium hover:bg-muted transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            Editar acesso a empresas
+          </button>
+          <button
+            type="button"
+            onClick={onDesvincular}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
+          >
+            Desvincular
+          </button>
+        </div>
+      )}
     </div>
   );
 }

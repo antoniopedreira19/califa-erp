@@ -39,6 +39,8 @@ interface LinhaHistorico {
 
 export function HistoricoNfModal(props: {
   colaboradorId: string;
+  /** Sem ela (Financeiro vendo outra pessoa), o histórico é só leitura. */
+  podeAnexar: boolean;
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }) {
@@ -114,7 +116,9 @@ export function HistoricoNfModal(props: {
                 Histórico de Notas Fiscais
               </DialogTitle>
               <DialogDescription className="text-sm">
-                Suas NFs por competência. Pode anexar as pendentes direto daqui.
+                {props.podeAnexar
+                  ? "Suas NFs por competência. Pode anexar as pendentes direto daqui."
+                  : "NFs por competência."}
               </DialogDescription>
             </div>
           </div>
@@ -221,6 +225,8 @@ export function HistoricoNfModal(props: {
                             <Download className="h-3 w-3" />
                             Baixar
                           </button>
+                        ) : !props.podeAnexar ? (
+                          <span className="text-xs text-muted-foreground">—</span>
                         ) : (
                           <button
                             type="button"

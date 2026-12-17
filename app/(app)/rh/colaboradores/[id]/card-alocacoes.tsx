@@ -48,6 +48,7 @@ export function CardAlocacoes({
   regionais,
   rateiosDoAno,
   anoRateio,
+  podeEditar,
   pendencia,
   snapshotVigente,
 }: {
@@ -57,6 +58,7 @@ export function CardAlocacoes({
   regionais: { id: string; nome: string; empresa_id: string }[];
   rateiosDoAno: RateioEmpresa[];
   anoRateio: number;
+  podeEditar: boolean;
   pendencia?: NivelPendencia;
   /** Snapshot novo (multi-empresa). Quando fornecido, substitui o display
    *  legado da vigente. O modal de edição continua usando o shape legado. */
@@ -174,7 +176,7 @@ export function CardAlocacoes({
       <>
         <CardAlocacao
           snapshot={snapshotVigente ?? null}
-          permitirAlterar
+          permitirAlterar={podeEditar}
           onAlterar={() => setOpen(true)}
           selo={pendencia ? <SeloPendencia nivel={pendencia} /> : null}
         />
@@ -210,15 +212,17 @@ export function CardAlocacoes({
           </div>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-md bg-california-red px-3 py-1.5 text-xs font-semibold text-white hover:bg-california-red/90 transition-colors"
-            >
-              <PenLine className="h-3.5 w-3.5" />
-              Alterar
-            </button>
-          </DialogTrigger>
+          {podeEditar && (
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-md bg-california-red px-3 py-1.5 text-xs font-semibold text-white hover:bg-california-red/90 transition-colors"
+              >
+                <PenLine className="h-3.5 w-3.5" />
+                Alterar
+              </button>
+            </DialogTrigger>
+          )}
           <DialogContent className="max-w-lg">
             <DialogHeader>
               <DialogTitle>Alterar alocação</DialogTitle>

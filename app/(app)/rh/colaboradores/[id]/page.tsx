@@ -464,6 +464,10 @@ export default async function ColaboradorDetalhePage({
   // O Financeiro abre o perfil, mas não edita: sem o botão, ele não descobre
   // isso só ao salvar.
   const podeEditar = pode(session.activeRole, "rh.colaboradores.editar");
+  const podeAnexarQualquer = pode(session.activeRole, "rh.nf.anexar_qualquer");
+  // A própria NF a pessoa anexa, seja qual for o papel.
+  const podeAnexarNf =
+    podeAnexarQualquer || colab.user_id === session.profile.id;
 
   const pendencias = avaliarPendencias({
     colaborador: {
@@ -607,6 +611,7 @@ export default async function ColaboradorDetalhePage({
             regionais={regionais}
             escopoInicial={escopoInicial}
             escopoAtual={escopoAtual}
+            podeEditar={podeEditar}
           />
         }
         documentos={
@@ -615,6 +620,7 @@ export default async function ColaboradorDetalhePage({
             colaboradorId={colab.id}
             tipoContratacao={colab.tipo_contratacao}
             documentos={(documentosRes.data ?? []) as ColaboradorDocumento[]}
+            podeEditar={podeEditar}
           />
         }
         financeiro={
@@ -626,6 +632,7 @@ export default async function ColaboradorDetalhePage({
               regionais={regionais}
               rateiosDoAno={rateiosDoAno}
               anoRateio={anoRateio}
+              podeEditar={podeEditar}
               pendencia={pendenciasPorCard.alocacao}
               snapshotVigente={snapshotAlocacaoVigente}
             />
@@ -638,6 +645,7 @@ export default async function ColaboradorDetalhePage({
               colaboradorId={colab.id}
               tipoContratacao={colab.tipo_contratacao}
               salarios={salarios}
+              podeEditar={podeEditar}
               podeCorrigir={podeCorrigirSalario}
               pendencia={pendenciasPorCard.salario}
             />
@@ -658,11 +666,14 @@ export default async function ColaboradorDetalhePage({
               backlog={backlogNfPendente}
               anoVigente={anoNfVigente}
               mesVigente={mesNfVigente}
+              podeAnexar={podeAnexarNf}
             />
             <CardRescisao
               rescisao={rescisaoAtiva}
               nfs={nfsRescisao}
               dataEncerramento={colab.data_encerramento}
+              podeAnexarNf={podeAnexarNf}
+              podeAnexarTermo={podeAnexarQualquer}
             />
           </div>
         }

@@ -22,6 +22,7 @@ export function QuadroNfHistorico({ colaboradorId }: { colaboradorId: string }) 
       {open && (
         <HistoricoNfModal
           colaboradorId={colaboradorId}
+          podeAnexar
           open={open}
           onOpenChange={setOpen}
         />

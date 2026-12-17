@@ -27,12 +27,14 @@ export function CardSalarios({
   colaboradorId,
   tipoContratacao,
   salarios,
+  podeEditar,
   podeCorrigir,
   pendencia,
 }: {
   colaboradorId: string;
   tipoContratacao: TipoContratacao;
   salarios: ColaboradorSalario[];
+  podeEditar: boolean;
   podeCorrigir: boolean;
   pendencia?: NivelPendencia;
 }) {
@@ -155,15 +157,17 @@ export function CardSalarios({
         </div>
 
         <Dialog open={openMudanca} onOpenChange={setOpenMudanca}>
-          <DialogTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 rounded-md bg-california-red px-3 py-1.5 text-xs font-semibold text-white hover:bg-california-red/90 transition-colors"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Registrar mudança
-            </button>
-          </DialogTrigger>
+          {podeEditar && (
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 rounded-md bg-california-red px-3 py-1.5 text-xs font-semibold text-white hover:bg-california-red/90 transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Registrar mudança
+              </button>
+            </DialogTrigger>
+          )}
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Registrar mudança salarial</DialogTitle>
