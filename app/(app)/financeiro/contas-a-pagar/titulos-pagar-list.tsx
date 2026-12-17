@@ -34,6 +34,7 @@ import {
   Undo2,
   Wallet,
 } from "lucide-react";
+import { AlterarDataEmLoteDialog } from "./alterar-data-em-lote-dialog";
 import { ReverterAprovacaoDialog } from "./reverter-aprovacao-dialog";
 import { casaRecorte, descreverRecorte, somarTitulos, urlSemRecorte, type RecorteDoResumo } from "@/lib/financeiro/resumo";
 import { BarraDoRecorte } from "../_resumo/barra-do-recorte";
@@ -849,6 +850,7 @@ export function TitulosPagarList({
   );
   const selecao = useSelecao(elegiveis, { universoEstavel: universoDaSelecao });
   const [loteAberto, setLoteAberto] = React.useState(false);
+  const [datasAberto, setDatasAberto] = React.useState(false);
   // Os selecionados vêm do rowsBruto (não de `filtrados`), pra que o
   // sticky conte os marcados escondidos pelo filtro — senão o botão "Dar
   // baixa em N" mentiria e o fluxo "marca, busca outro, marca" do Tiago
@@ -1458,6 +1460,7 @@ export function TitulosPagarList({
         itens={selecionados}
         onLimpar={selecao.limpar}
         onBaixar={() => setLoteAberto(true)}
+        onAlterarData={() => setDatasAberto(true)}
         onRemessa={
           cnabContas && cnabTitulos
             ? () =>
@@ -1762,6 +1765,26 @@ export function TitulosPagarList({
             setToast(`Data de pagamento atualizada para ${formatDate(novaData)}.`);
             router.refresh();
           });
+        }}
+      />
+
+      {/* Data prevista em lote (decisão 329): quem mudou sai da seleção, quem
+          falhou continua marcado e no pop-up, com o motivo. */}
+      <AlterarDataEmLoteDialog
+        open={datasAberto}
+        onOpenChange={setDatasAberto}
+        linhas={selecionadosRows}
+        onConcluido={(alteradas, data, fechar) => {
+          if (fechar) {
+            setDatasAberto(false);
+            selecao.limpar();
+            setToast(
+              `Data prevista de ${alteradas.length} ${alteradas.length === 1 ? "título" : "títulos"} alterada para ${formatDate(data)}.`,
+            );
+          } else {
+            alteradas.forEach((r) => selecao.alternar(chaveDoLoteAPagar(r)));
+          }
+          router.refresh();
         }}
       />
 

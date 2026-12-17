@@ -10279,3 +10279,9 @@ a que abre primeiro, em `visoes_grid_padrao` (migration `20261217900001`).
 - **Compartilhados:** `PlanilhaDeTitulos` (prop `visao`) e `useFiltrosDeColuna` (`controlado`) são opcionais;
   Conciliação › Títulos, Contas a Receber e Impostos a Pagar seguem como eram.
 - O Exportar XLSX continua completo, e o resumo dele leva a visão e os filtros.
+
+⚠️ **Data prevista em lote em Títulos a Pagar (2026-12-17), decisão 329.** A barra da seleção ganhou
+"Alterar data": uma data só para todos os marcados, com a lista deles no pop-up e o aviso de quantos ficam
+depois do vencimento. Cada título passa por `repactuarDataPagamento`, a mesma action do lápis (travas e
+auditoria iguais), de 10 em 10 e com uma releitura no fim. Quem falha continua marcado e no pop-up, com o
+motivo. Código em `contas-a-pagar/alterar-data-em-lote-dialog.tsx` e `actions-data-em-lote.ts`. Sem migration.

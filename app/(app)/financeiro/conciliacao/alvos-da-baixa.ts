@@ -226,7 +226,7 @@ export function alvoDaBaixaAReceber(
 // Baixa em lote — a pagar (cópia de `titulos-pagar-list.tsx`)
 // ---------------------------------------------------------------------------
 
-function origemNoLote(o: OrigemTitulo): o is OrigemPagarNoLote {
+export function origemNoLote(o: OrigemTitulo): o is OrigemPagarNoLote {
   return (ORIGENS_PAGAR_NO_LOTE as readonly string[]).includes(o);
 }
 

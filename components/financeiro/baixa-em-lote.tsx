@@ -37,7 +37,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { AlertCircle, AlertTriangle, ArrowRightLeft, CreditCard, Download, Eye, FileSpreadsheet, Info, Landmark, Loader2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRightLeft, CreditCard, Download, Eye, FileSpreadsheet, Info, Landmark, Loader2, CalendarClock } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -324,6 +324,7 @@ export function BarraDeSelecao({
   exportando,
   onBaixarNfs,
   baixandoNfs,
+  onAlterarData,
 }: {
   itens: TituloParaLote[];
   onLimpar: () => void;
@@ -355,6 +356,9 @@ export function BarraDeSelecao({
    *  avulsas via `contas_avulsas_anexos`). Mesma observação de escopo. */
   onBaixarNfs?: () => void;
   baixandoNfs?: boolean;
+  /** "Alterar data": uma data prevista para todos os marcados (decisão
+   *  329). Só a aba Títulos a Pagar passa. */
+  onAlterarData?: () => void;
 }) {
   if (itens.length === 0) return null;
   // Sai o que se paga (títulos a pagar e impostos); entra o que se recebe.
@@ -403,6 +407,17 @@ export function BarraDeSelecao({
           >
             <Eye className="h-3.5 w-3.5" />
             Ver no Extrato antes
+          </button>
+        )}
+        {onAlterarData && (
+          <button
+            type="button"
+            onClick={onAlterarData}
+            title="Alterar a data prevista dos títulos marcados"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10"
+          >
+            <CalendarClock className="h-3.5 w-3.5" />
+            Alterar data
           </button>
         )}
         {onExportar && (
