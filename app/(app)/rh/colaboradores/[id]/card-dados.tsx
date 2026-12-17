@@ -34,6 +34,8 @@ type Props = {
   lideres: { id: string; nome: string }[];
   /** IDs dos profiles que são líderes atuais do colaborador (N:N). */
   lideresAtuais: string[];
+  /** Sem a alçada de editar (Financeiro), o card é só leitura. */
+  podeEditar: boolean;
   pendencia?: NivelPendencia;
 };
 
@@ -48,7 +50,7 @@ function toIso(d: Date): string {
   return `${y}-${m}-${dd}`;
 }
 
-export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendencia }: Props) {
+export function CardDados({ colaborador, niveis, lideres, lideresAtuais, podeEditar, pendencia }: Props) {
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
   const [reativandoOpen, setReativandoOpen] = React.useState(false);
@@ -150,12 +152,14 @@ export function CardDados({ colaborador, niveis, lideres, lideresAtuais, pendenc
           {pendencia && <SeloPendencia nivel={pendencia} />}
         </div>
         <div className="flex items-center gap-1">
-          <EditarDadosDrawer
-            colaborador={colaborador}
-            niveis={niveis}
-            lideres={lideres}
-            lideresAtuais={lideresAtuais}
-          />
+          {podeEditar && (
+            <EditarDadosDrawer
+              colaborador={colaborador}
+              niveis={niveis}
+              lideres={lideres}
+              lideresAtuais={lideresAtuais}
+            />
+          )}
           <button
             type="button"
             onClick={() =>

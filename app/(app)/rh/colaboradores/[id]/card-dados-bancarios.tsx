@@ -30,10 +30,16 @@ const NONE_SENTINEL = "__none__";
 
 type Props = {
   colaborador: Colaborador;
+  /** Sem a alçada de editar (Financeiro), o card é só leitura. */
+  podeEditar: boolean;
   pendencia?: NivelPendencia;
 };
 
-export function CardDadosBancarios({ colaborador, pendencia }: Props) {
+export function CardDadosBancarios({
+  colaborador,
+  podeEditar,
+  pendencia,
+}: Props) {
   return (
     <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
       <div className="flex items-start justify-between gap-3">
@@ -44,7 +50,7 @@ export function CardDadosBancarios({ colaborador, pendencia }: Props) {
           <h2 className="text-lg font-semibold">Dados bancários</h2>
           {pendencia && <SeloPendencia nivel={pendencia} />}
         </div>
-        <EditarDadosBancariosDrawer colaborador={colaborador} />
+        {podeEditar && <EditarDadosBancariosDrawer colaborador={colaborador} />}
       </div>
 
       <div className="mt-5 grid gap-x-8 gap-y-4 md:grid-cols-2">
@@ -145,7 +151,7 @@ function tipoChaveLabel(tipo: string | null): string {
   }
 }
 
-function EditarDadosBancariosDrawer({ colaborador }: Props) {
+function EditarDadosBancariosDrawer({ colaborador }: Pick<Props, "colaborador">) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [pending, startTransition] = React.useTransition();

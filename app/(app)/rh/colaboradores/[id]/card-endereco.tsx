@@ -7,9 +7,11 @@ import { EditarInformacoesPessoaisDrawer } from "./editar-informacoes-pessoais-d
 
 type Props = {
   colaborador: Colaborador;
+  /** Sem a alçada de editar (Financeiro), o card é só leitura. */
+  podeEditar: boolean;
 };
 
-export function CardEndereco({ colaborador }: Props) {
+export function CardEndereco({ colaborador, podeEditar }: Props) {
   const temEndereco =
     !!colaborador.cep ||
     !!colaborador.logradouro ||
@@ -26,10 +28,12 @@ export function CardEndereco({ colaborador }: Props) {
           </div>
           <h2 className="text-lg font-semibold">Endereço residencial</h2>
         </div>
-        <EditarInformacoesPessoaisDrawer
-          colaborador={colaborador}
-          secaoInicial="endereco"
-        />
+        {podeEditar && (
+          <EditarInformacoesPessoaisDrawer
+            colaborador={colaborador}
+            secaoInicial="endereco"
+          />
+        )}
       </div>
 
       {temEndereco ? (

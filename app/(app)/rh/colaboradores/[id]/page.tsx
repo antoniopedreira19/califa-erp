@@ -46,6 +46,7 @@ import {
   avaliarPendencias,
   separarPendenciasPorCard,
 } from "@/lib/rh/pendencias";
+import { pode } from "@/lib/permissoes";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 
 export const dynamic = "force-dynamic";
@@ -460,6 +461,10 @@ export default async function ColaboradorDetalhePage({
   const podeCorrigirSalario =
     session.activeRole === "administrador" || session.activeRole === "rh";
 
+  // O Financeiro abre o perfil, mas não edita: sem o botão, ele não descobre
+  // isso só ao salvar.
+  const podeEditar = pode(session.activeRole, "rh.colaboradores.editar");
+
   const pendencias = avaliarPendencias({
     colaborador: {
       tipo_contratacao: colab.tipo_contratacao,
@@ -578,12 +583,13 @@ export default async function ColaboradorDetalhePage({
               niveis={niveis}
               lideres={lideres}
               lideresAtuais={lideresAtuais}
+              podeEditar={podeEditar}
               pendencia={pendenciasPorCard.dados}
             />
-            <CardInformacoesPessoais colaborador={colab} />
-            <CardEndereco colaborador={colab} />
-            <CardDiversidadeSaude colaborador={colab} />
-            <CardContatoSobre colaborador={colab} />
+            <CardInformacoesPessoais colaborador={colab} podeEditar={podeEditar} />
+            <CardEndereco colaborador={colab} podeEditar={podeEditar} />
+            <CardDiversidadeSaude colaborador={colab} podeEditar={podeEditar} />
+            <CardContatoSobre colaborador={colab} podeEditar={podeEditar} />
           </div>
         }
         acesso={
@@ -625,6 +631,7 @@ export default async function ColaboradorDetalhePage({
             />
             <CardDadosBancarios
               colaborador={colab}
+              podeEditar={podeEditar}
               pendencia={pendenciasPorCard.bancario}
             />
             <CardSalarios

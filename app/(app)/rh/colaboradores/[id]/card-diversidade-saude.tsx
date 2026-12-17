@@ -13,9 +13,11 @@ import { EditarInformacoesPessoaisDrawer } from "./editar-informacoes-pessoais-d
 
 type Props = {
   colaborador: Colaborador;
+  /** Sem a alçada de editar (Financeiro), o card é só leitura. */
+  podeEditar: boolean;
 };
 
-export function CardDiversidadeSaude({ colaborador }: Props) {
+export function CardDiversidadeSaude({ colaborador, podeEditar }: Props) {
   return (
     <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
       <div className="flex items-start justify-between gap-3">
@@ -25,10 +27,12 @@ export function CardDiversidadeSaude({ colaborador }: Props) {
           </div>
           <h2 className="text-lg font-semibold">Diversidade e saúde</h2>
         </div>
-        <EditarInformacoesPessoaisDrawer
-          colaborador={colaborador}
-          secaoInicial="diversidade"
-        />
+        {podeEditar && (
+          <EditarInformacoesPessoaisDrawer
+            colaborador={colaborador}
+            secaoInicial="diversidade"
+          />
+        )}
       </div>
 
       <div className="mt-5 grid gap-x-8 gap-y-4 md:grid-cols-2">

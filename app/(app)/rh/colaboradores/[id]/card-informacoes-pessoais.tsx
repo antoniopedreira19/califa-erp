@@ -11,9 +11,11 @@ import { EditarInformacoesPessoaisDrawer } from "./editar-informacoes-pessoais-d
 
 type Props = {
   colaborador: Colaborador;
+  /** Sem a alçada de editar (Financeiro), o card é só leitura. */
+  podeEditar: boolean;
 };
 
-export function CardInformacoesPessoais({ colaborador }: Props) {
+export function CardInformacoesPessoais({ colaborador, podeEditar }: Props) {
   const temFoto = !!colaborador.foto_path;
 
   return (
@@ -25,10 +27,12 @@ export function CardInformacoesPessoais({ colaborador }: Props) {
           </div>
           <h2 className="text-lg font-semibold">Informações pessoais</h2>
         </div>
-        <EditarInformacoesPessoaisDrawer
-          colaborador={colaborador}
-          secaoInicial="pessoais"
-        />
+        {podeEditar && (
+          <EditarInformacoesPessoaisDrawer
+            colaborador={colaborador}
+            secaoInicial="pessoais"
+          />
+        )}
       </div>
 
       <div className="mt-5 grid gap-x-8 gap-y-4 md:grid-cols-2">

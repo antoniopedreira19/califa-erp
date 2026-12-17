@@ -30,3 +30,9 @@ a mesma área tinha grafias diferentes ("CRIACAO" e "CRIAÇÃO"), que viravam gr
    ("Projetos") é gravada como a da lista. A que não corresponde ("CSC") passa como está, para o RH
    corrigir no cadastro.
 7. **A auditoria** `colaborador.editado` passa a levar a área.
+
+⚠️ **O Financeiro não vê mais o "Editar" no perfil (2026-12-17).** Ele abria o painel e só descobria ao
+salvar que não podia. Os seis botões "Editar" do perfil (dados do colaborador, informações pessoais,
+endereço, diversidade e saúde, contato de emergência e dados bancários) só aparecem para quem tem
+`rh.colaboradores.editar`. A permissão não mudou. As outras ações do perfil (inativar, alocação, salário,
+documentos e acesso) ainda aparecem para o Financeiro, e o servidor as recusa.
