@@ -25,9 +25,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DialogEditarLinha } from "./dialog-editar-linha";
 import {
   BadgeEstadoLinha,
-  estadoDaLinha,
-  linhaTemPendente,
+  estadoDaParcela,
+  parcelaAceitaEnvio,
   type FolhaResumida,
+  type Parcela,
 } from "./_components/badge-estado-linha";
 import {
   BarraSelecao,
@@ -103,12 +104,19 @@ interface Props {
   folhaId: string;
   /** Mapa de linhaId → array de folhas_pagamento resumidas. */
   folhasPorLinha: Record<string, FolhaResumida[]>;
+  parcelaAtiva: Parcela;
 }
 
 type OrdemCampo = "nome" | "admissao" | "salario";
 type OrdemDirecao = "asc" | "desc";
 
-export function TabelaLinhas({ linhas, podeEditar, folhaId, folhasPorLinha }: Props) {
+export function TabelaLinhas({
+  linhas,
+  podeEditar,
+  folhaId,
+  folhasPorLinha,
+  parcelaAtiva,
+}: Props) {
   const [linhaAberta, setLinhaAberta] = React.useState<LinhaRow | null>(null);
   const [expandidas, setExpandidas] = React.useState<Set<string>>(new Set());
 
@@ -127,7 +135,7 @@ export function TabelaLinhas({ linhas, podeEditar, folhaId, folhasPorLinha }: Pr
   );
 
   const { selecionadas, toggle, limparSelecao, selecionarTodasPendentes } =
-    useSelecaoLinhas(linhasSelecao);
+    useSelecaoLinhas(linhasSelecao, parcelaAtiva);
 
   const [busca, setBusca] = React.useState("");
   const [filtroEmpresa, setFiltroEmpresa] = React.useState<string>("__all__");
@@ -224,8 +232,7 @@ export function TabelaLinhas({ linhas, podeEditar, folhaId, folhasPorLinha }: Pr
         folhaId={folhaId}
         linhas={linhasSelecao}
         selecionadas={selecionadas}
-        onToggle={toggle}
-        onSelecionarTodasPendentes={selecionarTodasPendentes}
+        parcelaAtiva={parcelaAtiva}
         onLimparSelecao={limparSelecao}
       />
 
@@ -297,9 +304,8 @@ export function TabelaLinhas({ linhas, podeEditar, folhaId, folhasPorLinha }: Pr
               <th className="px-2 py-2 w-8 text-center">
                 <MenuSelecao
                   temSelecionadas={selecionadas.size > 0}
-                  onSelecionar1a={() => selecionarTodasPendentes(1)}
-                  onSelecionar2a={() => selecionarTodasPendentes(2)}
-                  onSelecionarTodas={() => selecionarTodasPendentes("todas")}
+                  parcelaAtiva={parcelaAtiva}
+                  onSelecionarTodasPendentes={selecionarTodasPendentes}
                   onLimpar={limparSelecao}
                 />
               </th>
@@ -380,8 +386,8 @@ export function TabelaLinhas({ linhas, podeEditar, folhaId, folhasPorLinha }: Pr
               const ehHibrido = l.parte_clt != null && l.parte_pj != null;
               const expandida = expandidas.has(l.id);
               const folhasDaLinha = folhasPorLinha[l.id] ?? [];
-              const estado = estadoDaLinha({ avos: l.avos }, folhasDaLinha);
-              const mostraCheckbox = linhaTemPendente(estado);
+              const estado = estadoDaParcela(l, parcelaAtiva, folhasDaLinha);
+              const mostraCheckbox = parcelaAceitaEnvio(estado);
               const estaSelecionada = selecionadas.has(l.id);
               return (
                 <React.Fragment key={l.id}>
@@ -616,15 +622,13 @@ function HeaderOrdenavel({
 
 function MenuSelecao({
   temSelecionadas,
-  onSelecionar1a,
-  onSelecionar2a,
-  onSelecionarTodas,
+  parcelaAtiva,
+  onSelecionarTodasPendentes,
   onLimpar,
 }: {
   temSelecionadas: boolean;
-  onSelecionar1a: () => void;
-  onSelecionar2a: () => void;
-  onSelecionarTodas: () => void;
+  parcelaAtiva: Parcela;
+  onSelecionarTodasPendentes: () => void;
   onLimpar: () => void;
 }) {
   const [aberto, setAberto] = React.useState(false);
@@ -671,23 +675,10 @@ function MenuSelecao({
             <button
               type="button"
               className="w-full px-3 py-2 text-left hover:bg-muted/60 rounded-t-lg transition-colors"
-              onClick={() => handleOpcao(onSelecionar1a)}
+              onClick={() => handleOpcao(onSelecionarTodasPendentes)}
             >
-              Selecionar todas pendentes 1ª
-            </button>
-            <button
-              type="button"
-              className="w-full px-3 py-2 text-left hover:bg-muted/60 transition-colors"
-              onClick={() => handleOpcao(onSelecionar2a)}
-            >
-              Selecionar todas pendentes 2ª
-            </button>
-            <button
-              type="button"
-              className="w-full px-3 py-2 text-left hover:bg-muted/60 transition-colors"
-              onClick={() => handleOpcao(onSelecionarTodas)}
-            >
-              Selecionar todas pendentes
+              Selecionar todas pendentes da{" "}
+              {parcelaAtiva === 1 ? "1ª" : "2ª"} parcela
             </button>
             {temSelecionadas && (
               <button

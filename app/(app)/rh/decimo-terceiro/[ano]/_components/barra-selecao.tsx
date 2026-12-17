@@ -4,8 +4,9 @@ import * as React from "react";
 import { Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
-  estadoDaLinha,
-  type EstadoLinha,
+  estadoDaParcela,
+  parcelaAceitaEnvio,
+  type Parcela,
   type FolhaResumida,
 } from "./estado-da-linha";
 import {
@@ -26,8 +27,7 @@ interface Props {
   folhaId: string;
   linhas: LinhaSelecaoRow[];
   selecionadas: Set<string>;
-  onToggle: (id: string) => void;
-  onSelecionarTodasPendentes: (parcela: 1 | 2 | "todas") => void;
+  parcelaAtiva: Parcela;
   onLimparSelecao: () => void;
 }
 
@@ -35,8 +35,7 @@ export function BarraSelecao({
   folhaId,
   linhas,
   selecionadas,
-  onToggle,
-  onSelecionarTodasPendentes,
+  parcelaAtiva,
   onLimparSelecao,
 }: Props) {
   const router = useRouter();
@@ -44,37 +43,20 @@ export function BarraSelecao({
 
   const totalSelecionadas = selecionadas.size;
 
-  // Calcula quais linhas selecionadas têm 1ª ou 2ª pendente
-  const linhasPorParcela = React.useMemo(() => {
-    const lote1: LinhaParaEnviar[] = [];
-    const lote2: LinhaParaEnviar[] = [];
-
+  // Monta o lote da parcela ativa: só linhas selecionadas cuja parcela ativa
+  // está em estado pendente ou devolvida (passíveis de envio).
+  const lote: LinhaParaEnviar[] = React.useMemo(() => {
+    const out: LinhaParaEnviar[] = [];
     for (const l of linhas) {
       if (!selecionadas.has(l.id)) continue;
-      const estado = estadoDaLinha(l, l.folhas);
-      if (
-        estado === "1a_pendente" ||
-        estado === "1a_devolvida"
-      ) {
-        lote1.push({ id: l.id, nome: l.nome, valor: l.primeira_parcela, parcela: 1 });
-      } else if (
-        estado === "2a_pendente" ||
-        estado === "2a_devolvida"
-      ) {
-        lote2.push({ id: l.id, nome: l.nome, valor: l.segunda_parcela, parcela: 2 });
-      }
+      const estado = estadoDaParcela(l, parcelaAtiva, l.folhas);
+      if (!parcelaAceitaEnvio(estado)) continue;
+      const valor =
+        parcelaAtiva === 1 ? l.primeira_parcela : l.segunda_parcela;
+      out.push({ id: l.id, nome: l.nome, valor, parcela: parcelaAtiva });
     }
-
-    const result: Array<{ parcela: 1 | 2; linhas: LinhaParaEnviar[] }> = [];
-    if (lote1.length > 0) result.push({ parcela: 1, linhas: lote1 });
-    if (lote2.length > 0) result.push({ parcela: 2, linhas: lote2 });
-    return result;
-  }, [linhas, selecionadas]);
-
-  const totalEnviaveis = linhasPorParcela.reduce(
-    (acc, l) => acc + l.linhas.length,
-    0,
-  );
+    return out;
+  }, [linhas, selecionadas, parcelaAtiva]);
 
   function handleSucesso() {
     setModalAberto(false);
@@ -102,11 +84,11 @@ export function BarraSelecao({
           <button
             type="button"
             onClick={() => setModalAberto(true)}
-            disabled={totalEnviaveis === 0}
+            disabled={lote.length === 0}
             className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-california-red/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
-            Enviar selecionadas ({totalSelecionadas})
+            Enviar {parcelaAtiva === 1 ? "1ª" : "2ª"} parcela ({totalSelecionadas})
           </button>
         </div>
       </div>
@@ -114,7 +96,8 @@ export function BarraSelecao({
       <ModalEnviarSelecionadas
         open={modalAberto}
         folhaId={folhaId}
-        linhasPorParcela={linhasPorParcela}
+        parcela={parcelaAtiva}
+        linhas={lote}
         onClose={() => setModalAberto(false)}
         onSucesso={handleSucesso}
       />
@@ -126,8 +109,16 @@ export function BarraSelecao({
 // Hook para gerenciar o estado de seleção (usado no TabelaLinhas)
 // ---------------------------------------------------------------------------
 
-export function useSelecaoLinhas(linhas: LinhaSelecaoRow[]) {
+export function useSelecaoLinhas(
+  linhas: LinhaSelecaoRow[],
+  parcelaAtiva: Parcela,
+) {
   const [selecionadas, setSelecionadas] = React.useState<Set<string>>(new Set());
+
+  // Limpa seleção quando a parcela ativa muda — evita arrastar IDs entre abas.
+  React.useEffect(() => {
+    setSelecionadas(new Set());
+  }, [parcelaAtiva]);
 
   function toggle(id: string) {
     setSelecionadas((prev) => {
@@ -142,16 +133,12 @@ export function useSelecaoLinhas(linhas: LinhaSelecaoRow[]) {
     setSelecionadas(new Set());
   }
 
-  function selecionarTodasPendentes(parcela: 1 | 2 | "todas") {
+  function selecionarTodasPendentes() {
     setSelecionadas((prev) => {
       const next = new Set(prev);
       for (const l of linhas) {
-        const estado: EstadoLinha = estadoDaLinha(l, l.folhas);
-        const is1a = estado === "1a_pendente" || estado === "1a_devolvida";
-        const is2a = estado === "2a_pendente" || estado === "2a_devolvida";
-        if (parcela === "todas" && (is1a || is2a)) next.add(l.id);
-        else if (parcela === 1 && is1a) next.add(l.id);
-        else if (parcela === 2 && is2a) next.add(l.id);
+        const estado = estadoDaParcela(l, parcelaAtiva, l.folhas);
+        if (parcelaAceitaEnvio(estado)) next.add(l.id);
       }
       return next;
     });

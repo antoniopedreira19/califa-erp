@@ -27,9 +27,14 @@ const brl = new Intl.NumberFormat("pt-BR", {
 
 interface Props {
   params: { ano: string };
+  searchParams?: { parcela?: string };
 }
 
-export default async function DecimoTerceiroDetalhePage({ params }: Props) {
+export default async function DecimoTerceiroDetalhePage({
+  params,
+  searchParams,
+}: Props) {
+  const parcelaAtiva: 1 | 2 = searchParams?.parcela === "1" ? 1 : 2;
   const session = await requireSession();
   if (!pode(session.activeRole, "rh.decimo_terceiro.ver")) {
     redirect("/home?reason=sem_permissao_rh");
@@ -250,12 +255,46 @@ export default async function DecimoTerceiroDetalhePage({ params }: Props) {
 
       <FaixaProgresso folhaId={folha.id} />
 
+      <TabsParcela ano={folha.ano} parcelaAtiva={parcelaAtiva} />
+
       <TabelaLinhas
         linhas={linhas}
         podeEditar={podeEditar}
         folhaId={folha.id}
         folhasPorLinha={folhasPorLinha}
+        parcelaAtiva={parcelaAtiva}
       />
+    </div>
+  );
+}
+
+function TabsParcela({
+  ano,
+  parcelaAtiva,
+}: {
+  ano: number;
+  parcelaAtiva: 1 | 2;
+}) {
+  const base = `/rh/decimo-terceiro/${ano}`;
+  return (
+    <div className="flex items-center gap-1 border-b border-border">
+      {[1, 2].map((p) => {
+        const ativa = parcelaAtiva === p;
+        return (
+          <Link
+            key={p}
+            href={p === 1 ? `${base}?parcela=1` : base}
+            prefetch={false}
+            className={
+              ativa
+                ? "inline-flex items-center gap-2 border-b-2 border-california-red px-4 py-2 text-sm font-semibold text-california-red"
+                : "inline-flex items-center gap-2 border-b-2 border-transparent px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            }
+          >
+            {p === 1 ? "1ª parcela" : "2ª parcela"}
+          </Link>
+        );
+      })}
     </div>
   );
 }
