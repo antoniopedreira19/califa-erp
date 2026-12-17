@@ -38,6 +38,10 @@ de notebook (1.366 px), a Ação, o Status e a REG já ficavam fora da área vis
 10. **Chegando por um número do Resumo da Central (315), a lista abre em "Em aberto" sem filtro nenhum,**
     qualquer que seja a visão padrão: tem de somar o número clicado.
 
+11. **O botão de Status não apaga o período da visão, só o suspende** (correção de 17/12/2026). Em
+    "Atrasados", clicar em Pagos e voltar para A pagar mostra de novo só os atrasados. Antes o filtro se
+    perdia e a visão "* Atrasados" listava todos os títulos em aberto.
+
 ## Como ficou no código
 
 - `contas-a-pagar/visao/`: `modelo.ts` (catálogo de campos, filtros e visões do sistema, com teste),

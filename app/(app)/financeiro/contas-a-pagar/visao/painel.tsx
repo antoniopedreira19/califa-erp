@@ -27,7 +27,7 @@ import type {
 } from "@/lib/validations/visao-do-grid";
 import {
   CAMPOS, COLUNAS_PADRAO, DATA_VAZIA, OPERADORES, PERIODOS, ROTULO_OPERADOR, TIPOS_DE_CAMPO, campo, comPeriodo, dataAtiva,
-  filtrosEmTexto, normalizar, rotuloDoTipo, semValor,
+  filtrosEmTexto, normalizar, periodoValendo, rotuloDoTipo, semValor,
   type Campo, type TipoDoCampo, type Visao,
 } from "./modelo";
 
@@ -259,6 +259,7 @@ function AbaFiltros({ f, linhas, hoje, mudar }: { f: Filtros; linhas: Linha[]; h
     () => TIPOS_DE_CAMPO.flatMap(({ tipo, rotulo }) => CAMPOS.filter((c) => c.tipo === tipo).map((c) => ({ value: c.chave, label: c.rotulo, grupo: rotulo }))),
     [],
   );
+  const periodo = periodoValendo(f)?.chave ?? null;
   const condicao = (id: string, p: Partial<CondicaoDaVisao>) => mudar({ ...f, condicoes: f.condicoes.map((c) => (c.id === id ? { ...c, ...p } : c)) });
   return (
     <div className="space-y-6">
@@ -266,8 +267,8 @@ function AbaFiltros({ f, linhas, hoje, mudar }: { f: Filtros; linhas: Linha[]; h
         <h3 className={cn(TITULO, "mb-2")}>Períodos rápidos</h3>
         <div className="flex flex-wrap gap-2">
           {PERIODOS.map((p) => (
-            <button key={p.chave} type="button" aria-pressed={f.periodo === p.chave} onClick={() => mudar(comPeriodo(f, f.periodo === p.chave ? null : p.chave))}
-              className={cn("rounded-full border px-3 py-1.5 text-[13px] transition-colors", f.periodo === p.chave ? "border-california-red bg-california-red text-white" : "border-border bg-white hover:border-california-red/40")}>
+            <button key={p.chave} type="button" aria-pressed={periodo === p.chave} onClick={() => mudar(comPeriodo(f, periodo === p.chave ? null : p.chave))}
+              className={cn("rounded-full border px-3 py-1.5 text-[13px] transition-colors", periodo === p.chave ? "border-california-red bg-california-red text-white" : "border-border bg-white hover:border-california-red/40")}>
               {p.rotulo}
             </button>
           ))}

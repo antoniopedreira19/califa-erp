@@ -285,13 +285,21 @@ export function comPeriodo(f: FiltrosDaVisao, chave: string | null): FiltrosDaVi
   return { ...f, periodo: p.chave, status: p.base === "pagamento" ? "pago" : "a_pagar" };
 }
 
-/** E o botão de Status tira o período que não combina com ele. */
 export function comStatus(f: FiltrosDaVisao, status: FiltrosDaVisao["status"]): FiltrosDaVisao {
-  const base = periodoDe(f.periodo)?.base ?? null;
-  const choca =
-    (base === "pagamento" && status !== "pago") ||
-    (base === "vencimento" && status !== "a_pagar" && status !== "parcial");
-  return { ...f, status, periodo: choca ? null : f.periodo };
+  return { ...f, status };
+}
+
+/**
+ * O período que está valendo. Com um Status que não combina (Atrasados em
+ * "Pagos"), ele fica suspenso, não apagado: voltando para "A pagar", a visão
+ * volta a mostrar só os atrasados. Até 17/12/2026 ele se perdia, e a visão
+ * "* Atrasados" mostrava todos os títulos em aberto.
+ */
+export function periodoValendo(f: FiltrosDaVisao): Periodo | null {
+  const p = periodoDe(f.periodo);
+  if (!p) return null;
+  const combina = p.base === "pagamento" ? f.status === "pago" : f.status === "a_pagar" || f.status === "parcial";
+  return combina ? p : null;
 }
 
 export function normalizar(s: string): string {
@@ -334,7 +342,7 @@ export function testar(v: string | number | null, tipo: TipoDoCampo, op: Operado
 /** Os filtros da visão, menos Status e Origem: esses dependem do título e
  *  ficam com os botões da lista. */
 export function passaNosFiltros(l: Linha, f: FiltrosDaVisao, hoje: string): boolean {
-  const p = periodoDe(f.periodo);
+  const p = periodoValendo(f);
   if (p) {
     const { de, ate } = p.intervalo(hoje);
     const d = p.base === "pagamento" ? l.pagoEm : (l.vencimento ?? l.dataPrevista);
@@ -371,7 +379,7 @@ export interface FiltroEmTexto {
 /** O que está filtrando, para as etiquetas do topo e o resumo da exportação. */
 export function filtrosEmTexto(f: FiltrosDaVisao): FiltroEmTexto[] {
   const r: FiltroEmTexto[] = [];
-  const p = periodoDe(f.periodo);
+  const p = periodoValendo(f);
   if (p) r.push({ id: "periodo", rotulo: "Período", valor: p.rotulo, sem: { ...f, periodo: null } });
   if (f.documento.trim()) r.push({ id: "documento", rotulo: "Documento", valor: f.documento.trim(), sem: { ...f, documento: "" } });
   if (f.fornecedor) r.push({ id: "fornecedor", rotulo: "Fornecedor", valor: f.fornecedor, sem: { ...f, fornecedor: null } });

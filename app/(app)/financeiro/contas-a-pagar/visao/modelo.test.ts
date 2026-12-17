@@ -19,6 +19,7 @@ import {
   lerNumero,
   mesmaConfig,
   passaNosFiltros,
+  periodoValendo,
   testar,
   totaisDosTitulos,
 } from "./modelo";
@@ -62,11 +63,17 @@ test("Vencendo este mês vai até o último dia, em dezembro e em fevereiro", ()
   assert.equal(passaNosFiltros(linha({ vencimento: "2027-02-28" }), periodo("mes"), "2027-02-10"), true);
 });
 
-test("o período traz o status, e o status tira o período que não combina", () => {
+test("o período traz o status; o status que não combina só o suspende", () => {
   assert.equal(periodo("pagos7").status, "pago");
   assert.equal(comPeriodo(periodo("pagos7"), "atrasados").status, "a_pagar");
-  assert.equal(comStatus(periodo("atrasados"), "pago").periodo, null);
-  assert.equal(comStatus(periodo("atrasados"), "parcial").periodo, "atrasados");
+  const ida = comStatus(periodo("atrasados"), "pago");
+  assert.equal(periodoValendo(ida), null);
+  assert.equal(passaNosFiltros(linha({ vencimento: "2026-12-30", pagoEm: "2026-12-10" }), ida, HOJE), true);
+  assert.equal(periodoValendo(comStatus(periodo("atrasados"), "parcial"))?.chave, "atrasados");
+  // De volta a "A pagar", a visão é a mesma de antes: sem "*" e só atrasados.
+  const volta = comStatus(ida, "a_pagar");
+  assert.deepEqual(volta, periodo("atrasados"));
+  assert.equal(passaNosFiltros(linha({ vencimento: "2026-12-30" }), volta, HOJE), false);
 });
 
 test("Documento acha o código e o número da NF", () => {

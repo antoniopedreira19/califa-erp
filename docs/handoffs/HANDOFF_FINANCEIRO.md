@@ -10290,3 +10290,7 @@ motivo. Código em `contas-a-pagar/alterar-data-em-lote-dialog.tsx` e `actions-d
 pagamento" mudou de nome no formulário (criar e editar), nos detalhes do título e no histórico de mudanças,
 para dizer o mesmo que a coluna de Títulos a Pagar. Só o rótulo: a coluna continua
 `contas_avulsas.data_prevista_pagamento`, e a data prevista do lápis é `data_pagamento`. Sem migration.
+
+⚠️ **O período da visão não se perde no botão de Status (2026-12-17), decisão 328.** Em "Atrasados",
+clicar em Pagos, Todos ou Aguardando prestação apagava o filtro, e voltar para A pagar listava todos os
+títulos em aberto. Agora ele fica suspenso (`periodoValendo`, em `visao/modelo.ts`) e volta junto.
