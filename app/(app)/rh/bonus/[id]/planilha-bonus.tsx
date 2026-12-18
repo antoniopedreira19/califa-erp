@@ -1,12 +1,26 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, Loader2, Send, Trash2 } from "lucide-react";
+import { AlertCircle, Loader2, Search, Send, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { editarLinhaBonus, removerLinhaBonus, enviarLinhasBonus } from "./actions";
 import type { BonusLinha, BonusLinhaStatus } from "@/lib/types";
+
+const TODOS = "__all__";
+
+function normalizar(texto: string): string {
+  return texto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+}
 
 const brl = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -22,7 +36,46 @@ interface Props {
 export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
   const router = useRouter();
 
-  const linhasRascunho = linhas.filter((l) => l.status === "rascunho");
+  // Filtros
+  const [busca, setBusca] = React.useState("");
+  const [filtroTipo, setFiltroTipo] = React.useState<string>(TODOS);
+  const [filtroStatus, setFiltroStatus] = React.useState<string>(TODOS);
+
+  const tiposDisponiveis = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const l of linhas) set.add(l.snapshot_tipo_contratacao);
+    return Array.from(set).sort();
+  }, [linhas]);
+
+  const statusDisponiveis = React.useMemo(() => {
+    const set = new Set<BonusLinhaStatus>();
+    for (const l of linhas) set.add(l.status);
+    return Array.from(set);
+  }, [linhas]);
+
+  const linhasFiltradas = React.useMemo(() => {
+    const buscaNorm = normalizar(busca);
+    return linhas.filter((l) => {
+      if (filtroTipo !== TODOS && l.snapshot_tipo_contratacao !== filtroTipo) return false;
+      if (filtroStatus !== TODOS && l.status !== filtroStatus) return false;
+      if (buscaNorm && !normalizar(l.snapshot_nome).includes(buscaNorm)) return false;
+      return true;
+    });
+  }, [linhas, busca, filtroTipo, filtroStatus]);
+
+  const temFiltro = busca !== "" || filtroTipo !== TODOS || filtroStatus !== TODOS;
+
+  function limparFiltros() {
+    setBusca("");
+    setFiltroTipo(TODOS);
+    setFiltroStatus(TODOS);
+  }
+
+  // linhasRascunhoTodas: pra pruning de seleção quando a folha muda (manter
+  // seleções mesmo com filtro aplicado). linhasRascunhoVisiveis: pra master
+  // checkbox e botão "selecionar todas" só agirem sobre o que tá visível.
+  const linhasRascunhoTodas = linhas.filter((l) => l.status === "rascunho");
+  const linhasRascunhoVisiveis = linhasFiltradas.filter((l) => l.status === "rascunho");
   const totalBruto = linhas.reduce((acc, l) => acc + Number(l.valor_bruto), 0);
 
   // Seleção: Set de IDs de linhas rascunho selecionadas
@@ -33,10 +86,12 @@ export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [resumoEnvio, setResumoEnvio] = React.useState<string | null>(null);
 
-  // Resetar seleção quando as linhas mudam (ex: depois de refresh)
+  // Resetar seleção quando as linhas da folha mudam (ex: refresh após envio).
+  // Usa TODAS as linhas da folha, não as filtradas, pra não perder seleção
+  // quando o filtro esconde temporariamente uma linha selecionada.
   React.useEffect(() => {
     setSelecionados((prev) => {
-      const idsValidos = new Set(linhasRascunho.map((l) => l.id));
+      const idsValidos = new Set(linhasRascunhoTodas.map((l) => l.id));
       const next = new Set<string>();
       for (const id of prev) {
         if (idsValidos.has(id)) next.add(id);
@@ -46,17 +101,28 @@ export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linhas]);
 
+  // Master checkbox reflete estado das linhas VISÍVEIS (coerente com o filtro).
   const todasRascunhoSelecionadas =
-    linhasRascunho.length > 0 &&
-    linhasRascunho.every((l) => selecionados.has(l.id));
+    linhasRascunhoVisiveis.length > 0 &&
+    linhasRascunhoVisiveis.every((l) => selecionados.has(l.id));
   const algumaRascunhoSelecionada =
-    linhasRascunho.some((l) => selecionados.has(l.id)) && !todasRascunhoSelecionadas;
+    linhasRascunhoVisiveis.some((l) => selecionados.has(l.id)) && !todasRascunhoSelecionadas;
 
   function alternarTodas() {
     if (todasRascunhoSelecionadas) {
-      setSelecionados(new Set());
+      // Desmarca apenas as visíveis — preserva seleção fora do filtro.
+      setSelecionados((prev) => {
+        const next = new Set(prev);
+        for (const l of linhasRascunhoVisiveis) next.delete(l.id);
+        return next;
+      });
     } else {
-      setSelecionados(new Set(linhasRascunho.map((l) => l.id)));
+      // Adiciona as visíveis à seleção existente.
+      setSelecionados((prev) => {
+        const next = new Set(prev);
+        for (const l of linhasRascunhoVisiveis) next.add(l.id);
+        return next;
+      });
     }
   }
 
@@ -151,6 +217,67 @@ export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
         </div>
       )}
 
+      {/* Barra de filtros */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[260px] flex-1 max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar por nome…"
+            className="pl-9"
+          />
+        </div>
+
+        <div className="min-w-[160px]">
+          <Select value={filtroTipo} onValueChange={setFiltroTipo}>
+            <SelectTrigger>
+              <SelectValue placeholder="Tipo" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>Todos os tipos</SelectItem>
+              {tiposDisponiveis.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {tipoLabelLongo(t)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="min-w-[160px]">
+          <Select value={filtroStatus} onValueChange={setFiltroStatus}>
+            <SelectTrigger>
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>Todos os status</SelectItem>
+              {statusDisponiveis.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {statusLabel(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {temFiltro && (
+          <button
+            type="button"
+            onClick={limparFiltros}
+            className="rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted"
+          >
+            Limpar filtros
+          </button>
+        )}
+
+        <div className="ml-auto text-xs text-muted-foreground">
+          {linhasFiltradas.length === linhas.length
+            ? `${linhas.length} ${linhas.length === 1 ? "linha" : "linhas"}`
+            : `${linhasFiltradas.length} de ${linhas.length} linhas`}
+        </div>
+      </div>
+
       <div className="rounded-2xl border border-border bg-card shadow-soft overflow-hidden">
         <div className="relative overflow-x-auto">
           <table className="table-fixed w-full text-sm">
@@ -169,7 +296,7 @@ export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
             <thead>
               <tr className="border-b border-border bg-muted/40">
                 <th className="w-10 px-3 py-3">
-                  {editavel && linhasRascunho.length > 0 ? (
+                  {editavel && linhasRascunhoVisiveis.length > 0 ? (
                     <CaixaHibrida
                       todas={todasRascunhoSelecionadas}
                       algumas={algumaRascunhoSelecionada}
@@ -204,7 +331,14 @@ export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
             </thead>
 
             <tbody className="divide-y divide-border">
-              {linhas.map((linha) => (
+              {linhasFiltradas.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    Nenhum colaborador bate com os filtros.
+                  </td>
+                </tr>
+              )}
+              {linhasFiltradas.map((linha) => (
                 <LinhaBonus
                   key={linha.id}
                   linha={linha}
@@ -568,6 +702,40 @@ function tipoLabelCurto(tipo: string): string {
       return "CLT+REC";
     default:
       return tipo.toUpperCase();
+  }
+}
+
+function tipoLabelLongo(tipo: string): string {
+  switch (tipo) {
+    case "pj":
+      return "PJ";
+    case "mei":
+      return "MEI";
+    case "clt":
+      return "CLT";
+    case "clt_recibo":
+      return "Híbrido (CLT + Recibo)";
+    case "socio":
+      return "Sócio";
+    case "estagio":
+      return "Estágio";
+    default:
+      return tipo;
+  }
+}
+
+function statusLabel(status: BonusLinhaStatus): string {
+  switch (status) {
+    case "rascunho":
+      return "Rascunho";
+    case "enviada":
+      return "Enviada";
+    case "aprovada":
+      return "Aprovada";
+    case "paga":
+      return "Paga";
+    case "devolvida":
+      return "Devolvida";
   }
 }
 
