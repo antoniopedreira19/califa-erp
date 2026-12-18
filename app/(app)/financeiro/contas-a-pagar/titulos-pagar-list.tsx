@@ -1194,11 +1194,13 @@ export function TitulosPagarList({
             ativo={statusFiltro === "pago"}
             onClick={() => setStatusFiltro("pago")}
             label="Pagos"
+            titulo="Dos últimos 90 dias. Histórico completo em breve numa rota dedicada."
           />
           <StatusChip
             ativo={statusFiltro === "todos"}
             onClick={() => setStatusFiltro("todos")}
             label="Todos"
+            titulo="A pagar + pagos dos últimos 90 dias. Histórico completo em breve numa rota dedicada."
           />
         </div>
 
@@ -1832,15 +1834,18 @@ function StatusChip({
   ativo,
   onClick,
   label,
+  titulo,
 }: {
   ativo: boolean;
   onClick: () => void;
   label: string;
+  titulo?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      title={titulo}
       className={cn(
         "inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
         ativo

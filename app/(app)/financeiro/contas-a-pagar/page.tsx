@@ -677,12 +677,25 @@ export default async function PedidosCompraFinanceiroPage({
     (f) => f.status === "aberta" && f.competencia_fechamento < hojeISO,
   ).length;
 
-  // Aba "Títulos a Pagar" — TODOS os não-cartão (a pagar + pagos). Filtro
+  // Aba "Títulos a Pagar" — os não-cartão (a pagar + pagos recentes). Filtro
   // de status também é interno, padrão "a pagar".
+  //
+  // 18/12/2026 (perf fase 2.2): a aba só carrega pagos dos últimos 90 dias.
+  // O histórico antigo vai pra rota /financeiro/contas-a-pagar/historico (a
+  // criar). O filtro "Pagos" da planilha continua funcionando, mas sobre o
+  // recorte recente — que é o que o conciliador usa no dia a dia.
+  // `titulosNaoCartao` (dataset inteiro) segue alimentando `idsDaLista` abaixo
+  // porque o rateio/retenção/items precisam dos pagos antigos presentes em
+  // `titulosNaoCartao` (ex: fatura de cartão paga há 180 dias que ainda é
+  // lida na planilha de títulos).
   const titulosNaoCartao = titulos.filter(
     (t) => t.forma_pagamento !== "cartao_credito",
   );
   const titulosAPagarCount = titulosNaoCartao.filter((t) => t.status === "a_pagar").length;
+  const cortePagosRecentes = somaDias(hojeISO, -90);
+  const titulosNaoCartaoVisiveis = titulosNaoCartao.filter(
+    (t) => t.status !== "pago" || !t.pago_em || t.pago_em >= cortePagosRecentes,
+  );
 
   // A planilha de títulos (decisão 195): o pago no cartão fica na lista como
   // "No cartão", e a regional, a retenção da aprovação e os itens da fatura
@@ -1059,7 +1072,7 @@ export default async function PedidosCompraFinanceiroPage({
           desembolsosPendentesCount={desembolsosPendentesCount}
           titulos={
             <TitulosPagarList
-              rows={titulosNaoCartao}
+              rows={titulosNaoCartaoVisiveis}
               pagosNoCartao={pagosNoCartao}
               recorteInicial={lerRecorte(searchParams)}
               visoesSalvas={visoesSalvas}
