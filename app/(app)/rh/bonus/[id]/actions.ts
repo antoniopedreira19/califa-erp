@@ -228,10 +228,21 @@ export async function editarLinhaBonus(input: {
 
   if (multiplicador !== undefined || valorManual !== undefined) {
     const salario = Number(linha.snapshot_salario);
+
+    // Fix I2: quando o caller passa só valorManual (sem multiplicador explícito),
+    // zerar o multiplicador salvo — senão calcularValorBonus prioriza o antigo e
+    // o valorManual é silenciosamente ignorado.
+    const multiplicadorEfetivo: number | null =
+      multiplicador !== undefined
+        ? multiplicador ?? null
+        : valorManual !== undefined
+          ? null // zera multiplicador salvo para dar espaço ao valorManual
+          : (linha.multiplicador ? Number(linha.multiplicador) : null);
+
     try {
       const { valor } = calcularValorBonus({
         salario,
-        multiplicador: multiplicador !== undefined ? multiplicador ?? null : (linha.multiplicador ? Number(linha.multiplicador) : null),
+        multiplicador: multiplicadorEfetivo,
         valorManual: valorManual !== undefined ? valorManual ?? null : null,
       });
       atualizacoes.valor_bruto = valor.toFixed(2);
@@ -243,6 +254,10 @@ export async function editarLinhaBonus(input: {
     }
     if (multiplicador !== undefined) {
       atualizacoes.multiplicador = multiplicador != null ? multiplicador.toString() : null;
+    } else if (valorManual !== undefined) {
+      // Quando só valorManual foi fornecido, persistir multiplicador=null para
+      // deixar claro que o valor é manual (não multiplicador de salário).
+      atualizacoes.multiplicador = null;
     }
   }
 
@@ -433,6 +448,25 @@ export async function enviarLinhasBonus(input: {
   const enviadas: { linhaId: string; folhaPagamentoId: string }[] = [];
   const rejeitadas: { linhaId: string; motivo: string }[] = [];
 
+  // Fix I3: batch-query todos os colaboradores de uma vez para evitar N+1.
+  // Review Focus #2: valida tipo_contratacao e status no momento do envio,
+  // não só no momento da criação da linha.
+  const colabIds = linhas.map((l) => l.colaborador_id);
+  const { data: colabsData, error: errColabs } = await supabase
+    .from("colaboradores")
+    .select("id, tipo_contratacao, status")
+    .in("id", colabIds)
+    .eq("tenant_id", tenantId);
+
+  if (errColabs) {
+    console.error("[rh.bonus.actions] enviarLinhasBonus batch colabs:", errColabs.message);
+    return { ok: false, message: "Erro ao validar colaboradores." };
+  }
+
+  const snapMap = new Map(
+    (colabsData ?? []).map((c) => [c.id, c] as [string, { id: string; tipo_contratacao: string; status: string }]),
+  );
+
   // 3. Processa linha a linha
   for (const linha of linhas) {
     if (linha.status !== "rascunho") {
@@ -440,16 +474,10 @@ export async function enviarLinhasBonus(input: {
       continue;
     }
 
-    // Review Focus #2: re-query cadastro atual do colaborador para garantir que
-    // tipo_contratacao e status não mudaram desde que a linha foi criada.
-    const { data: colab, error: errColab } = await supabase
-      .from("colaboradores")
-      .select("id, tipo_contratacao, status")
-      .eq("id", linha.colaborador_id)
-      .eq("tenant_id", tenantId)
-      .maybeSingle();
+    // Usa o Map pré-carregado (uma query para todos, não N queries).
+    const colab = snapMap.get(linha.colaborador_id);
 
-    if (errColab || !colab) {
+    if (!colab) {
       rejeitadas.push({ linhaId: linha.id, motivo: "Colaborador não encontrado no cadastro atual." });
       continue;
     }
@@ -567,7 +595,14 @@ export async function enviarLinhasBonus(input: {
   } else if (!statusSet.has("rascunho") && !statusSet.has("devolvida")) {
     novoStatusFolha = "enviada";
   } else if (!statusSet.has("enviada") && !statusSet.has("aprovada") && !statusSet.has("paga")) {
+    // Fix I1 (Option B): `devolvida` é valor vestigial do enum — o trigger
+    // fn_folha_bonus_propaga_devolucao reverte linhas devolvidas pra `rascunho`
+    // antes que o app as leia. Chegar aqui com `devolvida` = folha só tem
+    // rascunho+devolvida (sem nada em voo), o comportamento correto é rascunho.
     novoStatusFolha = "rascunho";
+  } else if (statusSet.has("devolvida") && (statusSet.has("enviada") || statusSet.has("aprovada") || statusSet.has("paga"))) {
+    // Mistura de devolvida com linhas em voo → parcial_enviada (defensivo).
+    novoStatusFolha = "parcial_enviada";
   } else {
     novoStatusFolha = "parcial_enviada";
   }
