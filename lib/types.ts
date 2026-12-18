@@ -7152,6 +7152,8 @@ export interface DreDespesaPessoalAjustadaMensal {
   valor_bruto_beneficios: number;
   valor_dre_beneficios: number;
   valor_dre_pessoal_ajuste: number;
+  /** Total de bônus pagos na competência (folhas_pagamento tipo='bonus' status='paga'). Migration 20261217100010. */
+  valor_bonus: number;
 }
 
 /**
