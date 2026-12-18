@@ -313,7 +313,7 @@ export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
                   Tipo
                 </th>
                 <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Salário snapshot
+                  Salário atual
                 </th>
                 <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Multiplicador
@@ -406,8 +406,19 @@ function LinhaBonus({
   const [multInput, setMultInput] = React.useState(
     linha.multiplicador != null ? String(Number(linha.multiplicador)) : "",
   );
+  const [valorInput, setValorInput] = React.useState(
+    String(Number(linha.valor_bruto)),
+  );
   const [salvando, setSalvando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
+
+  // Quando o server devolve nova linha (ex: editei multiplicador e o valor
+  // bruto recalculou, ou editei valor manual e o multiplicador foi zerado),
+  // sincroniza os inputs com os novos valores.
+  React.useEffect(() => {
+    setMultInput(linha.multiplicador != null ? String(Number(linha.multiplicador)) : "");
+    setValorInput(String(Number(linha.valor_bruto)));
+  }, [linha.multiplicador, linha.valor_bruto]);
 
   async function salvarMultiplicador() {
     const valor = parseFloat(multInput);
@@ -415,11 +426,41 @@ function LinhaBonus({
       setErro("Multiplicador inválido.");
       return;
     }
+    // Sem alteração em relação ao valor já salvo: não dispara request.
+    if (linha.multiplicador != null && Number(linha.multiplicador) === valor) {
+      return;
+    }
     setSalvando(true);
     setErro(null);
     const res = await editarLinhaBonus({
       linhaId: linha.id,
       multiplicador: valor,
+    });
+    setSalvando(false);
+    if (!res.ok) {
+      setErro(res.message);
+    } else {
+      onAtualizar();
+    }
+  }
+
+  async function salvarValorManual() {
+    const valor = parseFloat(valorInput);
+    if (isNaN(valor) || valor <= 0) {
+      setErro("Valor inválido.");
+      return;
+    }
+    // Sem alteração: não dispara request.
+    if (Number(linha.valor_bruto) === valor) return;
+    setSalvando(true);
+    setErro(null);
+    // Passa valorManual + multiplicador=null explicitamente pro server zerar o
+    // multiplicador antigo e passar a tratar como valor manual (ver actions
+    // commit 9c15b8da).
+    const res = await editarLinhaBonus({
+      linhaId: linha.id,
+      multiplicador: null,
+      valorManual: valor,
     });
     setSalvando(false);
     if (!res.ok) {
@@ -504,11 +545,34 @@ function LinhaBonus({
         )}
       </td>
 
-      {/* Valor bruto */}
+      {/* Valor bruto — editável inline quando em rascunho (vira valor manual
+          e zera o multiplicador). */}
       <td className="px-4 py-3 text-right">
-        <span className="tabular-nums text-sm font-semibold text-foreground">
-          {brl.format(Number(linha.valor_bruto))}
-        </span>
+        {editavel ? (
+          <div className="flex flex-col items-end gap-1">
+            <div className="relative inline-flex items-center">
+              <span className="pointer-events-none absolute left-2 text-xs text-muted-foreground">R$</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={valorInput}
+                onChange={(e) => {
+                  setValorInput(e.target.value);
+                  setErro(null);
+                }}
+                onBlur={salvarValorManual}
+                disabled={salvando}
+                className="w-32 rounded-md border border-input bg-background pl-7 pr-2 py-1.5 text-right text-sm font-semibold tabular-nums transition-colors hover:border-california-red/40 focus:outline-none focus:border-california-red focus:ring-1 focus:ring-california-red/30 disabled:opacity-50"
+                aria-label="Valor bruto do bônus"
+              />
+            </div>
+          </div>
+        ) : (
+          <span className="tabular-nums text-sm font-semibold text-foreground">
+            {brl.format(Number(linha.valor_bruto))}
+          </span>
+        )}
       </td>
 
       {/* Status */}
