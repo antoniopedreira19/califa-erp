@@ -498,18 +498,28 @@ export async function importarBonusXlsxEmLote(input: {
     return { ok: false, message: "Nenhuma linha para importar." };
   }
 
-  // 2. Para cada linha, busca snapshot completo do colaborador
+  // 2. Batch query: busca snapshot completo de todos os colaboradores de uma vez
+  const colabIds = input.linhasParaImportar.map(l => l.colaborador_id);
+  const { data: colabsSnap, error: errColabs } = await supabase
+    .from("colaboradores")
+    .select("id, nome, cpf_cnpj, tipo_contratacao, funcao")
+    .in("id", colabIds)
+    .eq("tenant_id", tenantId);
+
+  if (errColabs) {
+    console.error("[rh.bonus.actions] importarBonusXlsxEmLote batch query:", errColabs.message);
+    return { ok: false, message: "Erro ao buscar dados de colaboradores. Tente novamente." };
+  }
+
+  const snapMap = new Map((colabsSnap ?? []).map(c => [c.id, c]));
+
+  // 3. Monta inserts verificando cada ID no mapa
   const inserts: Record<string, unknown>[] = [];
 
   for (const linha of input.linhasParaImportar) {
-    const { data: colab, error: errColab } = await supabase
-      .from("colaboradores")
-      .select("id, nome, cpf_cnpj, tipo_contratacao, funcao")
-      .eq("id", linha.colaborador_id)
-      .eq("tenant_id", tenantId)
-      .maybeSingle();
+    const colab = snapMap.get(linha.colaborador_id);
 
-    if (errColab || !colab) {
+    if (!colab) {
       console.error("[rh.bonus.actions] importarBonusXlsxEmLote colab não encontrado:", linha.colaborador_id);
       return {
         ok: false,
@@ -528,11 +538,10 @@ export async function importarBonusXlsxEmLote(input: {
       snapshot_salario: linha.snapshot_salario.toFixed(2),
       multiplicador: linha.multiplicador != null ? linha.multiplicador.toString() : null,
       valor_bruto: linha.valor_bruto.toFixed(2),
-      status: "rascunho",
     });
   }
 
-  // 3. Bulk insert atômico
+  // 4. Bulk insert atômico
   const { error: errInsert } = await supabase
     .from("bonus_linhas")
     .insert(inserts);
@@ -545,7 +554,7 @@ export async function importarBonusXlsxEmLote(input: {
     return { ok: false, message: "Erro ao importar linhas. Tente novamente." };
   }
 
-  // 4. Audit em lote
+  // 5. Audit em lote
   await logAuditEvent({
     acao: "rh.bonus.linhas.importadas_em_lote",
     tenantId,
