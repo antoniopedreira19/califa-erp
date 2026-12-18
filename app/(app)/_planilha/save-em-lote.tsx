@@ -731,8 +731,14 @@ function DialogoDoSaveEmLote(
   const fmt = (v: number) => formatCurrency(v, moeda);
 
   const serve = (a: AcaoDoLote) => separarDoLote(marcadas, a, contexto).entram.length > 0;
+  // Quando nenhuma ação serve, abre onde o motivo interessa: na retirada se
+  // alguma linha já tem save (ex.: crédito já consumido por outro job), senão
+  // no gerar. As abas ficam clicáveis e a lista "Ficam de fora" diz o porquê
+  // de cada linha (Tiago, 18/12/2026).
   const [aba, setAba] = React.useState<AcaoDoLote>(
-    () => (["gera", "consome", "retira"] as AcaoDoLote[]).find(serve) ?? "gera",
+    () =>
+      (["gera", "consome", "retira"] as AcaoDoLote[]).find(serve) ??
+      (marcadas.some((l) => l.emSave || l.origens.length > 0) ? "retira" : "gera"),
   );
   const [passo, setPasso] = React.useState<"conferir" | "enviar">("conferir");
   // Os saldos entram UM POR VEZ, cada um com o valor a usar (17/12/2026).
@@ -952,11 +958,15 @@ function DialogoDoSaveEmLote(
                       setAba(m);
                       setErro(null);
                     }}
-                    disabled={!serve(m) || salvando}
-                    title={!serve(m) ? "Nenhuma das linhas marcadas aceita esta ação." : undefined}
+                    disabled={salvando}
+                    title={!serve(m) ? "Nenhuma das linhas marcadas aceita esta ação: clique para ver o motivo de cada uma." : undefined}
                     className={cn(
                       "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-                      aba === m ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                      aba === m
+                        ? "bg-card text-foreground shadow-sm"
+                        : serve(m)
+                          ? "text-muted-foreground hover:text-foreground"
+                          : "text-muted-foreground/50 hover:text-muted-foreground",
                     )}
                   >
                     {ROTULO_DA_ABA[m]}
@@ -966,7 +976,16 @@ function DialogoDoSaveEmLote(
             </div>
 
             <div className="max-h-[56vh] space-y-4 overflow-auto px-5 pb-2 pt-4">
-              {aba === "consome" && (
+              {entram.length === 0 && (
+                <p className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground">
+                  <Info className="h-3.5 w-3.5 flex-none" />
+                  {marcadas.length === 1
+                    ? "A linha marcada não aceita esta ação. O motivo está abaixo."
+                    : "Nenhuma das linhas marcadas aceita esta ação. O motivo de cada uma está abaixo."}
+                </p>
+              )}
+
+              {aba === "consome" && entram.length > 0 && (
                 <div>
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
                     Saldos usados nestas linhas
@@ -1129,6 +1148,7 @@ function DialogoDoSaveEmLote(
                 </div>
               )}
 
+              {entram.length > 0 && (
               <div>
                 <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
                   {aba === "retira" ? "Saem do save" : "Entram"} · {entram.length}
@@ -1174,6 +1194,7 @@ function DialogoDoSaveEmLote(
                   </table>
                 </div>
               </div>
+              )}
 
               {fora.length > 0 && (
                 <div>

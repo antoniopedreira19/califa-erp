@@ -1801,6 +1801,16 @@ function PlanilhaDoJob({
   const linhasDoLote = React.useMemo<LinhaDoLote[]>(() => {
     if (!loteNoJob) return [];
     const nomeDoGrupo = new Map(grupos.map((g) => [g.id, g.nome]));
+    // No Total do mensal a seleção cruza os meses: o agrupamento leva o mês
+    // ("Novembro · EQUIPE"), como no orçamento, para as linhas de nome igual
+    // não se confundirem no pop-up (18/12/2026).
+    if (mensal && !mesSelecionado) {
+      for (const d of dadosDosMeses) {
+        for (const g of d.grupos) {
+          nomeDoGrupo.set(g.id, `${rotuloMesCurto(d.mes.mes)} · ${nomeDoGrupo.get(g.id) ?? g.nome}`);
+        }
+      }
+    }
     const gruposDaTela = mesSelecionado ? mesSelecionado.grupos : gruposDaPlanilha;
     return gruposDaTela.flatMap((g) =>
       g.itens
@@ -1836,7 +1846,7 @@ function PlanilhaDoJob({
     );
     // As funções de porta leem o mesmo estado que já está nas dependências.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loteNoJob, mesSelecionado, gruposDaPlanilha, grupos, savePorItem, canceladasVisiveis, ppsPorItemId, bvsPorItem, realizadosMap, mesesEnviados, jaEnviadoParaFaturamento]);
+  }, [loteNoJob, mensal, dadosDosMeses, mesSelecionado, gruposDaPlanilha, grupos, savePorItem, canceladasVisiveis, ppsPorItemId, bvsPorItem, realizadosMap, mesesEnviados, jaEnviadoParaFaturamento]);
   const simularLote = React.useCallback(
     (mudancas: Record<string, { emSave: boolean; consumido: number }>) => {
       const depois = paraTotais(

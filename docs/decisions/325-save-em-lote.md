@@ -65,6 +65,12 @@
     vira o orçamento inteiro da 154. Na tela de um mês, a seleção é só do mês, e o menu avisa que o
     orçamento inteiro se marca no Total. Linhas de orçado zero ficam de fora do lote, mas não impedem
     o orçamento inteiro, como no menu antigo.
+13. **O motivo sempre aparece (18/12/2026).** As três abas do pop-up (Gerar, Consumir, Retirar) ficam
+    clicáveis mesmo quando nenhuma linha marcada aceita a ação — a que não serve só fica apagada. Aberta,
+    ela avisa que nada entra e lista em "Ficam de fora" o motivo de cada linha (job já faturado, crédito
+    já consumido por outro job…). Quando nenhuma aba serve, o pop-up abre na Retirada se alguma linha já
+    tem save, senão no Gerar. No job mensal, na vista Total, o agrupamento também leva o mês no nome,
+    como no orçamento.
 
 ## Banco
 
