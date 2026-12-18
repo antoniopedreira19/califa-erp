@@ -71,7 +71,9 @@ export function normalizarNome(nome: string): string {
  */
 export async function parseBonusXlsx(buffer: ArrayBuffer): Promise<LinhaXlsx[]> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(Buffer.from(buffer));
+  // ExcelJS.load aceita ArrayBuffer diretamente nas versões recentes; Buffer.from
+  // envolve em Buffer<ArrayBuffer> genérico que colide com o typing esperado.
+  await wb.xlsx.load(buffer as ArrayBuffer);
 
   const ws = wb.worksheets[0];
   if (!ws) throw new Error('Planilha sem abas');

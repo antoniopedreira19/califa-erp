@@ -36,6 +36,8 @@ function badgeVariantParaEscopo(escopo: NfAnexoEscopo): BadgeVariant {
       return "roxo";
     case "rescisao":
       return "amarelo";
+    case "bonus":
+      return "amarelo";
   }
 }
 
@@ -55,6 +57,8 @@ function labelEscopoTipo(escopo: NfAnexoEscopo): string {
       return "13º · Adiantamento";
     case "rescisao":
       return "Rescisão";
+    case "bonus":
+      return "Bônus";
   }
 }
 
@@ -84,6 +88,8 @@ function tituloDoCard(linha: LinhaDoQuadroNf): string {
       return competencia ? `13º Salário · Adiantamento · ${competencia}` : "13º Salário · Adiantamento";
     case "rescisao":
       return competencia ? `Rescisão · ${competencia}` : "Rescisão";
+    case "bonus":
+      return competencia ? `Bônus · ${competencia}` : "Bônus";
   }
 }
 

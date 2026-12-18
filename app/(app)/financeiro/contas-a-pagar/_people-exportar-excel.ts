@@ -33,6 +33,7 @@ function labelEscopoTipo(item: PeopleAprovarItem): string {
     case "decimo_terceiro_p2": return item.label || "13º 2ª parcela";
     case "decimo_terceiro_adiantamento": return item.label || "13º adiantamento";
     case "rescisao":           return "Rescisão";
+    case "bonus":              return item.label || "Bônus";
   }
 }
 
