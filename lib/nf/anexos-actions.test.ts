@@ -77,6 +77,7 @@ function resolverEscopoFake(
     ferias?: { colaborador_id: string; data_inicio: string };
     decimoLinha?: { colaborador_id: string; ano: number };
     rescisao?: { colaborador_id: string; data_rescisao: string };
+    bonus?: { colaborador_id: string; competencia_ano: number; competencia_mes: number };
   },
 ): EscopoResolvido | null {
   switch (tipo) {
@@ -129,6 +130,14 @@ function resolverEscopoFake(
         colaboradorId: dados.rescisao.colaborador_id,
         competenciaAno: d.getFullYear(),
         competenciaMes: d.getMonth() + 1,
+      };
+    }
+    case "bonus": {
+      if (!dados.bonus) return null;
+      return {
+        colaboradorId: dados.bonus.colaborador_id,
+        competenciaAno: dados.bonus.competencia_ano,
+        competenciaMes: dados.bonus.competencia_mes,
       };
     }
   }

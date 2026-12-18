@@ -119,7 +119,35 @@ export async function resolverEscopo(
       return resolverDecimoTerceiroAdiantamento(supabase, tenantId, escopoId);
     case "rescisao":
       return resolverRescisao(supabase, tenantId, escopoId);
+    case "bonus":
+      return resolverBonus(supabase, tenantId, escopoId);
   }
+}
+
+/**
+ * Resolve escopo de bônus pelo `bonus_linhas.id` (que é o escopo_id usado
+ * em `vw_nf_pendentes_colaborador`). Puxa competência via join com
+ * `bonus_folhas`.
+ */
+export async function resolverBonus(
+  supabase: SupabaseQueryClient,
+  tenantId: string,
+  escopoId: string,
+): Promise<EscopoResolvido | null> {
+  const { data } = await supabase
+    .from("bonus_linhas")
+    .select("colaborador_id, bonus_folhas!inner(competencia_ano, competencia_mes)")
+    .eq("id", escopoId)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+  if (!data) return null;
+  const folha = (data as { bonus_folhas: { competencia_ano: number; competencia_mes: number } })
+    .bonus_folhas;
+  return {
+    colaboradorId: data.colaborador_id as string,
+    competenciaAno: folha.competencia_ano,
+    competenciaMes: folha.competencia_mes,
+  };
 }
 
 export async function resolverRescisao(

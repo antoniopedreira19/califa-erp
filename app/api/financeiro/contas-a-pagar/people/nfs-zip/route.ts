@@ -24,6 +24,7 @@ function tipoParaSlug(escopoTipo: string): string {
     case "decimo_terceiro_p2": return "13_p2";
     case "decimo_terceiro_adiantamento": return "13_adiantamento";
     case "rescisao": return "rescisao";
+    case "bonus": return "bonus";
     default: return escopoTipo;
   }
 }

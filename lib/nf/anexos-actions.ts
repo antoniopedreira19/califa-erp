@@ -108,7 +108,14 @@ export async function anexarNfPorEscopo(input: {
   if (!colab) {
     return { ok: false, message: "Colaborador não encontrado." };
   }
-  if (!["pj", "mei", "clt_recibo"].includes(colab.tipo_contratacao)) {
+  // Bônus é fluxo único: California paga direto a qualquer tipo, então o
+  // colaborador anexa o comprovante (NF/recibo/doc equivalente) independente
+  // do vínculo. Demais escopos (folha, férias, 13º, rescisão) continuam
+  // restritos a PJ/MEI/híbrido porque CLT puro vai via contabilidade.
+  if (
+    input.escopoTipo !== "bonus" &&
+    !["pj", "mei", "clt_recibo"].includes(colab.tipo_contratacao)
+  ) {
     return {
       ok: false,
       message: `Colaborador do tipo ${colab.tipo_contratacao} não exige NF.`,
