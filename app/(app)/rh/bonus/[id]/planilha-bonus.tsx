@@ -296,7 +296,7 @@ function LinhaBonus({
   }
 
   return (
-    <tr className="group transition-colors hover:bg-muted/30">
+    <tr className="group transition-colors odd:bg-muted/[0.15] hover:bg-california-red/[0.04]">
       {/* Checkbox */}
       <td className="w-10 px-3 py-3">
         {podeSelecionarCheckbox ? (
@@ -330,13 +330,11 @@ function LinhaBonus({
 
       {/* Tipo */}
       <td className="px-4 py-3">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {tipoLabel(linha.snapshot_tipo_contratacao)}
-        </span>
+        <TipoChip tipo={linha.snapshot_tipo_contratacao} />
       </td>
 
       {/* Salário snapshot */}
-      <td className="px-4 py-3 text-right tabular-nums text-sm text-muted-foreground">
+      <td className="px-4 py-3 text-right tabular-nums text-sm text-foreground/70">
         {brl.format(Number(linha.snapshot_salario))}
       </td>
 
@@ -344,27 +342,30 @@ function LinhaBonus({
       <td className="px-4 py-3 text-right">
         {editavel ? (
           <div className="flex flex-col items-end gap-1">
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              value={multInput}
-              onChange={(e) => {
-                setMultInput(e.target.value);
-                setErro(null);
-              }}
-              onBlur={salvarMultiplicador}
-              disabled={salvando}
-              className="w-24 rounded-md border border-input bg-background px-2 py-1 text-right text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
-              aria-label="Multiplicador"
-            />
+            <div className="relative inline-flex items-center">
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={multInput}
+                onChange={(e) => {
+                  setMultInput(e.target.value);
+                  setErro(null);
+                }}
+                onBlur={salvarMultiplicador}
+                disabled={salvando}
+                className="w-24 rounded-md border border-input bg-background px-2 py-1.5 pr-6 text-right text-sm tabular-nums transition-colors hover:border-california-red/40 focus:outline-none focus:border-california-red focus:ring-1 focus:ring-california-red/30 disabled:opacity-50"
+                aria-label="Multiplicador"
+              />
+              <span className="pointer-events-none absolute right-2 text-xs text-muted-foreground">×</span>
+            </div>
             {erro && (
               <span className="text-[11px] text-destructive leading-tight">{erro}</span>
             )}
           </div>
         ) : (
           <span className="tabular-nums text-sm text-muted-foreground">
-            {linha.multiplicador != null ? Number(linha.multiplicador).toFixed(2) : "—"}
+            {linha.multiplicador != null ? `${Number(linha.multiplicador).toFixed(2)} ×` : "—"}
           </span>
         )}
       </td>
@@ -467,7 +468,7 @@ function ConfirmarRemocaoButton({
         type="button"
         onClick={() => setOpen(true)}
         disabled={removendo}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-destructive/30 disabled:opacity-50 group-hover:opacity-100"
         title="Remover linha"
       >
         <Trash2 className="h-4 w-4" />
@@ -488,55 +489,89 @@ function ConfirmarRemocaoButton({
 }
 
 // ---------------------------------------------------------------------------
-// StatusBadge
+// StatusBadge — dot + pill. Dot carrega a semântica da cor; o pill carrega o
+// label. Rascunho é slate (em edição), Enviada azul, Aprovada/Paga emerald
+// (Paga um tom mais forte), Devolvida âmbar.
 // ---------------------------------------------------------------------------
 
 function StatusBadge({ status }: { status: BonusLinhaStatus }) {
-  const cfg: Record<BonusLinhaStatus, { label: string; classes: string }> = {
+  const cfg: Record<
+    BonusLinhaStatus,
+    { label: string; pill: string; dot: string }
+  > = {
     rascunho: {
       label: "Rascunho",
-      classes: "bg-muted text-muted-foreground",
+      pill: "bg-slate-50 text-slate-700 ring-1 ring-inset ring-slate-200",
+      dot: "bg-slate-400",
     },
     enviada: {
       label: "Enviada",
-      classes: "bg-blue-100 text-blue-700",
+      pill: "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200",
+      dot: "bg-blue-500",
     },
     aprovada: {
       label: "Aprovada",
-      classes: "bg-emerald-100 text-emerald-700",
+      pill: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200",
+      dot: "bg-emerald-500",
     },
     paga: {
       label: "Paga",
-      classes: "bg-emerald-100 text-emerald-800",
+      pill: "bg-emerald-100 text-emerald-800 ring-1 ring-inset ring-emerald-300",
+      dot: "bg-emerald-600",
     },
     devolvida: {
       label: "Devolvida",
-      classes: "bg-amber-100 text-amber-800",
+      pill: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200",
+      dot: "bg-amber-500",
     },
   };
 
-  const { label, classes } = cfg[status] ?? { label: status, classes: "bg-muted text-muted-foreground" };
+  const { label, pill, dot } = cfg[status] ?? cfg.rascunho;
 
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${classes}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}
     >
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
       {label}
     </span>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
+// TipoChip — mini badge pra tipo de contratação (PJ / MEI).
 // ---------------------------------------------------------------------------
 
-function tipoLabel(tipo: string): string {
+function TipoChip({ tipo }: { tipo: string }) {
+  const cfg: Record<string, string> = {
+    pj: "bg-violet-50 text-violet-700 ring-violet-200",
+    mei: "bg-indigo-50 text-indigo-700 ring-indigo-200",
+    clt: "bg-rose-50 text-rose-700 ring-rose-200",
+    clt_recibo: "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200",
+    socio: "bg-amber-50 text-amber-800 ring-amber-200",
+    estagio: "bg-sky-50 text-sky-700 ring-sky-200",
+  };
+  const classes =
+    cfg[tipo] ?? "bg-muted text-muted-foreground ring-border";
+  return (
+    <span
+      className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ring-1 ring-inset ${classes}`}
+    >
+      {tipoLabelCurto(tipo)}
+    </span>
+  );
+}
+
+function tipoLabelCurto(tipo: string): string {
   switch (tipo) {
-    case "pj":
-      return "PJ";
-    case "mei":
-      return "MEI";
+    case "clt_recibo":
+      return "CLT+REC";
     default:
       return tipo.toUpperCase();
   }
 }
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
