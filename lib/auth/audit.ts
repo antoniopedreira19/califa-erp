@@ -684,6 +684,10 @@ export type AuditAction =
   | "comite.membro.escopo_alterado"
   // Bônus de pessoal (17/12/2026).
   | "rh.bonus.folha.criada"
+  // Linhas da folha de bônus — criação, edição e remoção (task 6, 18/12/2026).
+  | "rh.bonus.linha.criada"
+  | "rh.bonus.linha.editada"
+  | "rh.bonus.linha.removida"
   | "acao_negada";
 
 export interface AuditPayload {
