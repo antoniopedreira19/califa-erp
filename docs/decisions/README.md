@@ -337,6 +337,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 332 | [A Home do GP e do produtor](332-home-do-gp-e-do-produtor.md) | 2026-12-17 |
 | 333 | [O financeiro devolve a errata à produção, com motivo](333-devolver-errata.md) | 2026-12-17 |
 | 334 | [O histórico dentro do cartão cadastrado](334-historico-dentro-do-cartao.md) | 2026-12-17 |
+| 335 | [Linha vermelha depois do envio para faturamento](335-linha-vermelha-depois-do-envio.md) | 2026-12-18 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

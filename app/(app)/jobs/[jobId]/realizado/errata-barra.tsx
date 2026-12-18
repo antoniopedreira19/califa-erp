@@ -51,6 +51,9 @@ interface Props {
   pagamentos: boolean;
   /** Salvando só a linha vermelha (que não passa pelo pop-up). */
   salvando: boolean;
+  /** Decisão 335: o job já foi enviado para faturamento e a edição é só de
+   *  linha vermelha nova — não há errata depois do envio. */
+  depoisDoEnvio?: boolean;
   /** O erro de salvar só a linha vermelha. */
   erro: string | null;
 }
@@ -126,6 +129,7 @@ export function ErrataBarra({
   pagamentos,
   salvando,
   erro,
+  depoisDoEnvio = false,
 }: Props) {
   const prepara = modo === "prepara";
   // O título diz de onde a errata veio; o texto de apoio, o que o botão
@@ -147,7 +151,9 @@ export function ErrataBarra({
   // a linha vermelha entra direto; o resto vira errata.
   const neutra = !pronta && !temMudanca;
   const titulo = neutra || vermelhas === "so" ? "Planilha em edição" : tituloDaErrata;
-  const apoio = neutra
+  const apoio = neutra && depoisDoEnvio
+    ? "Job já enviado para faturamento: aqui só entra linha vermelha nova, direto na planilha, e a PP dela já pode ser gerada. Orçado e planejado só mudam por errata, e não há errata depois do envio."
+    : neutra
     ? pagamentos
       ? "No job de pagamentos, item novo, linha vermelha e planejado entram direto, sem errata."
       : prepara
