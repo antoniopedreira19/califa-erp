@@ -2159,7 +2159,16 @@ export function JobItemRealizadoTable({
                                 )
                                   // Decisão 259: a linha vermelha nova do job
                                   // fechado e já faturado não aceita AR.
-                                  .filter((t) => !(soLinhaVermelha && pagamentosAtrasados?.jaFaturado && t === "AR"))
+                                  // Decisão 335: nem a do job enviado para
+                                  // faturamento (sem liberação aberta).
+                                  .filter(
+                                    (t) =>
+                                      !(
+                                        soLinhaVermelha &&
+                                        (!liberacaoAbertaPA || pagamentosAtrasados?.jaFaturado) &&
+                                        t === "AR"
+                                      ),
+                                  )
                                   // Decisão 287: na tradicional da mídia,
                                   // só A, A · Repasse, B e D.
                                   .filter((t) => !errata?.midiaTradicional || TIPOS_DA_MIDIA_TRADICIONAL.includes(t))
@@ -2411,7 +2420,10 @@ export function JobItemRealizadoTable({
                             Linha vermelha
                           </button>
                           <span className="text-[11px] text-muted-foreground">
-                            {soLinhaVermelha
+                            {soLinhaVermelha && !liberacaoAbertaPA
+                              ? // Decisão 335: o job enviado para faturamento.
+                                "linha vermelha: sem orçado nem planejado; depois de salvar, gere a PP nela"
+                              : soLinhaVermelha
                               ? "linha vermelha do pagamento atrasado: sem orçado nem planejado; depois de salvar, gere a PP nela"
                               : "linha vermelha: sem orçado nem planejado; entra fora da errata e já recebe PP"}
                           </span>

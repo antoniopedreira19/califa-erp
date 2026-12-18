@@ -952,6 +952,10 @@ export async function descartarErrataPronta(
   return { ok: true };
 }
 
+/** Decisão 335: a linha vermelha AR depois do envio para faturamento. */
+const MSG_AR_DEPOIS_DO_ENVIO =
+  "Custo AR: o job já foi enviado para faturamento, e a linha vermelha de AR só entra antes do envio. Escolha outro tipo de custo.";
+
 /** Linhas vermelhas gravadas antes de a errata (ou a pronta) falhar: a tela
  *  as tira do rascunho, para o reenvio não as criar de novo (decisão 226). */
 type ErrComVermelhas = Err & { vermelhasGravadas?: string[] };
@@ -962,9 +966,8 @@ type ErrComVermelhas = Err & { vermelhasGravadas?: string[] };
  * A linha vermelha nasce zerada no orçado e no planejado: não muda valor do
  * job, faturamento nem a curva do financeiro. Por isso ela não é errata —
  * não devolve o job ao mural, não trava o envio de PP (a 185 lê só as linhas
- * das erratas) e o produtor a grava sem esperar o GP. Valem as mesmas
- * portas da errata: job aberto, nem enviado para faturamento (no mensal, o
- * mês do agrupamento).
+ * das erratas) e o produtor a grava sem esperar o GP. Vale a porta do job
+ * aberto; o envio para faturamento não trava mais (decisão 335).
  */
 async function gravarLinhasVermelhas(
   session: Sessao,
@@ -1030,53 +1033,51 @@ async function gravarLinhasVermelhas(
     grupos.push({ chave: g.chave, nome: g.nome, ancora: doMes.grupo_versao_id });
   }
 
-  // Decisão 300: o modelo efetivo — a Mídia na tradicional também é mensal.
-  const modelo = modeloDoOrcamentoEmbutido(
-    (job as {
-      versao?: { orcamento?: { planilha_midia?: string | null; categoria?: { modelo_planilha?: string } | null } | null };
-    }).versao?.orcamento,
-  );
-  // Decisão 259: o pagamento atrasado não passa pela trava do faturamento
-  // enviado — o job fechado já foi faturado, e a linha vermelha nova é
-  // justamente o custo que apareceu depois. Só o AR fica de fora (banco).
-  if (liberadoParaAtrasados) {
-    // segue para a gravação
-  } else if (modelo === "mensal") {
-    let enviados: Set<string>;
-    try {
-      enviados = await mesesEnviadosDoJob(supabase, jobId, tenantId);
-    } catch {
-      return {
-        ok: false,
-        message: "Não foi possível conferir os meses enviados para faturamento. Tente de novo.",
-      };
-    }
-    if (enviados.size > 0) {
-      // O mês de cada agrupamento: o do job, ou o do novo pela âncora.
+  // Decisão 335 (18/12/2026): o envio para faturamento NÃO trava a linha
+  // vermelha nova. Ela nasce com orçado e planejado zerados e não muda a
+  // nota; depois do envio é a única edição da planilha (não há errata). Até
+  // aqui ela seguia a porta da errata (envio único e, no mensal, o mês do
+  // agrupamento) — o GP do job enviado ficava sem ter onde pedir o custo
+  // que apareceu depois. O pagamento atrasado (decisão 259) já passava.
+  //
+  // Só o AR fica de fora depois do envio: o cliente reembolsa o repasse pela
+  // nota, e a nota já está fechada — o mesmo motivo da 259 no job faturado.
+  if (!liberadoParaAtrasados && vermelhas.some((v) => v.tipo_custo === "AR")) {
+    // Decisão 300: o modelo efetivo — a Mídia na tradicional também é mensal.
+    const modelo = modeloDoOrcamentoEmbutido(
+      (job as {
+        versao?: { orcamento?: { planilha_midia?: string | null; categoria?: { modelo_planilha?: string } | null } | null };
+      }).versao?.orcamento,
+    );
+    let arDepoisDoEnvio = false;
+    if (modelo === "mensal") {
+      let enviados: Set<string>;
+      try {
+        enviados = await mesesEnviadosDoJob(supabase, jobId, tenantId);
+      } catch {
+        return {
+          ok: false,
+          message: "Não foi possível conferir os meses enviados para faturamento. Tente de novo.",
+        };
+      }
+      // O mês de cada agrupamento: o do job, ou o do novo pelo mês escolhido.
       const mesDoId = new Map(
-        gruposDoJob.filter((g) => g.mes_id && g.mes).map((g) => [g.mes_id as string, String(g.mes!.mes).slice(0, 10)]),
+        gruposDoJob
+          .filter((g) => g.mes_id && g.mes)
+          .map((g) => [g.mes_id as string, String(g.mes!.mes).slice(0, 10)]),
       );
       const mesDoGrupo = new Map<string, string | null>([
         ...gruposDoJob.map((g) => [g.id, g.mes_id ? (mesDoId.get(g.mes_id) ?? null) : null] as const),
         ...gruposNovos.map((g) => [g.chave, g.mes_id ? (mesDoId.get(g.mes_id) ?? null) : null] as const),
       ]);
-      const tocados = new Set<string>();
-      for (const v of vermelhas) {
+      arDepoisDoEnvio = vermelhas.some((v) => {
         const mes = mesDoGrupo.get(v.grupo_id) ?? null;
-        if (mes && enviados.has(mes)) tocados.add(mes);
-      }
-      if (tocados.size > 0) {
-        return { ok: false, message: mensagemMesJaEnviado([...tocados].sort().map(nomeDoMes)) };
-      }
+        return v.tipo_custo === "AR" && mes !== null && enviados.has(mes);
+      });
+    } else {
+      arDepoisDoEnvio = (await jobJaEnviadoParaFaturamento(supabase, jobId, tenantId)) === "envio";
     }
-  } else {
-    // Decisão 265 + 279: o envio da produção virou NF segue trava dura
-    // (envio é definitivo, ADR 031). A nota do Novo faturamento (porta
-    // `"financeiro"`) deixa de travar: linha vermelha nasce com orçado zero,
-    // não muda `valor_job` nem `faturamento_previsto` — a conferência por
-    // valor da ADR 279 sempre passaria, então nem a aplicamos aqui.
-    const porta = await jobJaEnviadoParaFaturamento(supabase, jobId, tenantId);
-    if (porta === "envio") return { ok: false, message: mensagemDaPorta(porta) };
+    if (arDepoisDoEnvio) return { ok: false, message: MSG_AR_DEPOIS_DO_ENVIO };
   }
 
   const { data, error } = await supabase.rpc("adicionar_linhas_vermelhas_do_job", {

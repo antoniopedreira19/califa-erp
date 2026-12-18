@@ -66,6 +66,7 @@ import {
   sugestaoParaOSaldo,
   type AcaoDoLote,
   type LinhaDoLote,
+  type MudancaDoLote,
   type PedidoDoLote,
   type ResultadoDoLote,
 } from "@/lib/calculos/save-em-lote";
@@ -509,7 +510,7 @@ export interface PropsDoLote {
   saldos: SaldoDeSave[];
   moeda: string;
   /** Os números do job antes e depois das mudanças, pela conta da tela. */
-  simular: (mudancas: Record<string, { emSave: boolean; consumido: number }>) => {
+  simular: (mudancas: Record<string, MudancaDoLote>) => {
     antes: NumerosDoLote;
     depois: NumerosDoLote;
   };
@@ -731,8 +732,14 @@ function DialogoDoSaveEmLote(
   const fmt = (v: number) => formatCurrency(v, moeda);
 
   const serve = (a: AcaoDoLote) => separarDoLote(marcadas, a, contexto).entram.length > 0;
+  // Quando nenhuma ação serve, abre onde o motivo interessa: na retirada se
+  // alguma linha já tem save (ex.: crédito já consumido por outro job), senão
+  // no gerar. As abas ficam clicáveis e a lista "Ficam de fora" diz o porquê
+  // de cada linha (Tiago, 18/12/2026).
   const [aba, setAba] = React.useState<AcaoDoLote>(
-    () => (["gera", "consome", "retira"] as AcaoDoLote[]).find(serve) ?? "gera",
+    () =>
+      (["gera", "consome", "retira"] as AcaoDoLote[]).find(serve) ??
+      (marcadas.some((l) => l.emSave || l.origens.length > 0) ? "retira" : "gera"),
   );
   const [passo, setPasso] = React.useState<"conferir" | "enviar">("conferir");
   // Os saldos entram UM POR VEZ, cada um com o valor a usar (17/12/2026).
@@ -740,11 +747,18 @@ function DialogoDoSaveEmLote(
   const [adicionando, setAdicionando] = React.useState(false);
   const [busca, setBusca] = React.useState("");
   const [dedicar, setDedicar] = React.useState(true);
+  // Save parcial (decisão 325, item 14): quanto de cada linha vira crédito.
+  // Entra com a linha inteira e se edita; o resto segue no custo da linha.
+  const [gerado, setGerado] = React.useState<Record<string, number>>({});
   const [salvando, setSalvando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
 
   const { entram, fora } = separarDoLote(marcadas, aba, contexto);
-  const totalEntra = entram.reduce((t, l) => t + l.orcado, 0);
+  const geradoDe = (l: LinhaDoLote) => gerado[l.id] ?? l.orcado;
+  const totalEntra = entram.reduce((t, l) => t + (aba === "gera" ? geradoDe(l) : l.orcado), 0);
+  const geraPassou = aba === "gera" ? entram.filter((l) => geradoDe(l) > l.orcado + 0.004) : [];
+  const geraZerada = aba === "gera" ? entram.filter((l) => geradoDe(l) <= 0.004) : [];
+  const parciais = aba === "gera" ? entram.filter((l) => geradoDe(l) < l.orcado - 0.004 && geradoDe(l) > 0.004) : [];
 
   const saldoDe = (id: string) => saldos.find((s) => s.jobId === id) ?? null;
   const livreDe = (id: string) => Math.max(0, saldoDe(id)?.disponivel ?? 0);
@@ -762,11 +776,11 @@ function DialogoDoSaveEmLote(
   const passaDoLivre = escolhidos.filter((x) => x.valor > livreDe(x.id) + 0.004);
   const semValor = escolhidos.filter((x) => x.valor <= 0.004);
 
-  const mudancas: Record<string, { emSave: boolean; consumido: number }> = Object.fromEntries(
+  const mudancas: Record<string, MudancaDoLote> = Object.fromEntries(
     entram.map((l) => [
       l.id,
       aba === "gera"
-        ? { emSave: true, consumido: 0 }
+        ? { emSave: true, consumido: 0, gerado: Math.min(geradoDe(l), l.orcado) }
         : aba === "consome"
           ? { emSave: false, consumido: (dist?.porLinha[l.id] ?? []).reduce((t, o) => t + o.valor, 0) }
           : { emSave: false, consumido: 0 },
@@ -789,7 +803,8 @@ function DialogoDoSaveEmLote(
     fora.every((f) => f.linha.orcado <= 0.004 || (aba === "gera" && f.linha.emSave));
   const podeDedicar =
     todasDaVersao &&
-    (aba === "gera" ||
+    // O orçamento inteiro é a linha inteira em save: com parcial, não.
+    ((aba === "gera" && parciais.length === 0) ||
       (aba === "consome" &&
         escolhidos.length === 1 &&
         (dist?.falta ?? 1) <= 0.004 &&
@@ -809,7 +824,15 @@ function DialogoDoSaveEmLote(
               : (dist?.sobra ?? 0) > 0.004
                 ? `Os saldos somam ${fmt(dist!.sobra)} a mais do que ${asLinhas(entram.length)} ${entram.length === 1 ? "consome" : "consomem"}: reduza um valor.`
                 : null;
-  const bloqueado = salvando || entram.length === 0 || bloqueioDoConsumo !== null;
+  const bloqueioDoGerar =
+    aba !== "gera"
+      ? null
+      : geraPassou.length > 0
+        ? `O crédito de ${geraPassou.map((l) => `“${l.nome}”`).join(", ")} passa do orçado da linha.`
+        : geraZerada.length > 0
+          ? `Defina quanto de ${geraZerada.map((l) => `“${l.nome}”`).join(", ")} vira crédito, ou tire a linha da seleção.`
+          : null;
+  const bloqueado = salvando || entram.length === 0 || bloqueioDoConsumo !== null || bloqueioDoGerar !== null;
 
   async function confirmar() {
     if (pedeEnvio && passo === "conferir") {
@@ -822,7 +845,12 @@ function DialogoDoSaveEmLote(
     const ids = entram.map((l) => l.id);
     const pedido: PedidoDoLote =
       aba === "gera"
-        ? { acao: "gera", linhas: ids, dedicar: podeDedicar && dedicar }
+        ? {
+            acao: "gera",
+            linhas: ids,
+            dedicar: podeDedicar && dedicar,
+            parciais: Object.fromEntries(parciais.map((l) => [l.id, Math.round(geradoDe(l) * 100) / 100])),
+          }
         : aba === "consome"
           ? {
               acao: "consome",
@@ -952,11 +980,15 @@ function DialogoDoSaveEmLote(
                       setAba(m);
                       setErro(null);
                     }}
-                    disabled={!serve(m) || salvando}
-                    title={!serve(m) ? "Nenhuma das linhas marcadas aceita esta ação." : undefined}
+                    disabled={salvando}
+                    title={!serve(m) ? "Nenhuma das linhas marcadas aceita esta ação: clique para ver o motivo de cada uma." : undefined}
                     className={cn(
                       "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-                      aba === m ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                      aba === m
+                        ? "bg-card text-foreground shadow-sm"
+                        : serve(m)
+                          ? "text-muted-foreground hover:text-foreground"
+                          : "text-muted-foreground/50 hover:text-muted-foreground",
                     )}
                   >
                     {ROTULO_DA_ABA[m]}
@@ -966,7 +998,16 @@ function DialogoDoSaveEmLote(
             </div>
 
             <div className="max-h-[56vh] space-y-4 overflow-auto px-5 pb-2 pt-4">
-              {aba === "consome" && (
+              {entram.length === 0 && (
+                <p className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground">
+                  <Info className="h-3.5 w-3.5 flex-none" />
+                  {marcadas.length === 1
+                    ? "A linha marcada não aceita esta ação. O motivo está abaixo."
+                    : "Nenhuma das linhas marcadas aceita esta ação. O motivo de cada uma está abaixo."}
+                </p>
+              )}
+
+              {aba === "consome" && entram.length > 0 && (
                 <div>
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
                     Saldos usados nestas linhas
@@ -1129,6 +1170,7 @@ function DialogoDoSaveEmLote(
                 </div>
               )}
 
+              {entram.length > 0 && (
               <div>
                 <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
                   {aba === "retira" ? "Saem do save" : "Entram"} · {entram.length}
@@ -1140,6 +1182,7 @@ function DialogoDoSaveEmLote(
                       <col />
                       <col className="w-[120px]" />
                       {aba === "consome" && <col className="w-[34%]" />}
+                      {aba === "gera" && <col className="w-[150px]" />}
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border bg-muted/40 text-left text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
@@ -1147,6 +1190,7 @@ function DialogoDoSaveEmLote(
                         <th className="px-3 py-1.5">Item</th>
                         <th className="px-3 py-1.5 text-right">Orçado</th>
                         {aba === "consome" && <th className="px-3 py-1.5">Pago por</th>}
+                        {aba === "gera" && <th className="px-3 py-1.5 text-right">Vira crédito</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -1158,22 +1202,57 @@ function DialogoDoSaveEmLote(
                             {situacaoNoJob(l) && (
                               <span className="ml-2 text-[11px] text-muted-foreground">· {situacaoNoJob(l)}</span>
                             )}
+                            {aba === "gera" && geradoDe(l) > 0.004 && geradoDe(l) < l.orcado - 0.004 && (
+                              <span className="block text-[11px] text-muted-foreground">
+                                {fmt(l.orcado - geradoDe(l))} seguem no custo da linha
+                              </span>
+                            )}
                           </td>
                           <td className="px-3 py-1.5 text-right font-mono tabular-nums">{fmt(l.orcado)}</td>
                           {aba === "consome" && <td className="px-3 py-1.5 text-[12px] leading-snug">{pagoPor(l)}</td>}
+                          {aba === "gera" && (
+                            <td className="px-2 py-1 text-right">
+                              <input
+                                key={`${l.id}-${geradoDe(l)}`}
+                                inputMode="decimal"
+                                aria-label={`Quanto de ${l.nome} vira crédito`}
+                                defaultValue={geradoDe(l).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                                disabled={salvando}
+                                onBlur={(ev) => {
+                                  const v = lerValorEmReais(ev.target.value);
+                                  setGerado((x) => ({ ...x, [l.id]: v }));
+                                }}
+                                onKeyDown={(ev) => {
+                                  if (ev.key === "Enter") (ev.target as HTMLInputElement).blur();
+                                }}
+                                className={cn(
+                                  "h-[30px] w-[130px] rounded-lg border px-2 text-right font-mono text-[12.5px] font-bold outline-none focus:border-california-red disabled:opacity-60",
+                                  geradoDe(l) > l.orcado + 0.004 || geradoDe(l) <= 0.004
+                                    ? "border-california-red text-california-red"
+                                    : "border-[#c9c6bf]",
+                                )}
+                              />
+                            </td>
+                          )}
                         </tr>
                       ))}
                       <tr className="bg-muted/40">
                         <td className="px-3 py-1.5 font-semibold" colSpan={2}>
-                          {aba === "gera" ? "Crédito a ser gerado" : aba === "consome" ? "Consumo do saldo" : "Total"}
+                          {aba === "gera" ? "Total · crédito a ser gerado" : aba === "consome" ? "Consumo do saldo" : "Total"}
                         </td>
-                        <td className="px-3 py-1.5 text-right font-mono font-semibold tabular-nums">{fmt(totalEntra)}</td>
+                        <td className="px-3 py-1.5 text-right font-mono font-semibold tabular-nums">
+                          {fmt(aba === "gera" ? entram.reduce((t, l) => t + l.orcado, 0) : totalEntra)}
+                        </td>
                         {aba === "consome" && <td />}
+                        {aba === "gera" && (
+                          <td className="px-3 py-1.5 text-right font-mono font-semibold tabular-nums">{fmt(totalEntra)}</td>
+                        )}
                       </tr>
                     </tbody>
                   </table>
                 </div>
               </div>
+              )}
 
               {fora.length > 0 && (
                 <div>
@@ -1189,6 +1268,24 @@ function DialogoDoSaveEmLote(
                     ))}
                   </ul>
                 </div>
+              )}
+
+              {aba === "gera" && entram.length > 0 && (
+                bloqueioDoGerar ? (
+                  <p className="flex items-center gap-1.5 rounded-lg border border-california-red/30 bg-california-red/[0.05] px-3 py-2 text-[12.5px] text-california-red">
+                    <AlertCircle className="h-3.5 w-3.5 flex-none" />
+                    {bloqueioDoGerar}
+                  </p>
+                ) : (
+                  <p className="flex items-start gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground">
+                    <Info className="mt-px h-3.5 w-3.5 flex-none" />
+                    <span>
+                      {parciais.length === 0
+                        ? "Cada linha entra inteira. Para gerar só uma parte, mude o valor em “Vira crédito”: o resto segue no custo da linha."
+                        : `${parciais.length === 1 ? "1 linha vira crédito só em parte" : `${parciais.length} linhas viram crédito só em parte`}: na planilha ela se divide em duas — a original com o resto e, logo abaixo, “· em save” com o crédito.`}
+                    </span>
+                  </p>
+                )
               )}
 
               {aba === "consome" && escolhidos.length > 0 && bloqueioDoConsumo && (

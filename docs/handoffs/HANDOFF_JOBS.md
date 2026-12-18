@@ -7084,3 +7084,11 @@ motivo, quantas vezes precisar. A página do job mostra a faixa no topo (motivo,
 que é uma errata nova pelo caminho de sempre. Os números da errata devolvida continuam valendo, o envio de PP
 segue liberado e o faturamento, travado até a revisão. O card de Erratas lista cada devolução entre as
 erratas. Leitura em `lib/data/devolucoes-da-errata.ts`.
+
+⚠️ **Linha vermelha depois do envio para faturamento (2026-12-18), decisão 335.** O job enviado deixa o
+"Editar planilha" ativo, mas só para linha vermelha nova: linhas existentes, "+ Novo item", "Novo grupo",
+parâmetros e mês que falta não abrem, e continua sem errata (orçado e planejado só mudam por errata). O AR
+não entra (a nota já está fechada). No mensal com parte dos meses enviados, o mês enviado recebe só linha
+vermelha e os outros seguem com a errata. O servidor (`gravarLinhasVermelhas`) deixou de recusar a linha
+vermelha pelo envio e passou a recusar o AR depois dele. Origem: GOO-1012/26, cuja GP não conseguia mexer
+na planilha depois do envio.

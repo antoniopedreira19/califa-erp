@@ -79,7 +79,7 @@ import {
   RodapeDoSaveEmLote,
   desligarSaveEmLote,
 } from "@/app/(app)/_planilha/save-em-lote";
-import type { LinhaDoLote, PedidoDoLote } from "@/lib/calculos/save-em-lote";
+import { itensComMudancas, type LinhaDoLote, type MudancaDoLote, type PedidoDoLote } from "@/lib/calculos/save-em-lote";
 import {
   BotaoRecolherTodos,
   useGruposRecolhiveis,
@@ -1462,6 +1462,14 @@ function PlanilhaDoJob({
   // a UI só tranca em "envio" (definitivo) e nos meses mensais enviados.
   const envioFechouOJob = jaEnviadoParaFaturamento === "envio";
   const podeErrata = errataLiberada && !envioFechouOJob && !todosOsMesesEnviados;
+  // Decisão 335: depois do envio para faturamento não há errata (orçado e
+  // planejado só mudam por ela), mas a linha vermelha nova continua: ela
+  // nasce com orçado e planejado zerados e não muda a nota. O "Editar
+  // planilha" volta só para ela — o mesmo modo do pagamento atrasado
+  // (decisão 259), com o mesmo estado (`atrasadoAtivo`).
+  const soVermelhaPeloEnvio =
+    errataLiberada && !modoFinanceiro && (envioFechouOJob || todosOsMesesEnviados);
+  const modoSoVermelha = modoAtrasado || (soVermelhaPeloEnvio && atrasadoAtivo);
 
   // "Editar orçado" do financeiro (decisão 115): até a primeira nota ou o
   // encerramento — o encerrado chega com `travadoPor`, montado pela página.
@@ -1801,6 +1809,16 @@ function PlanilhaDoJob({
   const linhasDoLote = React.useMemo<LinhaDoLote[]>(() => {
     if (!loteNoJob) return [];
     const nomeDoGrupo = new Map(grupos.map((g) => [g.id, g.nome]));
+    // No Total do mensal a seleção cruza os meses: o agrupamento leva o mês
+    // ("Novembro · EQUIPE"), como no orçamento, para as linhas de nome igual
+    // não se confundirem no pop-up (18/12/2026).
+    if (mensal && !mesSelecionado) {
+      for (const d of dadosDosMeses) {
+        for (const g of d.grupos) {
+          nomeDoGrupo.set(g.id, `${rotuloMesCurto(d.mes.mes)} · ${nomeDoGrupo.get(g.id) ?? g.nome}`);
+        }
+      }
+    }
     const gruposDaTela = mesSelecionado ? mesSelecionado.grupos : gruposDaPlanilha;
     return gruposDaTela.flatMap((g) =>
       g.itens
@@ -1836,15 +1854,11 @@ function PlanilhaDoJob({
     );
     // As funções de porta leem o mesmo estado que já está nas dependências.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loteNoJob, mesSelecionado, gruposDaPlanilha, grupos, savePorItem, canceladasVisiveis, ppsPorItemId, bvsPorItem, realizadosMap, mesesEnviados, jaEnviadoParaFaturamento]);
+  }, [loteNoJob, mensal, dadosDosMeses, mesSelecionado, gruposDaPlanilha, grupos, savePorItem, canceladasVisiveis, ppsPorItemId, bvsPorItem, realizadosMap, mesesEnviados, jaEnviadoParaFaturamento]);
   const simularLote = React.useCallback(
-    (mudancas: Record<string, { emSave: boolean; consumido: number }>) => {
-      const depois = paraTotais(
-        itens.map((i) => {
-          const m = mudancas[i.id];
-          return m ? { ...i, em_save: m.emSave, save_consumido: m.consumido } : i;
-        }),
-      );
+    (mudancas: Record<string, MudancaDoLote>) => {
+      // O save parcial divide a linha na conta, como o banco divide.
+      const depois = paraTotais(itensComMudancas(itens, mudancas));
       return {
         antes: { valorJob: totaisAntes.valorJob, faturamentoPrevisto: totaisAntes.faturamentoPrevisto },
         depois: { valorJob: depois.valorJob, faturamentoPrevisto: depois.faturamentoPrevisto },
@@ -2001,7 +2015,10 @@ function PlanilhaDoJob({
     // `overflow-hidden`: a calha de ações precisa escapar do frame, e são
     // os filhos que arredondam os cantos.
     const tentativaNoMesEnviado =
-      errata.ativo && !modoFinanceiro && mesFechado && mesId !== null;
+      errata.ativo && !modoFinanceiro && !modoSoVermelha && mesFechado && mesId !== null;
+    // Decisão 335: no mensal com parte dos meses enviados, a errata abre nos
+    // outros meses e o mês enviado recebe só linha vermelha nova.
+    const vermelhaNoMesEnviado = tentativaNoMesEnviado && podeErrata;
     const mesDoAviso =
       tentativaNoMesEnviado && tentouNoMes === mesId
         ? meses.find((m) => m.id === mesId)
@@ -2071,14 +2088,16 @@ function PlanilhaDoJob({
           linhasDaRevisao={linhasDaRevisao}
           seloDaLinha={historico?.antiga?.selo}
           errata={
-            modoAtrasado || ((modoFinanceiro ? podeEditarOrcado : podeErrata) && !mesFechado)
+            modoSoVermelha ||
+            vermelhaNoMesEnviado ||
+            ((modoFinanceiro ? podeEditarOrcado : podeErrata) && !mesFechado)
               ? errata
               : undefined
           }
           modoDaEdicao={modoFinanceiro ? "financeiro" : "errata"}
           mesDoTrecho={mesId}
-          podeEditarLinhas={!modoFinanceiro && !modoAtrasado}
-          soLinhaVermelha={modoAtrasado}
+          podeEditarLinhas={!modoFinanceiro && !modoSoVermelha && !vermelhaNoMesEnviado}
+          soLinhaVermelha={modoSoVermelha || vermelhaNoMesEnviado}
           pagamentosAtrasados={pagamentosAtrasados}
           orcadoVisivel={orcadoVisivel}
           rentabPlanejadaVisivel={rentabPlanejada}
@@ -2102,8 +2121,10 @@ function PlanilhaDoJob({
         onClickCapture={
           tentativaNoMesEnviado
             ? (e) => {
-                // Recolher um grupo não é tentativa de errata.
-                if (!(e.target as HTMLElement).closest("button")) setTentouNoMes(mesId);
+                // Recolher um grupo não é tentativa de errata; mexer na linha
+                // vermelha nova do mês enviado (decisão 335) também não.
+                if (!(e.target as HTMLElement).closest("button, input, select, textarea, [role=combobox]"))
+                  setTentouNoMes(mesId);
               }
             : undefined
         }
@@ -2212,7 +2233,8 @@ function PlanilhaDoJob({
               ? { ativa: errata.ativo, onRascunho: setRascunhoDosParametros, inicial: null }
               : null
             : {
-                ativa: errata.ativo,
+                // Só linha vermelha (decisões 259 e 335): os parâmetros não abrem.
+                ativa: errata.ativo && !modoSoVermelha,
                 onRascunho: setRascunhoDosParametros,
                 inicial: prontaAberta?.conteudo?.parametros ?? null,
               }
@@ -2624,7 +2646,7 @@ function PlanilhaDoJob({
                 {linhasNaoEnviadas.length === 1 ? "save" : "saves"} para aprovação
               </button>
             )}
-          {errataLiberada && (
+          {errataLiberada && !soVermelhaPeloEnvio && (
             <AlterarOrcadoButton
               ativo={errata.ativo}
               travadoPor={motivoErrataTravada}
@@ -2641,6 +2663,26 @@ function PlanilhaDoJob({
                   return;
                 }
                 abrirErrata();
+              }}
+            />
+          )}
+          {/* Decisão 335: o job enviado para faturamento abre o "Editar
+              planilha" só para linha vermelha nova. */}
+          {soVermelhaPeloEnvio && (
+            <AlterarOrcadoButton
+              ativo={errata.ativo && modoSoVermelha}
+              travadoPor={null}
+              rotuloDaPronta={null}
+              onAlternar={() => {
+                if (errata.ativo) {
+                  errata.descartar();
+                  setAtrasadoAtivo(false);
+                  return;
+                }
+                setOrcadoVisivel(true);
+                setErroErrata(null);
+                setAtrasadoAtivo(true);
+                errata.ligar(null);
               }}
             />
           )}
@@ -2785,7 +2827,7 @@ function PlanilhaDoJob({
             editar={null}
             acao={
               // Decisão 219: o mês que falta no trimestre, só na errata.
-              errata.ativo && !modoFinanceiro && faltamNaErrata.length > 0 && mesesSalvos.length > 0 ? (
+              errata.ativo && !modoFinanceiro && !modoSoVermelha && faltamNaErrata.length > 0 && mesesSalvos.length > 0 ? (
                 <MesesQueFaltam
                   faltam={faltamNaErrata}
                   fonte={mesesSalvos[mesesSalvos.length - 1].mes}
@@ -3001,7 +3043,37 @@ function PlanilhaDoJob({
         />
       )}
 
-      {errata.ativo && !modoFinanceiro && !modoAtrasado && (
+      {/* Decisão 335: a barra do "Editar planilha" no job enviado para
+          faturamento — só linha vermelha nova, salva direto. */}
+      {errata.ativo && soVermelhaPeloEnvio && modoSoVermelha && (
+        <ErrataBarra
+          depoisDoEnvio
+          resumo={resumoDaErrata}
+          soOrganizacao={false}
+          temMudanca={errata.temMudanca}
+          faturamento={{
+            antes: totaisAntes.faturamentoPrevisto,
+            depois: totaisAntes.faturamentoPrevisto,
+          }}
+          valorJob={{ antes: totaisAntes.valorJob, depois: totaisAntes.valorJob }}
+          moeda={versao.moeda}
+          onDescartar={() => {
+            errata.descartar();
+            setAtrasadoAtivo(false);
+          }}
+          onDesfazer={errata.desfazer}
+          podeDesfazer={errata.podeDesfazer}
+          onConfirmar={() => void salvarSoVermelhas()}
+          modo="registra"
+          pronta={null}
+          pagamentos={false}
+          vermelhas={errata.temMudanca ? "so" : "nenhuma"}
+          salvando={salvando}
+          erro={erroErrata}
+        />
+      )}
+
+      {errata.ativo && !modoFinanceiro && !modoSoVermelha && (
         <ErrataBarra
           resumo={resumoDaErrata}
           soOrganizacao={

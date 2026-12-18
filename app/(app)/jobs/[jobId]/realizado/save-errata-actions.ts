@@ -55,7 +55,7 @@ import {
   type LinhaDoEspelho,
 } from "@/lib/data/espelhos-do-job";
 import { origensParaOBanco, revisaoPendenteDoJob } from "@/lib/data/saves";
-import type { PedidoDoLote } from "@/lib/calculos/save-em-lote";
+import { itensComMudancas, type MudancaDoLote, type PedidoDoLote } from "@/lib/calculos/save-em-lote";
 import type {
   JobStatus,
   OrigemDeSave,
@@ -1253,21 +1253,37 @@ export async function aplicarSaveEmLoteNoJob(
       }
     }
 
-    const mudar = (i: LinhaDoEspelho): LinhaDoEspelho =>
+    // Save parcial (decisão 325, item 14): quanto de cada linha vira
+    // crédito, quando é menos que o orçado. O banco divide a linha; a conta
+    // daqui divide do mesmo jeito (`itensComMudancas`).
+    const parciais = new Map<string, number>();
+    if (pedido.acao === "gera") {
+      for (const [id, v] of Object.entries(pedido.parciais ?? {})) {
+        const alvo = itemDe(id);
+        if (!ids.includes(id) || !alvo) return { ok: false, message: "Uma das linhas marcadas não é deste job." };
+        const valor = Math.round(Number(v) * 100) / 100;
+        if (!Number.isFinite(valor) || valor <= 0) {
+          return { ok: false, message: `Defina quanto de "${alvo.item}" vira crédito.` };
+        }
+        if (valor > alvo.total_orcado + 0.005) {
+          return { ok: false, message: `O crédito de "${alvo.item}" não pode passar do orçado da linha.` };
+        }
+        if (valor < alvo.total_orcado - 0.005) parciais.set(id, valor);
+      }
+    }
+    const mudancaDe = (id: string): MudancaDoLote =>
       tipo === "gera"
-        ? { ...i, em_save: true }
-        : { ...i, save_consumido: (origensPorLinha.get(i.id) ?? []).reduce((s, o) => s + o.valor, 0) };
-    const depoisItens = base.itens.map((i) => (ids.includes(i.id) ? mudar(i) : i));
+        ? { emSave: true, consumido: 0, gerado: parciais.get(id) }
+        : { emSave: false, consumido: (origensPorLinha.get(id) ?? []).reduce((s, o) => s + o.valor, 0) };
+    const depoisItens = itensComMudancas(base.itens, Object.fromEntries(ids.map((id) => [id, mudancaDe(id)])));
     const depois = totaisDoFinanceiro(depoisItens, base);
     const pPedidos = ids.map((id) => {
-      const sozinha = totaisDoFinanceiro(
-        base.itens.map((i) => (i.id === id ? mudar(i) : i)),
-        base,
-      );
+      const sozinha = totaisDoFinanceiro(itensComMudancas(base.itens, { [id]: mudancaDe(id) }), base);
       return {
         linha: id,
         tipo,
         origens: tipo === "consome" ? (origensPorLinha.get(id) ?? []) : [],
+        ...(parciais.has(id) ? { valor: parciais.get(id) } : {}),
         efeito_valor_job: dinheiro(sozinha.valorJob - antes.valorJob),
         efeito_faturamento_previsto: dinheiro(sozinha.faturamentoPrevisto - antes.faturamentoPrevisto),
       };
@@ -1275,7 +1291,9 @@ export async function aplicarSaveEmLoteNoJob(
     const comAvulso = [...origensPorLinha.values()].flat().some((o) => !!o.save_avulso_id);
     const titulo =
       tipo === "gera"
-        ? `Save em lote: ${linhasTexto(ids.length)} ${ids.length === 1 ? "vira" : "viram"} crédito`
+        ? `Save em lote: ${linhasTexto(ids.length)} ${ids.length === 1 ? "vira" : "viram"} crédito${
+            parciais.size === 0 ? "" : parciais.size === ids.length ? " (em parte)" : ` (${parciais.size} em parte)`
+          }`
         : `Save em lote: ${linhasTexto(ids.length)} ${ids.length === 1 ? "passa" : "passam"} a ser pagas por saldo de ${comAvulso ? "save" : "outro job"}`;
     const errata = errataDe(titulo, antes, depois);
 

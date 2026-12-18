@@ -461,15 +461,26 @@ export async function aplicarSaveEmLoteNoOrcamento(
   }
   if (!versao) return { ok: false, message: "Versão não encontrada." };
 
+  // Save parcial (decisão 325, item 14): o crédito de cada linha que vira
+  // save só em parte. O banco divide a linha e confere o teto.
+  const parciais = pedido.acao === "gera" ? Object.entries(pedido.parciais ?? {}) : [];
+  for (const [id, v] of parciais) {
+    if (!ids.includes(id)) return { ok: false, message: "Uma das linhas marcadas não é desta versão." };
+    if (!Number.isFinite(Number(v)) || Number(v) <= 0) {
+      return { ok: false, message: "Defina quanto de cada linha vira crédito." };
+    }
+  }
+
   // ---- orçamento inteiro (decisão 154), pelas funções de sempre ----
-  if (pedido.acao === "gera" && pedido.dedicar) {
+  // O orçamento inteiro é a linha inteira em save: com parcial, não.
+  if (pedido.acao === "gera" && pedido.dedicar && parciais.length === 0) {
     return gerarSaveNoOrcamentoInteiro(versaoId);
   }
   if (pedido.acao === "consome" && pedido.dedicarA) {
     return consumirSaldoNoOrcamentoInteiro(versaoId, pedido.dedicarA);
   }
 
-  let itens: Array<{ linha: string; origens?: OrigemDeSave[] }>;
+  let itens: Array<{ linha: string; origens?: OrigemDeSave[]; valor?: number }>;
   if (pedido.acao === "consome") {
     // As origens de todas as linhas: job ou save avulso (decisão 247), numa
     // leitura só, e sempre do cliente do orçamento.
@@ -517,7 +528,8 @@ export async function aplicarSaveEmLoteNoOrcamento(
       return { ok: false, message: "Cada linha precisa de ao menos um saldo com valor." };
     }
   } else {
-    itens = ids.map((id) => ({ linha: id }));
+    const valorDe = new Map(parciais.map(([id, v]) => [id, Math.round(Number(v) * 100) / 100]));
+    itens = ids.map((id) => (valorDe.has(id) ? { linha: id, valor: valorDe.get(id) } : { linha: id }));
   }
 
   const { data, error } = await supabase.rpc("versao_save_lote", {

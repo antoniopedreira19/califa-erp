@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   distribuirConsumo,
   faixaDaSelecao,
+  itensComMudancas,
   lerValorEmReais,
   motivoForaDoLote,
   separarDoLote,
@@ -144,4 +145,34 @@ test("Shift + clique marca da âncora até a clicada, nos dois sentidos", () => 
   assert.deepEqual(faixaDaSelecao(ordem, "d", "a"), ["a", "b", "c", "d"]);
   assert.deepEqual(faixaDaSelecao(ordem, null, "c"), ["c"]);
   assert.deepEqual(faixaDaSelecao(ordem, "x", "c"), ["c"]);
+});
+
+test("save parcial divide a linha na conta: o resto fica, a cópia leva o crédito", () => {
+  const itens = [
+    { id: "a", total_orcado: 18000, em_save: false, save_consumido: 0 },
+    { id: "b", total_orcado: 6000, em_save: false, save_consumido: 0 },
+  ];
+  const r = itensComMudancas(itens, { a: { emSave: true, consumido: 0, gerado: 10000 } });
+  assert.equal(r.length, 3);
+  assert.deepEqual(r[0], { id: "a", total_orcado: 8000, em_save: false, save_consumido: 0 });
+  assert.deepEqual(r[1], { id: "a:em-save", total_orcado: 10000, em_save: true, save_consumido: 0 });
+  assert.deepEqual(r[2], itens[1]);
+});
+
+test("save parcial com o valor inteiro (ou sem valor) não divide", () => {
+  const itens = [{ id: "a", total_orcado: 3220, em_save: false, save_consumido: 0 }];
+  for (const gerado of [undefined, 3220, 3220.004]) {
+    const r = itensComMudancas(itens, { a: { emSave: true, consumido: 0, gerado } });
+    assert.equal(r.length, 1);
+    assert.equal(r[0].em_save, true);
+    assert.equal(r[0].total_orcado, 3220);
+  }
+});
+
+test("save parcial fecha no centavo", () => {
+  const r = itensComMudancas([{ id: "a", total_orcado: 0.3, em_save: false, save_consumido: 0 }], {
+    a: { emSave: true, consumido: 0, gerado: 0.1 },
+  });
+  assert.equal(r[0].total_orcado, 0.2);
+  assert.equal(r[1].total_orcado, 0.1);
 });
