@@ -37,6 +37,10 @@ export type ValoresLancamento = {
  * Caso especial `clt_recibo` (híbrido): o cálculo é feito sobre a
  * BASE desejada, que o chamador passa explicitamente via `salarioBase`.
  *
+ * Caso especial `estagio`: estagiário não tem direito a 1/3 constitucional
+ * de férias — a Lei do Estágio (11.788/2008) prevê recesso remunerado sem
+ * o adicional de 1/3. Mesmo tratamento do cálculo de rescisão.
+ *
  * Retorna null se não tem salário vigente na data_inicio.
  */
 export async function calcularValoresLancamento(
@@ -46,6 +50,7 @@ export async function calcularValoresLancamento(
   dias: number,
   diasAbono: number = 0,
   salarioBaseOverride?: number,
+  tipoContratacao?: TipoContratacao,
 ): Promise<ValoresLancamento | null> {
   let salario: number;
 
@@ -90,6 +95,11 @@ export async function calcularValoresLancamento(
     valor_ferias = round2(diario * dias);
     valor_abono = 0;
     valor_um_terco = round2(valor_ferias / 3);
+  }
+
+  // Estagiário não recebe 1/3 constitucional (Lei 11.788/2008).
+  if (tipoContratacao === "estagio") {
+    valor_um_terco = 0;
   }
 
   const valor_total = round2(valor_ferias + valor_abono + valor_um_terco);
@@ -156,6 +166,7 @@ export async function calcularValoresLancamentoAuto(
     dias,
     diasAbono,
     base,
+    tipoContratacao,
   );
 }
 

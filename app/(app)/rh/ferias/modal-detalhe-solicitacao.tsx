@@ -515,10 +515,12 @@ function BlocoValores({
               label={`Férias (${diasFolga} dia${diasFolga === 1 ? "" : "s"} × diário)`}
               valor={valores.valor_ferias}
             />
-            <LinhaValor
-              label="1/3 constitucional"
-              valor={valores.valor_um_terco}
-            />
+            {valores.valor_um_terco > 0 && (
+              <LinhaValor
+                label="1/3 constitucional"
+                valor={valores.valor_um_terco}
+              />
+            )}
           </>
         )}
         {tipo === "abono_combinado" && (() => {
@@ -526,18 +528,19 @@ function BlocoValores({
             Math.round((valores.valor_ferias / 3) * 100) / 100;
           const umTercoAbono =
             Math.round((valores.valor_um_terco - umTercoFerias) * 100) / 100;
+          const temUmTerco = valores.valor_um_terco > 0;
           return (
             <>
               <LinhaValor
                 label={`Férias (${diasFolga} dia${diasFolga === 1 ? "" : "s"} × diário)`}
                 valor={valores.valor_ferias}
               />
-              <LinhaValor label="1/3 férias" valor={umTercoFerias} />
+              {temUmTerco && <LinhaValor label="1/3 férias" valor={umTercoFerias} />}
               <LinhaValor
                 label={`Abono (${diasAbono} dia${diasAbono === 1 ? "" : "s"} × diário)`}
                 valor={valores.valor_abono}
               />
-              <LinhaValor label="1/3 abono" valor={umTercoAbono} />
+              {temUmTerco && <LinhaValor label="1/3 abono" valor={umTercoAbono} />}
             </>
           );
         })()}
@@ -547,10 +550,12 @@ function BlocoValores({
               label={`Abono (${dias} dia${dias === 1 ? "" : "s"} × diário)`}
               valor={valores.valor_abono}
             />
-            <LinhaValor
-              label="1/3 constitucional"
-              valor={valores.valor_um_terco}
-            />
+            {valores.valor_um_terco > 0 && (
+              <LinhaValor
+                label="1/3 constitucional"
+                valor={valores.valor_um_terco}
+              />
+            )}
           </>
         )}
       </div>

@@ -136,6 +136,7 @@ export async function previewValoresFerias(
         lanc.dias,
         diasAbono,
         salario.parteClt,
+        tipoContratacao,
       );
     }
   }

@@ -307,7 +307,9 @@ function BlocoValores({
       {tipo === "usufruto" && (
         <>
           <LinhaValor label="Férias" valor={valores.valor_ferias} />
-          <LinhaValor label="1/3 constitucional" valor={valores.valor_um_terco} />
+          {valores.valor_um_terco > 0 && (
+            <LinhaValor label="1/3 constitucional" valor={valores.valor_um_terco} />
+          )}
         </>
       )}
 
@@ -317,7 +319,9 @@ function BlocoValores({
             label={`Férias (${dias - diasAbono} dias)`}
             valor={valores.valor_ferias}
           />
-          <LinhaValor label="1/3 constitucional" valor={valores.valor_um_terco} />
+          {valores.valor_um_terco > 0 && (
+            <LinhaValor label="1/3 constitucional" valor={valores.valor_um_terco} />
+          )}
           <LinhaValor
             label={`Abono (${diasAbono} dias vendidos)`}
             valor={valores.valor_abono}
@@ -331,7 +335,9 @@ function BlocoValores({
             label={`Abono (${dias} dias vendidos)`}
             valor={valores.valor_abono}
           />
-          <LinhaValor label="1/3 constitucional" valor={valores.valor_um_terco} />
+          {valores.valor_um_terco > 0 && (
+            <LinhaValor label="1/3 constitucional" valor={valores.valor_um_terco} />
+          )}
         </>
       )}
 

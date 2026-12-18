@@ -297,6 +297,7 @@ export async function criarFolhasDePagamentoDeFerias(opts: {
         lancamento.dias,
         diasAbonoLanc,
         salario.valorTotal,
+        colaborador.tipo_contratacao,
       );
       if (!valoresCalifornia) {
         return {
@@ -324,6 +325,7 @@ export async function criarFolhasDePagamentoDeFerias(opts: {
           lancamento.dias,
           diasAbonoLanc,
           salario.parteRpa,
+          colaborador.tipo_contratacao,
         );
         if (!valoresCalifornia) {
           return {

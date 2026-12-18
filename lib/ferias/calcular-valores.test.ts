@@ -67,6 +67,38 @@ test("abono_excepcional: 15 dias", async () => {
   assert.equal(v?.valor_um_terco, round2(1500 / 3));
 });
 
+test("estagiário: usufruto 20 dias — SEM 1/3 constitucional (Lei 11.788/2008)", async () => {
+  const v = await calcularValoresLancamento(
+    "x",
+    "2027-01-01",
+    "usufruto",
+    20,
+    0,
+    SALARIO,
+    "estagio",
+  );
+  assert.equal(v?.valor_ferias, 2000);
+  assert.equal(v?.valor_abono, 0);
+  assert.equal(v?.valor_um_terco, 0);
+  assert.equal(v?.valor_total, 2000);
+});
+
+test("estagiário: abono_combinado — SEM 1/3", async () => {
+  const v = await calcularValoresLancamento(
+    "x",
+    "2027-01-01",
+    "abono_combinado",
+    30,
+    10,
+    SALARIO,
+    "estagio",
+  );
+  assert.equal(v?.valor_ferias, 2000);
+  assert.equal(v?.valor_abono, 1000);
+  assert.equal(v?.valor_um_terco, 0);
+  assert.equal(v?.valor_total, 3000);
+});
+
 test("retorna null quando salario inválido", async () => {
   const v = await calcularValoresLancamento(
     "x",
