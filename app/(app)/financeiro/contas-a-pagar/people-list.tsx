@@ -43,6 +43,7 @@ const ESCOPO_OPCOES: {
   { valor: "decimo_terceiro_p2", label: "13º 2ª parcela" },
   { valor: "decimo_terceiro_adiantamento", label: "13º adiantamento" },
   { valor: "rescisao", label: "Rescisão" },
+  { valor: "bonus", label: "Bônus" },
 ];
 
 // Filtro de contratação agrupado por categoria exibida ao usuário.
@@ -88,7 +89,7 @@ const NOMES_MES = [
 // "Folha" azul, "Férias" verde, "Abono" amarelo, "13º P1/P2/Adiantamento"
 // roxo, "Rescisão" vermelho — o financeiro trocava de aba na mesma tela e
 // via rótulos e cores diferentes pro mesmo título.
-type BadgeVariant = "rosa" | "ceu" | "verde" | "indigo" | "vermelho";
+type BadgeVariant = "rosa" | "ceu" | "verde" | "indigo" | "vermelho" | "amarelo";
 
 function badgeVariantParaEscopo(
   escopo: PeopleAprovarItem["escopo_tipo"],
@@ -101,6 +102,7 @@ function badgeVariantParaEscopo(
     case "decimo_terceiro_p2": return "ceu";
     case "decimo_terceiro_adiantamento": return "ceu";
     case "rescisao":           return "vermelho";
+    case "bonus":              return "amarelo";
   }
 }
 
@@ -113,6 +115,7 @@ function labelEscopoTipo(escopo: PeopleAprovarItem["escopo_tipo"]): string {
     case "decimo_terceiro_p2": return "13°";
     case "decimo_terceiro_adiantamento": return "13°";
     case "rescisao":           return "RESCISÃO";
+    case "bonus":              return "BÔNUS";
   }
 }
 
@@ -129,6 +132,7 @@ function BadgeTipo({
     verde:    "bg-emerald-100 text-emerald-800",
     indigo:   "bg-indigo-100 text-indigo-800",
     vermelho: "bg-red-100 text-red-800",
+    amarelo:  "bg-amber-100 text-amber-800",
   };
   return (
     <span

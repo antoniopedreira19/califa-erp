@@ -690,6 +690,10 @@ export type AuditAction =
   | "rh.bonus.linha.removida"
   // Importação em lote via xlsx (task 7, 18/12/2026).
   | "rh.bonus.linhas.importadas_em_lote"
+  // Envio de linha de bônus ao financeiro (task 8, 18/12/2026).
+  // Gravado por linha enviada, com bonus_folha_id, bonus_linha_id,
+  // folha_pagamento_id e valor.
+  | "rh.bonus.linha.enviada"
   | "acao_negada";
 
 export interface AuditPayload {

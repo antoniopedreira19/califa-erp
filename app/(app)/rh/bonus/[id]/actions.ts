@@ -370,6 +370,194 @@ export async function removerLinhaBonus(input: {
 }
 
 // ---------------------------------------------------------------------------
+// enviarLinhasBonus
+// ---------------------------------------------------------------------------
+
+const EnviarInput = z.object({
+  folhaId: z.string().uuid(),
+  linhaIds: z.array(z.string().uuid()).min(1),
+});
+
+export async function enviarLinhasBonus(input: {
+  folhaId: string;
+  linhaIds: string[];
+}): Promise<
+  | { ok: true; enviadas: { linhaId: string; folhaPagamentoId: string }[]; rejeitadas: { linhaId: string; motivo: string }[] }
+  | { ok: false; message: string }
+> {
+  const session = await requireSession();
+  if (!pode(session.activeRole, "rh.bonus.enviar")) {
+    return { ok: false, message: "Sem permissão para enviar linhas de bônus." };
+  }
+
+  const parsed = EnviarInput.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Dados inválidos. Verifique os campos." };
+  }
+
+  const { folhaId, linhaIds } = parsed.data;
+  const tenantId = session.activeTenant.id;
+  const supabase = createClient();
+
+  // 1. Valida a folha
+  const { data: folha, error: errFolha } = await supabase
+    .from("bonus_folhas")
+    .select("id, tenant_id, status, competencia_ano, competencia_mes")
+    .eq("id", folhaId)
+    .maybeSingle();
+
+  if (errFolha || !folha) {
+    return { ok: false, message: "Folha de bônus não encontrada." };
+  }
+  if (folha.tenant_id !== tenantId) {
+    return { ok: false, message: "Folha de bônus não pertence ao tenant ativo." };
+  }
+  if (folha.status === "concluida") {
+    return { ok: false, message: "Folha concluída não pode ser alterada." };
+  }
+
+  // 2. Busca as linhas solicitadas
+  const { data: linhasData, error: errLinhas } = await supabase
+    .from("bonus_linhas")
+    .select("id, tenant_id, folha_id, colaborador_id, status, valor_bruto")
+    .in("id", linhaIds)
+    .eq("folha_id", folhaId)
+    .eq("tenant_id", tenantId);
+
+  if (errLinhas) {
+    console.error("[rh.bonus.actions] enviarLinhasBonus busca linhas:", errLinhas.message);
+    return { ok: false, message: "Erro ao buscar linhas de bônus." };
+  }
+
+  const linhas = linhasData ?? [];
+  const enviadas: { linhaId: string; folhaPagamentoId: string }[] = [];
+  const rejeitadas: { linhaId: string; motivo: string }[] = [];
+
+  // 3. Processa linha a linha
+  for (const linha of linhas) {
+    if (linha.status !== "rascunho") {
+      rejeitadas.push({ linhaId: linha.id, motivo: `Linha não está em rascunho (status: ${linha.status}).` });
+      continue;
+    }
+
+    // Review Focus #2: re-query cadastro atual do colaborador para garantir que
+    // tipo_contratacao e status não mudaram desde que a linha foi criada.
+    const { data: colab, error: errColab } = await supabase
+      .from("colaboradores")
+      .select("id, tipo_contratacao, status")
+      .eq("id", linha.colaborador_id)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+
+    if (errColab || !colab) {
+      rejeitadas.push({ linhaId: linha.id, motivo: "Colaborador não encontrado no cadastro atual." });
+      continue;
+    }
+    if (colab.status !== "ativo") {
+      rejeitadas.push({ linhaId: linha.id, motivo: `Colaborador inativo (status: ${colab.status}). Remova a linha antes de enviar.` });
+      continue;
+    }
+    if (!["pj", "mei"].includes(colab.tipo_contratacao)) {
+      rejeitadas.push({
+        linhaId: linha.id,
+        motivo: `Tipo de contratação mudou para "${colab.tipo_contratacao}". Apenas PJ/MEI podem receber bônus neste módulo.`,
+      });
+      continue;
+    }
+
+    // 4. Insere folhas_pagamento com tipo='bonus'
+    const { data: novaFolha, error: errInsert } = await supabase
+      .from("folhas_pagamento")
+      .insert({
+        tenant_id: tenantId,
+        colaborador_id: linha.colaborador_id,
+        competencia_ano: folha.competencia_ano,
+        competencia_mes: folha.competencia_mes,
+        salario_base: Number(linha.valor_bruto).toFixed(2),
+        status: "enviada",
+        tipo: "bonus",
+        origem: "california",
+        bonus_linha_id: linha.id,
+      })
+      .select("id")
+      .single();
+
+    if (errInsert || !novaFolha) {
+      console.error("[rh.bonus.actions] enviarLinhasBonus insert folha:", errInsert?.message);
+      rejeitadas.push({ linhaId: linha.id, motivo: "Erro ao criar registro de pagamento. Tente novamente." });
+      continue;
+    }
+
+    // 5. Atualiza bonus_linha status → enviada
+    const { error: errUpdate } = await supabase
+      .from("bonus_linhas")
+      .update({
+        status: "enviada",
+        enviada_em: new Date().toISOString(),
+        enviada_por: session.profile.id,
+      })
+      .eq("id", linha.id)
+      .eq("tenant_id", tenantId);
+
+    if (errUpdate) {
+      console.error("[rh.bonus.actions] enviarLinhasBonus update linha:", errUpdate.message);
+      // Linha enviada mas o update de status falhou — registra como enviada mesmo assim
+      // (o trigger de propagação de pagamento pode ter corrido)
+    }
+
+    enviadas.push({ linhaId: linha.id, folhaPagamentoId: novaFolha.id });
+
+    // 6. Audit por linha
+    await logAuditEvent({
+      acao: "rh.bonus.linha.enviada",
+      tenantId,
+      entidadeTipo: "bonus_linhas",
+      entidadeId: linha.id,
+      metadata: {
+        bonus_folha_id: folhaId,
+        bonus_linha_id: linha.id,
+        folha_pagamento_id: novaFolha.id,
+        valor: linha.valor_bruto,
+      },
+    });
+  }
+
+  // 7. Recalcula status da bonus_folha
+  const { data: todasLinhas } = await supabase
+    .from("bonus_linhas")
+    .select("status")
+    .eq("folha_id", folhaId)
+    .eq("tenant_id", tenantId);
+
+  const statusSet = new Set((todasLinhas ?? []).map((l) => l.status as string));
+  let novoStatusFolha: string;
+  if (statusSet.size === 0) {
+    novoStatusFolha = "rascunho";
+  } else if (statusSet.has("rascunho") && (statusSet.has("enviada") || statusSet.has("aprovada") || statusSet.has("paga"))) {
+    novoStatusFolha = "parcial_enviada";
+  } else if (!statusSet.has("rascunho") && !statusSet.has("devolvida") && [...statusSet].every((s) => s === "paga")) {
+    novoStatusFolha = "concluida";
+  } else if (!statusSet.has("rascunho") && !statusSet.has("devolvida")) {
+    novoStatusFolha = "enviada";
+  } else if (!statusSet.has("enviada") && !statusSet.has("aprovada") && !statusSet.has("paga")) {
+    novoStatusFolha = "rascunho";
+  } else {
+    novoStatusFolha = "parcial_enviada";
+  }
+
+  await supabase
+    .from("bonus_folhas")
+    .update({ status: novoStatusFolha })
+    .eq("id", folhaId)
+    .eq("tenant_id", tenantId);
+
+  revalidatePath(`/rh/bonus/${folhaId}`);
+  revalidatePath("/financeiro/contas-a-pagar");
+
+  return { ok: true, enviadas, rejeitadas };
+}
+
+// ---------------------------------------------------------------------------
 // previewImportacaoBonus
 // ---------------------------------------------------------------------------
 

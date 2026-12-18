@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Trash2 } from "lucide-react";
+import { Loader2, Send, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { editarLinhaBonus, removerLinhaBonus } from "./actions";
+import { editarLinhaBonus, removerLinhaBonus, enviarLinhasBonus } from "./actions";
 import type { BonusLinha, BonusLinhaStatus } from "@/lib/types";
 
 const brl = new Intl.NumberFormat("pt-BR", {
@@ -22,7 +22,79 @@ interface Props {
 export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
   const router = useRouter();
 
+  const linhasRascunho = linhas.filter((l) => l.status === "rascunho");
   const totalBruto = linhas.reduce((acc, l) => acc + Number(l.valor_bruto), 0);
+
+  // Seleção: Set de IDs de linhas rascunho selecionadas
+  const [selecionados, setSelecionados] = React.useState<Set<string>>(new Set());
+
+  // Envio
+  const [enviando, setEnviando] = React.useState(false);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [resumoEnvio, setResumoEnvio] = React.useState<string | null>(null);
+
+  // Resetar seleção quando as linhas mudam (ex: depois de refresh)
+  React.useEffect(() => {
+    setSelecionados((prev) => {
+      const idsValidos = new Set(linhasRascunho.map((l) => l.id));
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (idsValidos.has(id)) next.add(id);
+      }
+      return next;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linhas]);
+
+  const todasRascunhoSelecionadas =
+    linhasRascunho.length > 0 &&
+    linhasRascunho.every((l) => selecionados.has(l.id));
+  const algumaRascunhoSelecionada =
+    linhasRascunho.some((l) => selecionados.has(l.id)) && !todasRascunhoSelecionadas;
+
+  function alternarTodas() {
+    if (todasRascunhoSelecionadas) {
+      setSelecionados(new Set());
+    } else {
+      setSelecionados(new Set(linhasRascunho.map((l) => l.id)));
+    }
+  }
+
+  function alternarLinha(id: string) {
+    setSelecionados((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const idsSelecionados = Array.from(selecionados);
+  const nSelecionados = idsSelecionados.length;
+  const totalSelecionado = linhas
+    .filter((l) => selecionados.has(l.id))
+    .reduce((acc, l) => acc + Number(l.valor_bruto), 0);
+
+  async function handleEnviar() {
+    if (nSelecionados === 0 || enviando) return;
+    setEnviando(true);
+    setResumoEnvio(null);
+    const res = await enviarLinhasBonus({ folhaId, linhaIds: idsSelecionados });
+    setEnviando(false);
+    setConfirmOpen(false);
+    if (!res.ok) {
+      setResumoEnvio(`Erro: ${res.message}`);
+      return;
+    }
+    const msgEnviadas = `${res.enviadas.length} ${res.enviadas.length === 1 ? "linha enviada" : "linhas enviadas"} ao financeiro.`;
+    const msgRejeitadas =
+      res.rejeitadas.length > 0
+        ? ` ${res.rejeitadas.length} rejeitada${res.rejeitadas.length > 1 ? "s" : ""}: ${res.rejeitadas.map((r) => r.motivo).slice(0, 2).join("; ")}`
+        : "";
+    setResumoEnvio(msgEnviadas + msgRejeitadas);
+    setSelecionados(new Set());
+    router.refresh();
+  }
 
   if (linhas.length === 0) {
     return (
@@ -36,77 +108,144 @@ export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card shadow-soft overflow-hidden">
-      <div className="relative overflow-x-auto">
-        <table className="table-fixed w-full text-sm">
-          {/* colgroup com 8 colunas conforme CLAUDE.md § Planilhas */}
-          <colgroup>
-            <col style={{ width: 40 }} />   {/* checkbox — reservado para Task 8 */}
-            <col style={{ width: 320 }} />  {/* Colaborador */}
-            <col style={{ width: 120 }} />  {/* Tipo */}
-            <col style={{ width: 140 }} />  {/* Salário snapshot */}
-            <col style={{ width: 120 }} />  {/* Multiplicador */}
-            <col style={{ width: 140 }} />  {/* Valor bruto */}
-            <col style={{ width: 120 }} />  {/* Status */}
-            <col style={{ width: 80 }} />   {/* Ação */}
-          </colgroup>
+    <div className="space-y-3">
+      {/* Toolbar de envio — só aparece quando há linhas rascunho selecionadas */}
+      {editavel && nSelecionados > 0 && (
+        <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5">
+          <span className="text-sm font-medium text-amber-800">
+            {nSelecionados} {nSelecionados === 1 ? "linha selecionada" : "linhas selecionadas"}{" "}
+            · {brl.format(totalSelecionado)}
+          </span>
+          <button
+            type="button"
+            onClick={() => setConfirmOpen(true)}
+            disabled={enviando}
+            className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-amber-700 disabled:opacity-60"
+          >
+            {enviando ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Enviando…
+              </>
+            ) : (
+              <>
+                <Send className="h-4 w-4" />
+                Enviar selecionados ({nSelecionados})
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
-          <thead>
-            <tr className="border-b border-border bg-muted/40">
-              {/* checkbox — desativado (Task 8) */}
-              <th className="w-10 px-3 py-3" />
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Colaborador
-              </th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Tipo
-              </th>
-              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Salário snapshot
-              </th>
-              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Multiplicador
-              </th>
-              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Valor bruto
-              </th>
-              <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Status
-              </th>
-              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Ação
-              </th>
-            </tr>
-          </thead>
+      {/* Resumo pós-envio */}
+      {resumoEnvio && (
+        <div className="flex items-center justify-between rounded-xl border border-border bg-muted/40 px-4 py-2.5 text-sm">
+          <span>{resumoEnvio}</span>
+          <button
+            type="button"
+            onClick={() => setResumoEnvio(null)}
+            className="ml-3 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            fechar
+          </button>
+        </div>
+      )}
 
-          <tbody className="divide-y divide-border">
-            {linhas.map((linha) => (
-              <LinhaBonus
-                key={linha.id}
-                linha={linha}
-                editavel={editavel && linha.status === "rascunho"}
-                onAtualizar={() => router.refresh()}
-              />
-            ))}
-          </tbody>
+      <div className="rounded-2xl border border-border bg-card shadow-soft overflow-hidden">
+        <div className="relative overflow-x-auto">
+          <table className="table-fixed w-full text-sm">
+            {/* colgroup com 8 colunas conforme CLAUDE.md § Planilhas */}
+            <colgroup>
+              <col style={{ width: 40 }} />   {/* checkbox */}
+              <col style={{ width: 320 }} />  {/* Colaborador */}
+              <col style={{ width: 120 }} />  {/* Tipo */}
+              <col style={{ width: 140 }} />  {/* Salário snapshot */}
+              <col style={{ width: 120 }} />  {/* Multiplicador */}
+              <col style={{ width: 140 }} />  {/* Valor bruto */}
+              <col style={{ width: 120 }} />  {/* Status */}
+              <col style={{ width: 80 }} />   {/* Ação */}
+            </colgroup>
 
-          <tfoot>
-            <tr className="border-t-2 border-border bg-muted/20">
-              <td className="px-3 py-3" />
-              <td
-                colSpan={4}
-                className="px-4 py-3 text-sm font-semibold text-muted-foreground"
-              >
-                Total ({linhas.length} {linhas.length === 1 ? "colaborador" : "colaboradores"})
-              </td>
-              <td className="px-4 py-3 text-right text-sm font-bold tabular-nums text-california-red">
-                {brl.format(totalBruto)}
-              </td>
-              <td colSpan={2} className="px-4 py-3" />
-            </tr>
-          </tfoot>
-        </table>
+            <thead>
+              <tr className="border-b border-border bg-muted/40">
+                <th className="w-10 px-3 py-3">
+                  {editavel && linhasRascunho.length > 0 ? (
+                    <CaixaHibrida
+                      todas={todasRascunhoSelecionadas}
+                      algumas={algumaRascunhoSelecionada}
+                      onAlternar={alternarTodas}
+                    />
+                  ) : (
+                    <div className="h-4 w-4" />
+                  )}
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Colaborador
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Tipo
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Salário snapshot
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Multiplicador
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Valor bruto
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Ação
+                </th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-border">
+              {linhas.map((linha) => (
+                <LinhaBonus
+                  key={linha.id}
+                  linha={linha}
+                  editavel={editavel && linha.status === "rascunho"}
+                  selecionada={selecionados.has(linha.id)}
+                  podeSelecionarCheckbox={editavel && linha.status === "rascunho"}
+                  onToggleSelecao={() => alternarLinha(linha.id)}
+                  onAtualizar={() => router.refresh()}
+                />
+              ))}
+            </tbody>
+
+            <tfoot>
+              <tr className="border-t-2 border-border bg-muted/20">
+                <td className="px-3 py-3" />
+                <td
+                  colSpan={4}
+                  className="px-4 py-3 text-sm font-semibold text-muted-foreground"
+                >
+                  Total ({linhas.length} {linhas.length === 1 ? "colaborador" : "colaboradores"})
+                </td>
+                <td className="px-4 py-3 text-right text-sm font-bold tabular-nums text-california-red">
+                  {brl.format(totalBruto)}
+                </td>
+                <td colSpan={2} className="px-4 py-3" />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       </div>
+
+      {/* Diálogo de confirmação do envio */}
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={(o) => !enviando && setConfirmOpen(o)}
+        title={`Enviar ${nSelecionados} ${nSelecionados === 1 ? "linha" : "linhas"} ao financeiro?`}
+        description={`Após o envio, as linhas ficam imutáveis até que o financeiro devolva com motivo. O financeiro verá ${brl.format(totalSelecionado)} em bônus pendentes de NF.`}
+        confirmLabel="Confirmar envio"
+        pending={enviando}
+        onConfirm={handleEnviar}
+      />
     </div>
   );
 }
@@ -118,10 +257,16 @@ export function PlanilhaBonus({ linhas, editavel, folhaId }: Props) {
 function LinhaBonus({
   linha,
   editavel,
+  selecionada,
+  podeSelecionarCheckbox,
+  onToggleSelecao,
   onAtualizar,
 }: {
   linha: BonusLinha;
   editavel: boolean;
+  selecionada: boolean;
+  podeSelecionarCheckbox: boolean;
+  onToggleSelecao: () => void;
   onAtualizar: () => void;
 }) {
   const [multInput, setMultInput] = React.useState(
@@ -152,9 +297,20 @@ function LinhaBonus({
 
   return (
     <tr className="group transition-colors hover:bg-muted/30">
-      {/* Checkbox placeholder — Task 8 */}
+      {/* Checkbox */}
       <td className="w-10 px-3 py-3">
-        <div className="h-4 w-4 rounded border border-border bg-muted/50 opacity-40" />
+        {podeSelecionarCheckbox ? (
+          <input
+            type="checkbox"
+            checked={selecionada}
+            onChange={onToggleSelecao}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={selecionada ? "Tirar da seleção" : "Selecionar para envio"}
+            className="h-4 w-4 cursor-pointer accent-california-red"
+          />
+        ) : (
+          <div className="h-4 w-4 rounded border border-border bg-muted/50 opacity-40" />
+        )}
       </td>
 
       {/* Colaborador */}
@@ -232,6 +388,36 @@ function LinhaBonus({
         )}
       </td>
     </tr>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CaixaHibrida — checkbox com estado indeterminado
+// ---------------------------------------------------------------------------
+
+function CaixaHibrida({
+  todas,
+  algumas,
+  onAlternar,
+}: {
+  todas: boolean;
+  algumas: boolean;
+  onAlternar: () => void;
+}) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    if (ref.current) ref.current.indeterminate = algumas;
+  }, [algumas]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={todas}
+      onChange={onAlternar}
+      onClick={(e) => e.stopPropagation()}
+      aria-label={todas ? "Desmarcar todas" : "Selecionar todas em rascunho"}
+      className="h-4 w-4 cursor-pointer accent-california-red"
+    />
   );
 }
 
