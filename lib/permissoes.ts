@@ -348,6 +348,13 @@ export const permissoes = {
    */
   "rh.decimo_terceiro.ver":       ["administrador", "rh", "financeiro"],
   "rh.decimo_terceiro.editar":    ["administrador", "rh"],
+  /**
+   * Bônus — RH e admin gerenciam; financeiro vê. Ver
+   * docs/superpowers/specs/2026-12-17-bonus-rh-financeiro-design.md.
+   */
+  "rh.bonus.ver":                 ["administrador", "rh", "financeiro"],
+  "rh.bonus.editar":              ["administrador", "rh"],
+  "rh.bonus.enviar":              ["administrador", "rh"],
 } as const satisfies Record<string, readonly AppRole[]>;
 
 /** Chaves validas da matriz — usada como tipo em consumidores. */

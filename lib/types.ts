@@ -5893,7 +5893,8 @@ export type NfAnexoEscopo =
   | "decimo_terceiro_p1"
   | "decimo_terceiro_p2"
   | "decimo_terceiro_adiantamento"
-  | "rescisao";
+  | "rescisao"
+  | "bonus";
 
 /** Metadado do anexo de NF por (colaborador, competência).
  *  Arquivo em Storage no bucket 'colaboradores-nf', path
@@ -6506,6 +6507,68 @@ export interface DecimoTerceiroAdiantamento {
   conta_avulsa_id: string | null;
   created_at: string;
   created_by: string | null;
+}
+
+// Migration 20261217000001_bonus_fundacao.sql. Enum nasce com
+// 'rascunho', 'parcial_enviada', 'enviada' e 'concluida'.
+
+export type BonusFolhaStatus =
+  | "rascunho"
+  | "parcial_enviada"
+  | "enviada"
+  | "concluida";
+
+export type BonusLinhaStatus =
+  | "rascunho"
+  | "enviada"
+  | "aprovada"
+  | "paga"
+  | "devolvida";
+
+/** Folha de bônus por competência. Uma por (tenant, ano, mês).
+ *  Guarda só o cabeçalho; as linhas por colaborador ficam em BonusLinha. */
+export interface BonusFolha {
+  id: string;
+  tenant_id: string;
+  competencia_ano: number;
+  competencia_mes: number;
+  nome: string | null;
+  status: BonusFolhaStatus;
+  criada_em: string;
+  criada_por: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Linha da folha de bônus — uma por colaborador. Snapshot do cadastro no
+ *  momento da criação da folha, multiplicador e cálculos do bônus. */
+export interface BonusLinha {
+  id: string;
+  tenant_id: string;
+  folha_id: string;
+  colaborador_id: string;
+
+  // Snapshot (puxado do cadastro na criação; não muda sozinho depois)
+  snapshot_nome: string;
+  snapshot_cpf: string | null;
+  snapshot_tipo_contratacao: TipoContratacao;
+  snapshot_funcao: string | null;
+  snapshot_salario: string;
+
+  // Cálculos
+  multiplicador: string | null;
+  valor_bruto: string;
+
+  // Status e auditoria
+  status: BonusLinhaStatus;
+  observacao: string | null;
+  enviada_em: string | null;
+  enviada_por: string | null;
+  observacao_financeiro: string | null;
+
+  // Timestamps
+  created_at: string;
+  updated_at: string;
 }
 
 /** Tipo genérico de retorno para server actions do projeto. */
