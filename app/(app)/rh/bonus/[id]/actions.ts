@@ -68,7 +68,7 @@ export async function adicionarColaboradorNaFolha(input: {
   // 2. Valida o colaborador
   const { data: colab, error: errColab } = await supabase
     .from("colaboradores")
-    .select("id, tenant_id, nome, cpf_cnpj, tipo_contratacao, funcao, status")
+    .select("id, tenant_id, nome, cpf, tipo_contratacao, funcao, status")
     .eq("id", colaboradorId)
     .maybeSingle();
 
@@ -139,7 +139,7 @@ export async function adicionarColaboradorNaFolha(input: {
       folha_id: folhaId,
       colaborador_id: colaboradorId,
       snapshot_nome: colab.nome,
-      snapshot_cpf: colab.cpf_cnpj ?? null,
+      snapshot_cpf: colab.cpf ?? null,
       snapshot_tipo_contratacao: colab.tipo_contratacao,
       snapshot_funcao: colab.funcao,
       snapshot_salario: salario.toFixed(2),
@@ -752,7 +752,7 @@ export async function importarBonusXlsxEmLote(input: {
   const colabIds = input.linhasParaImportar.map(l => l.colaborador_id);
   const { data: colabsSnap, error: errColabs } = await supabase
     .from("colaboradores")
-    .select("id, nome, cpf_cnpj, tipo_contratacao, funcao")
+    .select("id, nome, cpf, tipo_contratacao, funcao")
     .in("id", colabIds)
     .eq("tenant_id", tenantId);
 
@@ -782,7 +782,7 @@ export async function importarBonusXlsxEmLote(input: {
       folha_id: input.folhaId,
       colaborador_id: linha.colaborador_id,
       snapshot_nome: colab.nome,
-      snapshot_cpf: colab.cpf_cnpj ?? null,
+      snapshot_cpf: colab.cpf ?? null,
       snapshot_tipo_contratacao: colab.tipo_contratacao,
       snapshot_funcao: colab.funcao,
       snapshot_salario: linha.snapshot_salario.toFixed(2),
