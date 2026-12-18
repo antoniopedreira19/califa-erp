@@ -116,8 +116,8 @@ export function AdicionarColaboradorDialog({ folhaId, opcoes }: Props) {
         <DialogHeader>
           <DialogTitle>Adicionar colaborador</DialogTitle>
           <DialogDescription>
-            Adicione um colaborador PJ ou MEI à folha de bônus. O salário
-            vigente será usado como base para o cálculo.
+            Adicione um colaborador ativo à folha de bônus. O salário vigente
+            será usado como base para o cálculo.
           </DialogDescription>
         </DialogHeader>
 
@@ -127,8 +127,7 @@ export function AdicionarColaboradorDialog({ folhaId, opcoes }: Props) {
             <Label htmlFor="add-bonus-colaborador">Colaborador</Label>
             {opcoes.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Nenhum colaborador PJ/MEI ativo disponível (todos já estão na folha ou
-                não há colaboradores elegíveis no tenant).
+                Nenhum colaborador ativo disponível (todos já estão na folha).
               </p>
             ) : (
               <Combobox

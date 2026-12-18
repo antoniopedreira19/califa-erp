@@ -112,7 +112,7 @@ test('casarImportacao: rejeita nao_encontrado quando nome não existe', () => {
   assert.equal(result.rejeitadas[0].motivo, 'nao_encontrado');
 });
 
-test('casarImportacao: rejeita nao_elegivel quando tipo_contratacao é CLT', () => {
+test('casarImportacao: aceita CLT (California paga bônus direto a qualquer tipo)', () => {
   const result = casarImportacao({
     linhasXlsx: [makeLinhaXlsx('COLABORADOR CLT EXEMPLO', { multiplicador: 0.5 })],
     elegiveis: [
@@ -120,8 +120,8 @@ test('casarImportacao: rejeita nao_elegivel quando tipo_contratacao é CLT', () 
     ],
     jaNaFolha: new Set(),
   });
-  assert.equal(result.rejeitadas.length, 1);
-  assert.equal(result.rejeitadas[0].motivo, 'nao_elegivel');
+  assert.equal(result.rejeitadas.length, 0);
+  assert.equal(result.importadas.length, 1);
 });
 
 test('casarImportacao: rejeita duplicada quando já está na folha', () => {
@@ -219,7 +219,7 @@ test('casarImportacao: duplicada tem prioridade sobre inativo', () => {
   assert.equal(result.rejeitadas[0].motivo, 'duplicada');
 });
 
-test('casarImportacao: inativo tem prioridade sobre nao_elegivel', () => {
+test('casarImportacao: inativo ainda é rejeitado (mesmo com tipo aceito)', () => {
   const result = casarImportacao({
     linhasXlsx: [makeLinhaXlsx('COLABORADOR 001 EXEMPLO', { multiplicador: 0.5 })],
     elegiveis: [makeElegivel({ nome: 'COLABORADOR 001 EXEMPLO', ativo: false, tipo_contratacao: 'clt' as any })],

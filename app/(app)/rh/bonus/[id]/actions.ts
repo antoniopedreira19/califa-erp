@@ -81,12 +81,9 @@ export async function adicionarColaboradorNaFolha(input: {
   if (colab.status !== "ativo") {
     return { ok: false, message: "Colaborador inativo não pode ser adicionado." };
   }
-  if (!["pj", "mei", "clt_recibo"].includes(colab.tipo_contratacao)) {
-    return {
-      ok: false,
-      message: `Este módulo aceita PJ, MEI e híbridos (CLT + Recibo — parte PJ). Tipo atual: ${colab.tipo_contratacao}.`,
-    };
-  }
+  // Qualquer tipo de contratação pode receber bônus — California paga direto,
+  // sem passar por contabilidade. Risco fiscal de não retenção pra CLT fica
+  // registrado no ADR (decisão do negócio, não do sistema).
 
   // 3. Verifica duplicata
   const { data: jaExiste } = await supabase
@@ -485,13 +482,8 @@ export async function enviarLinhasBonus(input: {
       rejeitadas.push({ linhaId: linha.id, motivo: `Colaborador inativo (status: ${colab.status}). Remova a linha antes de enviar.` });
       continue;
     }
-    if (!["pj", "mei", "clt_recibo"].includes(colab.tipo_contratacao)) {
-      rejeitadas.push({
-        linhaId: linha.id,
-        motivo: `Tipo de contratação mudou para "${colab.tipo_contratacao}". Este módulo só aceita PJ, MEI e híbridos.`,
-      });
-      continue;
-    }
+    // Aceita qualquer tipo de contratação — California paga direto. Removido
+    // o guard de Review Focus #2 porque o módulo deixou de restringir tipo.
 
     // 4. Insere folhas_pagamento com tipo='bonus'
     const { data: novaFolha, error: errInsert } = await supabase
@@ -661,7 +653,6 @@ export async function previewImportacaoBonus(input: {
     .select("id, nome, tipo_contratacao, status, colaboradores_salarios!inner(valor)")
     .eq("tenant_id", tenantId)
     .eq("status", "ativo")
-    .in("tipo_contratacao", ["pj", "mei", "clt_recibo"])
     .is("colaboradores_salarios.data_fim", null);
 
   if (errColabs) {
@@ -682,7 +673,7 @@ export async function previewImportacaoBonus(input: {
     .map((c) => ({
       id: c.id,
       nome: c.nome,
-      tipo_contratacao: c.tipo_contratacao as "pj" | "mei" | "clt_recibo",
+      tipo_contratacao: c.tipo_contratacao as ColaboradorElegivel["tipo_contratacao"],
       salario: Number(c.colaboradores_salarios[0].valor),
       ativo: c.status === "ativo",
     }));
