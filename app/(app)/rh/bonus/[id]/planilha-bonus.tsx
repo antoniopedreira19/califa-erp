@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, Send, Trash2 } from "lucide-react";
+import { AlertCircle, Loader2, Send, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -378,7 +378,22 @@ function LinhaBonus({
 
       {/* Status */}
       <td className="px-4 py-3">
-        <StatusBadge status={linha.status} />
+        <div className="flex flex-col gap-1">
+          <StatusBadge status={linha.status} />
+          {linha.status === "rascunho" && linha.observacao_financeiro && (
+            <div className="flex items-start gap-1">
+              <AlertCircle className="mt-0.5 h-3 w-3 shrink-0 text-amber-600" />
+              <span
+                className="text-[11px] leading-tight text-amber-700"
+                title={linha.observacao_financeiro}
+              >
+                {linha.observacao_financeiro.length > 60
+                  ? linha.observacao_financeiro.slice(0, 60) + "…"
+                  : linha.observacao_financeiro}
+              </span>
+            </div>
+          )}
+        </div>
       </td>
 
       {/* Ação */}
