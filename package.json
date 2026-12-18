@@ -28,7 +28,8 @@
     "atualizar:bancos": "tsx scripts/atualizar-bancos-febraban.ts",
     "test:sql:13": "node --import tsx --test supabase/tests/recalcular-status-folha-13.test.ts",
     "test:enviar-selecionadas": "node --import tsx --test \"app/(app)/rh/decimo-terceiro/actions.enviar-selecionadas.test.ts\"",
-    "test:bonus-calc": "node --import tsx --test lib/bonus/calc.test.ts"
+    "test:bonus-calc": "node --import tsx --test lib/bonus/calc.test.ts",
+    "test:bonus-importador": "node --import tsx --test lib/bonus/importador.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.4",
