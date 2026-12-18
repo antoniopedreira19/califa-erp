@@ -214,6 +214,10 @@ export type PedidoDoLote =
       /** Orçamento com TODAS as linhas: liga o "Orçamento de save" (decisão
        *  154) — a linha nova já nasce em save. Ignorado no job. */
       dedicar: boolean;
+      /** Save parcial (item 14): quanto de cada linha vira crédito, só das
+       *  linhas em que é MENOS que o orçado. A linha se divide em duas: a
+       *  original com o resto e "<item> · em save" com o crédito. */
+      parciais?: Record<string, number>;
     }
   | {
       acao: "consome";
@@ -226,3 +230,35 @@ export type PedidoDoLote =
   | { acao: "retira"; linhas: string[] };
 
 export type ResultadoDoLote = { ok: true } | { ok: false; message: string };
+
+/** O que o pop-up simula em cada linha: o save, o consumo e, no save
+ *  parcial (item 14), quanto da linha vira crédito. */
+export interface MudancaDoLote {
+  emSave: boolean;
+  consumido: number;
+  /** Save parcial: o crédito, menor que o orçado. Sem ele, a linha inteira. */
+  gerado?: number;
+}
+
+/** As linhas da conta com as mudanças do pop-up. No save parcial a linha se
+ *  divide como o banco divide (decisão 325, item 14): a original fica com o
+ *  resto, sem save, e uma cópia "· em save" leva o crédito — assim os
+ *  Totais, o faturamento por mês e o valor do job saem da mesma conta de
+ *  sempre, sem regra nova. */
+export function itensComMudancas<
+  T extends { id: string; total_orcado: number | string | null; em_save?: boolean | null; save_consumido?: number | string | null },
+>(itens: readonly T[], mudancas: Record<string, MudancaDoLote>): T[] {
+  return itens.flatMap((i) => {
+    const m = mudancas[i.id];
+    if (!m) return [i];
+    const total = Number(i.total_orcado ?? 0);
+    if (m.emSave && m.gerado !== undefined && m.gerado > 0.004 && m.gerado < total - 0.004) {
+      const credito = cent(m.gerado) / 100;
+      return [
+        { ...i, total_orcado: (cent(total) - cent(credito)) / 100, em_save: false, save_consumido: 0 },
+        { ...i, id: `${i.id}:em-save`, total_orcado: credito, em_save: true, save_consumido: 0 },
+      ];
+    }
+    return [{ ...i, em_save: m.emSave, save_consumido: m.consumido }];
+  });
+}

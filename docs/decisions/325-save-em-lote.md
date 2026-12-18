@@ -71,6 +71,18 @@
     já consumido por outro job…). Quando nenhuma aba serve, o pop-up abre na Retirada se alguma linha já
     tem save, senão no Gerar. No job mensal, na vista Total, o agrupamento também leva o mês no nome,
     como no orçamento.
+14. **Save parcial em duas linhas (18/12/2026).** Na aba Gerar, a coluna "Vira crédito" diz quanto de
+    cada linha vira save; entra com a linha inteira e se edita. Quando é só uma parte, a linha se
+    DIVIDE na planilha (opção escolhida no protótipo, entre "linha inteira", "duas linhas" e "uma
+    linha"): a original fica com o resto — mantém QT e D/M quando o unitário novo fecha no centavo,
+    senão vira 1 × 1 — e o planejado cai na mesma proporção (Tiago); logo abaixo nasce
+    "`<item>` · em save", com o crédito, em save. Por serem duas linhas de verdade, toda conta que já
+    existia segue certa. No job a divisão vai na errata do lote ("alterada" + "nova") e o pedido é da
+    linha nova. Quando a linha "· em save" sai do save pelo lote (pedido cancelado, recusa arquivada,
+    save aprovado retirado; no orçamento, Retirar), ela volta para a original (errata "alterada" +
+    "removida" quando conta para o financeiro). Linha com PP ou BV continua sem gerar save, nem em
+    parte. O orçamento inteiro (decisão 154) é sempre a linha inteira. Pelo pop-up de uma linha, a
+    retirada não junta: as duas linhas ficam como custo normal, com o total de antes.
 
 ## Banco
 
@@ -82,6 +94,11 @@
   pedido que é de um lote.
 - `save_retirar_lote` — a retirada em lote do job aberto.
 - `versao_save_lote` — o lote no orçamento (SECURITY INVOKER, com os gatilhos de sempre).
+
+- Save parcial (item 14, migration `20261218100001`): `save_divisao` (jsonb) nas linhas do job e da
+  versão, `save_partes_do_total`, `save_dividir_linha_job` / `save_juntar_linha_job` (só por dentro
+  das funções do lote) e `versao_dividir_linha` / `versao_juntar_linha` (SECURITY INVOKER). O valor
+  parcial chega a `save_pedir_lote` e a `versao_save_lote` como `valor` em cada linha.
 
 ## Fica de fora
 

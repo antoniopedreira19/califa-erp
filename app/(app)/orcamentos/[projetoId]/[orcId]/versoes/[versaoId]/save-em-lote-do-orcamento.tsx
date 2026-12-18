@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import type { VersaoOrcamentoItem } from "@/lib/types";
 import type { SaldoDeSave } from "@/lib/data/saves";
 import { RodapeDoSaveEmLote } from "@/app/(app)/_planilha/save-em-lote";
-import type { LinhaDoLote } from "@/lib/calculos/save-em-lote";
+import { itensComMudancas, type LinhaDoLote, type MudancaDoLote } from "@/lib/calculos/save-em-lote";
 import {
   calcularTotaisVersao,
   type ParametrosInternacionais,
@@ -50,15 +50,13 @@ export function RodapeDoSaveDoOrcamento({
   const router = useRouter();
 
   const simular = React.useCallback(
-    (mudancas: Record<string, { emSave: boolean; consumido: number }>) => {
+    (mudancas: Record<string, MudancaDoLote>) => {
       const conta = (lista: VersaoOrcamentoItem[]) => {
         const t = calcularTotaisVersao(lista, percentualHonorarios, percentualImposto, internacional);
         return { valorJob: t.valorJob, faturamentoPrevisto: t.faturamentoPrevisto };
       };
-      const depois = itensDaVersao.map((i) => {
-        const m = mudancas[i.id];
-        return m ? { ...i, em_save: m.emSave, save_consumido: m.consumido } : i;
-      });
+      // O save parcial divide a linha na conta, como o banco divide.
+      const depois = itensComMudancas(itensDaVersao, mudancas);
       return { antes: conta(itensDaVersao), depois: conta(depois) };
     },
     [itensDaVersao, percentualHonorarios, percentualImposto, internacional],

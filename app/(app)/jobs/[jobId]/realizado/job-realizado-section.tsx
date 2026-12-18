@@ -79,7 +79,7 @@ import {
   RodapeDoSaveEmLote,
   desligarSaveEmLote,
 } from "@/app/(app)/_planilha/save-em-lote";
-import type { LinhaDoLote, PedidoDoLote } from "@/lib/calculos/save-em-lote";
+import { itensComMudancas, type LinhaDoLote, type MudancaDoLote, type PedidoDoLote } from "@/lib/calculos/save-em-lote";
 import {
   BotaoRecolherTodos,
   useGruposRecolhiveis,
@@ -1848,13 +1848,9 @@ function PlanilhaDoJob({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loteNoJob, mensal, dadosDosMeses, mesSelecionado, gruposDaPlanilha, grupos, savePorItem, canceladasVisiveis, ppsPorItemId, bvsPorItem, realizadosMap, mesesEnviados, jaEnviadoParaFaturamento]);
   const simularLote = React.useCallback(
-    (mudancas: Record<string, { emSave: boolean; consumido: number }>) => {
-      const depois = paraTotais(
-        itens.map((i) => {
-          const m = mudancas[i.id];
-          return m ? { ...i, em_save: m.emSave, save_consumido: m.consumido } : i;
-        }),
-      );
+    (mudancas: Record<string, MudancaDoLote>) => {
+      // O save parcial divide a linha na conta, como o banco divide.
+      const depois = paraTotais(itensComMudancas(itens, mudancas));
       return {
         antes: { valorJob: totaisAntes.valorJob, faturamentoPrevisto: totaisAntes.faturamentoPrevisto },
         depois: { valorJob: depois.valorJob, faturamentoPrevisto: depois.faturamentoPrevisto },
