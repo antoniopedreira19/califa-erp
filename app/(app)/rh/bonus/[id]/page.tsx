@@ -7,6 +7,7 @@ import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { pode } from "@/lib/permissoes";
 import { PlanilhaBonus } from "./planilha-bonus";
 import { AdicionarColaboradorDialog, type ColaboradorOpcao } from "./adicionar-colaborador-dialog";
+import { ImportarXlsxDialog } from "./importar-xlsx-dialog";
 import type { BonusLinha } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -113,10 +114,13 @@ export default async function BonusDetalhePage({ params }: Props) {
         icon={Sparkles}
         actions={
           podeEditar ? (
-            <AdicionarColaboradorDialog
-              folhaId={folha.id}
-              opcoes={opcoesColaboradores}
-            />
+            <div className="flex items-center gap-2">
+              <ImportarXlsxDialog folhaId={folha.id} />
+              <AdicionarColaboradorDialog
+                folhaId={folha.id}
+                opcoes={opcoesColaboradores}
+              />
+            </div>
           ) : undefined
         }
       />

@@ -7,6 +7,12 @@ import { logAuditEvent } from "@/lib/auth/audit";
 import { createClient } from "@/lib/supabase/server";
 import { pode } from "@/lib/permissoes";
 import { calcularValorBonus } from "@/lib/bonus/calc";
+import {
+  casarImportacao,
+  type LinhaXlsx,
+  type LinhaImportada,
+  type ColaboradorElegivel,
+} from "@/lib/bonus/importador";
 
 type Result = { ok: true } | { ok: false; message: string };
 type ResultWith<T> = ({ ok: true } & T) | { ok: false; message: string };
@@ -361,4 +367,196 @@ export async function removerLinhaBonus(input: {
 
   revalidatePath(`/rh/bonus/${linha.folha_id}`);
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// previewImportacaoBonus
+// ---------------------------------------------------------------------------
+
+export async function previewImportacaoBonus(input: {
+  folhaId: string;
+  linhasXlsx: LinhaXlsx[];
+}): Promise<
+  | { ok: true; importadas: LinhaImportada[]; rejeitadas: import("@/lib/bonus/importador").LinhaRejeitada[] }
+  | { ok: false; message: string }
+> {
+  const session = await requireSession();
+  if (!pode(session.activeRole, "rh.bonus.editar")) {
+    return { ok: false, message: "Sem permissão para editar folha de bônus." };
+  }
+
+  const tenantId = session.activeTenant.id;
+  const supabase = createClient();
+
+  // 1. Valida folha
+  const { data: folha, error: errFolha } = await supabase
+    .from("bonus_folhas")
+    .select("id, tenant_id, status")
+    .eq("id", input.folhaId)
+    .maybeSingle();
+
+  if (errFolha || !folha) {
+    return { ok: false, message: "Folha de bônus não encontrada." };
+  }
+  if (folha.tenant_id !== tenantId) {
+    return { ok: false, message: "Folha de bônus não pertence ao tenant ativo." };
+  }
+  if (folha.status === "concluida") {
+    return { ok: false, message: "Folha concluída não pode ser editada." };
+  }
+
+  // 2. Colaboradores elegíveis (pj/mei ativos com salário vigente)
+  const { data: colabsData, error: errColabs } = await supabase
+    .from("colaboradores")
+    .select("id, nome, tipo_contratacao, status, colaboradores_salarios!inner(valor)")
+    .eq("tenant_id", tenantId)
+    .eq("status", "ativo")
+    .in("tipo_contratacao", ["pj", "mei"])
+    .is("colaboradores_salarios.data_fim", null);
+
+  if (errColabs) {
+    console.error("[rh.bonus.actions] previewImportacaoBonus colabs:", errColabs.message);
+    return { ok: false, message: "Erro ao buscar colaboradores elegíveis." };
+  }
+
+  type ColabRow = {
+    id: string;
+    nome: string;
+    tipo_contratacao: string;
+    status: string;
+    colaboradores_salarios: Array<{ valor: string }>;
+  };
+
+  const elegiveis: ColaboradorElegivel[] = ((colabsData ?? []) as ColabRow[])
+    .filter((c) => c.colaboradores_salarios.length > 0)
+    .map((c) => ({
+      id: c.id,
+      nome: c.nome,
+      tipo_contratacao: c.tipo_contratacao as "pj" | "mei",
+      salario: Number(c.colaboradores_salarios[0].valor),
+      ativo: c.status === "ativo",
+    }));
+
+  // 3. Colaboradores já na folha
+  const { data: linhasExistentes, error: errLinhas } = await supabase
+    .from("bonus_linhas")
+    .select("colaborador_id")
+    .eq("folha_id", input.folhaId)
+    .eq("tenant_id", tenantId);
+
+  if (errLinhas) {
+    console.error("[rh.bonus.actions] previewImportacaoBonus linhas:", errLinhas.message);
+    return { ok: false, message: "Erro ao verificar linhas existentes." };
+  }
+
+  const jaNaFolha = new Set((linhasExistentes ?? []).map((l) => l.colaborador_id));
+
+  // 4. Casa a importação
+  const { importadas, rejeitadas } = casarImportacao({
+    linhasXlsx: input.linhasXlsx,
+    elegiveis,
+    jaNaFolha,
+  });
+
+  return { ok: true, importadas, rejeitadas };
+}
+
+// ---------------------------------------------------------------------------
+// importarBonusXlsxEmLote
+// ---------------------------------------------------------------------------
+
+export async function importarBonusXlsxEmLote(input: {
+  folhaId: string;
+  linhasParaImportar: LinhaImportada[];
+}): Promise<ResultWith<{ criadas: number }>> {
+  const session = await requireSession();
+  if (!pode(session.activeRole, "rh.bonus.editar")) {
+    return { ok: false, message: "Sem permissão para editar folha de bônus." };
+  }
+
+  const tenantId = session.activeTenant.id;
+  const supabase = createClient();
+
+  // 1. Valida folha
+  const { data: folha, error: errFolha } = await supabase
+    .from("bonus_folhas")
+    .select("id, tenant_id, status")
+    .eq("id", input.folhaId)
+    .maybeSingle();
+
+  if (errFolha || !folha) {
+    return { ok: false, message: "Folha de bônus não encontrada." };
+  }
+  if (folha.tenant_id !== tenantId) {
+    return { ok: false, message: "Folha de bônus não pertence ao tenant ativo." };
+  }
+  if (folha.status === "concluida") {
+    return { ok: false, message: "Folha concluída não pode ser editada." };
+  }
+
+  if (input.linhasParaImportar.length === 0) {
+    return { ok: false, message: "Nenhuma linha para importar." };
+  }
+
+  // 2. Para cada linha, busca snapshot completo do colaborador
+  const inserts: Record<string, unknown>[] = [];
+
+  for (const linha of input.linhasParaImportar) {
+    const { data: colab, error: errColab } = await supabase
+      .from("colaboradores")
+      .select("id, nome, cpf_cnpj, tipo_contratacao, funcao")
+      .eq("id", linha.colaborador_id)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+
+    if (errColab || !colab) {
+      console.error("[rh.bonus.actions] importarBonusXlsxEmLote colab não encontrado:", linha.colaborador_id);
+      return {
+        ok: false,
+        message: `Colaborador não encontrado ao importar: ${linha.nome_xlsx}.`,
+      };
+    }
+
+    inserts.push({
+      tenant_id: tenantId,
+      folha_id: input.folhaId,
+      colaborador_id: linha.colaborador_id,
+      snapshot_nome: colab.nome,
+      snapshot_cpf: colab.cpf_cnpj ?? null,
+      snapshot_tipo_contratacao: colab.tipo_contratacao,
+      snapshot_funcao: colab.funcao,
+      snapshot_salario: linha.snapshot_salario.toFixed(2),
+      multiplicador: linha.multiplicador != null ? linha.multiplicador.toString() : null,
+      valor_bruto: linha.valor_bruto.toFixed(2),
+      status: "rascunho",
+    });
+  }
+
+  // 3. Bulk insert atômico
+  const { error: errInsert } = await supabase
+    .from("bonus_linhas")
+    .insert(inserts);
+
+  if (errInsert) {
+    if (errInsert.code === "23505") {
+      return { ok: false, message: "Um ou mais colaboradores já estão nesta folha de bônus." };
+    }
+    console.error("[rh.bonus.actions] importarBonusXlsxEmLote insert:", errInsert.message);
+    return { ok: false, message: "Erro ao importar linhas. Tente novamente." };
+  }
+
+  // 4. Audit em lote
+  await logAuditEvent({
+    acao: "rh.bonus.linhas.importadas_em_lote",
+    tenantId,
+    entidadeTipo: "bonus_folhas",
+    entidadeId: input.folhaId,
+    metadata: {
+      bonus_folha_id: input.folhaId,
+      total: inserts.length,
+    },
+  });
+
+  revalidatePath(`/rh/bonus/${input.folhaId}`);
+  return { ok: true, criadas: inserts.length };
 }
