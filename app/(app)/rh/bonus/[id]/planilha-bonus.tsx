@@ -379,7 +379,7 @@ function LinhaBonus({
 
       {/* Status */}
       <td className="px-4 py-3">
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col items-start gap-1">
           <StatusBadge status={linha.status} />
           {linha.status === "rascunho" && linha.observacao_financeiro && (
             <div className="flex items-start gap-1">
@@ -530,7 +530,7 @@ function StatusBadge({ status }: { status: BonusLinhaStatus }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}
+      className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
       {label}
