@@ -682,6 +682,8 @@ export type AuditAction =
   | "comite.membro_removido"
   // Decisão 306: escopo por projetos do membro do Comitê (11/12/2026).
   | "comite.membro.escopo_alterado"
+  // Bônus de pessoal (17/12/2026).
+  | "rh.bonus.folha.criada"
   | "acao_negada";
 
 export interface AuditPayload {

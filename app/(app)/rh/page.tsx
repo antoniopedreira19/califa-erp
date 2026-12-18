@@ -10,6 +10,7 @@ import {
   ShieldPlus,
   Gift,
   BarChart3,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
@@ -47,6 +48,7 @@ export default async function CentralRHPage() {
     rescisoesRes,
     beneficiosAtivosRes,
     folhasDecimoTerceiroRes,
+    folhasBonusRes,
   ] = await Promise.all([
     supabase
       .from("colaboradores")
@@ -94,6 +96,11 @@ export default async function CentralRHPage() {
       .from("decimo_terceiro_folhas")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", session.activeTenant.id),
+    supabase
+      .from("bonus_folhas")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", session.activeTenant.id)
+      .eq("competencia_ano", anoAtual),
   ]);
   const colaboradoresAtivos = colaboradoresAtivosRes.count ?? 0;
   const pendenciasNoMes = pendenciasRes.count ?? 0;
@@ -102,6 +109,7 @@ export default async function CentralRHPage() {
   const rescisoesRecentes = rescisoesRes.count ?? 0;
   const beneficiosAtivos = beneficiosAtivosRes.count ?? 0;
   const folhasDecimoTerceiro = folhasDecimoTerceiroRes.count ?? 0;
+  const folhasBonus = folhasBonusRes.count ?? 0;
 
   return (
     <div className="space-y-8">
@@ -177,6 +185,14 @@ export default async function CentralRHPage() {
           description="Cálculo anual do 13º de todos os colaboradores."
           count={folhasDecimoTerceiro}
           countLabel={folhasDecimoTerceiro === 1 ? "folha criada" : "folhas criadas"}
+        />
+        <RhCard
+          href="/rh/bonus"
+          icon={Sparkles}
+          title="Bônus"
+          description="Bônus de pessoal por competência, com envio em lote ao financeiro."
+          count={folhasBonus}
+          countLabel={folhasBonus === 1 ? `folha em ${anoAtual}` : `folhas em ${anoAtual}`}
         />
         <RhCard
           href="/rh/rescisoes"
