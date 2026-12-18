@@ -81,10 +81,10 @@ export async function adicionarColaboradorNaFolha(input: {
   if (colab.status !== "ativo") {
     return { ok: false, message: "Colaborador inativo não pode ser adicionado." };
   }
-  if (!["pj", "mei"].includes(colab.tipo_contratacao)) {
+  if (!["pj", "mei", "clt_recibo"].includes(colab.tipo_contratacao)) {
     return {
       ok: false,
-      message: `Apenas colaboradores PJ/MEI podem receber bônus neste módulo. Tipo atual: ${colab.tipo_contratacao}.`,
+      message: `Este módulo aceita PJ, MEI e híbridos (CLT + Recibo — parte PJ). Tipo atual: ${colab.tipo_contratacao}.`,
     };
   }
 
@@ -485,10 +485,10 @@ export async function enviarLinhasBonus(input: {
       rejeitadas.push({ linhaId: linha.id, motivo: `Colaborador inativo (status: ${colab.status}). Remova a linha antes de enviar.` });
       continue;
     }
-    if (!["pj", "mei"].includes(colab.tipo_contratacao)) {
+    if (!["pj", "mei", "clt_recibo"].includes(colab.tipo_contratacao)) {
       rejeitadas.push({
         linhaId: linha.id,
-        motivo: `Tipo de contratação mudou para "${colab.tipo_contratacao}". Apenas PJ/MEI podem receber bônus neste módulo.`,
+        motivo: `Tipo de contratação mudou para "${colab.tipo_contratacao}". Este módulo só aceita PJ, MEI e híbridos.`,
       });
       continue;
     }
@@ -661,7 +661,7 @@ export async function previewImportacaoBonus(input: {
     .select("id, nome, tipo_contratacao, status, colaboradores_salarios!inner(valor)")
     .eq("tenant_id", tenantId)
     .eq("status", "ativo")
-    .in("tipo_contratacao", ["pj", "mei"])
+    .in("tipo_contratacao", ["pj", "mei", "clt_recibo"])
     .is("colaboradores_salarios.data_fim", null);
 
   if (errColabs) {
@@ -682,7 +682,7 @@ export async function previewImportacaoBonus(input: {
     .map((c) => ({
       id: c.id,
       nome: c.nome,
-      tipo_contratacao: c.tipo_contratacao as "pj" | "mei",
+      tipo_contratacao: c.tipo_contratacao as "pj" | "mei" | "clt_recibo",
       salario: Number(c.colaboradores_salarios[0].valor),
       ativo: c.status === "ativo",
     }));

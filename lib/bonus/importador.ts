@@ -19,7 +19,8 @@ import { calcularValorBonus } from './calc';
 export type ColaboradorElegivel = {
   id: string;
   nome: string;
-  tipo_contratacao: 'pj' | 'mei';
+  /** Híbridos (`clt_recibo`) entram pela parte PJ do bônus — valor cheio como PJ. */
+  tipo_contratacao: 'pj' | 'mei' | 'clt_recibo';
   salario: number;
   ativo: boolean;
 };
@@ -171,8 +172,12 @@ export function casarImportacao({
       continue;
     }
 
-    // 4. Elegibilidade (apenas pj e mei são elegíveis)
-    if (colab.tipo_contratacao !== 'pj' && colab.tipo_contratacao !== 'mei') {
+    // 4. Elegibilidade (PJ, MEI e híbridos CLT+Recibo — este último entra pela parte PJ)
+    if (
+      colab.tipo_contratacao !== 'pj' &&
+      colab.tipo_contratacao !== 'mei' &&
+      colab.tipo_contratacao !== 'clt_recibo'
+    ) {
       rejeitadas.push({ nome_xlsx: linha.nome, motivo: 'nao_elegivel' });
       continue;
     }

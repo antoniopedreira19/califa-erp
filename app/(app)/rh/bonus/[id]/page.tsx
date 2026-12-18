@@ -59,7 +59,7 @@ export default async function BonusDetalhePage({ params }: Props) {
       .select("id, nome, tipo_contratacao, funcao")
       .eq("tenant_id", tenantId)
       .eq("status", "ativo")
-      .in("tipo_contratacao", ["pj", "mei"])
+      .in("tipo_contratacao", ["pj", "mei", "clt_recibo"])
       .order("nome", { ascending: true }),
   ]);
 
