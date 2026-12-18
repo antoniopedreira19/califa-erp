@@ -501,8 +501,35 @@ export async function enviarLinhasBonus(input: {
 
     if (errUpdate) {
       console.error("[rh.bonus.actions] enviarLinhasBonus update linha:", errUpdate.message);
-      // Linha enviada mas o update de status falhou — registra como enviada mesmo assim
-      // (o trigger de propagação de pagamento pode ter corrido)
+      // O UPDATE de bonus_linhas falhou depois do INSERT em folhas_pagamento.
+      // Reverter o INSERT para evitar estado inconsistente (colaborador vê NF
+      // pendente no quadro, mas RH ainda enxerga a linha como rascunho).
+      const { error: errRollback } = await supabase
+        .from("folhas_pagamento")
+        .delete()
+        .eq("id", novaFolha.id)
+        .eq("tenant_id", tenantId);
+
+      if (errRollback) {
+        console.warn(
+          "[rh.bonus.actions] enviarLinhasBonus rollback falhou — limpeza manual necessária:",
+          `folhas_pagamento.id=${novaFolha.id}`,
+          errRollback.message
+        );
+        rejeitadas.push({
+          linhaId: linha.id,
+          motivo:
+            "Falha ao finalizar envio — tente novamente (limpeza manual necessária: folhas_pagamento.id=" +
+            novaFolha.id +
+            ").",
+        });
+      } else {
+        rejeitadas.push({
+          linhaId: linha.id,
+          motivo: "Falha ao finalizar envio — tente novamente (revertido).",
+        });
+      }
+      continue;
     }
 
     enviadas.push({ linhaId: linha.id, folhaPagamentoId: novaFolha.id });
