@@ -252,5 +252,5 @@ test('casarImportacao: fixture xlsx — 6 linhas, mix importadas+rejeitadas', as
 
   // 003 tem multiplicador=-1 → valor_invalido; os outros 5 importam
   assert.equal(result.rejeitadas.filter(r => r.motivo === 'valor_invalido').length, 1);
-  assert.ok(result.importadas.length >= 4, `esperava >=4 importadas, got ${result.importadas.length}`);
+  assert.equal(result.importadas.length, 5, `esperava exatamente 5 importadas, got ${result.importadas.length}`);
 });
