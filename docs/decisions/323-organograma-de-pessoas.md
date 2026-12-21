@@ -67,3 +67,8 @@ colaborador. Sênior e Pleno dentro do N3 não existem no cadastro.
 cadastro (N1 a N5) aparece como etiqueta no cartão, num filtro ao lado de Área e Empresa, no painel da
 pessoa e numa visão "Por nível", com faixas N1 a N5 e "Sem nível". N1 a N3 abrem expandidas; N4, N5
 e "Sem nível" começam fechadas. Nessa visão não há zoom nem "Abrir tudo".
+
+⚠️ **Área pela lista da decisão 330 (2026-12-21).** O filtro mostrava "CONTEUDO" e "CONTEÚDO", e
+"CRIACAO" e "CRIAÇÃO", como áreas diferentes. O organograma passa a ler a área por `areaDaLista`: a
+grafia sem acento ou em outra caixa vira a da lista, só na tela. O cadastro não é reescrito (decisão 330,
+item 5); a área que não corresponde a nenhuma da lista aparece como está.

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { urlDaFotoDoColaborador } from "@/lib/perfil/foto-de-perfil";
+import { areaDaLista } from "@/lib/rh/areas";
 import { lideresAtivos, type PessoaOrg } from "@/lib/rh/organograma";
 import { Organograma } from "./organograma";
 
@@ -110,7 +111,9 @@ export default async function OrganogramaPage() {
     id: c.id,
     nome: c.nome,
     funcao: c.funcao,
-    area: c.area?.trim() || null,
+    // Grafia antiga ("CRIACAO") vira a da lista (decisão 330) só na tela: o
+    // cadastro não é reescrito. A área fora da lista aparece como está.
+    area: areaDaLista(c.area) ?? (c.area?.trim() || null),
     empresa: alocacoes.get(c.id)?.empresa ?? null,
     regional: alocacoes.get(c.id)?.regional ?? null,
     fotoUrl: urlDaFotoDoColaborador(c.id, c.foto_path),
