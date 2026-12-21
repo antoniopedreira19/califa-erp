@@ -5,6 +5,12 @@ import { formatCurrency } from "@/lib/utils";
 import { FormClient } from "./form-client";
 
 export const dynamic = "force-dynamic";
+// No Next 14, force-dynamic não tira o fetch do Data Cache: sem cookies()
+// nem fetchCache, a leitura do supabase-js (service role) fica guardada para
+// sempre, e o link mostra o status do primeiro acesso. Em 21/12/2026 um link
+// aberto no intervalo de um cancelamento desfeito seguiu "cancelado" com a
+// linha já aprovada no banco. O status tem de vir do banco a cada acesso.
+export const fetchCache = "force-no-store";
 
 const TOKEN_RE = /^[0-9a-f]{32}$/i;
 
