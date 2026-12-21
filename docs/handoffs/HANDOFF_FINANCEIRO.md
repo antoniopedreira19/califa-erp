@@ -10317,3 +10317,12 @@ errata devolvida encerra a devolução. Pedido de save fica fora: tem a recusa p
 - **Banco:** migration `20261220960001` (aplicada e conferida) e `20261212960001`, o cartão de teste do Sandbox.
 - **Fica para depois:** PP e desembolso com cartão previsto, e a conciliação do cartão (previsões × fatura), pedida pelo Tiago como próximo passo.
 
+## ⚠️ Nota de 2026-12-20 — juros e multa da baixa no Realizado do item (revisão da 307)
+
+**14/12/2026, levado ao main em 20/12 (revisão da regra B da 307, aprovada pelo Tiago):** os juros e a multa da baixa
+da PP entram no Realizado do item (desde a 309 são custo do job). Conta nova: PPs − desconto
+− arredondamento + juros. A produção passa a ver os juros no pago da PP ("Sim, vê os juros").
+Gatilho `trg_lancamento_juros_*` recalcula o item quando os juros nascem, somem, mudam ou são
+reclassificados. Recalculados os 7 itens com juros (8 juros em 6 jobs, R$ 617,60); o Seguro do
+AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
+`20261214950001_juros_da_baixa_no_realizado_do_item.sql`.

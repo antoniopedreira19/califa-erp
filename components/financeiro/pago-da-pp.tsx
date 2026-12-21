@@ -6,9 +6,10 @@
  * do fornecedor, arredondamento, baixa parcial com motivo), aparecem o que foi
  * pago, a diferença e quanto a PP pesa no Realizado (regra B).
  *
- * `producao`: as telas do job (/jobs/…) mostram só o pago e o desconto — sem
- * motivo, sem "falta pagar", sem juros, sem arredondamento (comentário do
- * Tiago, 05/12/2026). As telas do financeiro mostram a conta inteira. O motivo,
+ * `producao`: as telas do job (/jobs/…) mostram o pago, o desconto e os juros
+ * (que entram no Realizado desde 14/12/2026) — sem motivo, sem "falta pagar",
+ * sem arredondamento (comentário do Tiago, 05/12/2026). As telas do financeiro
+ * mostram a conta inteira. O motivo,
  * de todo jeito, só chega a admin e financeiro (o banco decide).
  */
 
@@ -60,7 +61,7 @@ function LinhasDaConta({ x, producao, m = "BRL" }: { x: PagoDaPP; producao: bool
   return (
     <>
       <Linha rotulo="Valor da PP" valor={moeda(x.valor, m)} />
-      {x.juros > 0.004 && !producao && <Linha rotulo="(+) Juros e multa" valor={moeda(x.juros, m)} />}
+      {x.juros > 0.004 && <Linha rotulo="(+) Juros e multa" valor={moeda(x.juros, m)} />}
       {x.desconto > 0.004 && <Linha rotulo="(−) Desconto do fornecedor" valor={`− ${moeda(x.desconto, m)}`} />}
       {Math.abs(x.arredondamento) > 0.004 && !producao && (
         <Linha
@@ -225,9 +226,9 @@ export function AjusteDoItem({
   const partes = [`${f(emPPs)} em PPs`];
   if (desconto > 0.004) partes.push(`− ${f(desconto)} de desconto do fornecedor`);
   if (Math.abs(arred) > 0.004 && !producao) partes.push(`${arred > 0 ? "−" : "+"} ${f(Math.abs(arred))} de arredondamento`);
+  if (juros > 0.004) partes.push(`+ ${f(juros)} de juros e multa`);
   const notas: string[] = [];
-  if (juros > 0.004 && !producao) notas.push(`juros de ${f(juros)} fora do Realizado`);
-  if (producao && desconto <= 0.004) notas.push(`${f(xs.reduce((t, x) => t + x.pago, 0))} pagos`);
+  if (producao && desconto <= 0.004 && juros <= 0.004) notas.push(`${f(xs.reduce((t, x) => t + x.pago, 0))} pagos`);
   if (falta > 0.004 && !producao) notas.push(`${f(falta)} ainda a pagar, já no Realizado`);
   return (
     <div className="col-span-3 flex items-center justify-between gap-3 border-t border-border px-4 py-3">
