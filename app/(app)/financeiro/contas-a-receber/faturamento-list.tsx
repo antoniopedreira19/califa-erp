@@ -46,6 +46,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PopoverClose } from "@radix-ui/react-popover";
 import {
   AlertCircle,
   Building2,
@@ -61,7 +62,8 @@ import {
   Search,
   Sheet,
   X,
-  XCircle,
+  MoreHorizontal,
+  Undo2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
@@ -1827,46 +1829,77 @@ export function FaturamentoList({
                     )}
                   </td>
                   <td className="relative w-0 p-0">
-                    <BotaoInfo
-                      className="absolute left-3 top-1/2 h-[30px] w-[30px] -translate-y-1/2 shadow-sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setInfo(infoDaPendente(linha));
-                      }}
-                    />
-                    {/* ADR 295: botão rejeitar envio — apenas para jobs com
-                        envio do GP ainda não faturado em NF. */}
-                    {podeRejeitar &&
-                      p.origem_tipo === "job" &&
-                      p.envio_parcela_id != null &&
-                      !p.saldo_do_novo_faturamento &&
-                      linha.jaFaturado <= 0.004 && (() => {
-                        const jobId = p.job_id ?? p.origem_id;
-                        const chave = chaveInfoDoEnvio(jobId, p.mes_referencia);
-                        const envioId = envioIdPorChave[chave];
-                        if (!envioId) return null;
-                        return (
-                          <button
-                            type="button"
-                            title="Desfazer o envio e devolver o job para o GP"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setRejeitandoEnvio({
-                                envioId,
-                                codigoJob: p.codigo ?? "",
-                                nomeJob: p.descricao,
-                                valorFaturado: linha.saldo,
-                                enviadoPorNome: p.autor_nome ?? "—",
-                                enviadoEm: p.autor_em ?? "",
-                                jobId,
-                              });
-                            }}
-                            className="absolute left-3 top-[calc(50%+18px)] flex h-[26px] w-[26px] items-center justify-center rounded-full border border-california-red bg-california-red text-white shadow-sm transition-colors hover:bg-white hover:text-california-red"
-                          >
-                            <XCircle className="h-3.5 w-3.5" />
-                          </button>
+                    {/* Decisão 345: um botão só, de três pontinhos — as informações do
+                        envio (o que o (i) mostrava, tudo também no pop-up do
+                        Faturar) e o Devolver envio (ADR 295), quando dá. O envio
+                        com recebido antes da NF não pode ser devolvido (o banco
+                        recusa), nem pela outra NF do mesmo envio. */}
+                    {(() => {
+                      const jobId = p.job_id ?? p.origem_id;
+                      const envioId = envioIdPorChave[chaveInfoDoEnvio(jobId, p.mes_referencia)];
+                      const podeDevolver =
+                        podeRejeitar &&
+                        p.origem_tipo === "job" &&
+                        p.envio_parcela_id != null &&
+                        !p.saldo_do_novo_faturamento &&
+                        linha.jaFaturado <= 0.004 &&
+                        !!envioId &&
+                        !todasAsLinhas.some(
+                          (o) =>
+                            o.p.origem_tipo === "job" &&
+                            (o.p.job_id ?? o.p.origem_id) === jobId &&
+                            (o.p.mes_referencia ?? null) === (p.mes_referencia ?? null) &&
+                            recebidoAntesDaLinha(o) > 0.004,
                         );
-                      })()}
+                      return (
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              title="Mais ações"
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute left-3 top-1/2 flex h-[30px] w-[30px] -translate-y-1/2 items-center justify-center rounded-full border border-border bg-white text-muted-foreground shadow-sm transition-colors hover:border-[#d7d7d7] hover:text-foreground"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-60 p-1" onClick={(e) => e.stopPropagation()}>
+                            <PopoverClose asChild>
+                            <button
+                              type="button"
+                              onClick={() => setInfo(infoDaPendente(linha))}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground hover:bg-muted"
+                            >
+                              <Info className="h-4 w-4 text-muted-foreground" />
+                              Ver informações do envio
+                            </button>
+                            </PopoverClose>
+                            {podeDevolver && envioId && (
+                              <PopoverClose asChild>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRejeitandoEnvio({
+                                    envioId,
+                                    codigoJob: p.codigo ?? "",
+                                    nomeJob: p.descricao,
+                                    valorFaturado: linha.saldo,
+                                    enviadoPorNome: p.autor_nome ?? "—",
+                                    enviadoEm: p.autor_em ?? "",
+                                    jobId,
+                                  })
+                                }
+                                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] font-semibold text-california-red hover:bg-california-red/5"
+                              >
+                                <Undo2 className="h-4 w-4" />
+                                Devolver envio ao GP
+                              </button>
+                              </PopoverClose>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      );
+                    })()}
                   </td>
                 </tr>
               );

@@ -53,6 +53,8 @@ import {
   Upload,
   X,
   XCircle,
+  Split,
+  Undo2,
 } from "lucide-react";
 import { ALIQUOTAS_IMPOSTO, ALIQUOTA_IMPOSTO_PADRAO } from "@/lib/impostos";
 import {
@@ -663,6 +665,12 @@ function FormularioDeFaturar({
   const [jobRefId, setJobRefId] = React.useState(state.modo !== "origem" ? (state.jobInicial ?? "") : "");
   const [mesEscolhido, setMesEscolhido] = React.useState(state.modo === "adicional" ? (state.mesInicial ?? "") : "");
   const jobRef = avulso && vinculo === "job" ? (jobPorId.get(jobRefId) ?? null) : null;
+  // Decisão 345: o Faturar do envio de job, aberto pela fila ou
+  // pelo Novo (decisão 288), também ganha o Adicionar job. O job de
+  // referência (cliente e empresa) é o da primeira linha do envio.
+  const envioComExtras = state.modo === "origem" && origemTipo === "job" && !ehBv;
+  const jobBase =
+    jobRef ?? (envioComExtras && primeira ? (jobPorId.get(primeira.job_id ?? primeira.origem_id) ?? null) : null);
   // Decisão 292: as outras linhas do Novo faturamento. A 1ª continua
   // sendo o job de cima, como antes.
   type LinhaExtra = { chave: string; jobId: string; mes: string; valor: number; modo: "total" | "parcial" };
@@ -893,14 +901,14 @@ function FormularioDeFaturar({
       pronta: Boolean(job && (!job.mensal || mesSelX)),
     };
   });
-  const totalExtras = adicional ? centavos(linhasExtras.reduce((t, l) => t + (l.pronta ? l.valor : 0), 0)) : 0;
+  const totalExtras = adicional || envioComExtras ? centavos(linhasExtras.reduce((t, l) => t + (l.pronta ? l.valor : 0), 0)) : 0;
   const totalNf = adicional
     ? centavos(avValor + totalExtras)
     : avulso
     ? avValor
-    : itensAtivos.reduce((s, l) => s + (valores[l.envio_parcela_id ?? l.origem_id] ?? 0), 0);
+    : centavos(itensAtivos.reduce((s, l) => s + (valores[l.envio_parcela_id ?? l.origem_id] ?? 0), 0) + totalExtras);
   const saldoTotal = itensAtivos.reduce((s, l) => s + l.saldo, 0);
-  const volta = Math.max(saldoTotal - totalNf, 0);
+  const volta = Math.max(saldoTotal - (totalNf - totalExtras), 0);
   const diverge = !avulso && volta > 0.01;
 
   // Recebido antes da NF (decisão 130): vira a parcela 1, travada. O da
@@ -913,7 +921,7 @@ function FormularioDeFaturar({
       : []
     : avulso
       ? []
-      : [...new Set(itensAtivos.filter((l) => l.origem_tipo === "job").map((l) => l.job_id ?? l.origem_id))];
+      : [...new Set([...itensAtivos.filter((l) => l.origem_tipo === "job").map((l) => l.job_id ?? l.origem_id), ...extras.map((x) => x.jobId)])];
   const recebidosDoJob = idsDosJobsDaNota.flatMap((id) => recebidosAntes[chaveDoRecebidoDoJob(id)] ?? []);
   const [associados, setAssociados] = React.useState<Set<string>>(new Set());
   const recebidosAssociados = recebidosDoJob.filter((r) => associados.has(r.id));
@@ -1327,7 +1335,7 @@ function FormularioDeFaturar({
   const pendencias: Array<{ rotulo: string; ok: boolean }> = [
     ...(adicional ? [{ rotulo: "Job", ok: Boolean(jobRef) }] : []),
     ...(mensal ? [{ rotulo: "Mês", ok: Boolean(mesSel) }] : []),
-    ...(adicional ? linhasExtras.filter((l) => !l.pronta).map((l) => ({ rotulo: `Mês do ${l.job?.codigo ?? "job"}`, ok: false })) : []),
+    ...(adicional || envioComExtras ? linhasExtras.filter((l) => !l.pronta).map((l) => ({ rotulo: `Mês do ${l.job?.codigo ?? "job"}`, ok: false })) : []),
     ...(ehSave
       ? [
           { rotulo: "Cliente", ok: Boolean(clienteSemJob) },
@@ -1412,6 +1420,20 @@ function FormularioDeFaturar({
     }
     if (!estabEscolhido || !cnaeEscolhido || (!anexoPath && !ehNotaDeSocio)) return;
 
+    const itensDasExtras = linhasExtras
+      .filter((l) => l.pronta && l.valor > 0.004)
+      .flatMap((l) =>
+        l.doEnvio
+          ? [{ origem_tipo: "job" as const, origem_id: l.jobId, envio_parcela_id: null, valor: l.valor, mes_referencia: l.mesSel?.mes ?? null, do_envio: true }]
+          : [
+              ...(l.parte.job > 0.004 || l.parte.save <= 0.004
+                ? [{ origem_tipo: "job" as const, origem_id: l.jobId, envio_parcela_id: null, valor: l.parte.save > 0.004 ? l.parte.job : l.valor, mes_referencia: l.mesSel?.mes ?? null }]
+                : []),
+              ...(l.parte.save > 0.004
+                ? [{ origem_tipo: "save" as const, origem_id: l.jobId, envio_parcela_id: null, valor: l.parte.save, mes_referencia: l.mesSel?.mes ?? null }]
+                : []),
+            ],
+      );
     const itens = adicional
       ? [
           ...(parteDaNota.job > 0.004 || parteDaNota.save <= 0.004
@@ -1468,7 +1490,7 @@ function FormularioDeFaturar({
             });
           }
           return itensDaLinha;
-        });
+        }).concat(envioComExtras ? (itensDasExtras as any) : []);
 
     // Só a avulsa "Sem job" leva rateio: a nota de job fica na regional do
     // job, e o save avulso na do job que consumir (decisões 086 e 247).
@@ -1497,7 +1519,7 @@ function FormularioDeFaturar({
         plano_conta_subtipo_id: avulso && !adicional ? (ehSave ? (subtipoSave?.id ?? null) : avSubtipoId) : null,
         rateio: rateioDaNota,
         // Decisão 256: a nota de job que o financeiro faturou sem o envio da produção.
-        faturado_pelo_financeiro: adicional,
+        faturado_pelo_financeiro: adicional || (envioComExtras && linhasExtras.some((l) => l.pronta && !l.doEnvio && l.valor > 0.004)),
         recebidos_associados: recebidosAssociados.map((r) => r.id),
         // Decisão 256: o repasse que não entra na base dos impostos (vai ao fiscal).
         valor_deducoes: centavos(deducoes),
@@ -1527,7 +1549,14 @@ function FormularioDeFaturar({
                     .map((l) => ({ job_id: l.jobId, mes: l.mesSel?.mes ?? null, ...(poExtras[l.chave] ?? { numero: "", arquivos: [] }) }))
                 : []),
             ]
-          : jobsDaPo.map((j) => ({ job_id: j.jobId, mes: j.mes, ...(poDosJobs[j.chave] ?? { numero: "", arquivos: [] }) }))
+          : [
+              ...jobsDaPo.map((j) => ({ job_id: j.jobId, mes: j.mes, ...(poDosJobs[j.chave] ?? { numero: "", arquivos: [] }) })),
+              ...(envioComExtras
+                ? linhasExtras
+                    .filter((l) => l.pronta && !l.doEnvio)
+                    .map((l) => ({ job_id: l.jobId as string | null, mes: l.mesSel?.mes ?? null, ...(poExtras[l.chave] ?? { numero: "", arquivos: [] }) }))
+                : []),
+            ]
         ).map((po) => ({
           job_id: po.job_id,
           mes: po.mes,
@@ -1564,9 +1593,17 @@ function FormularioDeFaturar({
         ? ehSave
           ? ` · save avulso “${nomeSave.trim()}” de ${clienteNome}, crédito de ${formatMoney(creditoSave)}`
           : ` · avulso para ${clienteNome}`
-        : jobsAtivos > 1
-          ? ` cobrindo ${jobsAtivos} jobs de ${primeira?.contraparte_nome}`
-          : ` · ${primeira?.codigo ?? ""}`;
+        : envioComExtras && extras.length > 0
+          ? (() => {
+              // Decisão 345: o envio com os jobs adicionados.
+              const codigos = [
+                ...new Set([...itensAtivos.map((l) => l.codigo), ...linhasExtras.map((l) => l.job?.codigo)].filter(Boolean)),
+              ];
+              return ` cobrindo ${codigos.length} jobs (${codigos.join(", ")})`;
+            })()
+          : jobsAtivos > 1
+            ? ` cobrindo ${jobsAtivos} jobs de ${primeira?.contraparte_nome}`
+            : ` · ${primeira?.codigo ?? ""}`;
       const sobra = parciais.length > 0 ? ` · ${parciais.length} saldo(s) remanescente(s) de volta em Faturamento` : "";
       const resumo = `${formatMoney(totalNf)}${detalhe}${sobra}`;
       router.refresh();
@@ -1725,23 +1762,23 @@ function FormularioDeFaturar({
     setExtras((a) => a.map((x) => (x.chave === chave ? { ...x, ...m } : x)));
   // Os jobs que podem entrar: do mesmo cliente e da mesma empresa
   // (gerencial). O mensal pode voltar com outro mês; o job sem mês, uma vez.
-  const naNota = new Set([jobRef?.id, ...extras.map((x) => x.jobId)].filter(Boolean) as string[]);
-  const doMesmoCliente = jobRef ? jobs.filter((j) => j.cliente_id === jobRef.cliente_id) : [];
-  const outraEmpresa = doMesmoCliente.filter((j) => j.empresa_id !== jobRef?.empresa_id);
+  const naNota = new Set([jobBase?.id, ...itensAtivos.filter((l) => !l.mes_referencia).map((l) => l.job_id ?? l.origem_id), ...extras.map((x) => x.jobId)].filter(Boolean) as string[]);
+  const doMesmoCliente = jobBase ? jobs.filter((j) => j.cliente_id === jobBase.cliente_id) : [];
+  const outraEmpresa = doMesmoCliente.filter((j) => j.empresa_id !== jobBase?.empresa_id);
   const candidatos = doMesmoCliente.filter(
     (j) =>
-      j.empresa_id === jobRef?.empresa_id &&
+      j.empresa_id === jobBase?.empresa_id &&
       (j.mensal || !naNota.has(j.id)) &&
       (j.mensal || j.a_faturar_no_envio > 0.004 || j.faturamento_previsto - j.ja_faturado > 0.05),
   );
-  const cabecalhoDaLista = jobRef
+  const cabecalhoDaLista = jobBase
     ? [
-        `Jobs de ${nomeDoCliente(jobRef.cliente_id)} na ${nomeDaEmpresa(jobRef.empresa_id)} (gerencial).`,
+        `Jobs de ${nomeDoCliente(jobBase.cliente_id)} na ${nomeDaEmpresa(jobBase.empresa_id)} (gerencial).`,
         outraEmpresa.length > 0 ? `Fora, por ser de outra empresa: ${outraEmpresa.map((j) => j.codigo).join(", ")}.` : "",
       ].filter(Boolean).join(" ")
     : "";
-  const ultimaPronta = !jobRef || ((!mensal || Boolean(mesSel)) && linhasExtras.every((l) => l.pronta));
-  const adicionarJob = jobRef ? (
+  const ultimaPronta = (!jobRef || !mensal || Boolean(mesSel)) && linhasExtras.every((l) => l.pronta);
+  const adicionarJob = jobBase ? (
     <div className="mt-2.5 flex items-center gap-2">
       {escolhendoJob ? (
         <>
@@ -1861,7 +1898,7 @@ function FormularioDeFaturar({
                 <SelectContent>
                   {l.meses.map((m) => {
                     const falta = centavos(m.faturamento - m.ja_faturado);
-                    const usado = linhasExtras.some((o) => o.chave !== l.chave && o.jobId === l.jobId && o.mes === m.mes) || (jobRef?.id === l.jobId && mesSel?.mes === m.mes);
+                    const usado = linhasExtras.some((o) => o.chave !== l.chave && o.jobId === l.jobId && o.mes === m.mes) || (jobRef?.id === l.jobId && mesSel?.mes === m.mes) || itensAtivos.some((it) => (it.job_id ?? it.origem_id) === l.jobId && it.mes_referencia === m.mes);
                     const comEnvio = m.a_faturar_no_envio > 0.004;
                     const situacao = comEnvio
                       ? `envio do GP · ${formatMoney(m.a_faturar_no_envio)}`
@@ -2458,17 +2495,51 @@ function FormularioDeFaturar({
         </div>
       </div>
       <div className="overflow-hidden rounded-xl border border-border">
-        {itensAtivos.map((l, idx) => {
-          const k = l.envio_parcela_id ?? l.origem_id;
-          const valor = valores[k] ?? 0;
-          const excede = valor > l.saldo + 0.01;
-          const parcial = !excede && valor > 0 && valor < l.saldo - 0.01;
-          // A parcela pode carregar saldo em save, e aí a nota sai com dois
-          // itens. Quem fatura precisa ver isso antes (decisão 028).
-          const quebra = repartirEmJobESave(valor, l.saldo_proprio);
+        {(() => {
+          // Decisão 345: uma linha por job. As parcelas do
+          // envio do mesmo job (e mês) viram uma linha só; o detalhe das
+          // parcelas fica no item 4. O valor da linha se reparte entre as
+          // parcelas na ordem do vencimento.
+          const grupos: Array<{ chave: string; itens: typeof itensAtivos }> = [];
+          for (const x of itensAtivos) {
+            const ch =
+              x.origem_tipo === "job"
+                ? `job:${x.job_id ?? x.origem_id}:${x.mes_referencia ?? ""}`
+                : `${x.origem_tipo}:${x.envio_parcela_id ?? x.origem_id}`;
+            const g = grupos.find((y) => y.chave === ch);
+            if (g) g.itens.push(x);
+            else grupos.push({ chave: ch, itens: [x] });
+          }
+          return grupos.map(({ chave: gk, itens: doGrupo }, idx) => {
+          const l = doGrupo[0];
+          const chaves = doGrupo.map((x) => x.envio_parcela_id ?? x.origem_id);
+          const saldoG = centavos(doGrupo.reduce((t, x) => t + x.saldo, 0));
+          const valor = centavos(doGrupo.reduce((t, x) => t + (valores[x.envio_parcela_id ?? x.origem_id] ?? 0), 0));
+          const excede = valor > saldoG + 0.01;
+          const parcial = !excede && valor > 0 && valor < saldoG - 0.01;
+          const repartir = (v: number) => {
+            let resto = centavos(Math.max(0, v));
+            const novo: Record<string, number> = {};
+            doGrupo.forEach((x, i) => {
+              const parte = i === doGrupo.length - 1 ? resto : Math.min(resto, x.saldo);
+              novo[x.envio_parcela_id ?? x.origem_id] = centavos(parte);
+              resto = centavos(resto - parte);
+            });
+            setValores((a) => ({ ...a, ...novo }));
+            setErro(null);
+          };
+          const quebra = doGrupo.reduce(
+            (t, x) => {
+              const q = repartirEmJobESave(valores[x.envio_parcela_id ?? x.origem_id] ?? 0, x.saldo_proprio);
+              return { job: centavos(t.job + q.job), save: centavos(t.save + q.save) };
+            },
+            { job: 0, save: 0 },
+          );
           const rotuloQuebra = rotuloDaQuebra(quebra);
+          const notas = [...new Set(doGrupo.map((x) => (x.nota_ordem && x.nota_total ? `${x.nota_ordem}/${x.nota_total}` : "")).filter(Boolean))];
+          const vencimentos = doGrupo.map((x) => x.data_prevista).filter(Boolean) as string[];
           return (
-            <div key={k} className={cn("flex items-center gap-3 px-3.5 py-3", idx > 0 && "border-t border-border")}>
+            <div key={gk} className={cn("flex items-center gap-3 px-3.5 py-3", idx > 0 && "border-t border-border")}>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate text-[13px] font-semibold">{l.descricao}</span>
@@ -2498,15 +2569,19 @@ function FormularioDeFaturar({
                 )}
                 <span className="font-mono text-[11px] text-muted-foreground">
                   {l.codigo}
-                  {/* Na nota do lote a numeração da nota do job confunde: a
-                      nota é a do lote, que está no título. */}
-                  {!loteDaNota && l.nota_ordem && l.nota_total ? ` · NF ${l.nota_ordem}/${l.nota_total}` : ""}
-                  {l.data_prevista ? ` · vence ${formatarData(l.data_prevista)}` : ""} · valor {formatMoney(l.saldo)}
+                  {l.mes_referencia ? ` · ${rotuloMes(l.mes_referencia)}` : ""}
+                  {!loteDaNota && notas.length === 1 ? ` · NF ${notas[0]}` : ""}
+                  {doGrupo.length > 1
+                    ? ` · ${doGrupo.length} parcelas do GP`
+                    : vencimentos[0]
+                      ? ` · vence ${formatarData(vencimentos[0])}`
+                      : ""}{" "}
+                  · valor {formatMoney(saldoG)}
                 </span>
                 {parcial && (
                   <span className="inline-flex items-center gap-1.5 self-start text-[11px] font-semibold text-blue-700">
                     <CornerDownLeft className="h-3 w-3" />
-                    {formatMoney(l.saldo - valor)} volta para a aba Faturamento
+                    {formatMoney(saldoG - valor)} volta para a aba Faturamento
                   </span>
                 )}
               </div>
@@ -2517,31 +2592,22 @@ function FormularioDeFaturar({
                       Faturar agora
                     </span>
                     <div className="w-[148px]">
-                      <MoneyInput
-                        value={valor}
-                        onValueChange={(v) => {
-                          setValores((a) => ({ ...a, [k]: v }));
-                          setErro(null);
-                        }}
-                      />
+                      <MoneyInput value={valor} onValueChange={(v) => repartir(v)} />
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setValores((a) => ({ ...a, [k]: Math.round(l.saldo * 50) / 100 }));
-                        setErro(null);
-                      }}
+                      onClick={() => repartir(Math.round(saldoG * 50) / 100)}
                       className="rounded-md border border-border bg-white px-2 py-1 text-[10.5px] font-semibold text-muted-foreground transition-colors hover:border-california-red/40 hover:text-foreground"
                     >
                       50% do valor
                     </button>
                   </>
                 ) : (
-                  <span className="whitespace-nowrap font-mono text-sm font-bold">{formatMoney(l.saldo)}</span>
+                  <span className="whitespace-nowrap font-mono text-sm font-bold">{formatMoney(saldoG)}</span>
                 )}
               </div>
               {l.origem_tipo === "job" &&
-                itensAtivos.findIndex((x) => (x.job_id ?? x.origem_id) === (l.job_id ?? l.origem_id)) === idx && (
+                itensAtivos.findIndex((x) => (x.job_id ?? x.origem_id) === (l.job_id ?? l.origem_id)) === itensAtivos.indexOf(l) && (
                   <BotoesDaPlanilha
                     job={{
                       jobId: l.job_id ?? l.origem_id,
@@ -2567,10 +2633,9 @@ function FormularioDeFaturar({
                 onClick={() =>
                   setInfo(
                     montarInfo(
-                      // Job mensal (decisão 078): a PO e a instrução são as do mês da linha.
                       l.job_id ? chaveInfoDoEnvio(l.job_id, l.mes_referencia) : null,
                       `${l.codigo ?? l.descricao}${l.mes_referencia ? ` · ${rotuloMes(l.mes_referencia)}` : ""}${
-                        l.nota_ordem && l.nota_total ? ` · NF ${l.nota_ordem}/${l.nota_total}` : ""
+                        notas.length === 1 ? ` · NF ${notas[0]}` : ""
                       }`,
                       {
                         quebra: quebra.save > 0.004 ? quebra : null,
@@ -2587,34 +2652,32 @@ function FormularioDeFaturar({
               <button
                 type="button"
                 title="Remover job desta NF"
-                disabled={itensAtivos.length === 1}
-                onClick={() => setRemovidos((s) => new Set(s).add(k))}
+                disabled={grupos.length === 1}
+                onClick={() => setRemovidos((s) => { const n = new Set(s); chaves.forEach((c) => n.add(c)); return n; })}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-white text-muted-foreground transition-colors hover:text-california-red disabled:opacity-30 disabled:hover:text-muted-foreground"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
-              {/* ADR 295: botão rejeitar envio — apenas para jobs com envio do
-                  GP ainda não faturado em NF. */}
               {(() => {
                 if (!podeRejeitar) return null;
                 if (l.origem_tipo !== "job") return null;
                 if (l.envio_parcela_id == null) return null;
-                if (l.saldo_do_novo_faturamento) return null;
-                if (l.valor_ja_faturado > 0.004) return null;
+                if (doGrupo.some((x) => x.saldo_do_novo_faturamento || x.valor_ja_faturado > 0.004)) return null;
+                // O envio que já recebeu antes da NF não pode ser devolvido (o banco recusa).
+                if (recebidosDasLinhas(doGrupo, recebidosAntes).length > 0) return null;
                 const jobId = l.job_id ?? l.origem_id;
-                const chave = chaveInfoDoEnvio(jobId, l.mes_referencia);
-                const envioId = envioIdPorChave[chave];
+                const envioId = envioIdPorChave[chaveInfoDoEnvio(jobId, l.mes_referencia)];
                 if (!envioId) return null;
                 return (
                   <button
                     type="button"
-                    title="Desfazer o envio e devolver o job para o GP"
+                    title="Devolver envio ao GP"
                     onClick={() =>
                       setRejeitandoEnvio({
                         envioId,
                         codigoJob: l.codigo ?? "",
                         nomeJob: l.descricao,
-                        valorFaturado: l.saldo,
+                        valorFaturado: saldoG,
                         enviadoPorNome: l.autor_nome ?? "—",
                         enviadoEm: l.autor_em ?? "",
                         jobId,
@@ -2622,24 +2685,27 @@ function FormularioDeFaturar({
                     }
                     className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-california-red/60 bg-california-red/5 px-2.5 text-[11.5px] font-semibold text-california-red transition-colors hover:border-california-red hover:bg-california-red hover:text-white"
                   >
-                    <XCircle className="h-3.5 w-3.5" />
-                    Rejeitar envio
+                    <Undo2 className="h-3.5 w-3.5" />
+                    Devolver envio
                   </button>
                 );
               })()}
             </div>
           );
-        })}
+          });
+        })()}
+        {envioComExtras && linhasExtras.map((l) => linhaExtra(l))}
                 <div className="flex items-center gap-3 border-t border-border bg-muted/50 px-3.5 py-3">
           <span className="text-xs font-semibold text-muted-foreground">Valor total da NF</span>
           <span className="ml-auto font-mono text-[17px] font-bold tabular-nums">{formatMoney(totalNf)}</span>
         </div>
       </div>
+      {envioComExtras && adicionarJob}
       {diverge && (
         <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs text-blue-700">
           <CornerDownLeft className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
-            Faturando {formatMoney(totalNf)} de {formatMoney(saldoTotal)} — o saldo remanescente de{" "}
+            Faturando {formatMoney(centavos(totalNf - totalExtras))} de {formatMoney(saldoTotal)} — o saldo remanescente de{" "}
             <strong className="font-bold">{formatMoney(volta)}</strong> volta para a aba{" "}
             <strong className="font-bold">Faturamento</strong> e pode ser faturado depois em outra NF.
           </span>
@@ -2664,6 +2730,18 @@ function FormularioDeFaturar({
                 onNumero={(v) => mudarPo(j.chave, { numero: v })}
                 arquivos={poDosJobs[j.chave]?.arquivos ?? []}
                 onArquivos={(a) => mudarPo(j.chave, { arquivos: a })}
+                disabled={pending}
+              />
+            </div>
+          ))}
+          {envioComExtras && linhasExtras.filter((l) => l.pronta && !l.doEnvio).map((l) => (
+            <div key={l.chave} className="space-y-1.5">
+              <p className="font-mono text-[11px] font-semibold text-muted-foreground">{l.job?.codigo}{l.mesSel ? ` · ${rotuloMes(l.mesSel.mes)}` : ""}</p>
+              <CamposDaPo
+                numero={poExtras[l.chave]?.numero ?? ""}
+                onNumero={(v) => setPoExtras((a) => ({ ...a, [l.chave]: { ...(a[l.chave] ?? { numero: "", arquivos: [] }), numero: v } }))}
+                arquivos={poExtras[l.chave]?.arquivos ?? []}
+                onArquivos={(v) => setPoExtras((a) => ({ ...a, [l.chave]: { ...(a[l.chave] ?? { numero: "", arquivos: [] }), arquivos: v } }))}
                 disabled={pending}
               />
             </div>
@@ -3106,12 +3184,48 @@ function FormularioDeFaturar({
         })}
       </div>
     )}
+    {envioComExtras && totalExtras > 0.004 && !somaOk && (
+      <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">
+        <CornerDownLeft className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>
+          As parcelas vieram do envio do GP e não contam os jobs adicionados ({formatMoney(totalExtras)}).{" "}
+          {somaParcelas < totalNf ? (
+            <>
+              Faltam <strong className="font-bold">{formatMoney(centavos(totalNf - somaParcelas))}</strong>: acerte as parcelas à mão, crie uma em{" "}
+              <strong className="font-bold">Nova parcela</strong> ou use <strong className="font-bold">Distribuir</strong>.
+            </>
+          ) : (
+            <>
+              As parcelas passam da nota em <strong className="font-bold">{formatMoney(centavos(somaParcelas - totalNf))}</strong>: acerte os valores.
+            </>
+          )}
+        </span>
+      </div>
+    )}
     <div className="space-y-3 rounded-xl border border-border bg-muted/30 px-4 py-3.5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[11.5px] text-muted-foreground">Cada parcela vira um título em Títulos a Receber.</span>
-        {restoNf > 0.004 && (
-          <div className="ml-auto flex gap-1.5">
-            {[2, 3, 6].map((n) => (
+        {(restoNf > 0.004 || parcelas.length > 1) && (
+          <div className="ml-auto flex items-center gap-1.5">
+            {/* Decisão 345: com duas parcelas ou mais, ou quando a soma não fecha. */}
+            {(parcelas.length > 1 || (parcelas.length > 0 && !somaOk)) && (
+              <button
+                type="button"
+                title="Divide o valor da nota em partes iguais entre as parcelas"
+                onClick={() => {
+                  const n = parcelas.length;
+                  const total = Math.round(Math.max(0, restoNf) * 100);
+                  const base = Math.floor(total / n);
+                  setParcelas((a) => a.map((p, i) => ({ ...p, valor: (i === n - 1 ? total - base * (n - 1) : base) / 100 })));
+                  setErro(null);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-white px-2 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-california-red hover:text-california-red"
+              >
+                <Split className="h-3 w-3" /> Distribuir
+              </button>
+            )}
+            {(parcelas.length > 1 || (parcelas.length > 0 && !somaOk)) && restoNf > 0.004 && <span className="mx-0.5 h-4 w-px bg-border" />}
+            {restoNf > 0.004 && [2, 3, 6].map((n) => (
               <button
                 key={n}
                 type="button"

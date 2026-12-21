@@ -102,7 +102,7 @@ export function RejeitarEnvioDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-[17px]">
             <XCircle className="h-5 w-5 text-california-red" />
-            Rejeitar envio para faturamento
+            Devolver envio ao GP
           </DialogTitle>
         </DialogHeader>
 
@@ -137,7 +137,7 @@ export function RejeitarEnvioDialog({
         {/* Textarea do motivo */}
         <div className="space-y-1.5">
           <label className="text-xs font-semibold">
-            Motivo da rejeição <span className="text-california-red">*</span>
+            Motivo da devolução <span className="text-california-red">*</span>
           </label>
           <textarea
             value={motivo}
@@ -149,7 +149,7 @@ export function RejeitarEnvioDialog({
             rows={4}
             autoFocus
             className="w-full rounded-lg border border-border bg-white p-2.5 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-california-red/30"
-            placeholder="Explique por que o envio deve ser rejeitado — o GP vai ler esta mensagem."
+            placeholder="Explique por que o envio está sendo devolvido — o GP vai ler esta mensagem."
           />
           <p className="text-[11.5px] text-muted-foreground">
             {motivo.trim().length}/mín. {MOTIVO_MINIMO}
@@ -180,7 +180,7 @@ export function RejeitarEnvioDialog({
             disabled={!motivoValido || pending}
             className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {pending ? "Rejeitando..." : "Rejeitar envio"}
+            {pending ? "Devolvendo..." : "Devolver envio"}
           </button>
         </div>
       </DialogContent>

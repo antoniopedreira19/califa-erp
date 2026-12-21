@@ -32,7 +32,7 @@ async function gateFinanceiro(acaoTentada: string) {
     });
     return {
       ok: false as const,
-      message: "Apenas admin ou financeiro pode rejeitar envios para faturamento.",
+      message: "Apenas admin ou financeiro pode devolver envios para faturamento.",
     };
   }
   return { ok: true as const, session, supabase: createClient() };
@@ -46,7 +46,7 @@ function mensagemDoBanco(msg: string, generica: string): string {
 }
 
 const rejeicaoSchema = z.object({
-  envioId: z.string().uuid("Informe o envio a rejeitar."),
+  envioId: z.string().uuid("Informe o envio a devolver."),
   motivo: z
     .string()
     .trim()
@@ -88,7 +88,11 @@ export async function rejeitarEnvio(
   if (error) {
     return {
       ok: false,
-      message: mensagemDoBanco(error.message, "Não foi possível rejeitar o envio."),
+      // Decisão 345: na tela é "devolver"; as mensagens da RPC (ADR 295)
+      // ainda dizem "rejeitar".
+      message: mensagemDoBanco(error.message, "Não foi possível devolver o envio.")
+        .replace(/rejeitad([oa])/g, "devolvid$1")
+        .replace(/rejeitar/g, "devolver"),
     };
   }
 

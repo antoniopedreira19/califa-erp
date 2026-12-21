@@ -347,6 +347,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 342 | [As erratas devolvidas numa faixa própria da fila](342-erratas-devolvidas-numa-faixa-propria.md) | 2026-12-21 |
 | 343 | [A PP aprovada com nota não trava o encerramento do job](343-pp-aprovada-com-nota-nao-trava-o-encerramento.md) | 2026-12-21 |
 | 344 | [Carteira Flash: o Flash como conta, a carga como transferência](344-carteira-flash-por-carga.md) | 2026-12-21 |
+| 345 | [O Faturar do envio com outros jobs, uma linha por job, o Distribuir e o Devolver envio](345-faturar-do-envio-com-outros-jobs.md) | 2026-12-21 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a
