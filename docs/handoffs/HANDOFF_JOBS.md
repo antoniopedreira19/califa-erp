@@ -7101,3 +7101,10 @@ cancelar, organização e parâmetros fecham; a linha vermelha segue. A errata v
 registra a revisão ou devolve). No mensal (mesmo dia), a conta é por mês enviado: no mês enviado a errata
 remaneja só dentro dele, com custo, faturamento e valor do mês iguais; os meses não enviados seguem normais. A reprovação que desfaz a errata (338) é de outra
 sessão e entra por cima deste código, sem mexer em `montarErrata`.
+
+⚠️ **Novo faturamento completo fecha como o envio (2026-12-21), revisão da 337.** No job de envio único faturado
+pelo financeiro pelo Novo faturamento, com a soma das notas igual ou maior que `jobs.faturamento_previsto` (no
+centavo), a errata vira remanejamento, como depois do envio ("Job já faturado por inteiro"). Abaixo disso segue a
+279. Régua única: `page.tsx` (`novoFaturamentoCompleto`) e `montarErrata`. Fica para depois: o ícone de
+"faturado parcialmente" na caixa de erratas da Abertura de Job.
+

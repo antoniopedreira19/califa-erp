@@ -39,15 +39,23 @@ o planejado zerado e redistribuir o orçado entre as linhas.
    para outro não fecha. Os meses ainda não enviados seguem com a errata de sempre, na mesma errata. Com todos os
    meses enviados, o "Editar planilha" abre já nesse modo (antes, pela 335, só linha vermelha). Mês novo, item novo
    com orçado, cancelamento e organização no mês enviado continuam recusados.
-8. **Fora desta decisão:** a nota do Novo faturamento no job de envio único (porta "financeiro", 279). A regra do
-   "faturamento completo" trazida pela sessão da 338 em 21/12 aguarda a confirmação do Tiago.
+8. **Novo faturamento completo (revisão de 21/12/2026, confirmada pelo Tiago):** no job de envio único faturado pelo
+   Novo faturamento (porta "financeiro", sem envio), quando a soma das notas emitidas, sem as canceladas, é **igual
+   ou maior** que o faturamento previsto (`jobs.faturamento_previsto`, no centavo, sem tolerância), vale esta
+   decisão, como depois do envio do GP; os textos dizem "Job já faturado por inteiro". Abaixo do previsto é
+   faturamento parcial e continua a [279](279-nota-parcial-do-novo-faturamento-destrava-edicao-por-valor.md). A
+   diferença de centavos se ajusta na planilha antes de faturar. Em 21/12, na produção: 88 jobs nessa situação, 59
+   batendo no centavo, 21 abaixo e 8 acima (2 de centavos e 6 que parecem erro de lançamento: AMB-1002, AMB-1028,
+   GOO-1008, AMB-1009, AMB-1015 e AMB-1052, a conferir).
+9. **Para depois (pedido do Tiago, 21/12):** na caixa de entrada das erratas da Abertura de Job, um ícone que avise
+   o financeiro de que o job da errata que muda valor já foi faturado parcialmente (caso da 279).
 
 ## Onde mora
 
 - Servidor: `montarErrata` em `app/(app)/jobs/[jobId]/realizado/actions-errata.ts` (`depoisDoEnvio`; no mensal,
   `mesEnviadoDaLinha` e `mesesRemanejados`; mensagens `MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_*`, `mensagemDoMesEnviado`,
   `mensagemDoRemanejamentoDoMes`).
-- Tela: `job-realizado-section.tsx` (`remanejarPeloEnvio`, `modoRemanejar`, `remanejarNoMesEnviado`,
+- Tela: `page.tsx` (`novoFaturamentoCompleto`), `job-realizado-section.tsx` (`remanejarPeloEnvio`, `modoRemanejar`, `remanejarNoMesEnviado`,
   `motivoDoMesEnviado`), `errata-barra.tsx` (`motivoDoRemanejamento`), `job-item-realizado-table.tsx`
   (`remanejar`), `errata-barra.tsx` (`remanejamento`, `custoOrcado`), `errata-confirmar-dialog.tsx` (`depoisDoEnvio`).
 
@@ -64,3 +72,6 @@ o planejado zerado e redistribuir o orçado entre as linhas.
   ("custo do mês R$ 100,00 abaixo"); com Verba de produção de R$ 1.000,00 para R$ 1.100,00 a errata foi registrada,
   custo e faturamento iguais, e o envio de outubro seguiu R$ 29.734,52. Novembro continua com a errata normal.
 - Mensal com todos os meses faturados pelo financeiro (TES-1035/26): o "Editar planilha" abre no remanejamento.
+- Novo faturamento completo (TES-1029/26, notas R$ 71.455,20 = previsto): o "Editar planilha" abre no remanejamento
+  com "Job já faturado por inteiro"; pelo servidor, custo que sobe e cancelamento são recusados com esse texto.
+  Parcial (TES-1030/26, R$ 5.000,00 de R$ 8.350,94): errata normal, com "Novo item" e "Cancelar".

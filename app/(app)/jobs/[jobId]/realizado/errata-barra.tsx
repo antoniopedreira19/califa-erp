@@ -62,6 +62,9 @@ interface Props {
   /** Decisão 337 no mensal: o mês enviado cuja conta não fecha (custo,
    *  faturamento ou valor do mês). Presente ⇒ Confirmar travado. */
   motivoDoRemanejamento?: string | null;
+  /** Revisão da 337: o job foi faturado por inteiro pelo Novo faturamento
+   *  (sem envio) — muda só o começo dos textos. */
+  fechadoPeloFinanceiro?: boolean;
   /** O erro de salvar só a linha vermelha. */
   erro: string | null;
 }
@@ -141,8 +144,10 @@ export function ErrataBarra({
   remanejamento = false,
   custoOrcado,
   motivoDoRemanejamento = null,
+  fechadoPeloFinanceiro = false,
 }: Props) {
   const prepara = modo === "prepara";
+  const jobFechado = fechadoPeloFinanceiro ? "Job já faturado por inteiro" : "Job já enviado para faturamento";
   // Decisão 337: a mesma conta em centavos do `Par`.
   const centavos = (n: number) => Math.round(n * 100);
   const diferenca = (p?: ParDeValores) => (p ? (centavos(p.depois) - centavos(p.antes)) / 100 : 0);
@@ -167,7 +172,7 @@ export function ErrataBarra({
   const consequencia = soOrganizacao
     ? "Confirmar registra a errata e devolve o job ao mural de abertura. Nenhum valor muda: os itens só são reorganizados."
     : remanejamento
-      ? "Confirmar registra a errata e devolve o job ao mural de abertura: o financeiro registra a revisão ou devolve a errata. O faturamento enviado não muda."
+      ? `Confirmar registra a errata e devolve o job ao mural de abertura: o financeiro registra a revisão ou devolve a errata. ${fechadoPeloFinanceiro ? "O valor faturado" : "O faturamento enviado"} não muda.`
       : "Confirmar registra a errata, atualiza o faturamento previsto e devolve o job ao mural de abertura.";
   const apoioDaErrata = prepara
     ? "Deixar pronta salva a errata no job para um GP revisar e enviar ao financeiro. Até o envio, nada muda no job."
@@ -179,7 +184,7 @@ export function ErrataBarra({
   const neutra = !pronta && !temMudanca;
   const titulo = neutra || vermelhas === "so" ? "Planilha em edição" : tituloDaErrata;
   const apoio = neutra && remanejamento
-    ? "Job já enviado para faturamento: o orçado só pode ser remanejado entre as linhas, com o mesmo total; o planejado muda livre. Nome, tipo, item novo e cancelar ficam fechados. Linha vermelha entra direto."
+    ? `${jobFechado}: o orçado só pode ser remanejado entre as linhas, com o mesmo total; o planejado muda livre. Nome, tipo, item novo e cancelar ficam fechados. Linha vermelha entra direto.`
     : neutra && depoisDoEnvio
     ? "Job já enviado para faturamento: aqui só entra linha vermelha nova, direto na planilha, e a PP dela já pode ser gerada. Orçado e planejado só mudam por errata, e não há errata depois do envio."
     : neutra
@@ -242,7 +247,7 @@ export function ErrataBarra({
                 )}
                 <span>
                   {avisoDoRemanejamento ??
-                    "Job já enviado para faturamento: custo orçado, faturamento previsto e valor do job precisam fechar iguais aos de antes."}
+                    `${jobFechado}: custo orçado, faturamento previsto e valor do job precisam fechar iguais aos de antes.`}
                 </span>
               </p>
             )}

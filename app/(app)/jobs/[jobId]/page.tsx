@@ -741,6 +741,15 @@ export default async function JobDetailPage({
                   ? "financeiro"
                   : false
             }
+            // Revisão da 337 (21/12/2026): o Novo faturamento que cobre o
+            // previsto, no centavo e sem tolerância, fecha como o envio — a
+            // mesma régua de `montarErrata` (coluna `faturamento_previsto`).
+            novoFaturamentoCompleto={
+              envioFaturamento === null &&
+              (detalhe.faturamentoEnvioUnico?.peloFinanceiro?.total ?? 0) > 0.005 &&
+              Math.round((detalhe.faturamentoEnvioUnico?.peloFinanceiro?.total ?? 0) * 100) >=
+                Math.round(Number(job.faturamento_previsto ?? 0) * 100)
+            }
             ppsPorItemId={ppsPorItemId}
             aEmitirPorItemId={aEmitirPorItemId}
             tomadoresDaNf={tomadoresDaNf}

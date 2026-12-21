@@ -353,6 +353,9 @@ interface Props {
    *  Decisão 265: `"financeiro"` quando quem fechou foi a nota do Novo
    *  faturamento. */
   jaEnviadoParaFaturamento?: PortaDoFaturamento;
+  /** Revisão da 337: o Novo faturamento do job inteiro já cobre o previsto
+   *  (no centavo) — o job fecha como o enviado: só remanejamento. */
+  novoFaturamentoCompleto?: boolean;
   /** Todas as PPs ativas de cada item realizado (PPs parciais). */
   ppsPorItemId: Map<string, PedidoCompraNaLista[]>;
   /** Decisão 153: as PPs a emitir de cada item, fora do realizado. */
@@ -711,6 +714,7 @@ function PlanilhaDoJob({
   podeConfirmarBv,
   podeAnexarDocumentosDaMidia = false,
   jaEnviadoParaFaturamento = false,
+  novoFaturamentoCompleto = false,
   ppsPorItemId,
   aEmitirPorItemId,
   tomadoresDaNf,
@@ -1460,7 +1464,7 @@ function PlanilhaDoJob({
   // Decisão 279: a nota do Novo faturamento (porta "financeiro") deixou de
   // ser trava dura da errata — ela vira trava por valor no servidor. Aqui
   // a UI só tranca em "envio" (definitivo) e nos meses mensais enviados.
-  const envioFechouOJob = jaEnviadoParaFaturamento === "envio";
+  const envioFechouOJob = jaEnviadoParaFaturamento === "envio" || novoFaturamentoCompleto;
   const podeErrata = errataLiberada && !envioFechouOJob && !todosOsMesesEnviados;
   // Decisão 335: depois do envio para faturamento não há errata (orçado e
   // planejado só mudam por ela), mas a linha vermelha nova continua: ela
@@ -3139,6 +3143,7 @@ function PlanilhaDoJob({
       {errata.ativo && !modoFinanceiro && !modoSoVermelha && (
         <ErrataBarra
           remanejamento={modoRemanejar}
+          fechadoPeloFinanceiro={novoFaturamentoCompleto}
           motivoDoRemanejamento={motivoDoMesEnviado}
           custoOrcado={{ antes: totaisAntes.subtotalGeral, depois: totaisDepois.subtotalGeral }}
           resumo={resumoDaErrata}
@@ -3275,6 +3280,7 @@ function PlanilhaDoJob({
         jobCodigo={job.codigo}
         jobNome={job.nome}
         depoisDoEnvio={modoRemanejar}
+        fechadoPeloFinanceiro={novoFaturamentoCompleto}
         resumo={resumoDaErrata}
         mudancas={errata.mudancas}
         estrutura={errata.estrutura}

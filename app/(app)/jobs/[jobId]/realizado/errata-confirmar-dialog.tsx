@@ -47,6 +47,8 @@ interface Props {
   /** Decisão 337: a errata de remanejamento do job já enviado para
    *  faturamento — a nota não muda. */
   depoisDoEnvio?: boolean;
+  /** Revisão da 337: faturado por inteiro pelo Novo faturamento. */
+  fechadoPeloFinanceiro?: boolean;
   resumo: string;
   mudancas: MudancaErrata[];
   /** O que a errata muda na organização da planilha (decisão 162). */
@@ -224,6 +226,7 @@ export function ErrataConfirmarDialog({
   jobCodigo,
   jobNome,
   depoisDoEnvio = false,
+  fechadoPeloFinanceiro = false,
   resumo,
   mudancas,
   estrutura,
@@ -508,7 +511,7 @@ export function ErrataConfirmarDialog({
                 ) : (
                   <p className="text-[11.5px] leading-relaxed text-muted-foreground">
                     {depoisDoEnvio
-                      ? `Job já enviado para faturamento: o faturamento enviado (${formatCurrency(faturamento.antes, moeda)}) não muda. O financeiro registra a revisão ou devolve a errata; até a revisão, as PPs das linhas alteradas esperam para ir ao financeiro.`
+                      ? `${fechadoPeloFinanceiro ? "Job já faturado por inteiro: o valor faturado" : "Job já enviado para faturamento: o faturamento enviado"} (${formatCurrency(faturamento.antes, moeda)}) não muda. O financeiro registra a revisão ou devolve a errata; até a revisão, as PPs das linhas alteradas esperam para ir ao financeiro.`
                       : `O financeiro revisa a abertura com os números novos — previsão de recebimento (${formatCurrency(faturamento.depois, moeda)}), curva de desembolso do custo planejado e competência. O envio para faturamento fica bloqueado até essa revisão ser salva.`}
                   </p>
                 )}

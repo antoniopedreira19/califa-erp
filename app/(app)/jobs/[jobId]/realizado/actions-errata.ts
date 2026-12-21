@@ -954,14 +954,17 @@ export async function descartarErrataPronta(
 const MSG_AR_DEPOIS_DO_ENVIO =
   "Custo AR: o job já foi enviado para faturamento, e a linha vermelha de AR só entra antes do envio. Escolha outro tipo de custo.";
 
-/** Decisão 337: a errata depois do envio para faturamento é só
- *  remanejamento de valores das linhas que já existem. */
-const MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_ORGANIZACAO =
-  "Este job já foi enviado para faturamento: a errata só muda valores das linhas que já existem. Nome, agrupamento, ordem e mês não mudam.";
-const MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_LINHAS =
-  "Este job já foi enviado para faturamento: a errata não cria item novo nem cancela linha. Remaneje o orçado entre as linhas que já existem; custo que apareceu depois entra como linha vermelha.";
-const MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_TIPO =
-  "Este job já foi enviado para faturamento: o tipo de custo das linhas não muda.";
+/** Decisão 337: a errata depois do envio para faturamento (ou do Novo
+ *  faturamento que cobre o previsto) é só remanejamento de valores das
+ *  linhas que já existem. `fechado` abre a frase: o porquê. */
+const JOB_ENVIADO = "Este job já foi enviado para faturamento";
+const JOB_FATURADO = "Este job já foi faturado por inteiro";
+const mensagemDepoisDoEnvioOrganizacao = (fechado: string) =>
+  `${fechado}: a errata só muda valores das linhas que já existem. Nome, agrupamento, ordem e mês não mudam.`;
+const mensagemDepoisDoEnvioLinhas = (fechado: string) =>
+  `${fechado}: a errata não cria item novo nem cancela linha. Remaneje o orçado entre as linhas que já existem; custo que apareceu depois entra como linha vermelha.`;
+const mensagemDepoisDoEnvioTipo = (fechado: string) =>
+  `${fechado}: o tipo de custo das linhas não muda.`;
 /** Decisão 337 no mensal: o que a errata não faz no mês enviado. */
 function mensagemDoMesEnviado(nomesDosMeses: string[]): string {
   const lista =
@@ -984,10 +987,15 @@ function mensagemDoRemanejamentoDoMes(
     ? `${nome} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Remaneje entre linhas do mesmo tipo de custo, dentro do mês.`
     : `${nome} já foi enviado para faturamento: o orçado do mês só pode ser remanejado entre as linhas dele, com o mesmo total. O custo do mês era ${custoAntes} e ficaria ${custoDepois}.`;
 }
-function mensagemDoRemanejamento(custoAntes: string, custoDepois: string, custoIgual: boolean): string {
+function mensagemDoRemanejamento(
+  fechado: string,
+  custoAntes: string,
+  custoDepois: string,
+  custoIgual: boolean,
+): string {
   return custoIgual
-    ? "Este job já foi enviado para faturamento: o custo orçado fecha igual, mas o faturamento previsto ou o valor do job mudou. Remaneje entre linhas do mesmo tipo de custo."
-    : `Este job já foi enviado para faturamento: o orçado só pode ser remanejado entre as linhas, com o mesmo total. O custo orçado era ${custoAntes} e ficaria ${custoDepois}.`;
+    ? `${fechado}: o custo orçado fecha igual, mas o faturamento previsto ou o valor do job mudou. Remaneje entre linhas do mesmo tipo de custo.`
+    : `${fechado}: o orçado só pode ser remanejado entre as linhas, com o mesmo total. O custo orçado era ${custoAntes} e ficaria ${custoDepois}.`;
 }
 
 /** Linhas vermelhas gravadas antes de a errata (ou a pronta) falhar: a tela
@@ -1293,7 +1301,7 @@ async function montarErrata(
   const { data: job, error: jobErr } = await supabase
     .from("jobs")
     .select(
-      "id, tenant_id, status, versao_orcamento_aprovada_id, projeto_id, orcamento_id, data_abertura_financeiro, abertura_em_revisao",
+      "id, tenant_id, status, versao_orcamento_aprovada_id, projeto_id, orcamento_id, data_abertura_financeiro, abertura_em_revisao, faturamento_previsto",
     )
     .eq("id", jobId)
     .eq("tenant_id", session.activeTenant.id)
@@ -1450,20 +1458,37 @@ async function montarErrata(
   // valores das linhas que já existem (orçado e planejado), com custo
   // orçado, faturamento previsto e valor do job iguais no centavo. A
   // conferência dos números fica mais abaixo, depois da conta do depois.
+  //
+  // Revisão da 337 (Tiago, 21/12/2026): o Novo faturamento do job inteiro
+  // (porta "financeiro") que já COBRE o faturamento previsto — a soma das
+  // notas emitidas, sem as canceladas, igual ou maior, sem tolerância —
+  // fecha o job como o envio: só remanejamento. Abaixo do previsto é
+  // faturamento parcial e segue a trava por valor da 279. A diferença de
+  // centavos se ajusta na planilha antes de faturar.
   const mensal = planilha.modeloPlanilha === "mensal";
   let portaDoFinanceiro = false;
   let depoisDoEnvio = false;
+  let fechado = JOB_ENVIADO;
   if (!mensal) {
     const porta = await jobJaEnviadoParaFaturamento(supabase, jobId, session.activeTenant.id);
     depoisDoEnvio = porta === "envio";
-    portaDoFinanceiro = porta === "financeiro";
+    if (porta === "financeiro") {
+      const somaDasNotas = await somaDasNotasEmitidasDoJob(session.activeTenant.id, jobId);
+      const previsto = Number((job as { faturamento_previsto?: number | string | null }).faturamento_previsto ?? 0);
+      if (somaDasNotas > 0.005 && dinheiro(somaDasNotas) >= dinheiro(previsto)) {
+        depoisDoEnvio = true;
+        fechado = JOB_FATURADO;
+      } else {
+        portaDoFinanceiro = true;
+      }
+    }
   }
   if (depoisDoEnvio) {
     if (pediuOrganizacao || mesesNovos.length > 0) {
-      return { ok: false, message: MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_ORGANIZACAO };
+      return { ok: false, message: mensagemDepoisDoEnvioOrganizacao(fechado) };
     }
     if (cancelamentos.length > 0 || novas.some((n) => !n.linha_vermelha)) {
-      return { ok: false, message: MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_LINHAS };
+      return { ok: false, message: mensagemDepoisDoEnvioLinhas(fechado) };
     }
   }
 
@@ -2102,7 +2127,7 @@ async function montarErrata(
         (m) => m.acao === "alterada" && m.tipoDe !== m.tipoPara && mesEnviadoDaLinha.has(m.copiaId as string),
       )
     ) {
-      return { ok: false, message: MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_TIPO };
+      return { ok: false, message: mensagemDepoisDoEnvioTipo(JOB_ENVIADO) };
     }
     const mudou = (a: number, b: number) => dinheiro(a) !== dinheiro(b);
     for (const mes of [...mesesRemanejados].sort()) {
@@ -2132,7 +2157,7 @@ async function montarErrata(
   // exemplo, dão os mesmos números e mesmo assim não trocam).
   if (depoisDoEnvio) {
     if (mudancas.some((m) => m.acao === "alterada" && m.tipoDe !== m.tipoPara)) {
-      return { ok: false, message: MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_TIPO };
+      return { ok: false, message: mensagemDepoisDoEnvioTipo(fechado) };
     }
     const mudou = (a: number, b: number) => dinheiro(a) !== dinheiro(b);
     if (
@@ -2143,6 +2168,7 @@ async function montarErrata(
       return {
         ok: false,
         message: mensagemDoRemanejamento(
+          fechado,
           formatCurrency(antes.subtotalGeral),
           formatCurrency(depois.subtotalGeral),
           dinheiro(antes.subtotalGeral) === dinheiro(depois.subtotalGeral),
