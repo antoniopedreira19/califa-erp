@@ -23,8 +23,8 @@ export type ChaveDaColuna =
   | "sel"
   /** O ✓/⚠/○ do Extrato com o extrato do banco importado (decisão 202). */
   | "banco"
-  /** A data de vencimento, à esquerda da prevista: só em Contas a Pagar
-   *  (decisão 321). */
+  /** A data de vencimento, à esquerda da prevista: em Contas a Pagar
+   *  (decisão 321) e em Contas a Receber (decisão 341). */
   | "vencimento"
   | "data"
   | "credito"
@@ -58,6 +58,10 @@ export interface OpcoesDaGrade {
   /** A coluna Data de vencimento (decisão 321). As vizinhas estreitam para
    *  ela caber sem rolagem lateral. */
   vencimento?: boolean;
+  /** Contas a Receber com a coluna Data de vencimento (decisão 341): o
+   *  Status fica nos 120 ("Inadimplente" e "A transferir" não cabem em 100)
+   *  e a Descrição cede a diferença. */
+  statusLargo?: boolean;
 }
 
 /** As colunas na ordem da grade, com a largura (`null` = o que sobra). */
@@ -77,7 +81,7 @@ export function colunasDaGrade(o: OpcoesDaGrade): Array<[ChaveDaColuna, number |
     ["tri", 58],
     ["empresa", 130],
     ["reg", 64],
-    ...(o.status ? ([["status", v ? 100 : 120]] as Array<[ChaveDaColuna, number]>) : []),
+    ...(o.status ? ([["status", v && !o.statusLargo ? 100 : 120]] as Array<[ChaveDaColuna, number]>) : []),
     ["acao", 120],
   ];
 }

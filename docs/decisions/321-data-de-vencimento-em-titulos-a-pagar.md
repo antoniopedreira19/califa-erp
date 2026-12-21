@@ -1,7 +1,7 @@
 # 321 — A Data de vencimento na lista de Títulos a Pagar
 
 **Data:** 2026-12-16
-**Status:** aceita e implementada em 16/12/2026.
+**Status:** aceita e implementada em 16/12/2026. Revista pela 341 em 21/12/2026 (a coluna vale também em Contas a Receber).
 **Quem decidiu:** Gustavo, pelo protótipo "Contas a Pagar · Data de vencimento"
 (https://claude.ai/artifact/Wnxs3yayXjYYKhBph1ZTAn, duas rodadas).
 **Revê:** a [195](195-planilhas-de-titulos-e-extrato-nas-mesmas-colunas.md) na grade de Contas a Pagar
@@ -24,8 +24,8 @@ o ↺, pequenos e sem nome, um embaixo do outro, não diziam o que faziam.
 3. **Data prevista depois do vencimento:** continua em vermelho, com "multa e juros" embaixo.
 4. **O lápis** vira um botão colado à direita da data prevista. **O reverter** fica embaixo, escrito:
    "↺ Reverter". As regras de quem edita e do que se reverte não mudaram.
-5. **Só em Contas a Pagar.** Conciliação › Títulos, Contas a Receber e Impostos a Pagar usam a mesma
-   planilha e seguem como eram.
+5. **Em Contas a Pagar e, desde 21/12/2026, em Contas a Receber** ([341](341-exportar-xlsx-e-vencimento-em-contas-a-receber.md),
+   com o Status nos 120 px). Conciliação › Títulos e Impostos a Pagar usam a mesma planilha e seguem como eram.
 
 ## Como ficou no código
 

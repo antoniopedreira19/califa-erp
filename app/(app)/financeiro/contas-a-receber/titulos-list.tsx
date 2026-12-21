@@ -113,6 +113,9 @@ import { BotaoDetalhes, type AcaoDoDetalhe } from "@/components/financeiro/detal
 import type { ExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
 import { ordenarLinhas } from "@/lib/financeiro/planilha-de-titulos";
 import { linhaAReceber, prepararContexto, type Linha } from "../conciliacao/linhas-da-aba";
+import { ExportarXlsxDialog, type Abrangencia } from "@/components/financeiro/exportar-xlsx-dialog";
+import type { FiltroDaExportacao } from "@/lib/financeiro/exportar-xlsx";
+import { detalhesAReceberParaExportar } from "./actions-exportar-xlsx";
 
 export interface TituloRow {
   id: string;
@@ -470,7 +473,7 @@ export function TitulosList({
     [doTopo, contexto],
   );
   const colunasDoFiltro = React.useMemo(
-    () => colunasFiltraveis({ contaId: null, hoje, rotuloContraparte: "Cliente", status: true }),
+    () => colunasFiltraveis({ contaId: null, hoje, rotuloContraparte: "Cliente", status: true, vencimento: true }),
     [hoje],
   );
   const colunas = useFiltrosDeColuna<Linha>(linhasDoTopo, colunasDoFiltro, { guardarEm: "contas-a-receber-planilha" });
@@ -517,6 +520,46 @@ export function TitulosList({
     .filter((r) => selecao.marcado(chaveDoLote(r)))
     .map(paraOLote)
     .filter((t): t is TituloParaLote => t !== null);
+
+  // Exportar XLSX (como o de Contas a Pagar, decisão 298): as linhas que a
+  // tela mostra com os filtros de agora, TODAS as páginas, na mesma ordem.
+  const marcadosParaExportar = colunas.visiveis.filter((l) => selecao.marcado(chaveDoLote(tituloDe(l))));
+  const ROTULO_DO_CHIP: Record<typeof filtroStatus, string> = {
+    todos: "Todos",
+    abertos: "Em aberto",
+    inadimplentes: "Inadimplentes",
+    parciais: "Parciais",
+    recebidos: "Recebidos",
+  };
+  const filtrosDaExportacao: FiltroDaExportacao[] = [
+    { rotulo: "Aba", valor: "Títulos a Receber" },
+    { rotulo: "Status", valor: ROTULO_DO_CHIP[filtroStatus] },
+    ...(recorte
+      ? [{ rotulo: "Do Resumo", valor: descreverRecorte(recorte, rows[0]?.parte_id ? rows[0].contraparte_nome : "Sem cliente", hoje) }]
+      : []),
+    ...colunas.emTexto.filtros.map((f) => ({ rotulo: `Coluna ${f.rotulo}`, valor: f.valor })),
+    { rotulo: "Ordem", valor: colunas.emTexto.ordem ?? "A da tela (pela data prevista)" },
+  ];
+
+  async function exportarXlsx(abrangencia: Abrangencia) {
+    const linhas = abrangencia === "marcados" ? marcadosParaExportar : colunas.visiveis;
+    const res = await detalhesAReceberParaExportar(linhas.map((l) => l.chave));
+    if (!res.ok) throw new Error(res.erro);
+    const mod = await import("./_exportar-contas-a-receber-xlsx");
+    const { baixarArquivo } = await import("@/lib/financeiro/exportar-xlsx");
+    const { arquivo, nome } = await mod.montarPlanilhaDeContasAReceber({
+      linhas,
+      detalhes: res.detalhes,
+      filtros:
+        abrangencia === "marcados"
+          ? [{ rotulo: "Seleção", valor: `${linhas.length} ${linhas.length === 1 ? "título marcado" : "títulos marcados"} na lista` }]
+          : filtrosDaExportacao,
+      hoje,
+      quem: res.quem,
+    });
+    baixarArquivo(arquivo, nome);
+    setToast(`Planilha exportada: ${nome}`);
+  }
 
   /** O conteúdo do botão `i` de um título. */
   function infoDoTitulo(r: TituloRow): InfoFaturamento {
@@ -698,6 +741,16 @@ export function TitulosList({
           </button>
         ))}
       </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <ExportarXlsxDialog
+          relatorio="Contas a Receber"
+          conteudo="Cada título vem com vencimento e data prevista, cliente, jobs, retenções, recebimento e conta."
+          totalFiltrados={colunas.visiveis.length}
+          totalMarcados={marcadosParaExportar.length}
+          filtros={filtrosDaExportacao}
+          onExportar={exportarXlsx}
+          textoDosMarcados="Só os títulos marcados na lista."
+        />
         <button
           type="button"
           onClick={() => {
@@ -709,6 +762,7 @@ export function TitulosList({
           <Plus className="h-4 w-4" />
           Recebimento avulso
         </button>
+        </div>
       </div>
 
       {recorte && (
@@ -737,6 +791,8 @@ export function TitulosList({
         contaId={null}
         hoje={hoje}
         colunaStatus
+        colunaVencimento
+        statusLargo
         titulo={(chave) => colunas.titulo(chave)}
         cabecalhoDaSelecao={<CaixaDoCabecalho {...selecao.cabecalho} />}
         caixa={(l) => {

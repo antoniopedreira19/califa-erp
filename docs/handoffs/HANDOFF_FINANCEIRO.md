@@ -9707,8 +9707,8 @@ A aba Títulos a Pagar ganhou o botão **Exportar XLSX** na barra de cima. Ele a
 O arquivo traz as linhas da tela, na ordem da tela, com 62 colunas: identificação, datas, valores e retenções, vínculos, fornecedor, pagamento e auditoria. A aba "Sobre a exportação" registra os filtros e os totais. O Saldo em aberto leva o estorno de verba negativo e bate com o "Em aberto".
 
 **Arquivos:**
-- `exportar-xlsx-dialog.tsx`: o botão e o modal.
-- `_exportar-contas-a-pagar-xlsx.ts`: as colunas e o arquivo.
+- `exportar-xlsx-dialog.tsx`: o botão e o modal (desde 21/12/2026 em `components/financeiro/`, comum a Contas a Receber; ver a nota da 341).
+- `_exportar-contas-a-pagar-xlsx.ts`: as colunas e o arquivo (os formatos e helpers vêm de `lib/financeiro/exportar-xlsx.ts` desde 21/12/2026).
 - `actions-exportar-xlsx.ts`: a Server Action, só leitura.
 
 **Mudanças em arquivos que já existiam:**
@@ -10360,3 +10360,11 @@ AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
 empresa a que a pessoa tem acesso, e o cartão sem empresa era recusado com erro de RLS, mesmo para o
 administrador. A opção "Nenhuma em especial" saiu, e o cartão novo já vem com a primeira empresa da
 lista (a principal). Continua só informativa: o cartão paga despesa de qualquer empresa.
+
+## ⚠️ Nota de 2026-12-21 — Exportar XLSX e Data de vencimento em Títulos a Receber (decisão 341)
+
+- **Onde:** Contas a Receber, aba Títulos a Receber. Coluna **Data de vencimento** à esquerda da prevista (como a 321), com o Status nos 120 px (`statusLargo`), e o botão **Exportar XLSX** ao lado do "Recebimento avulso", com o mesmo modal de Contas a Pagar.
+- **O arquivo:** as linhas filtradas, todas as páginas, na ordem da tela; 46 colunas; a transferência entre contas fica fora dos totais, como no rodapé; o "Total do saldo a receber" da aba "Sobre a exportação" é o Total da tela.
+- **Arquivos novos:** `lib/financeiro/exportar-xlsx.ts` (motor comum), `components/financeiro/exportar-xlsx-dialog.tsx` (o modal, que saiu de `contas-a-pagar/`), `contas-a-receber/_exportar-contas-a-receber-xlsx.ts` e `contas-a-receber/actions-exportar-xlsx.ts` (só leitura).
+- **Mudanças em arquivos que já existiam:** `contas-a-receber/titulos-list.tsx`; `contas-a-pagar/_exportar-contas-a-pagar-xlsx.ts` e `titulos-pagar-list.tsx` (helpers e modal do lugar comum, sem mudar o arquivo); `planilha-de-titulos/planilha.tsx` e `colunas.ts` (`statusLargo`); `lib/auth/audit.ts` (`contas_receber.exportada_xlsx`).
+- **Sem migration.** Conferido no Sandbox (ver a decisão).

@@ -408,6 +408,8 @@ export type AuditAction =
   | "contas_pagar.baixa_lote_cartao"
   // Decisão 298: o Exportar XLSX da aba Títulos a Pagar.
   | "contas_pagar.exportada_xlsx"
+  // Decisão 341: o Exportar XLSX da aba Títulos a Receber.
+  | "contas_receber.exportada_xlsx"
   | "faturamento.emitido"
   | "faturamento.cancelado"
   // Decisão 276: o PDF anexado depois à NF que entrou pela planilha sem ele.
