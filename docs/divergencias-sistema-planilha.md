@@ -102,7 +102,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-063 | NFs da Fin · Nota em dobro ou com número trocado no sistema | Erro do sistema | 6475 (R$ 535.000,00), 6481 × 6483, 6406, 6415, 6421 e 6445 | Cópias canceladas e reemitidas em 30/11 e 01/12; o item das notas de outubro espera o XML de outubro |
 | DIV-064 | NFs da Fin · Número da NF errado nas abas de conta | Omissão da planilha com prova | Linhas das contas BB e Santander citam outra nota; Fortaleza de setembro com a numeração antiga | Vale o número da nota; aguarda a correção na planilha |
 | DIV-065 | NFs da Fin · Previsão de recebimento diferente do valor da nota | Omissão da planilha com prova | R$ 10,00 na 6461, R$ 0,20 na 6315, R$ 1,58 na 6407 e R$ 0,01 na 6303 | Vale a nota; aguarda a correção na planilha |
-| DIV-066 | NFs da Fin · Valor do job diferente da soma das notas | Regra do sistema | R$ 0,01 no AMB-1014, R$ 6.213,50 no WAR-1003, a 6513 inteira no GOO-1008 e R$ 0,02 no ANI-1008 | Decididos pelo Tiago (30/11 e 01/12); a 6513 aguarda o GP dividir a nota entre dois jobs |
+| DIV-066 | NFs da Fin · Valor do job diferente da soma das notas | Regra do sistema | R$ 0,01 no AMB-1014, R$ 6.213,50 no WAR-1003, a 6513 inteira no GOO-1008 R$ 0,02 no ANI-1008; em dezembro, R$ 0,01 no ANI-1013 e no ASO-1004 e 5 notas paradas (6552, 6555, 6584, 6663, 6672) | Decididos pelo Tiago (30/11 e 01/12); a 6513 aguarda o GP dividir a nota entre dois jobs; as 5 de dezembro aguardam o Tiago (21/12) |
 | DIV-067 | NFs da Fin · Tomador da nota diferente do cliente da planilha | Regra do sistema | Sem valor: só o tomador | O sistema segue o tomador do XML; notas corrigidas em 30/11 e 01/12 |
 | DIV-068 | NFs da Fin · NF 58 da GoCrazy recebida com retenções que a planilha não prevê | Omissão da planilha com prova | R$ 49.948,53 de retenções (436.231,60 na nota, 386.283,07 no banco) | Vale o banco; baixa com retenções em 30/11; aguarda a correção na planilha |
 | DIV-069 | DRE 2T, 3T e 4T · Bloco de tributos de 30/10 da GoCrazy em dobro | Omissão da planilha com prova | 3T: R$ 227.461,78 no lucro líquido da California, R$ 58.354,44 no da CCH e R$ 46.256,32 no da Hitlab | Vale o sistema, sem a cópia; aguarda a correção na planilha, por quem a mantém |
@@ -119,6 +119,8 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-080 | Extrato · Saldo de setembro da Santander California acima do movimento na Fin de 29/11 | Omissão da planilha com prova | R$ 12.369,61 no saldo de 30/09 | Corrigido na Fin de 01/12; recarregar o 3T com ela é decisão do Tiago |
 | DIV-081 | Fechamento 2025 · Gastos fixos da Hitlab no 2T, 3T e 4T | Omissão da planilha com prova | R$ 181.302,45 a menos de gastos fixos no ano (lucro da Hitlab maior na consolidada) | Vale o sistema (a DRE HIT); aguarda a correção na planilha, por quem a mantém |
 | DIV-082 | Conciliação de novembro · Retenção destacada na NF e não descontada no pagamento (5 NFs) | Pendência de conciliação | R$ 1.239,15 de imposto ainda a recolher | Vale o pagamento cheio (planilha, sistema e banco batem); a guia entra como avulso quando chegar (Tiago, 14/12) |
+| DIV-083 | NFs da Fin de 20/12 · Valor da NF na aba Faturamento diferente da nota | Omissão da planilha com prova | Fortaleza 1: R$ 498,14 (a planilha tem o líquido); 6687: R$ 6,00; 6692: R$ 0,36; 6631: R$ 0,04; GoCrazy 72 e 6694: R$ 0,01 | Vale a nota (XML); registradas pelo XML em 21/12; aguarda a correção na planilha |
+| DIV-084 | NFs da Fin de 20/12 · NF 6641 registrada no sistema R$ 0,01 abaixo da nota | Erro do sistema | R$ 0,01 (R$ 55.161,54 no sistema, R$ 55.161,55 na nota e na planilha) | Registrada em dezembro pelo financeiro; corrigir é decisão do Tiago |
 
 ---
 
@@ -771,6 +773,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 
 - **O que é:** a 6531 e a 6532 (Ambev, a mesma PO, R$ 12.937,00, 26/11/2026) estão as duas emitidas, nenhuma cancelada. A planilha só tem a 6532 (linha 6586, Flying Fish - Kick Off 2T 2026).
 - **Sistema:** só a 6532.
+- **Na Fin de 20/12:** a 6531 passou a aparecer na aba Faturamento, sem job (R$ 12.937,00, 26/11). Continua fora do sistema (21/12).
 - **Para zerar:** o financeiro cancela uma das duas na prefeitura.
 
 ### DIV-063 · Nota em dobro ou com número trocado no sistema
@@ -804,6 +807,9 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **6513 (Youtube - Booth Shopee Stand, linha 6565):** a planilha põe a nota inteira (R$ 374.073,00) no Booth Shopee (GOO-1008, R$ 147.168,70). A nota descreve três serviços: estande booth Mercado Livre, estande booth Shopee e brindes de criadores; e a planilha ainda tem a previsão do Booth Mercado Livre Stand (R$ 84.634,15, linha 6734). Decisão do Tiago em 01/12 (Fin de 01/12, que mantém a nota inteira no Booth Shopee): seguir a planilha. A 6513 foi registrada em 01/12 inteira no GOO-1008, que ficou R$ 226.904,30 acima do previsto; o GOO-1006 (Booth Mercado Livre) segue sem nota. Para zerar, o GP divide a nota entre os dois jobs.
 - **ANI-1008 (Ânima - Always Holding), outubro e novembro:** o previsto de cada mês é R$ 168.105,09, e as dez notas de cada mês somam R$ 168.105,11 (em outubro, as oito de um job mais as partes da 6315 e da 6318; em novembro, mais as da 6458 e da 6464). O ajuste de R$ 0,02 pela planilha do job não foi possível: o sistema trava as linhas do mês que já tem nota ("Outubro já tem nota emitida: as linhas desse mês não mudam mais pelo financeiro"). As notas foram registradas pelo valor do XML em 01/12, e o job ficou R$ 0,02 acima em cada mês.
 - **MER-1001 (Meli - Aon Creator House 4T), NF 6445:** o envio do GP tem R$ 39.166,01; na nota (XML) e na planilha (linha 6487), o item é R$ 39.166,00. Em 01/12 a nota foi reemitida com R$ 39.166,00, e o envio continua com R$ 39.166,01. R$ 0,01 fica no envio sem nota.
+- **Dezembro (Fin de 20/12, registro de 21/12):** a nota que fecha o job leva o "Ajustar valor" da planilha antes de emitir, como em 30/11. Entraram assim: AMB-1096 (6610, R$ −0,55), NOV-1001 (Hitlab 39, R$ −86,74), AMB-1059 (6644, R$ +0,02), AMB-1065 (6658, R$ −610,31) e DEE-1008 (6677, R$ +0,01).
+- **Ficaram R$ 0,01 abaixo:** ANI-1013 em dezembro (a 6592 saiu sem o ajuste, porque o mês já tinha nota) e ASO-1004 (job finalizado; a 6616 fechou o envio do GP de R$ 15.000,00).
+- **Paradas antes de gravar (aguardam o Tiago, 21/12):** o ajuste não chega ao centavo na linha que o sistema escolhe: 6552 (AMB-1097, R$ −171,49; sobra R$ 0,01), 6555 (AMB-1091, R$ +396,67; sobra R$ 1,39), 6663 (IFO-1001, R$ −0,15; sobra R$ 0,04) e 6672 (AMB-1119, R$ −0,78; o passo da linha é maior que a diferença). A 6584 (ANI-1001, R$ +90,44) não tem ajuste porque dezembro já tinha nota quando ela chegou: no mensal, o ajuste precisa vir antes da primeira nota do mês.
 
 ### DIV-067 · Tomador da nota diferente do cliente da planilha
 
@@ -814,6 +820,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   - QPC: Lagoons Empreendimentos (6444 e 6322);
   - Spotify: Accenture Song (6484);
   - Gocase (GoCrazy 56, 57): a nota sai para a matriz; no sistema estava a filial.
+  - Dezembro (21/12, pelo XML): CRBS (6610, 6658); filiais da Ambev (6550, 6657 e GoCrazy 70); Ânima, cada instituição; Camarote Fest como CBS Produções (6684, 6685); Mercado Livre como Mercado Pago (6633); Sebrae nacional (Hitlab 39). Na GoCrazy 72 e na 6633, o envio do GP trazia outro CNPJ do grupo, e vale o do XML.
   - Ambev (GoCrazy 65): a nota sai para a filial 0006-14.
   - Creators - Aon Loterias (GoCrazy 58, "Gov. Federal" na planilha): a tomadora é a Caixa Econômica Federal (ver DIV-068).
   - Pelo XML de outubro (30/11), mais 32 notas saíram para outra empresa do grupo ou outra filial: Ambev pela CRBS e filiais (6362, 6365 a 6369, 6419), Natura matriz (6342), QPC (6323), 2GB (6357, 6358), Pernod (6411), Mercado Livre (6413), cada instituição da Ânima (6304 a 6321, 6332, 6333) e a Hitlab Royalts 3T sem tomador (6393). As 13 sem baixa foram corrigidas em 30/11 (com o ISS retido da 6388, que o XML mostra). Para as que têm baixa, o Tiago decidiu corrigir todas, mantendo as datas e as linhas de baixa. Em 30/11 a conciliação desfez 18 baixas (6304 a 6321 menos a 6307, 6332, 6333 e 6357); as 18 foram reemitidas com o tomador do XML, sem mudar valor, data, vencimento nem retenção, e a conciliação refaz as baixas nos títulos novos. A 6307 foi corrigida da mesma forma depois que o Fechamento desfez a baixa de 29/10. A 6393 foi corrigida em 01/12, com o tomador "não informado" da decisão 292.
@@ -938,6 +945,30 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **No banco:** a ContaMax California fecha exatamente no saldo pelo movimento, e a conta corrente começa a véspera do início zerada.
 - **Sistema:** soma as linhas, não a célula do saldo. Vale R$ 14.648,13 em 30/09 e R$ 414.229,23 em 02/11.
 - **Na Fin de 01/12:** já corrigido. A coluna Saldo bate com a soma das linhas em setembro (R$ 14.648,13), outubro (R$ 414.229,23) e novembro (R$ 507.164,85). A linha 54970 ganhou a fórmula, e a 54969 mudou de conteúdo e valor, com o mesmo total no mês. Recarregar o 3T com a Fin de 01/12 é decisão do Tiago.
+
+## NFs da Fin de 20/12 × nota real (21/12/2026)
+
+Base: Fin. Conta Califórnia de 20/12/2026 (versão 13), aba Faturamento, e o XML das NFS-e de Salvador de 29/11 a 21/12, da GoCrazy (69 a 72), de Fortaleza (1 a 3) e da Hitlab (39). As de São Paulo (414 e 415) seguem a planilha, como em 30/11. Achado no registro das NFs de dezembro pelo faturamento (o mesmo caminho de 30/11).
+
+### DIV-083 · Valor da NF na aba Faturamento diferente da nota (dezembro)
+
+| NF | Na planilha | Na nota (vale) |
+|---|---:|---:|
+| Fortaleza 1 (Montenegro - Mídia On Plataformas) | R$ 9.464,73 | R$ 9.962,87 |
+| 6687 (Ambev, sem job na planilha) | R$ 1.023,93 | R$ 1.029,93 |
+| 6692 (Deezer - Sessions Show Henry Conteúdo) | R$ 71.428,00 | R$ 71.428,36 |
+| 6631 (Nomad - Fee) | R$ 34.883,02 | R$ 34.882,98 |
+| GoCrazy 72 (Gocase - Fee) | R$ 26.540,32 | R$ 26.540,33 |
+| 6694 (Deezer - Pacaembu & Praça Artes) | R$ 126.377,54 | R$ 126.377,53 |
+
+- **Fortaleza 1:** a planilha pôs o valor líquido (a nota menos os 5% de ISS retido pelo tomador, R$ 498,14). A 2 e a 3, da mesma data e do mesmo tomador, estão pelo valor da nota. A numeração de Fortaleza recomeçou em 1 em dezembro.
+- **Sistema:** registradas pelo XML em 21/12 (a 6631 já estava no sistema com o valor da nota; a 6687 e a 6694 ainda esperam decisão).
+- **Para zerar na planilha:** corrigir o valor das seis linhas.
+
+### DIV-084 · NF 6641 registrada no sistema R$ 0,01 abaixo da nota
+
+- **6641** (Ânima - Fotos IES Extras, ANI-1017, 14/12): R$ 55.161,55 no XML e na planilha; o sistema tem R$ 55.161,54. A nota foi registrada no sistema em dezembro, fora desta carga.
+- **Para zerar:** cancelar e reemitir com o valor da nota, ou deixar o centavo registrado aqui. Decisão do Tiago.
 
 ## Como refazer a conferência
 
