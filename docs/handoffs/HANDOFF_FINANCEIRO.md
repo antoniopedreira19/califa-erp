@@ -10354,3 +10354,9 @@ AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
 - **Onde:** Conciliação automática da corrente com aplicação (Santander California, GoCrazy, BB): embaixo do "Saldo no fim do dia", o último saldo informado da aplicação e o botão **"Informar saldo"**, que abre o diálogo da 336 na data do dia.
 - **O diálogo (também pela conta da aplicação):** empresa, regional, centro e subtipo preenchidos (California, TD, 10 · 001) e editáveis; com lançamento "A conciliar" na aplicação até a data, só o resumo e tudo travado (sai o "Conciliar também"); o aviso de 2% só ao clicar em Confirmar; textos curtos.
 - **Banco:** migration `20261221890001` (aplicada e conferida): `informar_saldo_do_banco` recusa com pendência e aceita o centro no rendimento; `saldos_dos_dias_da_conta` traz a conta e o saldo informado da aplicação.
+
+⚠️ **A empresa do cartão passou a ser obrigatória (2026-12-21).** Em Cadastros › Cartões de Crédito,
+"Empresa do cartão" saiu de opcional: as policies de `cartoes_credito` só aceitam o cartão de uma
+empresa a que a pessoa tem acesso, e o cartão sem empresa era recusado com erro de RLS, mesmo para o
+administrador. A opção "Nenhuma em especial" saiu, e o cartão novo já vem com a primeira empresa da
+lista (a principal). Continua só informativa: o cartão paga despesa de qualquer empresa.

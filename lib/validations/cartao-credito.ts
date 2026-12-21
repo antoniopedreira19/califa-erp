@@ -31,12 +31,13 @@ export const criarCartaoSchema = z.object({
   // Informativo, não restritivo (28/08/2026). As contas bancárias da
   // California pagam despesa de mais de uma empresa, e o cartão segue a
   // mesma lógica — a empresa de cada despesa vem do ITEM, não do cartão.
+  //
+  // Obrigatória desde 21/12/2026: as policies da tabela só aceitam o cartão
+  // de uma empresa a que a pessoa tem acesso, e o cartão sem empresa era
+  // recusado pelo banco com um erro de RLS, mesmo para o administrador.
   empresa_id: z
-    .string()
-    .uuid()
-    .nullable()
-    .or(z.literal("").transform(() => null))
-    .default(null),
+    .string({ required_error: "Escolha a empresa do cartão.", invalid_type_error: "Escolha a empresa do cartão." })
+    .uuid("Escolha a empresa do cartão."),
   dia_vencimento_fatura: z
     .number({ invalid_type_error: "Informe o dia do vencimento." })
     .int("Deve ser um número inteiro.")
