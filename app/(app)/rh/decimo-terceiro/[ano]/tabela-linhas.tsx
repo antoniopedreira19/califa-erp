@@ -27,6 +27,7 @@ import {
   BadgeEstadoLinha,
   estadoDaParcela,
   parcelaAceitaEnvio,
+  type EstadoParcela,
   type FolhaResumida,
   type Parcela,
 } from "./_components/badge-estado-linha";
@@ -93,6 +94,25 @@ function tipoLabel(tipo: string): string {
   }
 }
 
+function statusLabel(status: EstadoParcela): string {
+  switch (status) {
+    case "pendente":
+      return "Pendente";
+    case "enviada":
+      return "Enviada";
+    case "aprovada":
+      return "Aprovada";
+    case "paga":
+      return "Paga";
+    case "devolvida":
+      return "Devolvida";
+    case "sem_valor":
+      return "Sem valor";
+    case "sem_direito":
+      return "Sem direito";
+  }
+}
+
 function formatarData(iso: string): string {
   const [ano, mes, dia] = iso.split("-");
   return `${dia}/${mes}/${ano}`;
@@ -140,6 +160,7 @@ export function TabelaLinhas({
   const [busca, setBusca] = React.useState("");
   const [filtroEmpresa, setFiltroEmpresa] = React.useState<string>("__all__");
   const [filtroTipo, setFiltroTipo] = React.useState<string>("__all__");
+  const [filtroStatus, setFiltroStatus] = React.useState<string>("__all__");
   const [ordemCampo, setOrdemCampo] = React.useState<OrdemCampo>("nome");
   const [ordemDirecao, setOrdemDirecao] = React.useState<OrdemDirecao>("asc");
 
@@ -155,6 +176,26 @@ export function TabelaLinhas({
     return Array.from(set);
   }, [linhas]);
 
+  // Ordem estável das opções de status (segue a sequência natural do fluxo)
+  const ORDEM_STATUS: EstadoParcela[] = [
+    "pendente",
+    "enviada",
+    "aprovada",
+    "paga",
+    "devolvida",
+    "sem_valor",
+    "sem_direito",
+  ];
+
+  const statusDisponiveis = React.useMemo(() => {
+    const set = new Set<EstadoParcela>();
+    for (const l of linhas) {
+      const folhasDaLinha = folhasPorLinha[l.id] ?? [];
+      set.add(estadoDaParcela(l, parcelaAtiva, folhasDaLinha));
+    }
+    return ORDEM_STATUS.filter((s) => set.has(s));
+  }, [linhas, folhasPorLinha, parcelaAtiva]);
+
   const linhasFiltradas = React.useMemo(() => {
     const buscaNorm = busca
       .toLowerCase()
@@ -164,6 +205,11 @@ export function TabelaLinhas({
     const filtradas = linhas.filter((l) => {
       if (filtroEmpresa !== "__all__" && l.empresa !== filtroEmpresa) return false;
       if (filtroTipo !== "__all__" && l.tipo_contratacao !== filtroTipo) return false;
+      if (filtroStatus !== "__all__") {
+        const folhasDaLinha = folhasPorLinha[l.id] ?? [];
+        const estado = estadoDaParcela(l, parcelaAtiva, folhasDaLinha);
+        if (estado !== filtroStatus) return false;
+      }
       if (buscaNorm) {
         const nomeNorm = l.nome
           .toLowerCase()
@@ -189,7 +235,17 @@ export function TabelaLinhas({
       }
     });
     return filtradas;
-  }, [linhas, busca, filtroEmpresa, filtroTipo, ordemCampo, ordemDirecao]);
+  }, [
+    linhas,
+    busca,
+    filtroEmpresa,
+    filtroTipo,
+    filtroStatus,
+    folhasPorLinha,
+    parcelaAtiva,
+    ordemCampo,
+    ordemDirecao,
+  ]);
 
   function toggleExpansao(id: string) {
     setExpandidas((prev) => {
@@ -213,10 +269,14 @@ export function TabelaLinhas({
     setBusca("");
     setFiltroEmpresa("__all__");
     setFiltroTipo("__all__");
+    setFiltroStatus("__all__");
   }
 
   const temFiltro =
-    busca !== "" || filtroEmpresa !== "__all__" || filtroTipo !== "__all__";
+    busca !== "" ||
+    filtroEmpresa !== "__all__" ||
+    filtroTipo !== "__all__" ||
+    filtroStatus !== "__all__";
 
   if (linhas.length === 0) {
     return (
@@ -273,6 +333,22 @@ export function TabelaLinhas({
               {tiposDisponiveis.map((t) => (
                 <SelectItem key={t} value={t}>
                   {tipoLabel(t)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="min-w-[180px]">
+          <Select value={filtroStatus} onValueChange={setFiltroStatus}>
+            <SelectTrigger>
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">Todos os status</SelectItem>
+              {statusDisponiveis.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {statusLabel(s)}
                 </SelectItem>
               ))}
             </SelectContent>
