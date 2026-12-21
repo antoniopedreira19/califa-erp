@@ -4383,7 +4383,7 @@ export interface SaldoDoDiaEmAberto {
   /** Banco menos sistema, da corrente; nulo sem o saldo do banco. */
   diferenca: number | null;
   /** A aplicação automática do par (decisão 249) no fim do dia; nula sem par (decisão 310). */
-  aplicacao: AplicacaoDoPar | null;
+  aplicacao: AplicacaoDoDia | null;
 }
 
 /** A aplicação automática de uma conta corrente (ContaMax, Rende Fácil) num
@@ -4392,6 +4392,16 @@ export interface AplicacaoDoPar {
   nome: string;
   banco: number;
   sistema: number;
+}
+
+/** A aplicação do par num dia do "Saldo no fim do dia" (decisão 340): com a
+ *  conta que aceita saldo informado (a única do par, ativa e sem extrato; nula
+ *  sem ela, e aí a tela não mostra o botão) e o último saldo informado dela
+ *  até o dia. */
+export interface AplicacaoDoDia extends AplicacaoDoPar {
+  conta_id: string | null;
+  banco_da_conta: string | null;
+  informado: { data: string; valor: number } | null;
 }
 
 // ---------- Decisão 211: o histórico da planilha financeira ----------

@@ -50,9 +50,12 @@ export interface ContextoDoSaldoInformado {
   regionais: Array<{ id: string; nome: string; empresa_id: string }>;
   /** As empresas com a tabela de rateio (TD) completa. */
   empresasComTd: string[];
-  tiposDeSaida: Array<Pick<PlanoContaTipo, "id" | "codigo" | "nome">>;
+  /** Os tipos de entrada e de saída: o rendimento usa os de entrada, a diferença
+   *  negativa os de saída e o 10 (Receita Financeira, abatendo o rendimento). */
+  tipos: Array<Pick<PlanoContaTipo, "id" | "codigo" | "nome" | "natureza_padrao">>;
   subtipos: Array<Pick<PlanoContaSubtipo, "id" | "tipo_id" | "codigo" | "nome">>;
-  /** A empresa gerencial e a regional da conta contábil (GoCrazy = California, SS). */
+  /** A empresa gerencial e a regional da conta contábil (GoCrazy = California, SS);
+   *  sem gerencial, a California, e sem regional, Todas (TD) — decisão 340. */
   padrao: { empresaId: string | null; regional: string };
 }
 
@@ -72,10 +75,10 @@ export async function contextoDoSaldoInformado(contaId: string): Promise<Resulta
     g.supabase.from("regionais").select("id, nome, empresa_id").eq("tenant_id", tenantId).eq("ativo", true).order("nome"),
     g.supabase
       .from("plano_contas_tipos")
-      .select("id, codigo, nome")
+      .select("id, codigo, nome, natureza_padrao")
       .eq("tenant_id", tenantId)
       .eq("ativo", true)
-      .in("natureza_padrao", ["saida", "ambos"])
+      .in("natureza_padrao", ["entrada", "saida", "ambos"])
       .order("codigo"),
     g.supabase.from("plano_contas_subtipos").select("id, tipo_id, codigo, nome").eq("tenant_id", tenantId).eq("ativo", true).order("codigo"),
     tabelasDoTd(g.supabase, tenantId),
@@ -87,21 +90,25 @@ export async function contextoDoSaldoInformado(contaId: string): Promise<Resulta
   }
   const ec = (contaRes.data as unknown as { empresa_contabil: { empresa_gerencial_id: string | null; regional_padrao_id: string | null } | null })
     .empresa_contabil;
-  const tipos = (tiposRes.data ?? []) as ContextoDoSaldoInformado["tiposDeSaida"];
+  const tipos = (tiposRes.data ?? []) as ContextoDoSaldoInformado["tipos"];
   const idsDosTipos = new Set(tipos.map((t) => t.id));
+  const empresas = ((empresasRes.data ?? []) as Array<{ id: string; nome_fantasia: string | null; razao_social: string }>).map((e) => ({
+    id: e.id,
+    nome: e.nome_fantasia || e.razao_social,
+  }));
   return {
     ok: true,
     contexto: {
       tenantId,
-      empresas: ((empresasRes.data ?? []) as Array<{ id: string; nome_fantasia: string | null; razao_social: string }>).map((e) => ({
-        id: e.id,
-        nome: e.nome_fantasia || e.razao_social,
-      })),
+      empresas,
       regionais: (regionaisRes.data ?? []) as ContextoDoSaldoInformado["regionais"],
       empresasComTd: td.ok ? Object.keys(td.td) : [],
-      tiposDeSaida: tipos,
+      tipos,
       subtipos: ((subtiposRes.data ?? []) as ContextoDoSaldoInformado["subtipos"]).filter((s) => idsDosTipos.has(s.tipo_id)),
-      padrao: { empresaId: ec?.empresa_gerencial_id ?? null, regional: ec?.regional_padrao_id ?? "td" },
+      padrao: {
+        empresaId: ec?.empresa_gerencial_id ?? empresas.find((e) => /california/i.test(e.nome))?.id ?? null,
+        regional: ec?.regional_padrao_id ?? "td",
+      },
     },
   };
 }
@@ -176,7 +183,6 @@ const informarSchema = z.object({
   regional: z.string().nullable(),
   tipoId: z.string().uuid().nullable(),
   subtipoId: z.string().uuid().nullable(),
-  conciliarTudo: z.boolean(),
 });
 
 export async function informarSaldoDoBanco(
@@ -215,7 +221,8 @@ export async function informarSaldoDoBanco(
     p_regional_id: d.regional && d.regional !== "td" ? d.regional : null,
     p_tipo_id: d.tipoId,
     p_subtipo_id: d.subtipoId,
-    p_conciliar_tudo: d.conciliarTudo,
+    // Ignorado no banco desde a decisão 340: a conta precisa estar em dia.
+    p_conciliar_tudo: false,
   });
   if (error || !data) {
     if (error) console.error("[saldo_informado.informar]", error.message);

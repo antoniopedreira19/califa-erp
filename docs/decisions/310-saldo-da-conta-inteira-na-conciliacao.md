@@ -14,6 +14,11 @@ corrente + aplicação), [254](254-conciliacao-dia-a-dia.md) (os saldos dos dias
 **Migration:** `20261214960001_saldo_da_conta_com_a_aplicacao.sql` (só funções novas de
 leitura; as antigas ficam como estão).
 
+
+> ⚠️ **Revista pela [340](340-rendimento-pela-conciliacao-da-corrente.md) (21/12/2026):** embaixo do "Saldo no
+> fim do dia", o último saldo informado da aplicação e o botão "Informar saldo" (o diálogo da 336).
+> `saldos_dos_dias_da_conta` passou a trazer a conta da aplicação e o saldo informado.
+
 ## O problema
 
 - No Santander e no BB, o banco varre a corrente para a aplicação automática no fim de

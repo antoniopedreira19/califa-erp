@@ -14,7 +14,6 @@ import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { AlertTriangle, Check, FileText, Info, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Dica } from "@/components/ui/dica";
@@ -38,7 +37,6 @@ const TAMANHO_MAXIMO = 10 * 1024 * 1024;
 const TIPOS_ACEITOS = ["application/pdf", "image/png", "image/jpeg"];
 const rotulo = "text-[11px] uppercase tracking-wider text-muted-foreground";
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
-const ddmmaaaa = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 const bate = (v: number) => Math.abs(v) < 0.005;
 const plural = (k: number, um: string, varios: string) => `${k} ${k === 1 ? um : varios}`;
 
@@ -169,7 +167,7 @@ export function FaixaSaldoInformado({
   );
 }
 
-function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; nome: string; banco: string }; hoje: string | null; onFechar: () => void }) {
+export function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; nome: string; banco: string }; hoje: string | null; onFechar: () => void }) {
   const router = useRouter();
   const [ctx, setCtx] = React.useState<ContextoDoSaldoInformado | null>(null);
   const [erroCtx, setErroCtx] = React.useState<string | null>(null);
@@ -181,13 +179,33 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
   const [regional, setRegional] = React.useState<string | undefined>(undefined);
   const [tipoId, setTipoId] = React.useState<string | undefined>(undefined);
   const [subtipoId, setSubtipoId] = React.useState<string | undefined>(undefined);
-  const [conciliarTudo, setConciliarTudo] = React.useState(true);
   const [previa, setPrevia] = React.useState<PreviaDoSaldoInformado | null>(null);
   const [calculando, setCalculando] = React.useState(false);
   const [gravando, setGravando] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
   const inputArquivo = React.useRef<HTMLInputElement>(null);
   const valor = centavos ? Number(centavos) / 100 : null;
+  // O aviso do limite de 2% só aparece quando se tenta confirmar (decisão 340):
+  // enquanto se digita o saldo, a diferença passa pelo limite e não deve piscar.
+  const [tentou, setTentou] = React.useState(false);
+  React.useEffect(() => setTentou(false), [data, valor]);
+  // O que a conta tem "A conciliar" até a data, antes de digitar o saldo: com
+  // pendência, o diálogo só avisa (decisão 340). A prévia com valor 0 traz a
+  // contagem, que não depende do valor.
+  const [pendentes, setPendentes] = React.useState<PreviaDoSaldoInformado["aConciliar"] | null>(null);
+  React.useEffect(() => {
+    if (!data) return;
+    let vivo = true;
+    previaDoSaldoInformado({ contaId: conta.id, data, valor: 0 })
+      .then((r) => {
+        if (vivo && r.ok) setPendentes(r.previa.aConciliar);
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [conta.id, data]);
+  const bloqueado = !!pendentes && pendentes.n > 0;
 
   React.useEffect(() => {
     contextoDoSaldoInformado(conta.id)
@@ -197,6 +215,13 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
         setEmpresaId(r.contexto.padrao.empresaId ?? undefined);
         // Sem empresa padrão (conta de CNPJ sem gerencial), nada vem marcado.
         setRegional(r.contexto.padrao.empresaId ? r.contexto.padrao.regional : undefined);
+        // O centro vem no resultado financeiro: 10 Receita Financeira · 001
+        // Rendimento de aplicação, no rendimento e na diferença negativa
+        // (abatendo o rendimento). Quem lança pode trocar (decisão 340).
+        const t = r.contexto.tipos.find((x) => x.codigo === "10");
+        const st = t ? r.contexto.subtipos.find((x) => x.tipo_id === t.id && x.codigo === "001") : undefined;
+        setTipoId(t?.id);
+        setSubtipoId(st?.id);
       })
       .catch(() => setErroCtx("Não foi possível abrir o formulário. Feche e abra de novo."));
   }, [conta.id]);
@@ -256,11 +281,13 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
     !!comprovante &&
     !subindo &&
     sit !== "grande" &&
+    !bloqueado &&
     !rendimentoRepetido &&
     (sit === "bate" || (!!empresaId && !!regional && (regional !== "td" || temTd))) &&
-    (sit !== "negativo" || (!!tipoId && !!subtipoId));
+    (sit === "bate" || (!!tipoId && !!subtipoId));
 
   async function confirmar() {
+    if (sit === "grande") return setTentou(true);
     if (!previa || valor === null || !comprovante) return;
     setGravando(true);
     setErro(null);
@@ -272,9 +299,8 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
       comprovanteNome: comprovante.nome,
       empresaId: sit === "bate" ? null : (empresaId ?? null),
       regional: sit === "bate" ? null : (regional ?? null),
-      tipoId: sit === "negativo" ? (tipoId ?? null) : null,
-      subtipoId: sit === "negativo" ? (subtipoId ?? null) : null,
-      conciliarTudo: conciliarTudo && previa.aConciliar.n > 0,
+      tipoId: sit === "bate" ? null : (tipoId ?? null),
+      subtipoId: sit === "bate" ? null : (subtipoId ?? null),
     }).catch(() => ({ ok: false as const, message: "Não foi possível gravar o saldo. Tente de novo." }));
     setGravando(false);
     if (!r.ok) return setErro(r.message);
@@ -294,8 +320,7 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
         <DialogHeader>
           <DialogTitle>Informar saldo do banco</DialogTitle>
           <DialogDescription>
-            {conta.nome} não tem extrato. Informe o saldo que o aplicativo do {conta.banco} mostra no fim de um dia: a diferença para o sistema vira um lançamento de ajuste, já
-            conciliado.
+            Informe o saldo do aplicativo do {conta.banco}. A diferença para o sistema vira um ajuste, já conciliado.
           </DialogDescription>
         </DialogHeader>
 
@@ -315,12 +340,24 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
               </div>
               <div className="space-y-1.5">
                 <Label>Saldo no aplicativo do banco</Label>
-                <MoedaInput onCentavosChange={setCentavos} placeholder="0,00" />
+                <MoedaInput onCentavosChange={setCentavos} placeholder="0,00" disabled={bloqueado} />
               </div>
             </div>
 
+            {bloqueado && pendentes && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px]">
+                <p className="flex gap-2 text-amber-900">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    {plural(pendentes.n, "lançamento", "lançamentos")} a conciliar na {conta.nome} até {ddmm(data)} ({formatCurrency(pendentes.soma)}). Concilie antes de informar o saldo.
+                  </span>
+                </p>
+              </div>
+            )}
+
+            {!bloqueado && (
             <div className="space-y-1.5">
-              <Label>Comprovante (print ou PDF do aplicativo)</Label>
+              <Label>Comprovante (obrigatório)</Label>
               {comprovante ? (
                 <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
                   <span className="inline-flex min-w-0 items-center gap-2">
@@ -356,9 +393,10 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
                 </>
               )}
             </div>
+            )}
 
-            {previa && (
-              <div className={cn("rounded-lg border px-4 py-3 text-sm", sit === "grande" ? "border-red-200 bg-red-50" : "border-border bg-muted/30")}>
+            {!bloqueado && previa && (
+              <div className={cn("rounded-lg border px-4 py-3 text-sm", sit === "grande" && tentou ? "border-red-200 bg-red-50" : "border-border bg-muted/30")}>
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <p className={rotulo}>Sistema · {ddmm(data)}</p>
@@ -370,33 +408,30 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
                   </div>
                   <div>
                     <p className={rotulo}>Diferença</p>
-                    <p className={cn("font-mono font-semibold", bate(previa.diferenca) ? "text-emerald-700" : sit === "grande" ? "text-california-red" : "text-amber-800")}>
+                    <p className={cn("font-mono font-semibold", bate(previa.diferenca) ? "text-emerald-700" : sit === "grande" && tentou ? "text-california-red" : "text-amber-800")}>
                       {bate(previa.diferenca) ? "Bate" : formatCurrency(previa.diferenca)}
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-3 space-y-2 border-t border-border pt-3 text-[13px] leading-snug">
+                <div className="mt-3 space-y-2 border-t border-border pt-3 text-[13px] leading-snug empty:hidden">
                   {sit === "bate" && <p>Bate. Nenhum ajuste é lançado.</p>}
                   {sit === "rendimento" &&
                     (rendimentoRepetido ? (
                       <p className="flex gap-2 text-amber-900">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>
-                          A {conta.nome} já tem o rendimento de {data.slice(5, 7)}/{data.slice(0, 4)} ({previa.rendimentoDoMes}). Um rendimento por conta e mês: informe o saldo de outro
-                          mês, ou cancele o rendimento que existe.
+                          Já há rendimento em {data.slice(5, 7)}/{data.slice(0, 4)} ({previa.rendimentoDoMes}): um por conta e mês.
                         </span>
                       </p>
                     ) : (
                       <p>
-                        Será lançado um <b>Rendimento de aplicação</b> (Receita Financeira · Rendimento de aplicação) de <b>{formatCurrency(previa.diferenca)}</b> em {ddmmaaaa(data)},
-                        na {conta.nome}, já conciliado na mão. Entra no DRE como receita financeira.
+                        Rendimento de <b>{formatCurrency(previa.diferenca)}</b> em {ddmm(data)}, já conciliado.
                       </p>
                     ))}
                   {sit === "negativo" && (
                     <p>
-                      O banco tem <b>{formatCurrency(-previa.diferenca)}</b> a menos que o sistema. Será lançado um ajuste de saída em {ddmmaaaa(data)}, já conciliado na mão (IR ou IOF
-                      do resgate, rendimento negativo). Escolha o centro de custo:
+                      Ajuste de saída de <b>{formatCurrency(-previa.diferenca)}</b> em {ddmm(data)}, já conciliado (IR ou IOF do resgate).
                     </p>
                   )}
                   {(sit === "rendimento" || sit === "negativo") && !rendimentoRepetido && (
@@ -434,7 +469,7 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
                           ))}
                         </SelectContent>
                       </Select>
-                      {sit === "negativo" && (
+                      {(sit === "negativo" || sit === "rendimento") && (
                         <>
                           <Select
                             value={tipoId}
@@ -447,7 +482,11 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
                               <SelectValue placeholder="Centro de custo" />
                             </SelectTrigger>
                             <SelectContent>
-                              {ctx.tiposDeSaida.map((t) => (
+                              {ctx.tipos
+                                // O rendimento lista os tipos de entrada; a diferença negativa,
+                                // os de saída e o 10 (Receita Financeira, abatendo o rendimento).
+                                .filter((t) => (sit === "rendimento" ? t.natureza_padrao !== "saida" : t.natureza_padrao !== "entrada" || t.codigo === "10"))
+                                .map((t) => (
                                 <SelectItem key={t.id} value={t.id}>
                                   {t.codigo} {t.nome}
                                 </SelectItem>
@@ -470,13 +509,12 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
                       )}
                     </div>
                   )}
-                  {sit === "grande" && (
+                  {sit === "grande" && tentou && (
                     <>
                       <p className="flex gap-2 text-red-900">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>
-                          A diferença passa do limite do ajuste (2% do saldo, {formatCurrency(previa.limite)}). Diferença desse tamanho costuma ser transferência ou resgate que não foi
-                          lançado, não rendimento. Lance o que falta (Novo lançamento › Transferência entre contas) e informe de novo.
+                          Acima do limite de 2% ({formatCurrency(previa.limite)}): deve faltar lançar uma transferência ou resgate. Lance e informe de novo.
                         </span>
                       </p>
                       {previa.naPlanilha.length > 0 && (
@@ -499,28 +537,18 @@ function DialogoInformarSaldo({ conta, hoje, onFechar }: { conta: { id: string; 
                   )}
                 </div>
 
-                {sit !== "grande" && previa.aConciliar.n > 0 && (
-                  <label className="mt-3 flex cursor-pointer items-start gap-2 border-t border-border pt-3 text-[13px]">
-                    <Checkbox checked={conciliarTudo} onCheckedChange={(v) => setConciliarTudo(v === true)} className="mt-0.5" />
-                    <span>
-                      Conciliar também {plural(previa.aConciliar.n, "lançamento", "lançamentos")} da conta até {ddmm(data)} que ainda{" "}
-                      {previa.aConciliar.n === 1 ? "está" : "estão"} “A conciliar” ({formatCurrency(previa.aConciliar.soma)}): o saldo batendo confirma que eles passaram no banco.
-                    </span>
-                  </label>
-                )}
               </div>
             )}
 
             {erro && <p className="text-sm text-california-red">{erro}</p>}
-            {!comprovante && previa && <p className="text-xs text-muted-foreground">O comprovante é obrigatório: é a prova do saldo, já que a conta não tem extrato.</p>}
-          </>
+                      </>
         )}
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={fechar} disabled={gravando}>
             Cancelar
           </Button>
-          <Button type="button" disabled={!pode || gravando} onClick={() => void confirmar()} className="gap-2">
+          <Button type="button" disabled={!(pode || (sit === "grande" && !!previa && !calculando && !tentou)) || gravando} onClick={() => void confirmar()} className="gap-2">
             {gravando && <Loader2 className="h-4 w-4 animate-spin" />}
             {!previa || sit === "bate" ? "Confirmar saldo" : "Confirmar saldo e lançar o ajuste"}
           </Button>

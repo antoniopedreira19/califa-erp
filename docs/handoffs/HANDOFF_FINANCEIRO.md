@@ -10349,3 +10349,8 @@ AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
 - **Dados:** `listarFilaDeAbertura` lê as notas só dos jobs em revisão (`notasEmitidasDosJobs`, uma leitura);
   regra em `faturadoParcialmenteDaErrata`. Sem migration.
 
+## ⚠️ Nota de 2026-12-21 — rendimento pela Conciliação da corrente (decisão 340)
+
+- **Onde:** Conciliação automática da corrente com aplicação (Santander California, GoCrazy, BB): embaixo do "Saldo no fim do dia", o último saldo informado da aplicação e o botão **"Informar saldo"**, que abre o diálogo da 336 na data do dia.
+- **O diálogo (também pela conta da aplicação):** empresa, regional, centro e subtipo preenchidos (California, TD, 10 · 001) e editáveis; com lançamento "A conciliar" na aplicação até a data, só o resumo e tudo travado (sai o "Conciliar também"); o aviso de 2% só ao clicar em Confirmar; textos curtos.
+- **Banco:** migration `20261221890001` (aplicada e conferida): `informar_saldo_do_banco` recusa com pendência e aceita o centro no rendimento; `saldos_dos_dias_da_conta` traz a conta e o saldo informado da aplicação.

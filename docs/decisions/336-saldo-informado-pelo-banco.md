@@ -9,6 +9,11 @@
 [249](249-conta-corrente-com-aplicacao-automatica.md) (o par corrente + aplicação).
 **Migration:** `20261220970001_saldo_informado_pelo_banco.sql` (uma tabela e quatro funções novas; aditiva).
 
+> ⚠️ **Revista pela [340](340-rendimento-pela-conciliacao-da-corrente.md) (21/12/2026):** o diálogo também
+> abre pelo "Saldo no fim do dia" da corrente; empresa, regional, centro e subtipo vêm preenchidos (10 · 001,
+> também na diferença negativa) e podem ser trocados; o saldo só é informado com a conta em dia (sai o
+> "Conciliar também" da regra 5); o aviso de 2% só aparece ao clicar em Confirmar.
+
 ## O problema
 
 O financeiro não consegue o OFX da Santander ContaMax, da BB Rende Fácil nem da XP, nem pelo aplicativo do
