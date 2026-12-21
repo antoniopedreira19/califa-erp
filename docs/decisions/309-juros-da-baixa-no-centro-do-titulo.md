@@ -12,7 +12,7 @@ título de origem em si."
 **Revê:** o item 6 da [196](196-popup-de-baixa-pix-caixas-e-juros-no-boleto.md)
 (os juros iam sempre para 11 · Despesa com Juros · 999).
 **Relaciona-se com:** [307](307-diferenca-na-baixa-desconto-e-arredondamento.md)
-(o Realizado do job, que continua sem os juros), [290](290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md)
+(o Realizado do job, que passou a ter os juros em 14/12, revisão da regra B), [290](290-pagamento-a-maior-busca-e-saldos-na-conciliacao.md)
 (juros reclassificados como pagamento a maior).
 **Migrations:** `20261214600001_juros_da_baixa_no_centro_do_titulo.sql` e
 `20261214600002_juros_de_pp_antigos_no_centro_do_titulo.sql`.
@@ -48,9 +48,15 @@ ignorava a origem `juros_baixa`, e a tela dizia "ok" sem mudar nada.
 - **Título a receber** não tem juros na baixa (a trava do banco só aceita juros
   em PP e avulsa).
 - Os juros **nunca quitam o título**, e cancelar a baixa os apaga junto (196).
-- O **Realizado do job** continua sem os juros (307, regra B): ele lê as PPs, e
-  os juros não entram no item. O texto da tela passou a dizer "fora do
-  Realizado" em vez de "em 11 · Despesa com Juros".
+- O **Realizado do job** passa a ter os juros (revisão da regra B da 307, Tiago,
+  14/12/2026): o item da PP soma os juros e a multa das baixas dela, e a
+  produção vê os juros no pago da PP. Migration
+  `20261214950001_juros_da_baixa_no_realizado_do_item.sql`: muda
+  `recalcular_realizado_do_item` e `realizado_em_pps_das_linhas_do_job`, cria o
+  gatilho `trg_lancamento_juros_*` (juros que nascem, somem, mudam de valor ou
+  são reclassificados recalculam o item) e recalculou os 7 itens com juros (8
+  juros em 6 jobs, R$ 617,60). Dois itens passaram do orçado: Seguro do
+  AMB-1041/26 (+2,24) e Catering do GOO-1011/26 (+283,40).
 - A **DRE** lê a planilha (304), que já põe esses juros no centro do título.
 
 ## Os juros que já existiam

@@ -2,7 +2,7 @@
  * Decisão 307: a diferença entre o título e o que foi pago mora na baixa.
  *
  * A PP (ou a avulsa) fica com o valor emitido. A baixa diz o que aconteceu:
- * - juros e multa (já existia, boleto, no centro do título pela decisão 309, fora do Realizado);
+ * - juros e multa (já existia, boleto, no centro do título pela decisão 309, no Realizado);
  * - desconto do fornecedor: quita o título com menos, com motivo;
  * - arredondamento: até `LIMITE_DO_ARREDONDAMENTO`, para mais ou para menos,
  *   num clique na conciliação, sem motivo;
@@ -10,8 +10,9 @@
  *   o resto continua a pagar.
  *
  * O Realizado do job segue a regra B (Tiago, 05/12/2026): o valor da PP menos o
- * desconto e o arredondamento (o arredondamento a mais soma); juros ficam fora;
- * o que falta pagar continua dentro. A mesma conta está no banco
+ * desconto e o arredondamento (o arredondamento a mais soma); o que falta pagar
+ * continua dentro. Desde 14/12/2026 (com a 309) os juros e a multa somam: o
+ * item fica no que saiu do banco. A mesma conta está no banco
  * (`recalcular_realizado_do_item`); aqui ela é só para a tela.
  */
 
@@ -75,7 +76,7 @@ export interface PagoDaPP {
   motivos: Array<{ tipo: TipoDaDiferenca; texto: string; data: string }> | null;
   /** O pagamento difere do valor da PP (juros, desconto, arredondamento ou parcial com motivo). */
   diferente: boolean;
-  /** Quanto a PP pesa no Realizado do item (regra B). */
+  /** Quanto a PP pesa no Realizado do item (regra B, com os juros desde 14/12/2026). */
   noRealizado: number;
 }
 
@@ -104,7 +105,7 @@ export function pagoDaPP(l: PagoDaPPLinha): PagoDaPP {
     baixas: l.baixas,
     motivos,
     diferente,
-    noRealizado: r2(valor - desconto - arredondamento),
+    noRealizado: r2(valor - desconto - arredondamento + juros),
   };
 }
 
@@ -117,12 +118,12 @@ const moeda = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curr
 
 /**
  * A marca curta embaixo do valor da PP (aba de PPs) e na sublinha da planilha.
- * A produção (comentário do Tiago, 05/12/2026) vê só o pago e o desconto: sem
- * motivo, sem "falta pagar", sem juros, sem arredondamento.
+ * A produção (comentário do Tiago, 05/12/2026) vê o pago, o desconto e, desde
+ * 14/12/2026, os juros (que entram no Realizado): sem motivo, sem "falta
+ * pagar", sem arredondamento.
  */
 export function rotuloCurtoDoPago(x: PagoDaPP, producao: boolean): { texto: string; alerta: boolean } {
-  if (producao) return x.desconto > 0.004 ? { texto: `− ${moeda(x.desconto)} desconto`, alerta: false } : { texto: `pago ${moeda(x.pago)}`, alerta: false };
-  if (x.falta > 0.004) return { texto: `falta ${moeda(x.falta)}`, alerta: true };
+  if (!producao && x.falta > 0.004) return { texto: `falta ${moeda(x.falta)}`, alerta: true };
   if (x.juros > 0.004 && x.desconto > 0.004) return { texto: `pago ${moeda(x.pago)}`, alerta: false };
   if (x.juros > 0.004) return { texto: `+ ${moeda(x.juros)} juros`, alerta: false };
   if (x.desconto > 0.004) return { texto: `− ${moeda(x.desconto)} desconto`, alerta: false };
@@ -134,13 +135,13 @@ export function textoDoAjusteDaPP(x: PagoDaPP, producao: boolean): string | null
   if (!x.diferente) return null;
   const partes: string[] = [];
   if (x.desconto > 0.004) partes.push(`− ${moeda(x.desconto)} de desconto`);
-  if (producao) return x.desconto > 0.004 ? partes.join(" · ") : `pago ${moeda(x.pago)}`;
+  if (x.juros > 0.004) partes.push(`+ ${moeda(x.juros)} de juros e multa`);
+  if (producao) return partes.length ? partes.join(" · ") : `pago ${moeda(x.pago)}`;
   if (Math.abs(x.arredondamento) > 0.004) partes.push(`${x.arredondamento > 0 ? "−" : "+"} ${moeda(Math.abs(x.arredondamento))} de arredondamento`);
-  if (x.juros > 0.004) partes.push(`juros de ${moeda(x.juros)} fora do Realizado`);
   if (x.falta > 0.004) partes.push(`falta pagar ${moeda(x.falta)}`);
   return partes.join(" · ") || null;
 }
 
 /** A regra do Realizado, para o rodapé da baixa. */
 export const TEXTO_DA_REGRA_DO_REALIZADO =
-  "valor da PP menos o desconto do fornecedor; os juros ficam fora";
+  "valor da PP menos o desconto do fornecedor, mais os juros e a multa";

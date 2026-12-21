@@ -84,7 +84,16 @@ export async function carregarFechamentoDaConciliacao(
       saldo_banco: s.saldo_banco === null || s.saldo_banco === undefined ? null : Number(s.saldo_banco),
       saldo_sistema: Number(s.saldo_sistema),
       diferenca: s.diferenca === null || s.diferenca === undefined ? null : Number(s.diferenca),
-      aplicacao: s.aplicacao ? { nome: s.aplicacao.nome, banco: Number(s.aplicacao.banco), sistema: Number(s.aplicacao.sistema) } : null,
+      aplicacao: s.aplicacao
+        ? {
+            nome: s.aplicacao.nome,
+            banco: Number(s.aplicacao.banco),
+            sistema: Number(s.aplicacao.sistema),
+            conta_id: s.aplicacao.conta_id ?? null,
+            banco_da_conta: s.aplicacao.banco_da_conta ?? null,
+            informado: s.aplicacao.informado ? { data: s.aplicacao.informado.data, valor: Number(s.aplicacao.informado.valor) } : null,
+          }
+        : null,
     })),
   };
 }

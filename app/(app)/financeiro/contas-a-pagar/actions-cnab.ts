@@ -486,7 +486,7 @@ async function resolverOrigem(
     const { data, error } = await supabase
       .from("contas_avulsas")
       .select(
-        "id, valor, descricao, natureza, status, pago_em, fornecedor_id, cliente_id, colaborador_id",
+        "id, valor, descricao, natureza, status, pago_em, fornecedor_id, cliente_id, colaborador_id, forma_pagamento",
       )
       .eq("id", item.origemId)
       .eq("tenant_id", tenantId)
@@ -497,6 +497,10 @@ async function resolverOrigem(
     }
     if (data.status !== "aprovada" || data.pago_em) {
       return { ok: false, message: "Título já baixado ou não aprovado." };
+    }
+    // A compra no cartão só se paga pela fatura (20/12/2026).
+    if (data.forma_pagamento === "cartao_credito") {
+      return { ok: false, message: "Compra no cartão só se paga pela fatura: não vai para a remessa." };
     }
     const dest = resolverDestinatario(data);
     if (!dest) return { ok: false, message: "Sem destinatário identificável." };

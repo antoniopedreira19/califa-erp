@@ -275,6 +275,7 @@ function paraOLote(r: TituloRow): TituloParaLote | null {
       aberto: faltaReceber(r),
       // O recebimento nunca vai para o cartão (decisão 197).
       semCartao: "Recebimento não entra na fatura do cartão.",
+      soCartao: null,
       // A nota não tem centro de custo: usa o do lote.
       centroDeCusto: null,
     };
@@ -291,6 +292,7 @@ function paraOLote(r: TituloRow): TituloParaLote | null {
       aberto: faltaReceber(r),
       // O recebimento nunca vai para o cartão (decisão 197).
       semCartao: "Recebimento não entra na fatura do cartão.",
+      soCartao: null,
       // O recebimento avulso nasce com o centro de custo (decisão 124).
       centroDeCusto:
         r.plano_conta_tipo_id && r.plano_conta_subtipo_id

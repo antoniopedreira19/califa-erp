@@ -47,6 +47,7 @@ export function paraOLoteImposto(t: ImpostoDaLista): TituloParaLote {
     aberto: t.valor,
     // Imposto não se paga com cartão (decisão 197).
     semCartao: "Imposto não se paga com cartão de crédito.",
+    soCartao: null,
     // O centro de custo vem do imposto (o banco escolhe), não do lote.
     centroDeCusto: null,
     imposto: {

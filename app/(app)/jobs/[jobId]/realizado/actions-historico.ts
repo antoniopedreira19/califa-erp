@@ -145,6 +145,9 @@ export async function carregarHistoricoDaPlanilha(jobId: unknown): Promise<Resul
       )
       .eq("job_id", job.id)
       .eq("tenant_id", tenantId)
+      // Decisão 338: a errata desfeita e a volta se anulam; o histórico da
+      // planilha segue sem as duas.
+      .is("desfeita_em", null)
       .returns<ErrataBruta[]>(),
     supabase
       .from("jobs_alteracoes_financeiro")
@@ -286,6 +289,8 @@ export async function carregarHistoricoDaPlanilha(jobId: unknown): Promise<Resul
 
   const erratas: JobErrataComItens[] = (erratasRes.data ?? []).map(({ autor, itens, ...e }) => ({
     ...e,
+    // Decisão 338: a leitura já tirou as desfeitas.
+    desfeita_em: null,
     custo_orcado_antes: num(e.custo_orcado_antes),
     custo_orcado_depois: num(e.custo_orcado_depois),
     valor_job_antes: num(e.valor_job_antes),

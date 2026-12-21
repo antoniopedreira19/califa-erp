@@ -55,7 +55,7 @@ import type { TipoDeBaixa } from "../actions-baixa-registrada";
 import { carregarDadosDoNovoLancamento, type DadosDoNovoLancamento } from "./actions-novo-lancamento";
 import type { DadosDaAbaTitulos } from "./titulos-dados";
 import type { DadosDaAbaBanco, LancamentoSemLinha } from "./banco-dados";
-import { alvoDaBaixaAPagar, alvoDaBaixaAReceber } from "./alvos-da-baixa";
+import { alvoDaBaixaAPagar, alvoDaBaixaAReceber, soPelaFatura } from "./alvos-da-baixa";
 import { montarLinhas, prepararContexto, type Linha } from "./linhas-da-aba";
 import {
   conciliarConta,
@@ -257,7 +257,14 @@ export function AbaBanco({
       centroDoImposto: CENTRO,
       extras: dados.extras,
     });
-    return montarLinhas(dados.aPagar, dados.aReceber, dados.impostos, ctx);
+    // A compra no cartão só se paga pela fatura (20/12/2026): não vai para
+    // uma linha do banco. Ela se baixa no cartão, em Contas a Pagar.
+    return montarLinhas(
+      dados.aPagar.filter((t) => !soPelaFatura(t)),
+      dados.aReceber,
+      dados.impostos,
+      ctx,
+    );
   }, [dados]);
   const linhaPorChave = React.useMemo(() => new Map(linhasDaPlanilha.map((l) => [l.chave, l])), [linhasDaPlanilha]);
 

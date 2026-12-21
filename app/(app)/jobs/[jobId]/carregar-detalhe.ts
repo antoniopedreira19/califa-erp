@@ -514,7 +514,9 @@ export async function carregarDetalheDoJob(
       .select(
         "id, conteudo, descricao, resumo, valor_job_antes, valor_job_depois, " +
           "faturamento_previsto_antes, faturamento_previsto_depois, preparada_em, " +
-          "preparador:profiles!preparada_por(nome)",
+          "preparador:profiles!preparada_por(nome), " +
+          // Decisão 338: a pronta que voltou da devolução desfeita.
+          "devolucao:jobs_erratas_devolucoes!jobs_erratas_devolucoes_pronta_id_fkey(motivo, por:profiles!devolvida_por(nome))",
       )
       .eq("job_id", jobId)
       .eq("tenant_id", session.activeTenant.id)
@@ -1102,6 +1104,10 @@ export async function carregarDetalheDoJob(
           antes: Number(prontaRaw.faturamento_previsto_antes),
           depois: Number(prontaRaw.faturamento_previsto_depois),
         },
+        daDevolucao: (() => {
+          const d = Array.isArray(prontaRaw.devolucao) ? prontaRaw.devolucao[0] : prontaRaw.devolucao;
+          return d ? { motivo: d.motivo as string, porNome: (d.por?.nome as string | undefined) ?? "—" } : null;
+        })(),
       }
     : null;
   const erratas: JobErrataComItens[] = (erratasRes.data ?? []).map((e: any) => ({

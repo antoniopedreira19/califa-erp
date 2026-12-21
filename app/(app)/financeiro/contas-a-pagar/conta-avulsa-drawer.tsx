@@ -1262,6 +1262,9 @@ function Corpo({ props, fechar, onComDocumento, cartoes }: { props: Props; fecha
         <div className="col-span-2">
           <FormaPagamentoField
             cartoes={props.cartoes ?? []}
+            // Pela linha do banco, o título nasce ligado a ela: a compra no
+            // cartão só se paga pela fatura (20/12/2026), então não entra aqui.
+            semCartao={!!naLinha}
             value={{ forma_pagamento: forma, cartao_credito_id: cartaoId }}
             onChange={(v) => {
               setForma(v.forma_pagamento);

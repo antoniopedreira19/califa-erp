@@ -116,6 +116,10 @@ interface TituloParaLoteBase {
   /** Por que o título não vai para o cartão no lote (decisão 197): a folha,
    *  a parcial, o que não é a pagar. `null`: vai. */
   semCartao: string | null;
+  /** Por que o título SÓ vai pelo cartão: a compra no cartão (avulso ou
+   *  recorrência com cartão previsto) só se paga pela fatura (20/12/2026).
+   *  `null`: qualquer forma. */
+  soCartao: string | null;
   /** O centro de custo que o título já tem — o par completo, tipo e
    *  subtipo. `null`: usa o do lote (o imposto usa o dele, do banco). */
   centroDeCusto: CentroDeCusto | null;
@@ -698,6 +702,14 @@ function FormularioDoLote({
     cartoes.length > 0 && pagar.length > 0 && pagar.length === itens.length && pagar.every((t) => t.semCartao === null);
   const motivoSemCartao =
     pagar.length > 0 && !podeCartao ? (pagar.find((t) => t.semCartao !== null)?.semCartao ?? null) : null;
+  // A compra no cartão só vai pela fatura (20/12/2026): com ela no lote, a
+  // forma fica no cartão; misturada com quem não vai ao cartão, não dá.
+  const motivoSoCartao = pagar.find((t) => t.soCartao !== null)?.soCartao ?? null;
+  React.useEffect(() => {
+    if (!motivoSoCartao || !podeCartao) return;
+    setForma("cartao_credito");
+    setCartaoId((atual) => atual ?? (cartoes.length === 1 ? cartoes[0].id : null));
+  }, [motivoSoCartao, podeCartao, cartoes]);
   const noCartao = podeCartao && forma === "cartao_credito";
   const cartaoEscolhido = noCartao ? cartoes.find((c) => c.id === cartaoId) ?? null : null;
   // Decisão 270: a data antes do início da conta no sistema vale. As baixas
@@ -841,6 +853,14 @@ function FormularioDoLote({
     }
     if (erroDasRetencoes) {
       setErro(erroDasRetencoes);
+      return;
+    }
+    if (motivoSoCartao && !podeCartao) {
+      setErro(`${motivoSoCartao} Ela não vai no mesmo lote que ${motivoSemCartao ? motivoSemCartao.charAt(0).toLowerCase() + motivoSemCartao.slice(1) : "títulos que não vão para o cartão"} Dê baixa nela à parte.`);
+      return;
+    }
+    if (motivoSoCartao && !noCartao) {
+      setErro(`${motivoSoCartao} Escolha o cartão.`);
       return;
     }
     const falta = new Set<string>();
@@ -1070,6 +1090,7 @@ function FormularioDoLote({
               </label>
               <Select
                 value={!podeCartao && forma === "cartao_credito" ? "pix" : forma}
+                disabled={!!motivoSoCartao && podeCartao}
                 onValueChange={(v) => {
                   setForma(v as FormaDoLote);
                   setErro(null);
@@ -1087,8 +1108,12 @@ function FormularioDoLote({
                   ))}
                 </SelectContent>
               </Select>
-              {motivoSemCartao && itens.length > 1 && (
-                <p className="text-[11px] text-muted-foreground">{motivoSemCartao}</p>
+              {motivoSoCartao && podeCartao ? (
+                <p className="text-[11px] text-muted-foreground">{motivoSoCartao}</p>
+              ) : (
+                motivoSemCartao && itens.length > 1 && (
+                  <p className="text-[11px] text-muted-foreground">{motivoSemCartao}</p>
+                )
               )}
             </div>
           )}

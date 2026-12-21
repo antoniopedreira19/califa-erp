@@ -46,12 +46,21 @@ test("arredondamento a menos e a mais: o Realizado vira o valor pago", () => {
   assert.match(textoDoAjusteDaPP(mais, false) ?? "", /\+ .* de arredondamento/);
 });
 
-test("juros ficam fora do Realizado; a produção não vê os juros", () => {
+test("juros entram no Realizado (14/12/2026); a produção também vê os juros", () => {
   const x = pagoDaPP(linha({ valor: 1400, principal: 1400, juros: 140.13 }));
   assert.equal(x.pago, 1540.13);
-  assert.equal(x.noRealizado, 1400);
+  assert.equal(x.noRealizado, 1540.13);
   assert.match(rotuloCurtoDoPago(x, false).texto, /juros/);
-  assert.match(rotuloCurtoDoPago(x, true).texto, /^pago /);
+  assert.match(rotuloCurtoDoPago(x, true).texto, /juros/);
+  assert.match(textoDoAjusteDaPP(x, true) ?? "", /^\+ .* de juros e multa$/);
+  assert.doesNotMatch(textoDoAjusteDaPP(x, false) ?? "", /fora do Realizado/);
+});
+
+test("juros e desconto juntos: o Realizado é o que saiu do banco", () => {
+  const x = pagoDaPP(linha({ valor: 1000, principal: 900, desconto: 100, juros: 12.5 }));
+  assert.equal(x.pago, 912.5);
+  assert.equal(x.noRealizado, 912.5);
+  assert.match(textoDoAjusteDaPP(x, true) ?? "", /desconto · \+ .* de juros e multa/);
 });
 
 test("parcial: só é diferente com motivo; o que falta continua no Realizado", () => {

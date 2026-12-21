@@ -7092,3 +7092,30 @@ não entra (a nota já está fechada). No mensal com parte dos meses enviados, o
 vermelha e os outros seguem com a errata. O servidor (`gravarLinhasVermelhas`) deixou de recusar a linha
 vermelha pelo envio e passou a recusar o AR depois dele. Origem: GOO-1012/26, cuja GP não conseguia mexer
 na planilha depois do envio.
+
+⚠️ **Errata de remanejamento depois do envio (2026-12-21), decisão 337 (revê a 335 no job de envio único).** O
+"Editar planilha" do job enviado abre a errata só nas linhas que já existem: planejado livre e orçado remanejado
+entre as linhas, com custo orçado, faturamento previsto e valor do job iguais no centavo (a barra mostra os três
+e só libera "Confirmar errata" assim; `montarErrata` confere de novo, também na pronta). Tipo, nome, item novo,
+cancelar, organização e parâmetros fecham; a linha vermelha segue. A errata vai ao mural como sempre (o financeiro
+registra a revisão ou devolve). No mensal (mesmo dia), a conta é por mês enviado: no mês enviado a errata
+remaneja só dentro dele, com custo, faturamento e valor do mês iguais; os meses não enviados seguem normais. A reprovação que desfaz a errata (338) é de outra
+sessão e entra por cima deste código, sem mexer em `montarErrata`.
+
+⚠️ **Novo faturamento completo fecha como o envio (2026-12-21), revisão da 337.** No job de envio único faturado
+pelo financeiro pelo Novo faturamento, com a soma das notas igual ou maior que `jobs.faturamento_previsto` (no
+centavo), a errata vira remanejamento, como depois do envio ("Job já faturado por inteiro"). Abaixo disso segue a
+279. Régua única: `page.tsx` (`novoFaturamentoCompleto`) e `montarErrata`. Fica para depois: o ícone de
+"faturado parcialmente" na caixa de erratas da Abertura de Job.
+
+
+⚠️ **Devolver a errata desfazendo (2026-12-21), decisão 338, sobre a 333.** No pop-up "Devolver errata" o
+financeiro escolhe se os números continuam valendo (333) ou voltam ao que eram: tudo o que as erratas da
+revisão mudaram volta (valores, linhas, organização, parâmetros, mês), menos a ordem das linhas. Linha nova com
+PP vira linha vermelha; linha que já existia e tem PP fica acima do orçado. A errata volta PRONTA para a
+Produção (faixa "Errata devolvida e desfeita pelo financeiro", com o motivo). O "Editar planilha" passa a abrir
+a errata do zero, sempre com esse nome; a pronta abre pelo "Revisar e enviar" da faixa, e a errata do zero, ao
+ser gravada, substitui a pronta (`registrar_errata_substituindo_pronta`). A faixa da devolução ganha o "×"
+(tirar do destaque, para todos). A errata desfeita fica no card, riscada, e sai da revisão, da foto e do
+histórico da planilha (`jobs_erratas.desfeita_em`). Quem lê `jobs_erratas` para revisão filtra
+`.is("desfeita_em", null)`.

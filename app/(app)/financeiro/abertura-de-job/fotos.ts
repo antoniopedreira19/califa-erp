@@ -210,6 +210,7 @@ export async function fotosDaAbertura(
             .select("id, titulo, created_at")
             .eq("tenant_id", tenantId)
             .eq("job_id", jobId)
+            .is("desfeita_em", null) // Decisão 338: a desfeita não foi revisada.
             .order("created_at", { ascending: true })
         : vazio,
       // Marca, empresa e regional da foto (decisão 214).

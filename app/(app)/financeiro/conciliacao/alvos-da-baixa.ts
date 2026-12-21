@@ -27,6 +27,15 @@ import type { TituloRow as TituloAReceber } from "../contas-a-receber/titulos-li
 
 type TituloRow = TituloAPagar;
 
+/** A compra no cartão só se paga pela fatura (Tiago, 20/12/2026): o
+ *  lançamento avulso ou a recorrência com cartão previsto. A baixa a leva à
+ *  fatura; a Conciliação não a liga a uma linha do banco. O banco recusa
+ *  outra forma (`baixar_conta_avulsa`). */
+export const MOTIVO_SO_PELA_FATURA = "Compra no cartão: só se paga pela fatura.";
+export function soPelaFatura(r: TituloAPagar): boolean {
+  return (r.origem === "avulso" || r.origem === "recorrencia") && r.forma_prevista === "cartao_credito";
+}
+
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
   const [y, m, d] = iso.slice(0, 10).split("-");
@@ -130,6 +139,7 @@ export function alvoDaBaixaAPagar(
       baixando.origem === "fatura_cartao" ||
       baixando.origem === "folha" ||
       baixando.baixas.length > 0,
+    soCartao: soPelaFatura(baixando),
   };
 }
 
@@ -291,6 +301,7 @@ export function paraOLoteAPagar(r: TituloAPagar): TituloParaLote | null {
         : r.baixas.length > 0
           ? "Título com baixa parcial não vai para o cartão: o restante segue pela conta."
           : null,
+    soCartao: soPelaFatura(r) ? MOTIVO_SO_PELA_FATURA : null,
     // Avulso, recorrência e folha já têm o par; a PP tem só o tipo
     // (decisão 068) e usa o subtipo do lote.
     centroDeCusto:
@@ -348,6 +359,7 @@ export function paraOLoteAReceber(r: TituloAReceber): TituloParaLote | null {
       vencimento: r.data_vencimento,
       aberto: faltaReceber(r),
       semCartao: SEM_CARTAO_NO_RECEBIMENTO,
+      soCartao: null,
       // A nota não tem centro de custo: usa o do lote.
       centroDeCusto: null,
     };
@@ -363,6 +375,7 @@ export function paraOLoteAReceber(r: TituloAReceber): TituloParaLote | null {
       vencimento: r.data_vencimento,
       aberto: faltaReceber(r),
       semCartao: SEM_CARTAO_NO_RECEBIMENTO,
+      soCartao: null,
       // O recebimento avulso nasce com o centro de custo (decisão 124).
       centroDeCusto:
         r.plano_conta_tipo_id && r.plano_conta_subtipo_id

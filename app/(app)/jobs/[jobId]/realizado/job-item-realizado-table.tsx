@@ -314,6 +314,9 @@ interface Props {
    *  VERMELHA, não. Hoje todo mundo passa — a separação existe para o dia
    *  em que os papéis entrarem, e para o gate nascer num lugar só. */
   podeEditarLinhas?: boolean;
+  /** Decisão 337: errata depois do envio — a linha que já existe só muda
+   *  valor (orçado e planejado); nome, tipo, item novo e cancelar fecham. */
+  remanejar?: boolean;
   /** Decisão 259: o "Editar planilha" do job fechado e liberado — só entra
    *  linha vermelha nova; as linhas que já existem não abrem. */
   soLinhaVermelha?: boolean;
@@ -831,6 +834,7 @@ export function JobItemRealizadoTable({
   seloDaLinha,
   errata,
   podeEditarLinhas = true,
+  remanejar = false,
   soLinhaVermelha = false,
   pagamentosAtrasados = null,
   modoDaEdicao = "errata",
@@ -860,7 +864,7 @@ export function JobItemRealizadoTable({
   /** A errata organiza a planilha (09/10/2026): mover item, renomear,
    *  criar e remover agrupamento. Só na errata — o "Editar orçado" do
    *  financeiro mexe em valor, não em organização. */
-  const organizando = editando && modoDaEdicao === "errata" && !soLinhaVermelha;
+  const organizando = editando && modoDaEdicao === "errata" && !soLinhaVermelha && !remanejar;
   // Decisão 259: os pagamentos atrasados do job fechado.
   const jobFechadoPA = jobFechado(statusDoJob);
   const liberacaoAbertaPA =
@@ -1272,6 +1276,9 @@ export function JobItemRealizadoTable({
       // Decisão 259: no job fechado e liberado, só a linha vermelha nova
       // abre — as que já existem não mudam (no job encerrado não há errata).
       if (soLinhaVermelha && !errata.ehNova(rowId)) return null;
+      // Decisão 337: depois do envio, nome e tipo da linha que já existe
+      // ficam como estão.
+      if (remanejar && !errata.ehNova(rowId) && (coluna === "item" || coluna === "tipo_custo")) return null;
       // O nome: o da linha nova sempre; o da linha que já existia só na
       // errata (decisão 252), e não com PP que já chegou ao financeiro.
       if (coluna === "item") {
@@ -1319,6 +1326,7 @@ export function JobItemRealizadoTable({
       travaDoTipoPorLinha,
       ppsDoNomePorLinha,
       soLinhaVermelha,
+      remanejar,
     ],
   );
 
@@ -2616,7 +2624,7 @@ export function JobItemRealizadoTable({
                   if (editando) {
                     // Decisão 259: no job fechado e liberado, a linha vermelha
                     // nova tem o remover, como na errata; as outras, nada.
-                    if (!errata || (!podeEditarLinhas && !(soLinhaVermelha && errata.ehNova(item.id)))) return null;
+                    if (!errata || (!podeEditarLinhas && !((soLinhaVermelha || remanejar) && errata.ehNova(item.id)))) return null;
                     // Cancelada numa errata anterior: não volta, e não há
                     // o que oferecer além de dizer que ela está fora.
                     if (item.cancelada_em && !errata.estaCancelada(item.id)) {

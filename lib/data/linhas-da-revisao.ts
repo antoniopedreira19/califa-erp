@@ -95,6 +95,7 @@ export async function linhasAlteradasNaRevisao(
       .select("created_at, itens:jobs_erratas_itens(job_item_orcado_id)")
       .eq("job_id", job.id)
       .eq("tenant_id", tenantId)
+      .is("desfeita_em", null) // Decisão 338: a desfeita não marca linha.
       .returns<ErrataComLinhas[]>(),
   ]);
   if (registroRes.error || erratasRes.error) {

@@ -10309,3 +10309,48 @@ rodapé da revisão: devolve a revisão inteira com motivo, sem limite de vezes.
 "Devolvida, aguardando Produção", e a errata que chega depois aparece como "Reenvio". Registrar a revisão com a
 errata devolvida encerra a devolução. Pedido de save fica fora: tem a recusa própria (099). Regra em
 `lib/calculos/devolucao-da-errata.ts`; a escrita é só pela função `devolver_errata_do_job`.
+
+## ⚠️ Nota de 2026-12-20 — compra no cartão: parcelamento de volta e só pela fatura (decisão 285)
+
+- **Parcelamento:** a compra no cartão em 2x ou mais voltou a funcionar. Estava quebrada desde 20/09 porque exigia a fatura, que desde a decisão 093 só existe depois da baixa. Cada parcela vence um mês depois da anterior, no dia de vencimento do cartão.
+- **Só pela fatura:** o lançamento avulso ou a recorrência com cartão previsto só se paga pela fatura. A baixa no cartão continua e leva o item à fatura. O banco recusa a baixa por conta. A Conciliação automática não oferece essas compras para as linhas do banco. O "Lançar avulso" pela linha não oferece o cartão. A baixa em lote e a remessa respeitam a regra. Para pagar de outro jeito, troca-se a forma no lançamento.
+- **Banco:** migration `20261220960001` (aplicada e conferida) e `20261212960001`, o cartão de teste do Sandbox.
+- **Fica para depois:** PP e desembolso com cartão previsto, e a conciliação do cartão (previsões × fatura), pedida pelo Tiago como próximo passo.
+
+## ⚠️ Nota de 2026-12-20 — juros e multa da baixa no Realizado do item (revisão da 307)
+
+**14/12/2026, levado ao main em 20/12 (revisão da regra B da 307, aprovada pelo Tiago):** os juros e a multa da baixa
+da PP entram no Realizado do item (desde a 309 são custo do job). Conta nova: PPs − desconto
+− arredondamento + juros. A produção passa a ver os juros no pago da PP ("Sim, vê os juros").
+Gatilho `trg_lancamento_juros_*` recalcula o item quando os juros nascem, somem, mudam ou são
+reclassificados. Recalculados os 7 itens com juros (8 juros em 6 jobs, R$ 617,60); o Seguro do
+AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
+`20261214950001_juros_da_baixa_no_realizado_do_item.sql`.
+
+## ⚠️ Nota de 2026-12-20 — saldo informado pelo banco, na conta de aplicação sem extrato (decisão 336)
+
+- **Onde:** Conciliação, na conta de aplicação sem OFX (ContaMax, Rende Fácil, XP). No lugar do "Nenhum extrato importado", a faixa mostra o último saldo informado, o do sistema no mesmo dia e a diferença, com o botão **"Informar saldo do banco"**.
+- **O diálogo:** data, saldo do aplicativo do banco e comprovante (obrigatório). A diferença vira ajuste já conciliado na mão: positiva = Rendimento de aplicação (um por conta e mês); negativa = saída com o centro de custo escolhido. Acima de 2% do saldo, recusa e lista as linhas da planilha do financeiro sem lançamento no sistema. A opção ligada concilia na mão, junto, o que a conta tem "A conciliar" até a data.
+- **Banco:** migration `20261220970001` (aplicada e conferida): tabela `saldos_informados` e as funções `previa_do_saldo_informado`, `informar_saldo_do_banco` e `saldo_informado_da_conta`.
+- **Conferido no Sandbox** na conta "XP Teste": recusa acima do limite, rendimento com a transferência conciliada junto e ajuste de saída.
+
+## ⚠️ Nota de 2026-12-21 — devolver a errata desfazendo e a trava do Novo faturamento (decisão 338)
+
+- **Onde:** Abertura de Job, pop-up "Devolver errata": "Os números da errata" — continuam valendo (333) ou voltam ao que eram, com a prévia do que volta no job. Desfeita, o job sai da fila e a errata volta pronta para a Produção.
+- **Novo faturamento:** `emitirFaturamento` recusa os jobs da nota com errata esperando revisão ou errata pronta parada (função `jobs_com_errata_ativa`, que responde pelo financeiro sem expor a pronta), como o envio do GP já fazia.
+- **Banco:** migration `20261221880001` (aplicada e conferida): colunas em `jobs_erratas` e `jobs_erratas_devolucoes`; funções `desfazer_errata_do_job`, `tirar_devolucao_do_destaque`, `registrar_errata_substituindo_pronta`, `jobs_com_errata_ativa`; a 333 (`devolver_errata_do_job`) pula a errata desfeita.
+- **Conferido no Sandbox** no TES-1012/26 (ver a decisão).
+
+## ⚠️ Nota de 2026-12-21 — selo "Faturado parcialmente" na faixa Erratas (decisão 339)
+
+- **Onde:** Abertura de Job, faixa Erratas da fila. O job cuja errata muda o faturamento e que já tem nota emitida
+  abaixo do previsto (caso da 279) ganha o selo vermelho claro "Faturado parcialmente", com a dica de quanto já saiu
+  em nota e para onde a errata leva o previsto.
+- **Dados:** `listarFilaDeAbertura` lê as notas só dos jobs em revisão (`notasEmitidasDosJobs`, uma leitura);
+  regra em `faturadoParcialmenteDaErrata`. Sem migration.
+
+## ⚠️ Nota de 2026-12-21 — rendimento pela Conciliação da corrente (decisão 340)
+
+- **Onde:** Conciliação automática da corrente com aplicação (Santander California, GoCrazy, BB): embaixo do "Saldo no fim do dia", o último saldo informado da aplicação e o botão **"Informar saldo"**, que abre o diálogo da 336 na data do dia.
+- **O diálogo (também pela conta da aplicação):** empresa, regional, centro e subtipo preenchidos (California, TD, 10 · 001) e editáveis; com lançamento "A conciliar" na aplicação até a data, só o resumo e tudo travado (sai o "Conciliar também"); o aviso de 2% só ao clicar em Confirmar; textos curtos.
+- **Banco:** migration `20261221890001` (aplicada e conferida): `informar_saldo_do_banco` recusa com pendência e aceita o centro no rendimento; `saldos_dos_dias_da_conta` traz a conta e o saldo informado da aplicação.

@@ -33,6 +33,7 @@ import { conciliarMisto, fecharConciliacao, mudarDataDaBaixa, mudarDataDaPrevisa
 import { bancoComOsDias, conciliacaoComOsDias } from "./linhas-por-dia";
 import { useLinhasPorDia } from "./usar-linhas-por-dia";
 import { FechadosNaLinha, SeloReaberto } from "./fechamento";
+import { DialogoInformarSaldo } from "./faixa-saldo-informado";
 
 /** Os créditos e os débitos de um lado (banco ou sistema) — decisão 262. */
 export interface CreditosEDebitos {
@@ -601,6 +602,7 @@ function RetirarOExtrato({ previa, ocupado, onFechar, onConfirmar }: { previa: P
  */
 function SaldoNoFimDoDia({ saldo: daCorrente, data }: { saldo: SaldoDoDia | null; data: string | null }) {
   const ap = daCorrente?.aplicacao ?? null;
+  const [informando, setInformando] = React.useState(false);
   const banco = daCorrente && daCorrente.saldo_banco !== null ? r2(daCorrente.saldo_banco + (ap?.banco ?? 0)) : null;
   const sistema = daCorrente ? r2(daCorrente.saldo_sistema + (ap?.sistema ?? 0)) : null;
   const dif = banco !== null && sistema !== null ? r2(banco - sistema) : null;
@@ -647,6 +649,36 @@ function SaldoNoFimDoDia({ saldo: daCorrente, data }: { saldo: SaldoDoDia | null
           {ap && divisao(daCorrente?.saldo_sistema ?? null, ap.sistema)}
         </div>
       </div>
+      {/* A aplicação sem extrato: o último saldo informado e o botão que abre o
+          diálogo da 336 para ela, na data do dia aberto (decisão 340). */}
+      {ap?.conta_id && (
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-1.5 text-[11px] text-muted-foreground">
+          <span className="truncate" title={`Aplicação: ${ap.nome}`}>
+            {ap.informado ? (
+              <>
+                Aplicação informada em {ddmm(ap.informado.data)}: <span className="font-mono">{moeda(ap.informado.valor)}</span>
+              </>
+            ) : (
+              <>Aplicação sem saldo informado do banco</>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => setInformando(true)}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border bg-white px-2 text-[11px] font-semibold text-foreground hover:border-california-red/40 hover:text-california-red"
+            title={`Informar o saldo que o aplicativo do banco mostra na ${ap.nome}: a diferença para o sistema vira o rendimento (decisão 336).`}
+          >
+            Informar saldo
+          </button>
+        </div>
+      )}
+      {informando && ap?.conta_id && (
+        <DialogoInformarSaldo
+          conta={{ id: ap.conta_id, nome: ap.nome, banco: ap.banco_da_conta ?? "" }}
+          hoje={data}
+          onFechar={() => setInformando(false)}
+        />
+      )}
     </div>
   );
 }

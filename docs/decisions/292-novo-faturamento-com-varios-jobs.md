@@ -48,6 +48,18 @@ Três casos da mesma carga também não tinham caminho:
 - **NF 292-D** (R$ 2.500,00): nota de sócio sem PDF (o campo diz "opcional"); anexo vazio, sem rateio, registro fiscal feito. A avulsa de outro centro de custo continua pedindo o PDF e o rateio.
 - O "Ajustar valor" de uma linha adicionada abre o pop-up do job daquela linha.
 
+## Revisão de 12/12/2026: o envio rejeitado (ADR 295)
+
+A ADR 295 (03/12) passou a rejeitar o envio do GP por soft-delete (`jobs_envio_faturamento.rejeitado_em`) e decidiu que toda leitura filtra o rejeitado. As leituras em TypeScript e a `vw_faturamento_pendente` foram filtradas, mas três peças que esta decisão mantém ainda somavam o envio rejeitado como enviado:
+
+- `job_faturamento_todo_enviado`: o envio rejeitado contava como enviado e podia fechar (e carimbar) o job no Novo faturamento seguinte.
+- `vw_job_rentabilidade`: o faturamento realizado somava o envio rejeitado (o GOO-1019/26 aparecia com R$ 185.184,19 realizados sem nenhuma NF); o save enviado e os meses da Mídia Off também.
+- `vw_fluxo_caixa`: o job com envio rejeitado perdia a previsão de recebimento e mostrava as parcelas do envio rejeitado como entrada prevista; com o reenvio ou o Novo, o valor entraria duas vezes.
+
+A migration `20261212940001_novo_faturamento_ignora_envio_rejeitado.sql` filtra `rejeitado_em is null` nas três. Conferido na produção: só o GOO-1019/26 mudou (realizado R$ 0,00; no fluxo, a previsão de recebimento de R$ 185.184,19 em 16/12 no lugar da parcela do envio rejeitado); a rentabilidade e o fluxo dos demais jobs saem idênticos; as views mantêm `security_invoker` e o GRANT só para `authenticated`.
+
+O resto da decisão segue valendo: os filtros do Novo (`envio_parcela_id is null`, o mês por item), a emissão com vários jobs, o tomador não informado e a nota de sócio (o plano novo da decisão 304 mantém o 15.001 "Notas de sócio" ativo até a virada de janeiro de 2027; a ponte das notas de sócio para o plano novo está entre as "a decidir" da 304).
+
 ## Fica de fora
 
 - **Recebido antes da NF do envio na nota mista:** o formulário do Novo não traz o recebimento já registrado na nota do envio do GP. Se houver, o banco recusa a emissão ("A parcela 1 desta nota precisa ser o que foi recebido antes da NF") e a nota sai pelo Faturar do envio.

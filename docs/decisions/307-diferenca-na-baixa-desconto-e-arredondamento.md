@@ -92,8 +92,11 @@ para dizer o motivo).
 ### O Realizado do job (regra B)
 
 O Realizado do item é a soma das PPs **menos o ajuste das baixas delas**: o desconto
-sai, o arredondamento a menos sai e o a mais entra (o item fica no valor pago). Os
-juros continuam fora (11). O que falta pagar continua dentro. `recalcular_realizado_do_item`
+sai, o arredondamento a menos sai e o a mais entra (o item fica no valor pago). ~~Os
+juros continuam fora (11).~~ **Revisão de 14/12/2026 (Tiago):** os juros e a multa da
+baixa entram no Realizado do item da PP, porque desde a [309](309-juros-da-baixa-no-centro-do-titulo.md)
+são custo do job (o centro do título); o item fica no que saiu do banco. O que falta
+pagar continua dentro. `recalcular_realizado_do_item`
 e `realizado_em_pps_das_linhas_do_job` leem o ajuste; um gatilho em
 `lancamentos_financeiros` recalcula o item quando o ajuste nasce, muda ou sai
 (cancelamento, estorno, Desfazer). A `vw_job_rentabilidade` lê o `total_realizado` e
@@ -112,8 +115,9 @@ arredondamento e o número de baixas; o motivo só para admin e financeiro.
 - **Painel de PPs do item:** "No Realizado do item" no topo e a conta no cartão da PP.
 - **Sublinha da PP na Planilha Interna:** o valor no Realizado e a marca da diferença.
 
-A **produção** (telas de `/jobs/…`) vê só o pago e o desconto: sem motivo, sem "falta
-pagar", sem juros, sem arredondamento. O financeiro (tela da PP no Contas a Pagar e a
+A **produção** (telas de `/jobs/…`) vê o pago, o desconto e, desde 14/12/2026, os juros
+e a multa (que entram no Realizado; "Sim, vê os juros", Tiago): sem motivo, sem "falta
+pagar", sem arredondamento. O financeiro (tela da PP no Contas a Pagar e a
 planilha na abertura do job) vê a conta inteira e o motivo. O desconto continua
 visível para a produção porque muda o Realizado (pergunta do protótipo que ficou sem
 resposta; seguiu o que a v3 já mostrava).

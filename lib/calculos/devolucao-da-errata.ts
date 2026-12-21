@@ -15,6 +15,10 @@ export interface DevolucaoGravada {
   motivo: string;
   devolvida_em: string;
   por: { nome: string | null } | null;
+  /** Decisão 338. */
+  desfez: boolean;
+  pronta_id: string | null;
+  tirada_do_destaque_em: string | null;
 }
 
 const ms = (iso: string) => new Date(iso).getTime();
@@ -42,6 +46,9 @@ export function numerarDevolucoes(
         porNome: d.por?.nome ?? "—",
         em: d.devolvida_em,
         vez,
+        desfez: d.desfez === true,
+        prontaId: d.pronta_id ?? null,
+        tiradaDoDestaqueEm: d.tirada_do_destaque_em ?? null,
       };
     });
 }
@@ -70,3 +77,18 @@ export function devolucaoPendente(
   if (ultima === null) return null;
   return devolucoes.find((d) => d.errataId === ultima) ?? null;
 }
+
+/**
+ * Decisão 338: a devolução que desfez as erratas e ainda espera a correção
+ * da Produção — a última que desfez, sem errata registrada depois dela.
+ * `erratas`: as que valem (sem as desfeitas), com a data de registro.
+ */
+export function devolucaoDesfeitaPendente(
+  devolucoes: readonly DevolucaoDaErrata[],
+  erratasQueValem: ReadonlyArray<{ em: string }>,
+): DevolucaoDaErrata | null {
+  const ultima = [...devolucoes].filter((d) => d.desfez).sort((a, b) => ms(b.em) - ms(a.em))[0];
+  if (!ultima) return null;
+  return erratasQueValem.some((e) => ms(e.em) > ms(ultima.em)) ? null : ultima;
+}
+

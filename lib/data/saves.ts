@@ -882,7 +882,8 @@ export async function revisaoPendenteDoJob(
     .from("jobs_erratas")
     .select("id")
     .eq("job_id", jobId)
-    .eq("tenant_id", tenantId);
+    .eq("tenant_id", tenantId)
+    .is("desfeita_em", null); // Decisão 338
   if (aberturaRes.data?.registrado_em) {
     erratasQ = erratasQ.gt("created_at", aberturaRes.data.registrado_em);
   }
