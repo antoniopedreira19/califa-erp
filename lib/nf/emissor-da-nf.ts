@@ -73,7 +73,7 @@ export function conferirEmissorNoEnvio(input: {
     if (input.emissor === cadastro) return { ok: true };
     return {
       ok: false,
-      message: `Esta nota foi emitida pelo CNPJ ${formatarCnpjDaNf(input.emissor)}, e o do cadastro é ${formatarCnpjDaNf(cadastro)}. Emita a nota pelo CNPJ do cadastro ou fale com o RH.`,
+      message: `Esta nota foi emitida pelo CNPJ ${formatarCnpjDaNf(input.emissor)}, e o do cadastro é ${formatarCnpjDaNf(cadastro)}. Emita a nota pelo CNPJ do cadastro ou Fale com o Financeiro.`,
     };
   }
   const outro = input.emissoresDoLancamento.find((e) => e && e !== input.emissor);
