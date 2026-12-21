@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { acimaDe, lideresAtivos, montarArvore, podar, type NoOrg, type PessoaOrg } from "./organograma";
 
 const pessoa = (id: string, lideres: string[] = [], area: string | null = null): PessoaOrg => ({
-  id, nome: `COLABORADOR ${id} EXEMPLO`, funcao: "Função", area, empresa: null, regional: null, fotoUrl: null, lideres,
+  id, nome: `COLABORADOR ${id} EXEMPLO`, funcao: "Função", area, empresa: null, regional: null, fotoUrl: null, nivel: null, lideres,
 });
 const ids = (nos: NoOrg[]): string[] => nos.flatMap((n) => [n.pessoa.id, ...ids(n.filhos)]);
 

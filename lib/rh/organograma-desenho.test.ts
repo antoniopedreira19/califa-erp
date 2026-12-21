@@ -4,7 +4,7 @@ import { montarArvore, type PessoaOrg } from "./organograma";
 import { CARTAO, desenhar, type CaixaOrg } from "./organograma-desenho";
 
 const pessoa = (id: string, lideres: string[] = []): PessoaOrg => ({
-  id, nome: `COLABORADOR ${id} EXEMPLO`, funcao: "Função", area: null, empresa: null, regional: null, fotoUrl: null, lideres,
+  id, nome: `COLABORADOR ${id} EXEMPLO`, funcao: "Função", area: null, empresa: null, regional: null, fotoUrl: null, nivel: null, lideres,
 });
 const equipe = (lider: string, n: number) => Array.from({ length: n }, (_, i) => pessoa(`${lider}.${i}`, [lider]));
 const nenhum = () => 0;

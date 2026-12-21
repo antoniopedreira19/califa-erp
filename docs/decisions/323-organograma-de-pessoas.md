@@ -61,3 +61,9 @@ entrou por migration (`20261221950001_hierarquia_n1_n2_n3_dez_2026.sql`): CEO no
 N2 abaixo dele, quatro pessoas de N4 para N3 e as funções de três diretores. O diretor de criação ganhou
 o CEO como líder e a equipe dele entrou na árvore. Daqui em diante o RH ajusta pelo "Editar" do
 colaborador. Sênior e Pleno dentro do N3 não existem no cadastro.
+
+⚠️ **O nível na tela (2026-12-21).** Aprovado pelo Gustavo no protótipo
+(https://claude.ai/artifact/KRvaWPfNUCuRVucvcpKtnD, variante "Etiqueta e visão por nível"): o nível do
+cadastro (N1 a N5) aparece como etiqueta no cartão, num filtro ao lado de Área e Empresa, no painel da
+pessoa e numa visão "Por nível", com faixas N1 a N5 e "Sem nível". N1 a N3 abrem expandidas; N4, N5
+e "Sem nível" começam fechadas. Nessa visão não há zoom nem "Abrir tudo".
