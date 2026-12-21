@@ -785,8 +785,10 @@ export async function efetivar(id: string): Promise<ActionResult> {
       // `colaboradores_lideres` que escrevemos logo após este INSERT.
       data_nascimento: c.data_nascimento,
       // Proposta antiga tem área em texto livre: grava a da lista quando a
-      // diferença é só acento ou caixa (decisão 330).
-      area: areaDaLista(c.area) ?? c.area,
+      // diferença é só acento ou caixa (decisão 330). A que não corresponde
+      // a nenhuma fica vazia, e o cadastro cobra a área como pendência: o
+      // colaborador nunca nasce com grafia fora da lista (21/12/2026).
+      area: areaDaLista(c.area),
       data_admissao: c.data_admissao,
       status: "ativo",
       cep: c.cep,
