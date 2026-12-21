@@ -1807,6 +1807,7 @@ export async function editarRegistroDaAbertura(
       .select("id")
       .eq("tenant_id", session.activeTenant.id)
       .eq("job_id", jobId)
+      .is("desfeita_em", null) // Decisão 338: a desfeita não entra na revisão.
       .order("created_at", { ascending: true });
     if (fotoAnterior?.registrado_em) {
       pendentes = pendentes.gt("created_at", fotoAnterior.registrado_em);

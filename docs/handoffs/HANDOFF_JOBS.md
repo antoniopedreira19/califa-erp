@@ -7108,3 +7108,14 @@ centavo), a errata vira remanejamento, como depois do envio ("Job já faturado p
 279. Régua única: `page.tsx` (`novoFaturamentoCompleto`) e `montarErrata`. Fica para depois: o ícone de
 "faturado parcialmente" na caixa de erratas da Abertura de Job.
 
+
+⚠️ **Devolver a errata desfazendo (2026-12-21), decisão 338, sobre a 333.** No pop-up "Devolver errata" o
+financeiro escolhe se os números continuam valendo (333) ou voltam ao que eram: tudo o que as erratas da
+revisão mudaram volta (valores, linhas, organização, parâmetros, mês), menos a ordem das linhas. Linha nova com
+PP vira linha vermelha; linha que já existia e tem PP fica acima do orçado. A errata volta PRONTA para a
+Produção (faixa "Errata devolvida e desfeita pelo financeiro", com o motivo). O "Editar planilha" passa a abrir
+a errata do zero, sempre com esse nome; a pronta abre pelo "Revisar e enviar" da faixa, e a errata do zero, ao
+ser gravada, substitui a pronta (`registrar_errata_substituindo_pronta`). A faixa da devolução ganha o "×"
+(tirar do destaque, para todos). A errata desfeita fica no card, riscada, e sai da revisão, da foto e do
+histórico da planilha (`jobs_erratas.desfeita_em`). Quem lê `jobs_erratas` para revisão filtra
+`.is("desfeita_em", null)`.

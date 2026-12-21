@@ -1253,6 +1253,9 @@ function PlanilhaDoJob({
           descricao,
           ...conteudo,
           errataProntaId: prontaAberta?.id ?? null,
+          // Decisão 338: a errata feita do zero com uma pronta parada a
+          // substitui (a pronta sai do job na mesma transação).
+          substituiPronta: prontaAberta === null && errataPronta !== null,
         });
     setSalvando(false);
     if (!r.ok) {
@@ -1333,16 +1336,19 @@ function PlanilhaDoJob({
   }
 
   /** Liga o modo errata — com a errata pronta, se o job tiver uma (decisão
-   *  159): só existe uma por vez, e quem abre continua dela. */
-  function abrirErrata() {
+   *  159): só existe uma por vez, e quem abre pela faixa dela continua dela.
+   *  Decisão 338: o "Editar planilha" abre a errata do ZERO (`doZero`), e a
+   *  nova, quando gravada, substitui a pronta. */
+  function abrirErrata(doZero = false) {
+    const pronta = doZero ? null : errataPronta;
     // A errata é edição do Orçado: o bloco volta à tela junto com ela,
     // esteja escondido ou não.
     setOrcadoVisivel(true);
     setErroErrata(null);
-    setAbertaDaPronta(errataPronta !== null);
+    setAbertaDaPronta(pronta !== null);
     // Decisão 219: a pronta que inclui mês volta com ele.
-    setMesesNovos((errataPronta?.conteudo?.meses_novos ?? []).map((m) => m.mes));
-    errata.ligar(errataPronta?.conteudo ?? null);
+    setMesesNovos((pronta?.conteudo?.meses_novos ?? []).map((m) => m.mes));
+    errata.ligar(pronta?.conteudo ?? null);
   }
 
   /** Decisão 219: o mês que falta entra no rascunho — com os itens do
@@ -2532,7 +2538,7 @@ function PlanilhaDoJob({
           modo={prepara ? "prepara" : "registra"}
           moeda={versao.moeda}
           travadoPor={motivoErrataTravada}
-          onAbrir={abrirErrata}
+          onAbrir={() => abrirErrata(false)}
           onDescartar={() => {
             setErroDescarte(null);
             setDescartandoPronta(true);
@@ -2705,19 +2711,15 @@ function PlanilhaDoJob({
             <AlterarOrcadoButton
               ativo={errata.ativo}
               travadoPor={motivoErrataTravada}
-              rotuloDaPronta={
-                errataPronta
-                  ? prepara
-                    ? "Editar errata pronta"
-                    : "Revisar errata pronta"
-                  : null
-              }
+              // Decisão 338: o botão é sempre "Editar planilha" e abre a
+              // errata do zero; a pronta abre pela faixa dela.
+              rotuloDaPronta={null}
               onAlternar={() => {
                 if (errata.ativo) {
                   fecharErrata();
                   return;
                 }
-                abrirErrata();
+                abrirErrata(true);
               }}
             />
           )}
@@ -2727,13 +2729,7 @@ function PlanilhaDoJob({
             <AlterarOrcadoButton
               ativo={errata.ativo && (modoSoVermelha || modoRemanejar)}
               travadoPor={null}
-              rotuloDaPronta={
-                remanejarPeloEnvio && errataPronta
-                  ? prepara
-                    ? "Editar errata pronta"
-                    : "Revisar errata pronta"
-                  : null
-              }
+              rotuloDaPronta={null}
               onAlternar={() => {
                 if (errata.ativo) {
                   errata.descartar();
@@ -2741,9 +2737,10 @@ function PlanilhaDoJob({
                   return;
                 }
                 if (remanejarPeloEnvio) {
-                  // Decisão 337: a errata de remanejamento (com a pronta,
-                  // se houver, como em qualquer errata).
-                  abrirErrata();
+                  // Decisão 337: a errata de remanejamento. Decisão 338: do
+                  // zero, como no "Editar planilha" de sempre; a pronta abre
+                  // pela faixa dela.
+                  abrirErrata(true);
                   return;
                 }
                 setOrcadoVisivel(true);

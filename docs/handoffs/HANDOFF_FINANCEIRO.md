@@ -10333,3 +10333,10 @@ AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
 - **O diálogo:** data, saldo do aplicativo do banco e comprovante (obrigatório). A diferença vira ajuste já conciliado na mão: positiva = Rendimento de aplicação (um por conta e mês); negativa = saída com o centro de custo escolhido. Acima de 2% do saldo, recusa e lista as linhas da planilha do financeiro sem lançamento no sistema. A opção ligada concilia na mão, junto, o que a conta tem "A conciliar" até a data.
 - **Banco:** migration `20261220970001` (aplicada e conferida): tabela `saldos_informados` e as funções `previa_do_saldo_informado`, `informar_saldo_do_banco` e `saldo_informado_da_conta`.
 - **Conferido no Sandbox** na conta "XP Teste": recusa acima do limite, rendimento com a transferência conciliada junto e ajuste de saída.
+
+## ⚠️ Nota de 2026-12-21 — devolver a errata desfazendo e a trava do Novo faturamento (decisão 338)
+
+- **Onde:** Abertura de Job, pop-up "Devolver errata": "Os números da errata" — continuam valendo (333) ou voltam ao que eram, com a prévia do que volta no job. Desfeita, o job sai da fila e a errata volta pronta para a Produção.
+- **Novo faturamento:** `emitirFaturamento` recusa os jobs da nota com errata esperando revisão ou errata pronta parada (função `jobs_com_errata_ativa`, que responde pelo financeiro sem expor a pronta), como o envio do GP já fazia.
+- **Banco:** migration `20261221880001` (aplicada e conferida): colunas em `jobs_erratas` e `jobs_erratas_devolucoes`; funções `desfazer_errata_do_job`, `tirar_devolucao_do_destaque`, `registrar_errata_substituindo_pronta`, `jobs_com_errata_ativa`; a 333 (`devolver_errata_do_job`) pula a errata desfeita.
+- **Conferido no Sandbox** no TES-1012/26 (ver a decisão).

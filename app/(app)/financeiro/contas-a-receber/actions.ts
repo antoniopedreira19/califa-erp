@@ -524,6 +524,33 @@ export async function emitirFaturamento(
   const jobsDoNovo = d.faturado_pelo_financeiro
     ? [...new Set(d.itens.filter((i) => !i.do_envio).map((i) => i.origem_id as string))]
     : [];
+
+  // Decisão 338: o Novo faturamento trava como o envio do GP
+  // (`conferirEnvioDoJob`): não sai nota de job com errata esperando revisão
+  // ou com errata pronta parada — a nota sairia por um número que a errata
+  // ainda pode mudar.
+  if (jobsDoNovo.length > 0) {
+    const { data: ativas, error: ativasErr } = await supabase.rpc("jobs_com_errata_ativa", { p_jobs: jobsDoNovo });
+    if (ativasErr) {
+      console.error("[faturamento.novo.errata]", ativasErr.message);
+      return { ok: false, message: "Não foi possível conferir as erratas dos jobs desta nota. Tente de novo." };
+    }
+    const lista = (ativas ?? []) as Array<{ codigo: string; motivo: "revisao" | "pronta" }>;
+    const emRevisao = lista.filter((a) => a.motivo === "revisao").map((a) => a.codigo);
+    if (emRevisao.length > 0) {
+      return {
+        ok: false,
+        message: `${emRevisao.join(", ")}: uma errata mexeu no job e espera a revisão da abertura. Registre a revisão (ou devolva a errata) antes de faturar.`,
+      };
+    }
+    const comPronta = lista.filter((a) => a.motivo === "pronta").map((a) => a.codigo);
+    if (comPronta.length > 0) {
+      return {
+        ok: false,
+        message: `${comPronta.join(", ")}: há uma errata pronta para envio parada no job. A Produção precisa enviá-la ou descartá-la antes de faturar.`,
+      };
+    }
+  }
   const [estabRes, cnaeRes, reformaRes, mesesDosJobs, pendentesRes] = await Promise.all([
     supabase
       .from("fiscal_estabelecimentos")

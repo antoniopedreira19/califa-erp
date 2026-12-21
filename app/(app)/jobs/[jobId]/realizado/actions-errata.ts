@@ -449,6 +449,9 @@ const payloadSchema = conteudoSchema.extend({
   /** A errata pronta para envio que este envio consome (decisão 159). A
    *  função do banco a dá por enviada na mesma transação. */
   errataProntaId: z.string().uuid().nullable().optional(),
+  /** Decisão 338: a errata feita do zero pelo "Editar planilha" com uma
+   *  pronta parada no job. A pronta sai (descartada) na mesma transação. */
+  substituiPronta: z.boolean().optional(),
 });
 
 /** A errata pronta para envio (decisão 159): o mesmo conteúdo, com a
@@ -638,8 +641,11 @@ export async function registrarErrata(
   if (!montada.ok) return { ...montada, vermelhasGravadas };
   const { mudancas, antes, depois, perderamBv, devolveAoMural } = montada;
 
+  const substitui = parsed.data.substituiPronta === true && errataProntaId === null;
   const { data: gravada, error: gravarErr } = await supabase.rpc(
-    "registrar_errata_do_job",
+    // Decisão 338: com a pronta parada e a errata feita do zero, a função
+    // que descarta a pronta e registra a nova na mesma transação.
+    substitui ? "registrar_errata_substituindo_pronta" : "registrar_errata_do_job",
     {
       p_job_id: jobId,
       // A errata pronta que este envio consome (decisão 159): a função a dá

@@ -73,7 +73,7 @@ function LinhaDaDevolucao({ d }: { d: DevolucaoDaErrata }) {
       </div>
       <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-amber-800">
         <CornerUpLeft className="h-3 w-3" />
-        {d.vez > 1 ? `${d.vez}ª devolução` : "Devolvida"}
+        {d.desfez ? "Devolvida e desfeita" : d.vez > 1 ? `${d.vez}ª devolução` : "Devolvida"}
       </span>
       <span />
     </div>
@@ -188,7 +188,9 @@ export function ErratasCard({
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-[13.5px] font-semibold leading-tight">
-              {pronta.descricao ?? "Errata sem descrição"}
+              {/* Decisão 338: a pronta que voltou da devolução desfeita. */}
+              {pronta.descricao ??
+                (pronta.daDevolucao ? "Errata devolvida e desfeita pelo financeiro" : "Errata sem descrição")}
             </span>
             <span className="text-[11.5px] text-muted-foreground">
               {pronta.resumo} · preparada por {pronta.preparadaPorNome}
@@ -244,9 +246,20 @@ export function ErratasCard({
                 {formatDiaBr(e.created_at)}
               </span>
               <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-[13.5px] font-semibold leading-tight">
+                <span className={cn("text-[13.5px] font-semibold leading-tight", e.desfeita_em && "text-muted-foreground")}>
                   {e.titulo}
+                  {/* Decisão 338: desfeita na devolução, fica só no histórico. */}
+                  {e.desfeita_em && (
+                    <span className="ml-2 inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Desfeita
+                    </span>
+                  )}
                 </span>
+                {e.desfeita_em && (
+                  <span className="text-[11.5px] text-muted-foreground">
+                    Desfeita pelo financeiro em {formatDiaBr(e.desfeita_em)}: os números dela não valem mais no job.
+                  </span>
+                )}
                 <span className="text-[11.5px] text-muted-foreground">
                   {e.itens.length > 0 &&
                     `${e.itens.length} ${e.itens.length === 1 ? "item" : "itens"}`}
@@ -279,9 +292,11 @@ export function ErratasCard({
                 <span
                   className={cn(
                     "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 font-mono text-[11.5px] font-bold",
-                    deltaErrata >= 0
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                      : "border-red-200 bg-red-50 text-red-700",
+                    e.desfeita_em
+                      ? "border-border bg-muted text-muted-foreground line-through"
+                      : deltaErrata >= 0
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-red-200 bg-red-50 text-red-700",
                   )}
                 >
                   {comSinal(deltaErrata, moeda)}

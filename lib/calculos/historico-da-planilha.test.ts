@@ -113,6 +113,7 @@ function itemDeErrata(e: Partial<JobErrataItem> & Pick<JobErrataItem, "acao" | "
 
 function errata(id: string, quando: string, itens: JobErrataItem[], extra: Partial<JobErrataComItens> = {}): JobErrataComItens {
   return {
+    desfeita_em: null,
     id,
     tenant_id: T,
     job_id: "job",

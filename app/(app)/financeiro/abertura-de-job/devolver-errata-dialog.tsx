@@ -10,7 +10,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { devolverErrata } from "./devolucao-actions";
+import {
+  carregarPreviaDoDesfazer,
+  devolverErrata,
+  devolverErrataDesfazendo,
+  type PreviaDaDevolucao,
+} from "./devolucao-actions";
+import { EscolhaDaDevolucao, type ModoDaDevolucao } from "./escolha-da-devolucao";
 import type { RevisaoDeErrata } from "./dados";
 import { cn } from "@/lib/utils";
 import { formatDataAsHoraBr } from "./formatos";
@@ -54,6 +60,10 @@ export function DevolverErrataDialog({
   const [erro, setErro] = React.useState<string | null>(null);
   const [tentouEnviar, setTentouEnviar] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
+  // Decisão 338: os números continuam valendo (333) ou voltam ao que eram.
+  const [modo, setModo] = React.useState<ModoDaDevolucao>("valendo");
+  const [previa, setPrevia] = React.useState<PreviaDaDevolucao | null>(null);
+  const [carregando, setCarregando] = React.useState(false);
 
   // Reabrir o modal não deve trazer de volta o texto de uma devolução
   // que foi cancelada.
@@ -62,8 +72,31 @@ export function DevolverErrataDialog({
       setMotivo("");
       setErro(null);
       setTentouEnviar(false);
+      setModo("valendo");
+      setPrevia(null);
     }
   }, [open]);
+
+  // A prévia do "voltam ao que eram" só é lida quando a escolha é feita.
+  React.useEffect(() => {
+    if (!open || modo !== "desfaz" || previa !== null) return;
+    let vivo = true;
+    setCarregando(true);
+    carregarPreviaDoDesfazer(jobId).then((r) => {
+      if (!vivo) return;
+      setCarregando(false);
+      if (r.ok) {
+        setPrevia(r.previa);
+        if (!r.previa.podeDesfazer) setModo("valendo");
+      } else {
+        setErro(r.message);
+        setModo("valendo");
+      }
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [open, modo, previa, jobId]);
 
   const curto = motivo.trim().length < MIN_MOTIVO;
   const mostrarErroCampo = tentouEnviar && curto;
@@ -74,7 +107,10 @@ export function DevolverErrataDialog({
 
     setErro(null);
     startTransition(async () => {
-      const res = await devolverErrata(jobId, motivo.trim());
+      const res =
+        modo === "desfaz"
+          ? await devolverErrataDesfazendo(jobId, motivo.trim())
+          : await devolverErrata(jobId, motivo.trim());
       if (!res.ok) {
         setErro(res.message);
         return;
@@ -88,7 +124,7 @@ export function DevolverErrataDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[480px]">
+      <DialogContent className="max-h-[92vh] max-w-[520px] overflow-y-auto">
         <DialogHeader>
           <div className="flex h-11 w-11 items-center justify-center rounded-full bg-california-red/10 text-california-red">
             <CornerUpLeft className="h-5 w-5" />
@@ -101,6 +137,8 @@ export function DevolverErrataDialog({
             página do job, e a correção volta para esta fila.
           </DialogDescription>
         </DialogHeader>
+
+        <EscolhaDaDevolucao modo={modo} onModo={setModo} previa={previa} carregando={carregando} />
 
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between gap-2.5">
@@ -139,8 +177,10 @@ export function DevolverErrataDialog({
         <div className="flex items-start gap-2.5 rounded-xl border border-border bg-muted/50 px-3.5 py-3">
           <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <p className="text-xs leading-relaxed text-muted-foreground">
-            O job continua aberto, os números da errata seguem valendo e o
-            faturamento fica travado até a revisão. {varias ? "Última errata" : "Errata"} de{" "}
+            {modo === "desfaz"
+              ? "O job continua aberto e volta aos números de antes da errata. A errata pronta segura o faturamento até a Produção enviar ou descartar. "
+              : "O job continua aberto, os números da errata seguem valendo e o faturamento fica travado até a revisão. "}
+            {varias ? "Última errata" : "Errata"} de{" "}
             <strong className="text-foreground">{ultima?.autorNome ?? "—"}</strong>, em{" "}
             {ultima ? formatDataAsHoraBr(ultima.em) : "—"}. GP responsável:{" "}
             <strong className="text-foreground">{gpNome ?? "—"}</strong>
@@ -171,7 +211,7 @@ export function DevolverErrataDialog({
           <button
             type="button"
             onClick={handleEnviar}
-            disabled={pending}
+            disabled={pending || (modo === "desfaz" && (carregando || !previa?.podeDesfazer))}
             className="inline-flex items-center gap-1.5 rounded-lg bg-california-red px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Send className="h-4 w-4" />

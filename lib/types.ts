@@ -2655,6 +2655,9 @@ export interface JobErrata {
    *  os rótulos de → para como o pop-up os mostrou (congelados, como os
    *  nomes da organização). `null` na errata que não mexeu neles. */
   parametros: ParametrosDaErrata | null;
+  /** Decisão 338: o financeiro devolveu a errata desfazendo. Não vale mais
+   *  no job; fica no histórico, riscada. `null` na errata que vale. */
+  desfeita_em: string | null;
 }
 
 /** Um agrupamento da Planilha Interna do job (`jobs_grupos`, decisão 162).
@@ -2753,6 +2756,12 @@ export interface DevolucaoDaErrata {
   em: string;
   /** 1ª, 2ª, 3ª… da mesma revisão da abertura. */
   vez: number;
+  /** Decisão 338: a devolução desfez as erratas (os números voltaram). */
+  desfez: boolean;
+  /** Decisão 338: a errata pronta que voltou para a Produção. */
+  prontaId: string | null;
+  /** Decisão 338: a faixa saiu do destaque na página do job. ISO. */
+  tiradaDoDestaqueEm: string | null;
 }
 
 export interface JobErrataComItens extends JobErrata {
@@ -2874,6 +2883,9 @@ export interface ErrataPronta {
    *  de novo, com a planilha de então. */
   valorJob: { antes: number; depois: number };
   faturamento: { antes: number; depois: number };
+  /** Decisão 338: a pronta voltou da devolução desfeita pelo financeiro —
+   *  o motivo e quem devolveu. `null` na pronta preparada pela Produção. */
+  daDevolucao: { motivo: string; porNome: string } | null;
 }
 
 // ---------- Cancelamento de job aberto (decisão 169) ----------

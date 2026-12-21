@@ -860,6 +860,8 @@ async function revisoesPendentes(
       )
       .eq("tenant_id", tenantId)
       .in("job_id", ids)
+      // Decisão 338: a errata desfeita na devolução não se revisa mais.
+      .is("desfeita_em", null)
       .order("created_at", { ascending: true }),
     // Os pedidos de save que nasceram com uma errata (decisão 099): é por
     // eles que a fila separa a revisão causada só por save. Pelos jobs, e

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { PencilLine } from "lucide-react";
 import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import type { DevolucaoDaErrata } from "@/lib/types";
+import { TirarDoDestaqueButton } from "./tirar-do-destaque-button";
 
 export function ErrataDevolvidaFaixa({
   jobId,
@@ -22,14 +23,22 @@ export function ErrataDevolvidaFaixa({
   temPronta: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-california-red/30 bg-california-red/5 p-6 shadow-soft">
+    <div className="relative rounded-2xl border border-california-red/30 bg-california-red/5 p-6 pr-12 shadow-soft">
+      {/* Decisão 338: quem vê a faixa pode tirá-la do destaque, para todos. */}
+      <TirarDoDestaqueButton devolucaoId={d.id} jobId={jobId} />
       <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-california-red">
-        Errata devolvida pelo financeiro{d.vez > 1 ? ` · ${d.vez}ª devolução` : ""}
+        {d.desfez ? "Errata devolvida e desfeita pelo financeiro" : "Errata devolvida pelo financeiro"}
+        {d.vez > 1 ? ` · ${d.vez}ª devolução` : ""}
       </p>
       <p className="mb-2 text-[13px] text-muted-foreground">
         Devolvida por {d.porNome} em {formatDataAsHoraBr(d.em)}
       </p>
       <p className="whitespace-pre-wrap break-words text-sm text-foreground">{d.motivo}</p>
+      {d.desfez && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Os números da errata voltaram ao que eram. A errata fica no card de Erratas, riscada.
+        </p>
+      )}
       {papel !== null && (
         <>
           <p className="mt-3 text-xs text-muted-foreground">

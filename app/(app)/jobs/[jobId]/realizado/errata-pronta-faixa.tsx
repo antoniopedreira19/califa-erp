@@ -81,8 +81,15 @@ export function ErrataProntaFaixa({
           </div>
           <div className="min-w-0 space-y-1">
             <p className="text-[13px] font-semibold text-foreground">
-              Errata pronta para envio · {pronta.resumo}
+              {pronta.daDevolucao ? "Errata devolvida e desfeita pelo financeiro" : "Errata pronta para envio"} ·{" "}
+              {pronta.resumo}
             </p>
+            {/* Decisão 338: o motivo da devolução, para a Produção corrigir. */}
+            {pronta.daDevolucao && (
+              <p className="border-l-2 border-california-red/40 pl-2.5 text-[12px] leading-relaxed text-california-red">
+                {pronta.daDevolucao.motivo} · {pronta.daDevolucao.porNome}
+              </p>
+            )}
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
               Preparada por{" "}
               <strong className="font-semibold text-foreground">

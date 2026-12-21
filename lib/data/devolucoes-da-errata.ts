@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  devolucaoDesfeitaPendente,
   devolucaoPendente,
   numerarDevolucoes,
   type DevolucaoGravada,
@@ -8,7 +9,7 @@ import type { DevolucaoDaErrata } from "@/lib/types";
 
 /** As colunas da devolução, com o nome de quem devolveu. */
 export const SELECT_DEVOLUCAO =
-  "id, job_id, errata_id, motivo, devolvida_em, por:profiles!devolvida_por(nome)";
+  "id, job_id, errata_id, motivo, devolvida_em, desfez, pronta_id, tirada_do_destaque_em, por:profiles!devolvida_por(nome)";
 
 /**
  * As devoluções de errata de um job (decisão 333): todas, para o card de
@@ -46,10 +47,10 @@ export async function devolucoesDoJob(
       .returns<{ registrado_em: string }[]>(),
     supabase
       .from("jobs_erratas")
-      .select("id, created_at")
+      .select("id, created_at, desfeita_em")
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
-      .returns<{ id: string; created_at: string }[]>(),
+      .returns<{ id: string; created_at: string; desfeita_em: string | null }[]>(),
     supabase
       .from("saves_aprovacoes")
       .select("errata_id")
@@ -64,6 +65,14 @@ export async function devolucoesDoJob(
 
   const fotos = (fotosRes.data ?? []).map((f) => f.registrado_em);
   const todas = numerarDevolucoes(data, fotos);
+
+  // Decisão 338: a devolução que desfez as erratas fica pendente até a
+  // Produção registrar a correção (uma errata nova), com o job fora da
+  // revisão. Tirada do destaque, sai da faixa (o motivo segue no card).
+  const queValem = (erratasRes.data ?? []).filter((e) => e.desfeita_em === null);
+  const desfeita = devolucaoDesfeitaPendente(todas, queValem.map((e) => ({ em: e.created_at })));
+  if (desfeita) return { todas, pendente: desfeita.tiradaDoDestaqueEm ? null : desfeita };
+
   if (jobRes.data?.abertura_em_revisao !== true) return { todas, pendente: null };
 
   // A janela da revisão, como em `revisoesPendentes`: depois da última
@@ -73,8 +82,9 @@ export async function devolucoesDoJob(
     .map((x) => new Date(x).getTime());
   const desde = marcos.length > 0 ? Math.max(...marcos) : null;
   const deSave = new Set((savesRes.data ?? []).map((s) => s.errata_id));
-  const erratas = (erratasRes.data ?? [])
+  const erratas = queValem
     .filter((e) => desde === null || new Date(e.created_at).getTime() > desde)
     .map((e) => ({ errataId: e.id, em: e.created_at, deSave: deSave.has(e.id) }));
-  return { todas, pendente: devolucaoPendente(erratas, todas) };
+  const pendente = devolucaoPendente(erratas, todas);
+  return { todas, pendente: pendente?.tiradaDoDestaqueEm ? null : pendente };
 }
