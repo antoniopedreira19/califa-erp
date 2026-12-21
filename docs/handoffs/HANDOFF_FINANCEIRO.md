@@ -10368,3 +10368,5 @@ lista (a principal). Continua só informativa: o cartão paga despesa de qualque
 - **Arquivos novos:** `lib/financeiro/exportar-xlsx.ts` (motor comum), `components/financeiro/exportar-xlsx-dialog.tsx` (o modal, que saiu de `contas-a-pagar/`), `contas-a-receber/_exportar-contas-a-receber-xlsx.ts` e `contas-a-receber/actions-exportar-xlsx.ts` (só leitura).
 - **Mudanças em arquivos que já existiam:** `contas-a-receber/titulos-list.tsx`; `contas-a-pagar/_exportar-contas-a-pagar-xlsx.ts` e `titulos-pagar-list.tsx` (helpers e modal do lugar comum, sem mudar o arquivo); `planilha-de-titulos/planilha.tsx` e `colunas.ts` (`statusLargo`); `lib/auth/audit.ts` (`contas_receber.exportada_xlsx`).
 - **Sem migration.** Conferido no Sandbox (ver a decisão).
+
+⚠️ **O "Registrar" da transferência cabe na coluna Ação (2026-12-21).** Na planilha de títulos (Contas a Receber e Conciliação › Títulos), o botão "Registrar" e o ⓘ somavam 122 px numa coluna de 120 e cortavam o ⓘ. O botão da transferência passou a ter 6 px de folga lateral, no lugar de 8 px; o "Baixar" e a distância até o ⓘ não mudaram. Conferido no Sandbox: 120 de 120 px, nenhuma célula estoura.

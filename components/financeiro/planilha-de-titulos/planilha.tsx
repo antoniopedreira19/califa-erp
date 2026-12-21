@@ -980,7 +980,10 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
                 p.onBaixar(l);
               }}
               className={cn(
-                "inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-[11px] font-semibold text-white",
+                "inline-flex items-center gap-1 whitespace-nowrap rounded-md py-1.5 text-[11px] font-semibold text-white",
+                // "Registrar" é mais largo que "Baixar": com 8px de cada lado,
+                // botão + ⓘ passavam 2px da coluna Ação (120px) (21/12/2026).
+                l.transferencia ? "px-1.5" : "px-2",
                 sinal ? "bg-emerald-700 hover:bg-emerald-800" : "bg-emerald-600 hover:bg-emerald-700",
               )}
             >
