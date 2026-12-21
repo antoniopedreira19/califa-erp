@@ -40,6 +40,7 @@ import {
   jobAceitaEnvioDePP,
   jobStatusExibido,
   PP_STATUS_EM_ABERTO,
+  travaDaPPNoEncerramento,
   situacaoDaVerba,
   verbaPendenteNoEncerramento,
   BV_SITUACAO_EM_ABERTO,
@@ -805,11 +806,19 @@ export async function carregarDetalheDoJob(
   );
   const grupoPorItemRealizadoId = new Map<string, string>();
   const itemPorItemRealizadoId = new Map<string, string>();
+  // Decisão 343: as âncoras das linhas com repasse no job de Mídia Off —
+  // a PP delas só libera o encerramento paga (273).
+  const realizadosDeRepasse = new Set<string>();
+  const realizadosComLinha = new Set<string>();
   for (const r of realizados) {
     const item = r.job_item_orcado_id
       ? itemPorId.get(r.job_item_orcado_id)
       : undefined;
     if (!item) continue;
+    realizadosComLinha.add(r.id);
+    if (ehMidiaOff && linhaComRepasse(item.tipo_custo, item.conta_midia)) {
+      realizadosDeRepasse.add(r.id);
+    }
     const nome = grupoNomePorId.get(item.grupo_id);
     if (nome) grupoPorItemRealizadoId.set(r.id, nome);
     // `ItemPlanilhaJob` não traz praça nem veículo: a linha crua traz.
@@ -1780,9 +1789,21 @@ export async function carregarDetalheDoJob(
           // financeiro, como o envio com parcela ainda sem nota.
           faturamentoEnvioUnico.peloFinanceiro?.coberto === true);
 
+  // A mesma régua de `impedimentosDosJobs`: a aprovada com nota não trava,
+  // menos o repasse da Mídia Off (decisão 343). Sem a linha, a PP do job de
+  // mídia trava a mais, como lá.
+  const ehRepasse = (pp: PedidoCompraNaLista) =>
+    ehMidiaOff &&
+    (realizadosDeRepasse.has(pp.item_realizado_id) || !realizadosComLinha.has(pp.item_realizado_id));
+  const travaDe = new Map(ppsDoJob.map((pp) => [pp.id, travaDaPPNoEncerramento(pp, ehRepasse(pp))]));
   const ppsEmAberto = ppsDoJob
-    .filter((pp) => PP_STATUS_EM_ABERTO.includes(pp.status))
-    .map((pp) => ({ codigo: pp.codigo, status: pp.status }));
+    .filter((pp) => travaDe.get(pp.id) !== null)
+    .map((pp) => ({ codigo: pp.codigo, status: pp.status, semNota: travaDe.get(pp.id) === "sem_nota" }));
+  // As aprovadas com nota que seguem a pagar: não travam, e o rodapé e o
+  // pop-up do encerramento as citam (decisão 343).
+  const ppsAPagarComNota = ppsDoJob
+    .filter((pp) => PP_STATUS_EM_ABERTO.includes(pp.status) && travaDe.get(pp.id) === null)
+    .map((pp) => pp.codigo);
   // Verba paga sem prestação aprovada — por enviar, em avaliação ou
   // reprovada — também trava (decisão 081, pergunta 10a; o estorno por
   // baixar deixou de travar em 22/09/2026). A verba ainda sem baixa já está
@@ -1860,6 +1881,7 @@ export async function carregarDetalheDoJob(
     job.status === "finalizado"
       ? {
           ppsEmAberto,
+          ppsAPagarComNota,
           ppsAEmitir,
           verbasEmAberto,
           nfsDaAuditoria,

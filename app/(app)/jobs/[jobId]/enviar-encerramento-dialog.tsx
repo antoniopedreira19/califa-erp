@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/utils";
 import {
+  frasesDasPPsQueTravam,
   situacaoVerbaLabel,
   type CategoriaModeloPlanilha,
   type ItemBv,
@@ -36,8 +37,13 @@ import { listaPtBr } from "./envio-faturamento-ui";
  * continua enviando.
  */
 export interface FechamentoDoJob {
-  /** PPs sem baixa e rejeitadas (decisão 083) — travam. */
-  ppsEmAberto: { codigo: string; status: string }[];
+  /** PPs sem baixa e rejeitadas (decisão 083) — travam. A aprovada só
+   *  quando está sem nota (decisão 343). */
+  ppsEmAberto: { codigo: string; status: string; semNota: boolean }[];
+  /** Decisão 343: as aprovadas com nota que seguem a pagar, pelo código.
+   *  Não travam; o rodapé e o pop-up as citam. Obrigatório: a origem sem
+   *  o dado manda `[]`. */
+  ppsAPagarComNota: string[];
   /** PPs a emitir que ninguém gerou nem excluiu (decisão 153) — travam. */
   ppsAEmitir: { item: string }[];
   /** Verbas de produção pagas que ainda não fecharam (decisão 081 §7). */
@@ -202,11 +208,17 @@ export function EnviarEncerramentoDialog({
           fechamento.encerradoPorNome ? ` por ${fechamento.encerradoPorNome}` : ""
         }. O job é histórico: estes números não mudam mais.`;
 
+  // Decisão 343: a aprovada com nota encerra ainda a pagar — o rodapé a cita.
+  const aPagar = fechamento.ppsAPagarComNota;
   const rodape =
     modo === "enviar"
-      ? mensal
-        ? "O resultado usa o custo realizado dos meses: todas as PPs pagas e todos os BVs recebidos."
-        : "O resultado usa o custo realizado: todas as PPs pagas e todos os BVs recebidos."
+      ? aPagar.length > 0
+        ? `O resultado usa o custo realizado${mensal ? " dos meses" : ""}: as PPs pagas, ${
+            aPagar.length === 1 ? "a aprovada com nota ainda a pagar" : "as aprovadas com nota ainda a pagar"
+          } (${aPagar.join(", ")}) e os BVs recebidos.`
+        : mensal
+          ? "O resultado usa o custo realizado dos meses: todas as PPs pagas e todos os BVs recebidos."
+          : "O resultado usa o custo realizado: todas as PPs pagas e todos os BVs recebidos."
       : fechamento.finalizadoEm
         ? `Finalizado em ${dataBrDeInstante(fechamento.finalizadoEm)}: encerrado e enviado para faturamento.`
         : "O job fica finalizado quando todo o faturamento for enviado para o financeiro.";
@@ -238,14 +250,13 @@ export function EnviarEncerramentoDialog({
                     envio para encerramento libera no dia seguinte.
                   </p>
                 )}
-                {ppsEmAberto.length > 0 && (
-                  <p className="text-muted-foreground">
-                    {ppsEmAberto.length === 1
-                      ? "1 PP em aberto"
-                      : `${ppsEmAberto.length} PPs em aberto`}
-                    : {ppsEmAberto.map((p) => p.codigo).join(", ")}.
+                {/* Decisão 343: a aprovada só trava sem nota, e ganha a
+                    frase própria. */}
+                {frasesDasPPsQueTravam(ppsEmAberto).map((frase) => (
+                  <p key={frase} className="text-muted-foreground">
+                    {frase}.
                   </p>
-                )}
+                ))}
                 {ppsAEmitir.length > 0 && (
                   <p className="text-muted-foreground">
                     {ppsAEmitir.length === 1
@@ -293,8 +304,8 @@ export function EnviarEncerramentoDialog({
                 {(ppsEmAberto.length > 0 || bvsEmAberto.length > 0) && (
                   <p className="text-muted-foreground">
                     Resolva esses documentos — a PP rejeitada volta para a
-                    produção reemitir ou cancelar, a aprovada espera a baixa, e o
-                    BV espera o recebimento.
+                    produção reemitir ou cancelar, a aprovada sem nota espera a
+                    nota anexada ou a baixa, e o BV espera o recebimento.
                   </p>
                 )}
                 {verbasEmAberto.length > 0 && (

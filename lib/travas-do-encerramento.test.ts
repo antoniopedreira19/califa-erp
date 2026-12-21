@@ -15,7 +15,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  frasesDasPPsQueTravam,
   jobAceitaEnvioParaFaturamento,
+  ppTravaEncerramento,
+  travaDaPPNoEncerramento,
   jobEstaAberto,
   situacaoDaVerba,
   verbaPendenteNoEncerramento,
@@ -102,4 +105,55 @@ test("reembolso pago não presta contas e não trava o encerramento (decisão 18
   });
   assert.equal(situacao, null);
   assert.equal(verbaPendenteNoEncerramento(situacao), false);
+});
+
+// Decisão 343 (21/12/2026): a PP aprovada com nota não trava o encerramento,
+// menos o repasse da Mídia Off (regra da 273: só libera pago).
+const nf = [{ documento_tipo: "nota_fiscal" as const }];
+const trava = (pp: { status: any; anexos: any }) => ppTravaEncerramento(pp, false);
+
+test("PP: a aprovada com nota libera o encerramento; sem nota trava", () => {
+  assert.equal(trava({ status: "aprovada", anexos: nf }), false);
+  assert.equal(trava({ status: "aprovada", anexos: [] }), true);
+  assert.equal(trava({ status: "aprovada", anexos: null }), true);
+  assert.equal(travaDaPPNoEncerramento({ status: "aprovada", anexos: [] }, false), "sem_nota");
+});
+
+test("PP: recibo, fatura e apólice valem como nota; boleto e contrato não", () => {
+  for (const t of ["recibo", "fatura", "apolice"] as const) {
+    assert.equal(trava({ status: "aprovada", anexos: [{ documento_tipo: t }] }), false, t);
+  }
+  for (const t of ["boleto", "contrato", null] as const) {
+    assert.equal(trava({ status: "aprovada", anexos: [{ documento_tipo: t as any }] }), true, String(t));
+  }
+});
+
+test("PP: gerada, em avaliação e rejeitada travam mesmo com nota", () => {
+  for (const s of ["gerada", "em_avaliacao", "rejeitada"] as const) {
+    assert.equal(travaDaPPNoEncerramento({ status: s, anexos: nf }, false), "em_aberto", s);
+  }
+});
+
+test("PP: paga e cancelada não travam", () => {
+  assert.equal(trava({ status: "pago", anexos: [] }), false);
+  assert.equal(trava({ status: "cancelada", anexos: [] }), false);
+  assert.equal(ppTravaEncerramento({ status: "pago", anexos: [] }, true), false);
+});
+
+test("Mídia Off: o repasse aprovado com nota trava até a baixa, como em aberto", () => {
+  assert.equal(travaDaPPNoEncerramento({ status: "aprovada", anexos: nf }, true), "em_aberto");
+  assert.equal(travaDaPPNoEncerramento({ status: "aprovada", anexos: [] }, true), "em_aberto");
+});
+
+test("frases: a aprovada sem nota tem frase própria; o repasse segue em aberto", () => {
+  assert.deepEqual(
+    frasesDasPPsQueTravam([
+      { codigo: "PP-1", semNota: false },
+      { codigo: "PP-2", semNota: true },
+      { codigo: "PP-3", semNota: true },
+      { codigo: "PP-4", semNota: false },
+    ]),
+    ["2 PPs em aberto (PP-1, PP-4)", "2 PPs aprovadas sem nota (PP-2, PP-3)"],
+  );
+  assert.deepEqual(frasesDasPPsQueTravam([]), []);
 });

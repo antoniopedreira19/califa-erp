@@ -1,8 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   BV_SITUACAO_EM_ABERTO,
+  DOCUMENTO_TIPOS_FISCAIS,
   PP_STATUS_EM_ABERTO,
+  modeloDoOrcamentoEmbutido,
   situacaoDaVerba,
+  travaDaPPNoEncerramento,
   verbaPendenteNoEncerramento,
   type SituacaoVerba,
 } from "@/lib/types";
@@ -10,6 +13,7 @@ import { TIPOS_QUE_GERAM_PP } from "@/lib/calculos/pps-item";
 import { devolucaoDaVerba, prestacaoDaVerba } from "@/lib/data/prestacao-da-verba";
 import { midiaPendenteNoEncerramento } from "@/lib/calculos/midia-system";
 import {
+  linhaComRepasse,
   nomeDaLinhaDoJob,
   ultimaVeiculacaoDaCampanha,
   ultimaVeiculacaoDoMes,
@@ -39,7 +43,9 @@ function nomeDaCopia(copia: any): string {
  * Regra do time (13/08/2026): job não encerra com PP ou BV em aberto.
  * "Em aberto" é PP que ainda não foi paga e BV que ainda não foi recebido
  * — cancelada não conta, porque não é compromisso nem desembolso (a
- * rejeitada conta desde a decisão 083). E não encerra com item de custo em
+ * rejeitada conta desde a decisão 083). Desde a decisão 343 (21/12/2026),
+ * a PP APROVADA com nota anexada não trava: segue a pagar no Contas a
+ * Pagar (`ppTravaEncerramento`). E não encerra com item de custo em
  * aberto (decisão 052), com verba de produção sem prestação aprovada
  * (decisão 081 §7), com save ou consumo de save aguardando o financeiro ou
  * nunca enviado (decisão 099), nem com a revisão da abertura pendente.
@@ -57,7 +63,13 @@ function nomeDaCopia(copia: any): string {
  */
 
 export interface ImpedimentosEncerramento {
-  ppsEmAberto: { codigo: string; status: string }[];
+  /** As PPs que travam (`travaDaPPNoEncerramento`): sem baixa e
+   *  rejeitadas; a aprovada, só quando está sem nota (`semNota`) ou quando
+   *  é o repasse da Mídia Off (decisão 343). */
+  ppsEmAberto: { codigo: string; status: string; semNota: boolean }[];
+  /** Decisão 343: aprovadas com nota, ainda a pagar. NÃO travam; vão para
+   *  a auditoria do encerramento. */
+  ppsAPagarComNota: { codigo: string }[];
   /** PPs a emitir que ninguém gerou nem excluiu (decisão 153), pelo item. */
   ppsAEmitir: { item: string }[];
   /** Verbas pagas que ainda não fecharam (decisão 081, pergunta 10a). */
@@ -111,6 +123,7 @@ export function podeEncerrar(imp: ImpedimentosEncerramento): boolean {
 function vazio(): ImpedimentosEncerramento {
   return {
     ppsEmAberto: [],
+    ppsAPagarComNota: [],
     ppsAEmitir: [],
     verbasEmAberto: [],
     nfsDaAuditoria: [],
@@ -155,15 +168,26 @@ export async function impedimentosDosJobs(
   ] = await Promise.all([
     supabase
       .from("jobs")
-      .select("id, abertura_em_revisao")
+      // O modelo do orçamento diz se o job é de Mídia Off (decisão 343: lá
+      // o repasse só libera pago). A mesma conta de `modeloDoOrcamentoEmbutido`.
+      .select(
+        "id, abertura_em_revisao, orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha))",
+      )
       .eq("tenant_id", tenantId)
       .in("id", jobIds),
     supabase
       .from("pedidos_compra")
-      .select("job_id, codigo, status")
+      // Só os anexos fiscais, e só a coluna do tipo (decisão 343): basta
+      // saber se a aprovada tem nota. O filtro no embed não tira a PP. A
+      // linha da PP diz se ela é de repasse (Mídia Off).
+      .select(
+        "job_id, codigo, status, anexos:pedidos_compra_anexos(documento_tipo), " +
+          "realizado:jobs_itens_realizado(copia:jobs_itens_orcado(tipo_custo, conta_midia))",
+      )
       .eq("tenant_id", tenantId)
       .in("job_id", jobIds)
-      .in("status", PP_STATUS_EM_ABERTO),
+      .in("status", PP_STATUS_EM_ABERTO)
+      .in("anexos.documento_tipo", DOCUMENTO_TIPOS_FISCAIS as string[]),
     // Verba paga sem prestação aprovada (decisão 081, pergunta 10a; o
     // estorno por baixar deixou de travar em 22/09/2026). As dicas de FK
     // são as de `SELECT_PRESTACAO_DA_VERBA` — sem elas o embed é ambíguo.
@@ -254,24 +278,45 @@ export async function impedimentosDosJobs(
     jobId ? mapa.get(jobId) : undefined;
 
   // Revisão da abertura. Leitura que falhou: todos travam.
+  // Os jobs de Mídia Off (decisão 343). Leitura que falhou: todos contam
+  // como mídia — o repasse trava a mais, nunca a menos.
+  const midiaOff = new Set<string>();
   if (jobsRes.error) {
     console.error("[impedimentos.jobs]", jobsRes.error.message);
     for (const imp of mapa.values()) imp.revisaoDaAberturaPendente = true;
+    for (const id of jobIds) midiaOff.add(id);
   } else {
-    for (const j of (jobsRes.data ?? []) as { id: string; abertura_em_revisao: boolean | null }[]) {
+    for (const j of (jobsRes.data ?? []) as any[]) {
       const imp = de(j.id);
       if (imp) imp.revisaoDaAberturaPendente = j.abertura_em_revisao === true;
+      const orcamento = Array.isArray(j.orcamento) ? j.orcamento[0] : j.orcamento;
+      const categoria = Array.isArray(orcamento?.categoria) ? orcamento.categoria[0] : orcamento?.categoria;
+      if (modeloDoOrcamentoEmbutido({ planilha_midia: orcamento?.planilha_midia, categoria }) === "midia_off") {
+        midiaOff.add(j.id);
+      }
     }
   }
 
   if (ppsRes.error) {
     console.error("[impedimentos.pps]", ppsRes.error.message);
     for (const imp of mapa.values()) {
-      imp.ppsEmAberto.push({ codigo: "Pedidos de Produção", status: "gerada" });
+      imp.ppsEmAberto.push({ codigo: "Pedidos de Produção", status: "gerada", semNota: false });
     }
   } else {
-    for (const p of (ppsRes.data ?? []) as { job_id: string; codigo: string; status: string }[]) {
-      de(p.job_id)?.ppsEmAberto.push({ codigo: p.codigo, status: p.status });
+    for (const p of (ppsRes.data ?? []) as any[]) {
+      const imp = de(p.job_id);
+      if (!imp) continue;
+      const realizado = Array.isArray(p.realizado) ? p.realizado[0] : p.realizado;
+      const copia = Array.isArray(realizado?.copia) ? realizado.copia[0] : realizado?.copia;
+      // Sem a linha (âncora sumida), a PP de job de mídia trava a mais.
+      const repasse =
+        midiaOff.has(p.job_id) && (!copia || linhaComRepasse(copia.tipo_custo, copia.conta_midia));
+      const trava = travaDaPPNoEncerramento({ status: p.status, anexos: p.anexos ?? [] }, repasse);
+      if (trava) {
+        imp.ppsEmAberto.push({ codigo: p.codigo, status: p.status, semNota: trava === "sem_nota" });
+      } else {
+        imp.ppsAPagarComNota.push({ codigo: p.codigo });
+      }
     }
   }
 

@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
 import { checarPermissao } from "@/lib/permissoes-server";
 import {
+  frasesDasPPsQueTravam,
   situacaoVerbaLabel,
   jobStatusLabel,
   jobEstaAberto,
@@ -93,13 +94,8 @@ export async function encerrarJob(jobId: string): Promise<ActionResult> {
     const partes: string[] = [];
     // Mídia Off (decisão 167, entrega 3): a campanha no ar vem primeiro.
     if (imp.veiculacaoAte !== null) partes.push(textoDaVeiculacao(imp.veiculacaoAte));
-    if (imp.ppsEmAberto.length > 0) {
-      partes.push(
-        `${imp.ppsEmAberto.length} ${imp.ppsEmAberto.length === 1 ? "PP em aberto" : "PPs em aberto"} (${imp.ppsEmAberto
-          .map((p) => p.codigo)
-          .join(", ")})`,
-      );
-    }
+    // Decisão 343: a aprovada só trava sem nota, e ganha a frase própria.
+    partes.push(...frasesDasPPsQueTravam(imp.ppsEmAberto));
     if (imp.ppsAEmitir.length > 0) {
       partes.push(
         `${imp.ppsAEmitir.length} ${imp.ppsAEmitir.length === 1 ? "PP a emitir" : "PPs a emitir"} em ${imp.ppsAEmitir.map((a) => `“${a.item}”`).join(", ")}`,
@@ -179,8 +175,12 @@ export async function encerrarJob(jobId: string): Promise<ActionResult> {
     if (imp.veiculacaoAte !== null && imp.veiculacaoAte !== "nao_conferida") {
       comoResolver.push("O envio para encerramento libera no dia seguinte ao fim da veiculação.");
     }
-    if (imp.ppsEmAberto.length > 0 || imp.bvsEmAberto.length > 0) {
+    const aprovadasSemNota = imp.ppsEmAberto.filter((p) => p.semNota).length;
+    if (imp.ppsEmAberto.length > aprovadasSemNota || imp.bvsEmAberto.length > 0) {
       comoResolver.push("Dê baixa nos documentos antes.");
+    }
+    if (aprovadasSemNota > 0) {
+      comoResolver.push("A PP aprovada libera o encerramento com a nota anexada ou com a baixa.");
     }
     if (imp.ppsAEmitir.length > 0) {
       comoResolver.push(
@@ -263,6 +263,8 @@ export async function encerrarJob(jobId: string): Promise<ActionResult> {
       // O gatilho do banco troca `encerrado` por `finalizado` quando todo o
       // faturamento já foi enviado (decisão 094) — e registra `job.finalizado`.
       finalizado: gravado.status === "finalizado",
+      // Decisão 343: as PPs aprovadas com nota que ficaram a pagar.
+      pps_a_pagar_com_nota: imp.ppsAPagarComNota.map((p) => p.codigo),
     },
   });
 

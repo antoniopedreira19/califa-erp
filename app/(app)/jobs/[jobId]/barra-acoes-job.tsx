@@ -8,7 +8,7 @@ import * as React from "react";
 import Link from "next/link";
 import { FileText, Send } from "lucide-react";
 import type { ItemPlanilhaJob, JobStatus } from "@/lib/types";
-import { jobStatusLabel } from "@/lib/types";
+import { frasesDasPPsQueTravam, jobStatusLabel } from "@/lib/types";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
   Tooltip,
@@ -810,7 +810,14 @@ function TrilhaEncerramento({
           {liberado
             ? midiaOff
               ? "Veiculação terminada, PPs do repasse pagas, nenhum BV a receber."
-              : "Nenhuma PP em aberto, nenhum BV a receber, todos os itens marcados."
+              : fechamento.ppsAPagarComNota.length > 0
+                ? // Decisão 343: a aprovada com nota libera, e segue a pagar.
+                  `${
+                    fechamento.ppsAPagarComNota.length === 1
+                      ? "1 PP aprovada com nota segue a pagar"
+                      : `${fechamento.ppsAPagarComNota.length} PPs aprovadas com nota seguem a pagar`
+                  } (${codigos(fechamento.ppsAPagarComNota)}), nenhum BV a receber, todos os itens marcados.`
+                : "Nenhuma PP em aberto, nenhum BV a receber, todos os itens marcados."
             : `${maiuscula(partes.join(" · "))}.`}
         </TextoTrilha>
       </TrilhaBarra>
@@ -846,11 +853,8 @@ function pendenciasDoEncerramento(
   if (veiculacaoAte) {
     partes.push(`campanha no ar até ${veiculacaoAte.split("-").reverse().join("/")}`);
   }
-  if (ppsEmAberto.length > 0) {
-    partes.push(
-      `${ppsEmAberto.length === 1 ? "1 PP em aberto" : `${ppsEmAberto.length} PPs em aberto`} (${codigos(ppsEmAberto.map((p) => p.codigo))})`,
-    );
-  }
+  // Decisão 343: a aprovada só trava sem nota, e ganha a frase própria.
+  partes.push(...frasesDasPPsQueTravam(ppsEmAberto, codigos));
   if (ppsAEmitir.length > 0) {
     partes.push(
       `${ppsAEmitir.length === 1 ? "1 PP a emitir" : `${ppsAEmitir.length} PPs a emitir`} em ${codigos(ppsAEmitir.map((a) => `“${a.item}”`))}`,

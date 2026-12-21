@@ -7119,3 +7119,14 @@ ser gravada, substitui a pronta (`registrar_errata_substituindo_pronta`). A faix
 (tirar do destaque, para todos). A errata desfeita fica no card, riscada, e sai da revisão, da foto e do
 histórico da planilha (`jobs_erratas.desfeita_em`). Quem lê `jobs_erratas` para revisão filtra
 `.is("desfeita_em", null)`.
+
+⚠️ **A PP aprovada com nota não trava o encerramento (2026-12-21), decisão 343.** O job encerra com PP
+aprovada ainda a pagar, desde que ela tenha nota anexada (nota fiscal, recibo, fatura ou apólice); ela segue
+a pagar no Contas a Pagar. A aprovada sem nota continua travando, com a frase "PP aprovada sem nota"; gerada,
+em avaliação e rejeitada travam com ou sem nota. A régua é `ppTravaEncerramento` (`lib/types.ts`), usada por
+`impedimentosDosJobs` e pela página do job; o `job.encerrado` grava `pps_a_pagar_com_nota`. Com PP a pagar, o
+rodapé liberado diz "1 PP aprovada com nota segue a pagar (PP-…)" e o pop-up de envio cita a PP no custo
+realizado, no lugar de "Nenhuma PP em aberto" e "todas as PPs pagas". Corrige a frase
+"job não encerra com PP em aberto" das notas anteriores: a aprovada com nota é a exceção. **Na Mídia Off o
+repasse continua só liberando pago** (273, mantida): a PP de linha com repasse em job `midia_off` trava
+aprovada, com ou sem nota, como "PP em aberto".
