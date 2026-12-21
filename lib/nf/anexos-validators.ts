@@ -125,9 +125,18 @@ export async function resolverEscopo(
 }
 
 /**
- * Resolve escopo de bônus pelo `bonus_linhas.id` (que é o escopo_id usado
- * em `vw_nf_pendentes_colaborador`). Puxa competência via join com
- * `bonus_folhas`.
+ * Resolve escopo de bônus a partir do `bonus_linhas.id` (que é o escopo_id
+ * usado em `vw_nf_pendentes_colaborador`).
+ *
+ * IMPORTANTE: NÃO consulta `bonus_linhas` direto — a RLS dessa tabela é
+ * `admin OR rh` e o colaborador (quem chama no fluxo de anexar NF) não tem
+ * acesso. A lookup vai por `folhas_pagamento.bonus_linha_id`, que tem
+ * policy que libera o colaborador dono + já carrega `colaborador_id` e
+ * `competencia_ano/mes` diretos.
+ *
+ * Só retorna linhas que já foram enviadas pro financeiro (quando existe
+ * row em `folhas_pagamento` com `tipo='bonus'`). Bônus em rascunho não é
+ * visível pelo quadro do colaborador — portanto não deveria gerar anexo.
  */
 export async function resolverBonus(
   supabase: SupabaseQueryClient,
@@ -135,18 +144,17 @@ export async function resolverBonus(
   escopoId: string,
 ): Promise<EscopoResolvido | null> {
   const { data } = await supabase
-    .from("bonus_linhas")
-    .select("colaborador_id, bonus_folhas!inner(competencia_ano, competencia_mes)")
-    .eq("id", escopoId)
+    .from("folhas_pagamento")
+    .select("colaborador_id, competencia_ano, competencia_mes")
+    .eq("bonus_linha_id", escopoId)
     .eq("tenant_id", tenantId)
+    .eq("tipo", "bonus")
     .maybeSingle();
   if (!data) return null;
-  const folha = (data as { bonus_folhas: { competencia_ano: number; competencia_mes: number } })
-    .bonus_folhas;
   return {
     colaboradorId: data.colaborador_id as string,
-    competenciaAno: folha.competencia_ano,
-    competenciaMes: folha.competencia_mes,
+    competenciaAno: data.competencia_ano as number,
+    competenciaMes: data.competencia_mes as number,
   };
 }
 
