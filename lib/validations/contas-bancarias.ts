@@ -34,6 +34,11 @@ export const contaBancariaSchema = z.object({
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null))
     .refine((v) => v === null || z.string().uuid().safeParse(v).success, "Conta corrente inválida."),
+  /** Decisão 344: a Carteira Flash. Só em conta corrente. */
+  controla_por_carga: z
+    .string()
+    .optional()
+    .transform((v) => v === "1"),
 });
 
 export type ContaBancariaInput = z.infer<typeof contaBancariaSchema>;

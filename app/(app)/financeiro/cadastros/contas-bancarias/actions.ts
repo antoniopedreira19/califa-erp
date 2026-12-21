@@ -78,6 +78,7 @@ export async function criarContaBancaria(
     saldo_inicial_data: formData.get("saldo_inicial_data")?.toString() ?? "",
     ordem: formData.get("ordem")?.toString() ?? "",
     conta_corrente_id: formData.get("conta_corrente_id")?.toString() ?? "",
+    controla_por_carga: formData.get("controla_por_carga")?.toString() ?? "",
   });
 
   if (!parsed.success) {
@@ -109,6 +110,8 @@ export async function criarContaBancaria(
       ordem: d.ordem,
       // Só a conta de investimento acompanha uma corrente (decisão 249).
       conta_corrente_id: d.tipo === "investimento" ? d.conta_corrente_id : null,
+      // A Carteira Flash (decisão 344): só conta corrente.
+      controla_por_carga: d.tipo === "corrente" && d.controla_por_carga,
       created_by: session.profile.id,
     })
     .select("id")
@@ -158,6 +161,7 @@ export async function editarContaBancaria(
     saldo_inicial_data: formData.get("saldo_inicial_data")?.toString() ?? "",
     ordem: formData.get("ordem")?.toString() ?? "",
     conta_corrente_id: formData.get("conta_corrente_id")?.toString() ?? "",
+    controla_por_carga: formData.get("controla_por_carga")?.toString() ?? "",
   });
 
   if (!parsed.success) {
@@ -229,6 +233,7 @@ export async function editarContaBancaria(
       saldo_inicial_data: d.saldo_inicial_data,
       ordem: d.ordem,
       conta_corrente_id: d.tipo === "investimento" ? d.conta_corrente_id : null,
+      controla_por_carga: d.tipo === "corrente" && d.controla_por_carga,
     })
     .eq("id", id)
     .eq("tenant_id", session.activeTenant.id);

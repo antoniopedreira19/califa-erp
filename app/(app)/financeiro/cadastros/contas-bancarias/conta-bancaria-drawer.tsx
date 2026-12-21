@@ -71,6 +71,7 @@ export function ContaBancariaDrawer(props: Props) {
   );
   const [tipo, setTipo] = React.useState<string>(conta?.tipo ?? "");
   const [correnteId, setCorrenteId] = React.useState<string>(conta?.conta_corrente_id ?? SEM_CORRENTE);
+  const [porCarga, setPorCarga] = React.useState<boolean>(conta?.controla_por_carga ?? false);
   // A corrente que já tem outra aplicação fica de fora: uma por corrente.
   const correntesLivres = props.contasCorrentes.filter((c) => !c.aplicacaoId || c.aplicacaoId === conta?.id);
 
@@ -110,6 +111,7 @@ export function ContaBancariaDrawer(props: Props) {
     formData.set("empresa_contabil_id", empresaContabilId);
     formData.set("tipo", tipo);
     formData.set("conta_corrente_id", tipo === "investimento" && correnteId !== SEM_CORRENTE ? correnteId : "");
+    formData.set("controla_por_carga", tipo === "corrente" && porCarga ? "1" : "");
 
     startTransition(async () => {
       const res =
@@ -311,6 +313,25 @@ export function ContaBancariaDrawer(props: Props) {
                   </p>
                 ))}
               </div>
+            )}
+
+            {/* Carteira Flash (decisão 344): toda baixa nesta conta sai de uma
+                carga, a transferência que a abasteceu. */}
+            {tipo === "corrente" && (
+              <label className="flex items-start gap-2.5 rounded-xl border border-border px-3 py-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={porCarga}
+                  onChange={(e) => setPorCarga(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-california-red"
+                />
+                <span>
+                  <span className="font-medium">Carteira por carga (Flash)</span>
+                  <span className="block text-xs text-muted-foreground">
+                    O dinheiro entra por transferência e cada pagamento sai de uma carga. Usada pelo Carregar no Flash do Contas a Pagar.
+                  </span>
+                </span>
+              </label>
             )}
 
             {/* Saldo inicial */}

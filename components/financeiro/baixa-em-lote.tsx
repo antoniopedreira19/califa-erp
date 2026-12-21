@@ -37,7 +37,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { AlertCircle, AlertTriangle, ArrowRightLeft, CreditCard, Download, Eye, FileSpreadsheet, Info, Landmark, Loader2, CalendarClock } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRightLeft, CreditCard, Download, Eye, FileSpreadsheet, Info, Landmark, Loader2, CalendarClock, Wallet } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -79,6 +79,8 @@ import {
   darBaixaEmLote,
   lerRetencoesDoLote,
 } from "@/app/(app)/financeiro/actions-baixa-em-lote";
+import { darBaixaNaCarteira, lerCarteiraFlash } from "@/app/(app)/financeiro/contas-a-pagar/actions-carga-flash";
+import { cargaSugerida, hojeEmSaoPaulo, type CargaDaCarteira } from "@/lib/financeiro/carteira-flash";
 import { AnexoCompacto, descartarAnexoImposto, nomeDoAnexo } from "@/components/financeiro/anexo-de-imposto";
 import { NoFiscalDoLote } from "@/components/financeiro/no-fiscal";
 import {
@@ -329,6 +331,8 @@ export function BarraDeSelecao({
   onBaixarNfs,
   baixandoNfs,
   onAlterarData,
+  onCarregarFlash,
+  carregarFlashTitle,
 }: {
   itens: TituloParaLote[];
   onLimpar: () => void;
@@ -363,6 +367,10 @@ export function BarraDeSelecao({
   /** "Alterar data": uma data prevista para todos os marcados (decisão
    *  329). Só a aba Títulos a Pagar passa. */
   onAlterarData?: () => void;
+  /** "Carregar no Flash" (decisão 344): abre a carga com os marcados. Com
+   *  `carregarFlashTitle` e sem a ação, o botão fica desligado com o motivo. */
+  onCarregarFlash?: () => void;
+  carregarFlashTitle?: string;
 }) {
   if (itens.length === 0) return null;
   // Sai o que se paga (títulos a pagar e impostos); entra o que se recebe.
@@ -422,6 +430,18 @@ export function BarraDeSelecao({
           >
             <CalendarClock className="h-3.5 w-3.5" />
             Alterar data
+          </button>
+        )}
+        {carregarFlashTitle !== undefined && (
+          <button
+            type="button"
+            onClick={onCarregarFlash}
+            disabled={!onCarregarFlash}
+            title={carregarFlashTitle}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Wallet className="h-3.5 w-3.5" />
+            Carregar no Flash
           </button>
         )}
         {onExportar && (
@@ -555,7 +575,7 @@ type RetencoesDoLote =
 
 // `saldo_inicial_data`: o início da conta no sistema (decisão 270, o aviso da
 // data antes do início).
-type ContaDoLote = Pick<ContaBancaria, "id" | "nome" | "banco" | "ativo" | "saldo_inicial_data"> & {
+type ContaDoLote = Pick<ContaBancaria, "id" | "nome" | "banco" | "ativo" | "saldo_inicial_data" | "controla_por_carga"> & {
   /** A PJ dona da conta — o aviso da guia de imposto de outra PJ. */
   empresa_contabil_id?: string | null;
 };
@@ -691,6 +711,28 @@ function FormularioDoLote({
   const [faltando, setFaltando] = React.useState<Set<string>>(new Set());
 
   const itens = lista.filter((t) => !concluidas.has(t.chave));
+  // Carteira Flash (decisão 344): na conta marcada, a baixa diz de qual carga
+  // sai. As cargas são lidas quando essa conta é escolhida.
+  const naCarteira = Boolean(contas.find((c) => c.id === conta)?.controla_por_carga);
+  const totalDoLote = r2(itens.reduce((s, t) => s + t.aberto, 0));
+  const [cargas, setCargas] = React.useState<CargaDaCarteira[] | null>(null);
+  const [erroCargas, setErroCargas] = React.useState<string | null>(null);
+  const [cargaId, setCargaId] = React.useState<string>("");
+  React.useEffect(() => {
+    if (!naCarteira || cargas !== null) return;
+    let vivo = true;
+    lerCarteiraFlash()
+      .then((r) => {
+        if (!vivo) return;
+        if (r.ok) setCargas((r.carteira?.cargas ?? []).filter((c) => c.sobra > 0));
+        else setErroCargas(r.message);
+      })
+      .catch(() => vivo && setErroCargas("Não foi possível ler as cargas do Flash."));
+    return () => {
+      vivo = false;
+    };
+  }, [naCarteira, cargas]);
+  const carga = naCarteira && cargas ? (cargas.find((c) => c.id === cargaId) ?? cargaSugerida(cargas, totalDoLote)) : null;
   const pagar = itens.filter((t) => t.tipo === "pagar");
   const receber = itens.filter((t) => t.tipo === "receber");
   const impostos = itens.filter((t) => t.tipo === "imposto");
@@ -907,6 +949,14 @@ function FormularioDoLote({
       );
       return;
     }
+    if (naCarteira) {
+      if (!carga) return setErro(erroCargas ?? "Não há carga com sobra no Flash. Carregue o Flash antes de dar baixa nesta conta.");
+      if (totalDoLote > carga.sobra) return setErro(`A sobra da ${carga.codigo} (${moeda(carga.sobra)}) não cobre o lote de ${moeda(totalDoLote)}.`);
+      if (data > hojeEmSaoPaulo()) return setErro("A data do pagamento pelo Flash não pode ser futura.");
+      if (itens.some((t) => t.alvo.modulo !== "pagar" || (t.alvo.origem !== "pp" && t.alvo.origem !== "avulso"))) {
+        return setErro("Pelo Flash só se pagam verba de PP e avulso.");
+      }
+    }
     setErro(null);
 
     const entrada: EntradaDaBaixaEmLote = {
@@ -950,7 +1000,20 @@ function FormularioDoLote({
     startTransition(async () => {
       let res: Awaited<ReturnType<typeof darBaixaEmLote>>;
       try {
-        res = await darBaixaEmLote(entrada);
+        res = naCarteira && carga
+          ? await darBaixaNaCarteira({
+              conta_id: conta,
+              carga_id: carga.id,
+              pago_em: data,
+              centro_pagar: entrada.centro_pagar,
+              itens: itens.map((t) => ({
+                chave: t.chave,
+                rotulo: t.titulo.slice(0, 200),
+                origem: t.alvo.modulo === "pagar" && t.alvo.origem === "pp" ? "pp" : "avulso",
+                id: t.alvo.id,
+              })),
+            })
+          : await darBaixaEmLote(entrada);
       } catch (e) {
         // A resposta não chegou (conexão, tempo do servidor): parte do lote
         // pode ter sido baixada. A tela é recarregada para mostrar o que
@@ -977,7 +1040,9 @@ function FormularioDoLote({
             ? `${n} ${n === 1 ? "item entrou" : "itens entraram"} ${naFatura}. Nada sai da conta bancária agora.`
             : antesDoInicio
               ? `${n} ${n === 1 ? "baixa registrada" : "baixas registradas"} em ${br(data)}, na conta ${nomeDaConta}, antes do início da conta: ${n === 1 ? "fica" : "ficam"} a conciliar com o histórico da planilha.`
-              : `${n} ${n === 1 ? "baixa registrada" : "baixas registradas"} em ${br(data)}, na conta ${nomeDaConta}. Cada uma vira um movimento na Conciliação.`,
+              : naCarteira && carga
+                ? `${n} ${n === 1 ? "baixa registrada" : "baixas registradas"} em ${br(data)}, na conta ${nomeDaConta}, saindo da ${carga.codigo}. Não ${n === 1 ? "entra" : "entram"} na conciliação do banco.`
+                : `${n} ${n === 1 ? "baixa registrada" : "baixas registradas"} em ${br(data)}, na conta ${nomeDaConta}. Cada uma vira um movimento na Conciliação.`,
         );
         return;
       }
@@ -1082,6 +1147,33 @@ function FormularioDoLote({
               </SelectContent>
             </Select>
           </div>
+          )}
+          {naCarteira && (
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">
+                Carga do Flash <span className="text-california-red">*</span>
+              </label>
+              <Select value={carga?.id} onValueChange={(v) => { setCargaId(v); setErro(null); }} disabled={!cargas || cargas.length === 0}>
+                <SelectTrigger className={cn(carga && totalDoLote > carga.sobra && "border-california-red")}>
+                  <SelectValue placeholder={cargas === null ? "Lendo as cargas…" : "Nenhuma carga com sobra"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(cargas ?? []).map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.codigo} · {br(c.data)} · sobra {moeda(c.sobra)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {carga && (
+                <p className={cn("text-[11.5px]", totalDoLote > carga.sobra ? "text-red-700" : "text-muted-foreground")}>
+                  {totalDoLote > carga.sobra
+                    ? `Faltam ${moeda(r2(totalDoLote - carga.sobra))}: carregue mais no Flash.`
+                    : `Fica ${moeda(r2(carga.sobra - totalDoLote))} na carga. Não entra na conciliação do banco.`}
+                </p>
+              )}
+              {erroCargas && <p className="text-[11.5px] text-red-700">{erroCargas}</p>}
+            </div>
           )}
           {pagar.length > 0 && (
             <div className="space-y-1">
@@ -1492,6 +1584,11 @@ function FormularioDoLote({
             <span>
               Ao confirmar, cada título vira um item da fatura do cartão e aparece no extrato dele, na aba{" "}
               <strong className="font-semibold text-foreground">Cartão</strong>.
+            </span>
+          ) : naCarteira ? (
+            <span>
+              Ao confirmar, cada baixa fica na conta {contaEscolhida?.nome ?? "do Flash"}{carga ? `, saindo da ${carga.codigo}` : ""}.{" "}
+              <strong className="font-semibold text-foreground">Não entra na conciliação do banco</strong>: lá, só a transferência para o Flash é conciliada.
             </span>
           ) : antesDoInicio ? (
             <span>

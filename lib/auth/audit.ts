@@ -376,6 +376,10 @@ export type AuditAction =
   | "conta_avulsa.editada"
   | "conta_avulsa.excluida"
   | "conta_avulsa.baixada"
+  // Carteira Flash (decisão 344): a carga e as baixas pela conta do Flash.
+  | "carteira_flash.carregada"
+  | "carteira_flash.paga_com_sobra"
+  | "carteira_flash.baixa"
   | "colaborador.regime_consultado"
   | "conta_avulsa.baixa_estornada"
   | "conta_recorrente.criada"

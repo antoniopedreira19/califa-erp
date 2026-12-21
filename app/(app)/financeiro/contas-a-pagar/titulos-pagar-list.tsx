@@ -35,6 +35,9 @@ import {
   Wallet,
 } from "lucide-react";
 import { AlterarDataEmLoteDialog } from "./alterar-data-em-lote-dialog";
+import { CargaFlashDialog } from "./carga-flash-dialog";
+import { BotaoCarteiraFlash } from "./carteira-flash-dialog";
+import { botaoDoFlash } from "@/lib/financeiro/carteira-flash";
 import { ReverterAprovacaoDialog } from "./reverter-aprovacao-dialog";
 import { casaRecorte, descreverRecorte, somarTitulos, urlSemRecorte, type RecorteDoResumo } from "@/lib/financeiro/resumo";
 import { BarraDoRecorte } from "../_resumo/barra-do-recorte";
@@ -851,6 +854,14 @@ export function TitulosPagarList({
   const selecao = useSelecao(elegiveis, { universoEstavel: universoDaSelecao });
   const [loteAberto, setLoteAberto] = React.useState(false);
   const [datasAberto, setDatasAberto] = React.useState(false);
+  // Carteira Flash (decisão 344): os botões só aparecem com uma conta marcada.
+  const temCarteiraFlash = contas.some((c) => c.controla_por_carga);
+  const [flashAberto, setFlashAberto] = React.useState(false);
+  const [flashIniciais, setFlashIniciais] = React.useState<string[]>([]);
+  const abrirCargaFlash = (ids: string[]) => {
+    setFlashIniciais(ids);
+    setFlashAberto(true);
+  };
   // Os selecionados vêm do rowsBruto (não de `filtrados`), pra que o
   // sticky conte os marcados escondidos pelo filtro — senão o botão "Dar
   // baixa em N" mentiria e o fluxo "marca, busca outro, marca" do Tiago
@@ -1205,6 +1216,7 @@ export function TitulosPagarList({
         </div>
 
         <div className="flex items-center gap-2">
+          {temCarteiraFlash && <BotaoCarteiraFlash onNovaCarga={() => abrirCargaFlash([])} />}
           {/* Exportar XLSX: em todos os status, inclusive Pagos. */}
           <ExportarXlsxDialog
             relatorio="Contas a Pagar"
@@ -1465,6 +1477,8 @@ export function TitulosPagarList({
         onLimpar={selecao.limpar}
         onBaixar={() => setLoteAberto(true)}
         onAlterarData={() => setDatasAberto(true)}
+        onCarregarFlash={temCarteiraFlash && botaoDoFlash(selecionadosRows).pode ? () => abrirCargaFlash(selecionadosRows.map((r) => r.id)) : undefined}
+        carregarFlashTitle={temCarteiraFlash ? botaoDoFlash(selecionadosRows).title : undefined}
         onRemessa={
           cnabContas && cnabTitulos
             ? () =>
@@ -1791,6 +1805,25 @@ export function TitulosPagarList({
           router.refresh();
         }}
       />
+
+      {/* Carregar no Flash (decisão 344): a carga e as baixas de uma vez. */}
+      {temCarteiraFlash && (
+        <CargaFlashDialog
+          open={flashAberto}
+          onOpenChange={setFlashAberto}
+          linhas={rowsBruto}
+          iniciais={flashIniciais}
+          nomesDasEmpresas={nomesDasEmpresas}
+          tipos={tipos}
+          subtipos={subtipos}
+          onConcluido={(mensagem) => {
+            setFlashAberto(false);
+            selecao.limpar();
+            setToast(mensagem);
+            router.refresh();
+          }}
+        />
+      )}
 
       {/* Baixa em lote: a data e a conta uma vez, uma baixa por título. */}
       <BaixaEmLoteDialog

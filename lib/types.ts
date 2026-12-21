@@ -3946,6 +3946,10 @@ export interface ContaBancaria {
   /** DV da conta corrente (adicionado em 21/09/2026). */
   numero_conta_dv: string | null;
   tipo: TipoContaBancaria;
+  /** Decisão 344: conta-carteira (Flash). Toda saída de baixa nela sai de uma
+   *  carga (transferência para a conta) e a soma das baixas de uma carga não
+   *  passa do valor dela. */
+  controla_por_carga: boolean;
   saldo_inicial: string; // numeric vem como string do Supabase — parse com Number(...)
   saldo_inicial_data: string; // YYYY-MM-DD
   /** O saldo inicial veio do extrato do banco (recomeço de 03/11/2026). Só
