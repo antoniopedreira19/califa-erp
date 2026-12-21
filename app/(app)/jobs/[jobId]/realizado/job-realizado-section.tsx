@@ -1469,7 +1469,14 @@ function PlanilhaDoJob({
   // (decisão 259), com o mesmo estado (`atrasadoAtivo`).
   const soVermelhaPeloEnvio =
     errataLiberada && !modoFinanceiro && (envioFechouOJob || todosOsMesesEnviados);
-  const modoSoVermelha = modoAtrasado || (soVermelhaPeloEnvio && atrasadoAtivo);
+  // Decisão 337: no job de envio único, a errata volta depois do envio,
+  // só como remanejamento (valores das linhas que já existem, com custo
+  // orçado, faturamento e valor do job iguais — o servidor confere). No
+  // mensal com todos os meses enviados segue só linha vermelha (335).
+  const remanejarPeloEnvio = soVermelhaPeloEnvio && envioFechouOJob;
+  const modoSoVermelha =
+    modoAtrasado || (soVermelhaPeloEnvio && !remanejarPeloEnvio && atrasadoAtivo);
+  const modoRemanejar = remanejarPeloEnvio && errata.ativo;
 
   // "Editar orçado" do financeiro (decisão 115): até a primeira nota ou o
   // encerramento — o encerrado chega com `travadoPor`, montado pela página.
@@ -2090,13 +2097,15 @@ function PlanilhaDoJob({
           errata={
             modoSoVermelha ||
             vermelhaNoMesEnviado ||
+            modoRemanejar ||
             ((modoFinanceiro ? podeEditarOrcado : podeErrata) && !mesFechado)
               ? errata
               : undefined
           }
           modoDaEdicao={modoFinanceiro ? "financeiro" : "errata"}
           mesDoTrecho={mesId}
-          podeEditarLinhas={!modoFinanceiro && !modoSoVermelha && !vermelhaNoMesEnviado}
+          podeEditarLinhas={!modoFinanceiro && !modoSoVermelha && !vermelhaNoMesEnviado && !modoRemanejar}
+          remanejar={modoRemanejar}
           soLinhaVermelha={modoSoVermelha || vermelhaNoMesEnviado}
           pagamentosAtrasados={pagamentosAtrasados}
           orcadoVisivel={orcadoVisivel}
@@ -2234,7 +2243,7 @@ function PlanilhaDoJob({
               : null
             : {
                 // Só linha vermelha (decisões 259 e 335): os parâmetros não abrem.
-                ativa: errata.ativo && !modoSoVermelha,
+                ativa: errata.ativo && !modoSoVermelha && !modoRemanejar,
                 onRascunho: setRascunhoDosParametros,
                 inicial: prontaAberta?.conteudo?.parametros ?? null,
               }
@@ -2670,13 +2679,25 @@ function PlanilhaDoJob({
               planilha" só para linha vermelha nova. */}
           {soVermelhaPeloEnvio && (
             <AlterarOrcadoButton
-              ativo={errata.ativo && modoSoVermelha}
+              ativo={errata.ativo && (modoSoVermelha || modoRemanejar)}
               travadoPor={null}
-              rotuloDaPronta={null}
+              rotuloDaPronta={
+                remanejarPeloEnvio && errataPronta
+                  ? prepara
+                    ? "Editar errata pronta"
+                    : "Revisar errata pronta"
+                  : null
+              }
               onAlternar={() => {
                 if (errata.ativo) {
                   errata.descartar();
                   setAtrasadoAtivo(false);
+                  return;
+                }
+                if (remanejarPeloEnvio) {
+                  // Decisão 337: a errata de remanejamento (com a pronta,
+                  // se houver, como em qualquer errata).
+                  abrirErrata();
                   return;
                 }
                 setOrcadoVisivel(true);
@@ -2827,7 +2848,7 @@ function PlanilhaDoJob({
             editar={null}
             acao={
               // Decisão 219: o mês que falta no trimestre, só na errata.
-              errata.ativo && !modoFinanceiro && !modoSoVermelha && faltamNaErrata.length > 0 && mesesSalvos.length > 0 ? (
+              errata.ativo && !modoFinanceiro && !modoSoVermelha && !modoRemanejar && faltamNaErrata.length > 0 && mesesSalvos.length > 0 ? (
                 <MesesQueFaltam
                   faltam={faltamNaErrata}
                   fonte={mesesSalvos[mesesSalvos.length - 1].mes}
@@ -3075,6 +3096,8 @@ function PlanilhaDoJob({
 
       {errata.ativo && !modoFinanceiro && !modoSoVermelha && (
         <ErrataBarra
+          remanejamento={modoRemanejar}
+          custoOrcado={{ antes: totaisAntes.subtotalGeral, depois: totaisDepois.subtotalGeral }}
           resumo={resumoDaErrata}
           soOrganizacao={
             errata.mudancas.length === 0 &&
@@ -3208,6 +3231,7 @@ function PlanilhaDoJob({
         }}
         jobCodigo={job.codigo}
         jobNome={job.nome}
+        depoisDoEnvio={modoRemanejar}
         resumo={resumoDaErrata}
         mudancas={errata.mudancas}
         estrutura={errata.estrutura}

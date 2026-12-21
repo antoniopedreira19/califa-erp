@@ -7092,3 +7092,12 @@ não entra (a nota já está fechada). No mensal com parte dos meses enviados, o
 vermelha e os outros seguem com a errata. O servidor (`gravarLinhasVermelhas`) deixou de recusar a linha
 vermelha pelo envio e passou a recusar o AR depois dele. Origem: GOO-1012/26, cuja GP não conseguia mexer
 na planilha depois do envio.
+
+⚠️ **Errata de remanejamento depois do envio (2026-12-21), decisão 337 (revê a 335 no job de envio único).** O
+"Editar planilha" do job enviado abre a errata só nas linhas que já existem: planejado livre e orçado remanejado
+entre as linhas, com custo orçado, faturamento previsto e valor do job iguais no centavo (a barra mostra os três
+e só libera "Confirmar errata" assim; `montarErrata` confere de novo, também na pronta). Tipo, nome, item novo,
+cancelar, organização e parâmetros fecham; a linha vermelha segue. A errata vai ao mural como sempre (o financeiro
+registra a revisão ou devolve). O mensal continua como na 335. A reprovação que desfaz a errata (338) é de outra
+sessão e entra por cima deste código, sem mexer em `montarErrata`.
+

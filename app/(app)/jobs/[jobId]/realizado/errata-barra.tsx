@@ -13,7 +13,7 @@
  */
 
 import * as React from "react";
-import { AlertCircle, FilePenLine, X, Undo2, Send } from "lucide-react";
+import { AlertCircle, FilePenLine, X, Undo2, Send, Lock } from "lucide-react";
 import { cn, formatCurrency } from "@/lib/utils";
 
 interface ParDeValores {
@@ -54,6 +54,11 @@ interface Props {
   /** Decisão 335: o job já foi enviado para faturamento e a edição é só de
    *  linha vermelha nova — não há errata depois do envio. */
   depoisDoEnvio?: boolean;
+  /** Decisão 337: errata depois do envio — só remanejamento. A barra mostra
+   *  também o custo orçado, e Confirmar só libera com os três números
+   *  iguais no centavo (o servidor confere de novo). */
+  remanejamento?: boolean;
+  custoOrcado?: ParDeValores;
   /** O erro de salvar só a linha vermelha. */
   erro: string | null;
 }
@@ -130,8 +135,21 @@ export function ErrataBarra({
   salvando,
   erro,
   depoisDoEnvio = false,
+  remanejamento = false,
+  custoOrcado,
 }: Props) {
   const prepara = modo === "prepara";
+  // Decisão 337: a mesma conta em centavos do `Par`.
+  const centavos = (n: number) => Math.round(n * 100);
+  const diferenca = (p?: ParDeValores) => (p ? (centavos(p.depois) - centavos(p.antes)) / 100 : 0);
+  const dCusto = diferenca(custoOrcado);
+  const foraDoRemanejamento =
+    remanejamento && (dCusto !== 0 || diferenca(faturamento) !== 0 || diferenca(valorJob) !== 0);
+  const avisoDoRemanejamento = !foraDoRemanejamento
+    ? null
+    : dCusto !== 0
+      ? `O custo orçado ficou ${formatCurrency(Math.abs(dCusto), moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. Remaneje entre as linhas até ele voltar ao mesmo valor.`
+      : "O custo orçado fecha igual, mas o faturamento ou o valor do job mudou: remaneje entre linhas do mesmo tipo de custo.";
   // O título diz de onde a errata veio; o texto de apoio, o que o botão
   // principal faz — cada papel tem a sua consequência.
   const tituloDaErrata = pronta
@@ -141,7 +159,9 @@ export function ErrataBarra({
     : "Errata em edição";
   const consequencia = soOrganizacao
     ? "Confirmar registra a errata e devolve o job ao mural de abertura. Nenhum valor muda: os itens só são reorganizados."
-    : "Confirmar registra a errata, atualiza o faturamento previsto e devolve o job ao mural de abertura.";
+    : remanejamento
+      ? "Confirmar registra a errata e devolve o job ao mural de abertura: o financeiro registra a revisão ou devolve a errata. O faturamento enviado não muda."
+      : "Confirmar registra a errata, atualiza o faturamento previsto e devolve o job ao mural de abertura.";
   const apoioDaErrata = prepara
     ? "Deixar pronta salva a errata no job para um GP revisar e enviar ao financeiro. Até o envio, nada muda no job."
     : pronta
@@ -151,7 +171,9 @@ export function ErrataBarra({
   // a linha vermelha entra direto; o resto vira errata.
   const neutra = !pronta && !temMudanca;
   const titulo = neutra || vermelhas === "so" ? "Planilha em edição" : tituloDaErrata;
-  const apoio = neutra && depoisDoEnvio
+  const apoio = neutra && remanejamento
+    ? "Job já enviado para faturamento: o orçado só pode ser remanejado entre as linhas, com o mesmo total; o planejado muda livre. Nome, tipo, item novo e cancelar ficam fechados. Linha vermelha entra direto."
+    : neutra && depoisDoEnvio
     ? "Job já enviado para faturamento: aqui só entra linha vermelha nova, direto na planilha, e a PP dela já pode ser gerada. Orçado e planejado só mudam por errata, e não há errata depois do envio."
     : neutra
     ? pagamentos
@@ -199,6 +221,24 @@ export function ErrataBarra({
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
               {apoio}
             </p>
+            {remanejamento && !neutra && (
+              <p
+                className={cn(
+                  "mt-1 flex items-start gap-1.5 text-[11.5px] leading-relaxed",
+                  foraDoRemanejamento ? "font-semibold text-california-red" : "text-muted-foreground",
+                )}
+              >
+                {foraDoRemanejamento ? (
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 flex-none" />
+                ) : (
+                  <Lock className="mt-0.5 h-3.5 w-3.5 flex-none" />
+                )}
+                <span>
+                  {avisoDoRemanejamento ??
+                    "Job já enviado para faturamento: custo orçado, faturamento previsto e valor do job precisam fechar iguais aos de antes."}
+                </span>
+              </p>
+            )}
             {erro && (
               <p role="alert" className="mt-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-california-red">
                 <AlertCircle className="h-3.5 w-3.5 flex-none" />
@@ -209,6 +249,7 @@ export function ErrataBarra({
         </div>
 
         <div className="flex flex-wrap items-center gap-6">
+          {remanejamento && custoOrcado && <Par rotulo="Custo orçado" par={custoOrcado} moeda={moeda} />}
           <Par rotulo="Faturamento previsto" par={faturamento} moeda={moeda} />
           <Par rotulo="Valor do job" par={valorJob} moeda={moeda} />
 
@@ -245,7 +286,8 @@ export function ErrataBarra({
             <button
               type="button"
               onClick={onConfirmar}
-              disabled={!temMudanca || salvando}
+              disabled={!temMudanca || salvando || foraDoRemanejamento}
+              title={avisoDoRemanejamento ?? undefined}
               className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-california-red-hover disabled:cursor-not-allowed disabled:opacity-45"
             >
               {prepara && vermelhas !== "so" && !neutra ? (

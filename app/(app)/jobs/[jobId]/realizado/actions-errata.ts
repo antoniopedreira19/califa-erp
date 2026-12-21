@@ -13,7 +13,6 @@ import { orcadoDaErrataAbaixoDasPPs } from "@/lib/calculos/limites-orcamento";
 import { motivoDaTrocaRecusada, travaDoTipo } from "@/lib/calculos/alteracao-financeiro";
 import {
   jobJaEnviadoParaFaturamento,
-  mensagemDaPorta,
   mensagemMesJaEnviado,
   mensagemValorAbaixoDasNotas,
   mesesEnviadosDoJob,
@@ -956,6 +955,20 @@ export async function descartarErrataPronta(
 const MSG_AR_DEPOIS_DO_ENVIO =
   "Custo AR: o job já foi enviado para faturamento, e a linha vermelha de AR só entra antes do envio. Escolha outro tipo de custo.";
 
+/** Decisão 337: a errata depois do envio para faturamento é só
+ *  remanejamento de valores das linhas que já existem. */
+const MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_ORGANIZACAO =
+  "Este job já foi enviado para faturamento: a errata só muda valores das linhas que já existem. Nome, agrupamento, ordem e mês não mudam.";
+const MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_LINHAS =
+  "Este job já foi enviado para faturamento: a errata não cria item novo nem cancela linha. Remaneje o orçado entre as linhas que já existem; custo que apareceu depois entra como linha vermelha.";
+const MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_TIPO =
+  "Este job já foi enviado para faturamento: o tipo de custo das linhas não muda.";
+function mensagemDoRemanejamento(custoAntes: string, custoDepois: string, custoIgual: boolean): string {
+  return custoIgual
+    ? "Este job já foi enviado para faturamento: o custo orçado fecha igual, mas o faturamento previsto ou o valor do job mudou. Remaneje entre linhas do mesmo tipo de custo."
+    : `Este job já foi enviado para faturamento: o orçado só pode ser remanejado entre as linhas, com o mesmo total. O custo orçado era ${custoAntes} e ficaria ${custoDepois}.`;
+}
+
 /** Linhas vermelhas gravadas antes de a errata (ou a pronta) falhar: a tela
  *  as tira do rascunho, para o reenvio não as criar de novo (decisão 226). */
 type ErrComVermelhas = Err & { vermelhasGravadas?: string[] };
@@ -1410,14 +1423,27 @@ async function montarErrata(
   // depois. Assim o padrão do cliente que deposita conforme precisa
   // (financeiro emite NF parcial a cada depósito, trimestre fecha depois)
   // segue ajustável enquanto o valor do job não cair abaixo do já emitido.
-  // O envio da produção (`porta === "envio"`) continua trava dura: pela
-  // regra do Tiago (31/08/2026) o envio é definitivo.
+  // O envio da produção (`porta === "envio"`) continua definitivo: pela
+  // regra do Tiago (31/08/2026) a nota não muda. Desde a decisão 337
+  // (21/12/2026) a errata volta depois dele, mas só como REMANEJAMENTO:
+  // valores das linhas que já existem (orçado e planejado), com custo
+  // orçado, faturamento previsto e valor do job iguais no centavo. A
+  // conferência dos números fica mais abaixo, depois da conta do depois.
   const mensal = planilha.modeloPlanilha === "mensal";
   let portaDoFinanceiro = false;
+  let depoisDoEnvio = false;
   if (!mensal) {
     const porta = await jobJaEnviadoParaFaturamento(supabase, jobId, session.activeTenant.id);
-    if (porta === "envio") return { ok: false, message: mensagemDaPorta(porta) };
+    depoisDoEnvio = porta === "envio";
     portaDoFinanceiro = porta === "financeiro";
+  }
+  if (depoisDoEnvio) {
+    if (pediuOrganizacao || mesesNovos.length > 0) {
+      return { ok: false, message: MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_ORGANIZACAO };
+    }
+    if (cancelamentos.length > 0 || novas.some((n) => !n.linha_vermelha)) {
+      return { ok: false, message: MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_LINHAS };
+    }
   }
 
   // ---- Estado atual do orçado do job ----
@@ -2026,6 +2052,30 @@ async function montarErrata(
     : base;
   const depois = totaisDoFinanceiro(depoisItens, baseDepois);
   const espelhos = espelhosDe(depois);
+
+  // Decisão 337: depois do envio, só remanejamento — o tipo não muda e os
+  // três números fecham iguais no centavo (o tipo pesa na nota: A e F, por
+  // exemplo, dão os mesmos números e mesmo assim não trocam).
+  if (depoisDoEnvio) {
+    if (mudancas.some((m) => m.acao === "alterada" && m.tipoDe !== m.tipoPara)) {
+      return { ok: false, message: MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_TIPO };
+    }
+    const mudou = (a: number, b: number) => dinheiro(a) !== dinheiro(b);
+    if (
+      mudou(antes.subtotalGeral, depois.subtotalGeral) ||
+      mudou(antes.faturamentoPrevisto, depois.faturamentoPrevisto) ||
+      mudou(antes.valorJob, depois.valorJob)
+    ) {
+      return {
+        ok: false,
+        message: mensagemDoRemanejamento(
+          formatCurrency(antes.subtotalGeral),
+          formatCurrency(depois.subtotalGeral),
+          dinheiro(antes.subtotalGeral) === dinheiro(depois.subtotalGeral),
+        ),
+      };
+    }
+  }
 
   // Decisão 279: trava por valor da NF do Novo faturamento. Com a porta do
   // financeiro aberta (nota parcial), a errata segue desde que o valor do
