@@ -13,7 +13,6 @@ import { orcadoDaErrataAbaixoDasPPs } from "@/lib/calculos/limites-orcamento";
 import { motivoDaTrocaRecusada, travaDoTipo } from "@/lib/calculos/alteracao-financeiro";
 import {
   jobJaEnviadoParaFaturamento,
-  mensagemMesJaEnviado,
   mensagemValorAbaixoDasNotas,
   mesesEnviadosDoJob,
   somaDasNotasEmitidasDoJob,
@@ -963,6 +962,28 @@ const MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_LINHAS =
   "Este job já foi enviado para faturamento: a errata não cria item novo nem cancela linha. Remaneje o orçado entre as linhas que já existem; custo que apareceu depois entra como linha vermelha.";
 const MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_TIPO =
   "Este job já foi enviado para faturamento: o tipo de custo das linhas não muda.";
+/** Decisão 337 no mensal: o que a errata não faz no mês enviado. */
+function mensagemDoMesEnviado(nomesDosMeses: string[]): string {
+  const lista =
+    nomesDosMeses.length <= 1
+      ? nomesDosMeses.join("")
+      : `${nomesDosMeses.slice(0, -1).join(", ")} e ${nomesDosMeses[nomesDosMeses.length - 1]}`;
+  const texto = lista.charAt(0).toUpperCase() + lista.slice(1);
+  return nomesDosMeses.length === 1
+    ? `${texto} já foi enviado para faturamento: nele a errata só remaneja valores das linhas que já existem. Item novo, cancelamento e organização ficam de fora; custo novo entra como linha vermelha.`
+    : `${texto} já foram enviados para faturamento: neles a errata só remaneja valores das linhas que já existem. Item novo, cancelamento e organização ficam de fora; custo novo entra como linha vermelha.`;
+}
+function mensagemDoRemanejamentoDoMes(
+  mes: string,
+  custoAntes: string,
+  custoDepois: string,
+  custoIgual: boolean,
+): string {
+  const nome = mes.charAt(0).toUpperCase() + mes.slice(1);
+  return custoIgual
+    ? `${nome} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Remaneje entre linhas do mesmo tipo de custo, dentro do mês.`
+    : `${nome} já foi enviado para faturamento: o orçado do mês só pode ser remanejado entre as linhas dele, com o mesmo total. O custo do mês era ${custoAntes} e ficaria ${custoDepois}.`;
+}
 function mensagemDoRemanejamento(custoAntes: string, custoDepois: string, custoIgual: boolean): string {
   return custoIgual
     ? "Este job já foi enviado para faturamento: o custo orçado fecha igual, mas o faturamento previsto ou o valor do job mudou. Remaneje entre linhas do mesmo tipo de custo."
@@ -1630,10 +1651,16 @@ async function montarErrata(
   const nomeFinalDaLinha = (id: string, grupoAtual: string) =>
     organizacao.nomeDe(organizacao.grupoFinalDaLinha(id) ?? grupoAtual) ?? "—";
 
-  // Modelo mensal (decisão 078): errata não toca linha de mês já enviado
-  // para faturamento — nem corrige, nem remove, nem cria linha nova num
-  // grupo desse mês, nem mexe na organização dele (decisão 162). Os outros
-  // meses seguem editáveis.
+  // Modelo mensal (decisão 078): no mês já enviado para faturamento a
+  // errata não remove, não cria linha com orçado num grupo desse mês e não
+  // mexe na organização dele (decisão 162). Desde a decisão 337
+  // (21/12/2026) ela corrige os VALORES das linhas que já existem nesse mês,
+  // como remanejamento: custo, faturamento e valor do mês fecham iguais —
+  // conferido mais abaixo, depois da conta do depois. Os outros meses seguem
+  // editáveis como sempre.
+  /** Decisão 337: a linha de mês enviado (id → mês) e os meses remanejados. */
+  const mesEnviadoDaLinha = new Map<string, string>();
+  const mesesRemanejados = new Set<string>();
   if (mensal) {
     let enviados: Set<string>;
     try {
@@ -1661,14 +1688,28 @@ async function montarErrata(
         const mes = mesId ? (mesDoId.get(mesId) ?? null) : null;
         if (mes && enviados.has(mes)) tocados.add(mes);
       };
-      for (const alt of alteracoes) conferir(porId.get(alt.job_item_orcado_id)?.job_grupo_id);
+      const mesEnviadoDe = (grupoDoJob: string | undefined) => {
+        const mesId = grupoDoJob ? organizacao.mesDe(grupoDoJob) : null;
+        const mes = mesId ? (mesDoId.get(mesId) ?? null) : null;
+        return mes && enviados.has(mes) ? mes : null;
+      };
+      for (const linha of (itensAtuais as any[]) ?? []) {
+        const mes = mesEnviadoDe(linha.job_grupo_id as string);
+        if (mes) mesEnviadoDaLinha.set(linha.id as string, mes);
+      }
+      for (const alt of alteracoes) {
+        const mes = mesEnviadoDaLinha.get(alt.job_item_orcado_id);
+        if (mes) mesesRemanejados.add(mes);
+      }
       for (const id of cancelamentos) conferir(porId.get(id)?.job_grupo_id);
-      for (const nova of novas) conferir(nova.grupo_id);
+      // A linha vermelha entra no mês enviado (decisão 335); a da errata
+      // pronta ainda vem junto, e é separada no envio.
+      for (const nova of novas) if (!nova.linha_vermelha) conferir(nova.grupo_id);
       for (const g of organizacao.gruposTocados) conferir(g);
       if (tocados.size > 0) {
         return {
           ok: false,
-          message: mensagemMesJaEnviado([...tocados].sort().map(nomeDoMes)),
+          message: mensagemDoMesEnviado([...tocados].sort().map(nomeDoMes)),
         };
       }
     }
@@ -2052,6 +2093,39 @@ async function montarErrata(
     : base;
   const depois = totaisDoFinanceiro(depoisItens, baseDepois);
   const espelhos = espelhosDe(depois);
+
+  // Decisão 337 no mensal: o mês enviado só remaneja — o tipo não muda e
+  // custo, faturamento e valor DO MÊS fecham iguais no centavo.
+  if (mesesRemanejados.size > 0) {
+    if (
+      mudancas.some(
+        (m) => m.acao === "alterada" && m.tipoDe !== m.tipoPara && mesEnviadoDaLinha.has(m.copiaId as string),
+      )
+    ) {
+      return { ok: false, message: MENSAGEM_ERRATA_DEPOIS_DO_ENVIO_TIPO };
+    }
+    const mudou = (a: number, b: number) => dinheiro(a) !== dinheiro(b);
+    for (const mes of [...mesesRemanejados].sort()) {
+      const doMes = (i: { id: string }) => mesEnviadoDaLinha.get(i.id) === mes;
+      const a = totaisDoFinanceiro(base.itens.filter(doMes), base);
+      const d = totaisDoFinanceiro(depoisItens.filter(doMes), baseDepois);
+      if (
+        mudou(a.subtotalGeral, d.subtotalGeral) ||
+        mudou(a.faturamentoPrevisto, d.faturamentoPrevisto) ||
+        mudou(a.valorJob, d.valorJob)
+      ) {
+        return {
+          ok: false,
+          message: mensagemDoRemanejamentoDoMes(
+            nomeDoMes(mes),
+            formatCurrency(a.subtotalGeral),
+            formatCurrency(d.subtotalGeral),
+            dinheiro(a.subtotalGeral) === dinheiro(d.subtotalGeral),
+          ),
+        };
+      }
+    }
+  }
 
   // Decisão 337: depois do envio, só remanejamento — o tipo não muda e os
   // três números fecham iguais no centavo (o tipo pesa na nota: A e F, por

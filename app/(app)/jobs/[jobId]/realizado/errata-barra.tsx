@@ -59,6 +59,9 @@ interface Props {
    *  iguais no centavo (o servidor confere de novo). */
   remanejamento?: boolean;
   custoOrcado?: ParDeValores;
+  /** Decisão 337 no mensal: o mês enviado cuja conta não fecha (custo,
+   *  faturamento ou valor do mês). Presente ⇒ Confirmar travado. */
+  motivoDoRemanejamento?: string | null;
   /** O erro de salvar só a linha vermelha. */
   erro: string | null;
 }
@@ -137,6 +140,7 @@ export function ErrataBarra({
   depoisDoEnvio = false,
   remanejamento = false,
   custoOrcado,
+  motivoDoRemanejamento = null,
 }: Props) {
   const prepara = modo === "prepara";
   // Decisão 337: a mesma conta em centavos do `Par`.
@@ -144,10 +148,13 @@ export function ErrataBarra({
   const diferenca = (p?: ParDeValores) => (p ? (centavos(p.depois) - centavos(p.antes)) / 100 : 0);
   const dCusto = diferenca(custoOrcado);
   const foraDoRemanejamento =
-    remanejamento && (dCusto !== 0 || diferenca(faturamento) !== 0 || diferenca(valorJob) !== 0);
+    motivoDoRemanejamento !== null ||
+    (remanejamento && (dCusto !== 0 || diferenca(faturamento) !== 0 || diferenca(valorJob) !== 0));
   const avisoDoRemanejamento = !foraDoRemanejamento
     ? null
-    : dCusto !== 0
+    : motivoDoRemanejamento !== null
+      ? motivoDoRemanejamento
+      : dCusto !== 0
       ? `O custo orçado ficou ${formatCurrency(Math.abs(dCusto), moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. Remaneje entre as linhas até ele voltar ao mesmo valor.`
       : "O custo orçado fecha igual, mas o faturamento ou o valor do job mudou: remaneje entre linhas do mesmo tipo de custo.";
   // O título diz de onde a errata veio; o texto de apoio, o que o botão
@@ -221,7 +228,7 @@ export function ErrataBarra({
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">
               {apoio}
             </p>
-            {remanejamento && !neutra && (
+            {((remanejamento && !neutra) || motivoDoRemanejamento !== null) && (
               <p
                 className={cn(
                   "mt-1 flex items-start gap-1.5 text-[11.5px] leading-relaxed",

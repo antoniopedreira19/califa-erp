@@ -7098,6 +7098,6 @@ na planilha depois do envio.
 entre as linhas, com custo orçado, faturamento previsto e valor do job iguais no centavo (a barra mostra os três
 e só libera "Confirmar errata" assim; `montarErrata` confere de novo, também na pronta). Tipo, nome, item novo,
 cancelar, organização e parâmetros fecham; a linha vermelha segue. A errata vai ao mural como sempre (o financeiro
-registra a revisão ou devolve). O mensal continua como na 335. A reprovação que desfaz a errata (338) é de outra
+registra a revisão ou devolve). No mensal (mesmo dia), a conta é por mês enviado: no mês enviado a errata
+remaneja só dentro dele, com custo, faturamento e valor do mês iguais; os meses não enviados seguem normais. A reprovação que desfaz a errata (338) é de outra
 sessão e entra por cima deste código, sem mexer em `montarErrata`.
-

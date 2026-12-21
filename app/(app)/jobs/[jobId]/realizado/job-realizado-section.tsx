@@ -1469,11 +1469,11 @@ function PlanilhaDoJob({
   // (decisão 259), com o mesmo estado (`atrasadoAtivo`).
   const soVermelhaPeloEnvio =
     errataLiberada && !modoFinanceiro && (envioFechouOJob || todosOsMesesEnviados);
-  // Decisão 337: no job de envio único, a errata volta depois do envio,
-  // só como remanejamento (valores das linhas que já existem, com custo
-  // orçado, faturamento e valor do job iguais — o servidor confere). No
-  // mensal com todos os meses enviados segue só linha vermelha (335).
-  const remanejarPeloEnvio = soVermelhaPeloEnvio && envioFechouOJob;
+  // Decisão 337: a errata volta depois do envio, só como remanejamento
+  // (valores das linhas que já existem, com custo orçado, faturamento e
+  // valor iguais — o servidor confere). No envio único, a conta é do job;
+  // no mensal, de cada mês enviado (`motivoDoMesEnviado`).
+  const remanejarPeloEnvio = soVermelhaPeloEnvio;
   const modoSoVermelha =
     modoAtrasado || (soVermelhaPeloEnvio && !remanejarPeloEnvio && atrasadoAtivo);
   const modoRemanejar = remanejarPeloEnvio && errata.ativo;
@@ -1743,6 +1743,48 @@ function PlanilhaDoJob({
     modeloPlanilha === "mensal" &&
     meses.length > 0 &&
     (hrefPlanilha !== undefined || mesNoLugar);
+  // Decisão 337 no mensal: no mês enviado a errata só remaneja — custo,
+  // faturamento e valor DO MÊS fecham iguais no centavo. O motivo trava o
+  // "Confirmar errata"; o servidor (`montarErrata`) confere de novo.
+  const motivoDoMesEnviado = React.useMemo(() => {
+    if (!mensal || !errata.ativo || modoFinanceiro || modoSoVermelha || mesesEnviados.size === 0) {
+      return null;
+    }
+    const mesDoGrupo = new Map(errata.grupos.map((g) => [g.id, g.mes_id ?? null]));
+    const centavos = (n: number) => Math.round(n * 100);
+    for (const m of meses) {
+      if (!mesesEnviados.has(m.id)) continue;
+      const doMes = (i: { grupo_id: string }) => mesDoGrupo.get(i.grupo_id) === m.id;
+      const a = paraTotaisSalvos(itens.filter(doMes));
+      const d = paraTotais(errata.itens.filter(doMes));
+      const nome = nomeDoMes(m.mes);
+      const mes = nome.charAt(0).toUpperCase() + nome.slice(1);
+      const dCusto = (centavos(d.subtotalGeral) - centavos(a.subtotalGeral)) / 100;
+      if (dCusto !== 0) {
+        return `${mes} já foi enviado para faturamento: o custo do mês ficou ${formatCurrency(Math.abs(dCusto), versao.moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. Remaneje entre as linhas do mês até ele voltar ao mesmo valor.`;
+      }
+      if (
+        centavos(d.faturamentoPrevisto) !== centavos(a.faturamentoPrevisto) ||
+        centavos(d.valorJob) !== centavos(a.valorJob)
+      ) {
+        return `${mes} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Remaneje entre linhas do mesmo tipo de custo.`;
+      }
+    }
+    return null;
+  }, [
+    mensal,
+    errata.ativo,
+    errata.grupos,
+    errata.itens,
+    modoFinanceiro,
+    modoSoVermelha,
+    mesesEnviados,
+    meses,
+    itens,
+    paraTotais,
+    paraTotaisSalvos,
+    versao.moeda,
+  ]);
   // No pop-up (`mesNoLugar`) o mês mora aqui, não na URL: abre no Trimestre.
   const [mesNoPopUp, setMesNoPopUp] = React.useState("trimestre");
   const mesDaTela = mesNoLugar ? mesNoPopUp : mesPedido;
@@ -2023,9 +2065,9 @@ function PlanilhaDoJob({
     // os filhos que arredondam os cantos.
     const tentativaNoMesEnviado =
       errata.ativo && !modoFinanceiro && !modoSoVermelha && mesFechado && mesId !== null;
-    // Decisão 335: no mensal com parte dos meses enviados, a errata abre nos
-    // outros meses e o mês enviado recebe só linha vermelha nova.
-    const vermelhaNoMesEnviado = tentativaNoMesEnviado && podeErrata;
+    // Decisão 337 (revê a 335): no mensal, o mês enviado entra na errata como
+    // remanejamento — valores das linhas que já existem e linha vermelha.
+    const remanejarNoMesEnviado = tentativaNoMesEnviado && (podeErrata || modoRemanejar);
     const mesDoAviso =
       tentativaNoMesEnviado && tentouNoMes === mesId
         ? meses.find((m) => m.id === mesId)
@@ -2096,7 +2138,7 @@ function PlanilhaDoJob({
           seloDaLinha={historico?.antiga?.selo}
           errata={
             modoSoVermelha ||
-            vermelhaNoMesEnviado ||
+            remanejarNoMesEnviado ||
             modoRemanejar ||
             ((modoFinanceiro ? podeEditarOrcado : podeErrata) && !mesFechado)
               ? errata
@@ -2104,9 +2146,9 @@ function PlanilhaDoJob({
           }
           modoDaEdicao={modoFinanceiro ? "financeiro" : "errata"}
           mesDoTrecho={mesId}
-          podeEditarLinhas={!modoFinanceiro && !modoSoVermelha && !vermelhaNoMesEnviado && !modoRemanejar}
-          remanejar={modoRemanejar}
-          soLinhaVermelha={modoSoVermelha || vermelhaNoMesEnviado}
+          podeEditarLinhas={!modoFinanceiro && !modoSoVermelha && !remanejarNoMesEnviado && !modoRemanejar}
+          remanejar={modoRemanejar || remanejarNoMesEnviado}
+          soLinhaVermelha={modoSoVermelha}
           pagamentosAtrasados={pagamentosAtrasados}
           orcadoVisivel={orcadoVisivel}
           rentabPlanejadaVisivel={rentabPlanejada}
@@ -3097,6 +3139,7 @@ function PlanilhaDoJob({
       {errata.ativo && !modoFinanceiro && !modoSoVermelha && (
         <ErrataBarra
           remanejamento={modoRemanejar}
+          motivoDoRemanejamento={motivoDoMesEnviado}
           custoOrcado={{ antes: totaisAntes.subtotalGeral, depois: totaisDepois.subtotalGeral }}
           resumo={resumoDaErrata}
           soOrganizacao={

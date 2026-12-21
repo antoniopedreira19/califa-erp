@@ -1,7 +1,7 @@
 # 335 — Linha vermelha depois do envio para faturamento
 
 **Data:** 2026-12-18
-**Status:** aceita e implementada em 18/12/2026. **Revista pela [337](337-errata-de-remanejamento-depois-do-envio.md) em 21/12/2026:** no job de envio único, o "Editar planilha" do job enviado abre a errata de remanejamento (que também aceita a linha vermelha). O mensal segue como aqui.
+**Status:** aceita e implementada em 18/12/2026. **Revista pela [337](337-errata-de-remanejamento-depois-do-envio.md) em 21/12/2026:** no job de envio único, o "Editar planilha" do job enviado abre a errata de remanejamento (que também aceita a linha vermelha). No mesmo dia o mensal também passou para a 337: o mês enviado remaneja valores, com a conta do mês igual.
 **Quem decidiu:** Tiago, pelo protótipo "Editar planilha depois do envio"
 (https://claude.ai/artifact/TuPrqQzVc7TjJt6YftyMh1, versão 2), aprovado com "pode implementar no sistema".
 **Relaciona-se com:** [226](226-linha-vermelha-fora-da-errata-e-versao-aprovada-com-as-erratas.md) (a linha vermelha fora da errata),
