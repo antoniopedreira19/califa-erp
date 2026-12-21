@@ -3,7 +3,12 @@ import Link from "next/link";
 import { ArrowLeft, FileSignature } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import type { RescisaoStatus, TipoContratacao } from "@/lib/types";
+import type {
+  CausaAfastamento,
+  RescisaoStatus,
+  TipoAvisoPrevio,
+  TipoContratacao,
+} from "@/lib/types";
 import { RescisaoDetalhe } from "./_components/rescisao-detalhe";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +19,10 @@ type RescisaoRow = {
   id: string;
   status: RescisaoStatus;
   data_rescisao: string;
+  causa_afastamento: CausaAfastamento | null;
+  tipo_aviso_previo: TipoAvisoPrevio | null;
+  dias_aviso_previo: number | null;
+  data_inicio_aviso_previo: string | null;
   salario_vigente: string | number | null;
   saldo_salario_dias: number | null;
   saldo_salario_valor: string | number | null;
@@ -22,6 +31,14 @@ type RescisaoRow = {
   valor_um_terco_ferias: string | number | null;
   avos_decimo: number | null;
   valor_decimo_terceiro: string | number | null;
+  valor_aviso_indenizado: string | number | null;
+  avos_ferias_aviso: number | null;
+  valor_ferias_sobre_aviso: string | number | null;
+  desconto_adiantamento_13: string | number | null;
+  desconto_inss: string | number | null;
+  desconto_inss_decimo: string | number | null;
+  desconto_irrf: string | number | null;
+  total_descontos: string | number | null;
   ajuste_valor: string | number;
   ajuste_motivo: string | null;
   total_bruto: string | number | null;
@@ -73,6 +90,10 @@ export default async function RescisaoPage({
       id,
       status,
       data_rescisao,
+      causa_afastamento,
+      tipo_aviso_previo,
+      dias_aviso_previo,
+      data_inicio_aviso_previo,
       salario_vigente,
       saldo_salario_dias,
       saldo_salario_valor,
@@ -81,6 +102,14 @@ export default async function RescisaoPage({
       valor_um_terco_ferias,
       avos_decimo,
       valor_decimo_terceiro,
+      valor_aviso_indenizado,
+      avos_ferias_aviso,
+      valor_ferias_sobre_aviso,
+      desconto_adiantamento_13,
+      desconto_inss,
+      desconto_inss_decimo,
+      desconto_irrf,
+      total_descontos,
       ajuste_valor,
       ajuste_motivo,
       total_bruto,
@@ -132,6 +161,10 @@ export default async function RescisaoPage({
     id: rescRaw.id,
     status: rescRaw.status,
     data_rescisao: rescRaw.data_rescisao,
+    causa_afastamento: rescRaw.causa_afastamento,
+    tipo_aviso_previo: rescRaw.tipo_aviso_previo,
+    dias_aviso_previo: rescRaw.dias_aviso_previo,
+    data_inicio_aviso_previo: rescRaw.data_inicio_aviso_previo,
     salario_vigente:
       rescRaw.salario_vigente == null ? null : Number(rescRaw.salario_vigente),
     saldo_salario_dias: rescRaw.saldo_salario_dias,
@@ -151,6 +184,29 @@ export default async function RescisaoPage({
       rescRaw.valor_decimo_terceiro == null
         ? null
         : Number(rescRaw.valor_decimo_terceiro),
+    valor_aviso_indenizado:
+      rescRaw.valor_aviso_indenizado == null
+        ? null
+        : Number(rescRaw.valor_aviso_indenizado),
+    avos_ferias_aviso: rescRaw.avos_ferias_aviso,
+    valor_ferias_sobre_aviso:
+      rescRaw.valor_ferias_sobre_aviso == null
+        ? null
+        : Number(rescRaw.valor_ferias_sobre_aviso),
+    desconto_adiantamento_13:
+      rescRaw.desconto_adiantamento_13 == null
+        ? null
+        : Number(rescRaw.desconto_adiantamento_13),
+    desconto_inss:
+      rescRaw.desconto_inss == null ? null : Number(rescRaw.desconto_inss),
+    desconto_inss_decimo:
+      rescRaw.desconto_inss_decimo == null
+        ? null
+        : Number(rescRaw.desconto_inss_decimo),
+    desconto_irrf:
+      rescRaw.desconto_irrf == null ? null : Number(rescRaw.desconto_irrf),
+    total_descontos:
+      rescRaw.total_descontos == null ? null : Number(rescRaw.total_descontos),
     ajuste_valor: Number(rescRaw.ajuste_valor ?? 0),
     ajuste_motivo: rescRaw.ajuste_motivo,
     total_bruto:

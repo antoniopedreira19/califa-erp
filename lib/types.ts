@@ -6076,6 +6076,107 @@ export function rescisaoStatusLabel(s: RescisaoStatus): string {
   }
 }
 
+/** Causa do afastamento (código SEFIP/eSocial entre parênteses). Define
+ *  quais verbas entram: aviso, férias/13º proporcionais, multa 40%. Ver
+ *  supabase/migrations/20261221900001_rescisao_causa_aviso_descontos.sql. */
+export type CausaAfastamento =
+  | "sem_justa_causa"
+  | "rescisao_indireta"
+  | "pedido_demissao"
+  | "acordo_mutuo"
+  | "justa_causa"
+  | "fim_contrato_exp"
+  | "morte";
+
+export function causaAfastamentoLabel(c: CausaAfastamento): string {
+  switch (c) {
+    case "sem_justa_causa":
+      return "Sem justa causa (SJ2)";
+    case "rescisao_indireta":
+      return "Rescisão indireta (SJ3)";
+    case "pedido_demissao":
+      return "Pedido de demissão";
+    case "acordo_mutuo":
+      return "Acordo mútuo (art. 484-A)";
+    case "justa_causa":
+      return "Justa causa";
+    case "fim_contrato_exp":
+      return "Fim de contrato de experiência";
+    case "morte":
+      return "Falecimento";
+  }
+}
+
+/** Regras aplicáveis por causa. Fonte-verdade do motor de cálculo. Cada
+ *  flag liga uma verba/dedução. Edge cases (morte sem 1/3, acordo com
+ *  50% de aviso) são tratados por `fatorAviso` + `fatorMulta`. */
+export type RegrasCausa = {
+  /** Aviso prévio é devido pelo empregador. */
+  aviso: boolean;
+  /** Fator que multiplica o aviso cheio. 0.5 no acordo mútuo. */
+  fatorAviso: number;
+  /** Férias proporcionais devidas. */
+  feriasProp: boolean;
+  /** 13º proporcional devido. */
+  decimoProp: boolean;
+  /** Multa FGTS devida (40% em SJ2/SJ3, 20% em acordo, 0 em PD/JC/FC). */
+  fatorMulta: number;
+};
+
+export function regrasPorCausa(causa: CausaAfastamento): RegrasCausa {
+  switch (causa) {
+    case "sem_justa_causa":
+    case "rescisao_indireta":
+      return { aviso: true, fatorAviso: 1, feriasProp: true, decimoProp: true, fatorMulta: 0.4 };
+    case "acordo_mutuo":
+      return { aviso: true, fatorAviso: 0.5, feriasProp: true, decimoProp: true, fatorMulta: 0.2 };
+    case "pedido_demissao":
+      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0 };
+    case "fim_contrato_exp":
+      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0 };
+    case "morte":
+      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0 };
+    case "justa_causa":
+      return { aviso: false, fatorAviso: 0, feriasProp: false, decimoProp: false, fatorMulta: 0 };
+  }
+}
+
+/** Como o aviso prévio foi tratado. `indenizado` é o único que gera
+ *  valor em dinheiro na rescisão e projeta avos. `trabalhado` não entra
+ *  no bruto (já foi pago via folha do mês). `nao_aplicavel` é default
+ *  em causas sem aviso. */
+export type TipoAvisoPrevio =
+  | "trabalhado"
+  | "indenizado"
+  | "dispensado"
+  | "nao_aplicavel";
+
+export function tipoAvisoPrevioLabel(t: TipoAvisoPrevio): string {
+  switch (t) {
+    case "trabalhado":
+      return "Trabalhado";
+    case "indenizado":
+      return "Indenizado";
+    case "dispensado":
+      return "Dispensado";
+    case "nao_aplicavel":
+      return "Não aplicável";
+  }
+}
+
+/** Dias de aviso pela Lei 12.506/2011: 30 + 3/ano completo, teto 90. */
+export function diasAvisoLegal(dataAdmissao: string, dataAfastamento: string): number {
+  const adm = new Date(dataAdmissao + "T00:00:00");
+  const dem = new Date(dataAfastamento + "T00:00:00");
+  let anos = dem.getFullYear() - adm.getFullYear();
+  const antesAniv =
+    dem.getMonth() < adm.getMonth() ||
+    (dem.getMonth() === adm.getMonth() && dem.getDate() < adm.getDate());
+  if (antesAniv) anos -= 1;
+  const base = 30 + Math.max(0, anos) * 3;
+  return Math.min(90, base);
+}
+
 /** Representação mínima de uma linha de `rescisoes`. Usada nos cards do
  *  perfil do colaborador — não inclui o snapshot completo de cálculo que
  *  a tela de /rh/rescisoes precisa. */

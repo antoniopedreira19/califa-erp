@@ -9,7 +9,12 @@ import {
   calcularSnapshotRescisao,
   calcularTotalLiquido,
 } from "@/lib/rh/calculo-rescisao";
-import type { TipoContratacao } from "@/lib/types";
+import type {
+  CausaAfastamento,
+  TipoAvisoPrevio,
+  TipoContratacao,
+} from "@/lib/types";
+import { regrasPorCausa } from "@/lib/types";
 
 type Result =
   | { ok: true; id?: string; message?: string }
@@ -37,7 +42,7 @@ export async function atualizarAjusteRescisao(input: {
 
   const { data: resc, error: selErr } = await supabase
     .from("rescisoes")
-    .select("id, status, total_bruto")
+    .select("id, status, total_bruto, total_descontos")
     .eq("id", input.rescisao_id)
     .eq("tenant_id", session.activeTenant.id)
     .maybeSingle();
@@ -53,7 +58,12 @@ export async function atualizarAjusteRescisao(input: {
   }
 
   const totalBruto = Number(resc.total_bruto ?? 0);
-  const totalLiquido = calcularTotalLiquido(totalBruto, input.ajuste_valor);
+  const totalDescontos = Number(resc.total_descontos ?? 0);
+  const totalLiquido = calcularTotalLiquido(
+    totalBruto,
+    totalDescontos,
+    input.ajuste_valor,
+  );
 
   const { error: updErr } = await supabase
     .from("rescisoes")
@@ -86,11 +96,238 @@ export async function atualizarAjusteRescisao(input: {
 }
 
 /**
+ * Edita causa do afastamento + aviso prévio e já recalcula o snapshot
+ * com as novas entradas. É o fluxo principal: ao mudar a causa, as
+ * verbas e deduções se ajustam automaticamente. Preserva o ajuste
+ * manual de desconto.
+ */
+export async function atualizarCausaAvisoRescisao(input: {
+  rescisao_id: string;
+  causa_afastamento: CausaAfastamento;
+  tipo_aviso_previo: TipoAvisoPrevio;
+  dias_aviso_previo: number;
+}): Promise<Result> {
+  const session = await requireSession();
+  const gate = await checarPermissao(session, "rh.colaboradores.editar");
+  if (!gate.ok) return gate;
+
+  const regras = regrasPorCausa(input.causa_afastamento);
+  if (!regras.aviso && input.tipo_aviso_previo !== "nao_aplicavel") {
+    return {
+      ok: false,
+      message:
+        "Esta causa não comporta aviso prévio. Selecione 'Não aplicável'.",
+    };
+  }
+  if (
+    input.tipo_aviso_previo === "indenizado" &&
+    (!input.dias_aviso_previo || input.dias_aviso_previo < 1)
+  ) {
+    return {
+      ok: false,
+      message: "Dias de aviso inválido (mínimo 1 para aviso indenizado).",
+    };
+  }
+
+  const supabase = createClient();
+  const { data: resc, error: selErr } = await supabase
+    .from("rescisoes")
+    .select(
+      "id, status, colaborador_id, data_rescisao, ajuste_valor, colaborador:colaboradores!colaborador_id(data_admissao, tipo_contratacao)",
+    )
+    .eq("id", input.rescisao_id)
+    .eq("tenant_id", session.activeTenant.id)
+    .maybeSingle();
+  if (selErr || !resc) return { ok: false, message: "Rescisão não encontrada." };
+  if (resc.status !== "rascunho") {
+    return {
+      ok: false,
+      message: "Rescisão já enviada ao financeiro — não pode ser editada.",
+    };
+  }
+  const colab = resc.colaborador as unknown as {
+    data_admissao: string;
+    tipo_contratacao: TipoContratacao;
+  } | null;
+  if (!colab?.data_admissao) {
+    return { ok: false, message: "Data de admissão não encontrada." };
+  }
+
+  const diasEfetivos =
+    input.tipo_aviso_previo === "indenizado"
+      ? input.dias_aviso_previo
+      : 0;
+
+  const snapshot = await calcularSnapshotRescisao(
+    supabase,
+    resc.colaborador_id as string,
+    colab.data_admissao,
+    resc.data_rescisao as string,
+    colab.tipo_contratacao,
+    {
+      causa: input.causa_afastamento,
+      tipoAviso: input.tipo_aviso_previo,
+      diasAviso: diasEfetivos,
+    },
+  );
+  if (!snapshot) {
+    return {
+      ok: false,
+      message: "Colaborador sem salário vigente. Cadastre antes de salvar.",
+    };
+  }
+
+  const totalLiquido = calcularTotalLiquido(
+    snapshot.total_bruto,
+    snapshot.total_descontos,
+    Number(resc.ajuste_valor ?? 0),
+  );
+
+  const dataInicioAviso =
+    input.tipo_aviso_previo === "indenizado"
+      ? (resc.data_rescisao as string)
+      : null;
+
+  const { error: updErr } = await supabase
+    .from("rescisoes")
+    .update({
+      causa_afastamento: input.causa_afastamento,
+      tipo_aviso_previo: input.tipo_aviso_previo,
+      dias_aviso_previo: diasEfetivos > 0 ? diasEfetivos : null,
+      data_inicio_aviso_previo: dataInicioAviso,
+      ...snapshot,
+      total_liquido: totalLiquido,
+      updated_by: session.profile.id,
+    })
+    .eq("id", input.rescisao_id);
+
+  if (updErr) {
+    console.error("[rh.rescisao.causa]", updErr.message);
+    return { ok: false, message: "Falha ao salvar a causa do afastamento." };
+  }
+
+  await logAuditEvent({
+    acao: "rescisao.causa_editada",
+    tenantId: session.activeTenant.id,
+    entidadeTipo: "rescisao",
+    entidadeId: input.rescisao_id,
+    metadata: {
+      causa_afastamento: input.causa_afastamento,
+      tipo_aviso_previo: input.tipo_aviso_previo,
+      dias_aviso_previo: diasEfetivos,
+      total_bruto: snapshot.total_bruto,
+      total_liquido: totalLiquido,
+    },
+  });
+
+  revalidatePath("/rh/rescisoes");
+  return { ok: true };
+}
+
+/**
+ * Edita os 4 campos de dedução fiscal (adiantamento 13º, INSS saldo,
+ * INSS 13º, IRRF) com os valores que o Financeiro conferiu contra o
+ * TRCT emitido pelo escritório. O cálculo automático entra como
+ * sugestão; esta action persiste a decisão final.
+ *
+ * Caso de uso: tabela INSS/IRRF do escritório contábil diverge da
+ * nossa por alguns reais. Em vez de forçar os totais via ajuste manual
+ * genérico, o Financeiro corrige cada linha diretamente.
+ */
+export async function atualizarDescontosRescisao(input: {
+  rescisao_id: string;
+  desconto_adiantamento_13: number;
+  desconto_inss: number;
+  desconto_inss_decimo: number;
+  desconto_irrf: number;
+}): Promise<Result> {
+  const session = await requireSession();
+  const gate = await checarPermissao(session, "rh.colaboradores.editar");
+  if (!gate.ok) return gate;
+
+  const valores = [
+    input.desconto_adiantamento_13,
+    input.desconto_inss,
+    input.desconto_inss_decimo,
+    input.desconto_irrf,
+  ];
+  if (valores.some((v) => !Number.isFinite(v) || v < 0)) {
+    return { ok: false, message: "Valores de dedução inválidos." };
+  }
+
+  const supabase = createClient();
+  const { data: resc, error: selErr } = await supabase
+    .from("rescisoes")
+    .select("id, status, total_bruto, ajuste_valor")
+    .eq("id", input.rescisao_id)
+    .eq("tenant_id", session.activeTenant.id)
+    .maybeSingle();
+  if (selErr || !resc) return { ok: false, message: "Rescisão não encontrada." };
+  if (resc.status !== "rascunho") {
+    return {
+      ok: false,
+      message: "Rescisão já enviada ao financeiro — não pode ser editada.",
+    };
+  }
+
+  const totalDescontos =
+    Math.round(
+      (input.desconto_adiantamento_13 +
+        input.desconto_inss +
+        input.desconto_inss_decimo +
+        input.desconto_irrf) *
+        100,
+    ) / 100;
+  const totalLiquido = calcularTotalLiquido(
+    Number(resc.total_bruto ?? 0),
+    totalDescontos,
+    Number(resc.ajuste_valor ?? 0),
+  );
+
+  const { error: updErr } = await supabase
+    .from("rescisoes")
+    .update({
+      desconto_adiantamento_13: input.desconto_adiantamento_13,
+      desconto_inss: input.desconto_inss,
+      desconto_inss_decimo: input.desconto_inss_decimo,
+      desconto_irrf: input.desconto_irrf,
+      total_descontos: totalDescontos,
+      total_liquido: totalLiquido,
+      updated_by: session.profile.id,
+    })
+    .eq("id", input.rescisao_id);
+
+  if (updErr) {
+    console.error("[rh.rescisao.descontos]", updErr.message);
+    return { ok: false, message: "Falha ao salvar as deduções." };
+  }
+
+  await logAuditEvent({
+    acao: "rescisao.descontos_editados",
+    tenantId: session.activeTenant.id,
+    entidadeTipo: "rescisao",
+    entidadeId: input.rescisao_id,
+    metadata: {
+      desconto_adiantamento_13: input.desconto_adiantamento_13,
+      desconto_inss: input.desconto_inss,
+      desconto_inss_decimo: input.desconto_inss_decimo,
+      desconto_irrf: input.desconto_irrf,
+      total_descontos: totalDescontos,
+      total_liquido: totalLiquido,
+    },
+  });
+
+  revalidatePath("/rh/rescisoes");
+  return { ok: true };
+}
+
+/**
  * Recalcula o snapshot (salário vigente, avos, valores) a partir do
  * estado atual do colaborador. Usado quando o RH editou o salário
  * depois que a rescisão foi criada, ou quando a rescisão nasceu sem
  * salário (colaborador sem registro ativo em colaboradores_salarios).
- * Preserva o ajuste manual.
+ * Preserva o ajuste manual. Sobrescreve as deduções com o calculado
+ * automático — aviso explícito na UI.
  */
 export async function recalcularRescisao(
   rescisaoId: string,
@@ -104,7 +341,7 @@ export async function recalcularRescisao(
   const { data: resc, error: selErr } = await supabase
     .from("rescisoes")
     .select(
-      "id, status, colaborador_id, data_rescisao, ajuste_valor, colaborador:colaboradores!colaborador_id(data_admissao, tipo_contratacao)",
+      "id, status, colaborador_id, data_rescisao, ajuste_valor, causa_afastamento, tipo_aviso_previo, dias_aviso_previo, colaborador:colaboradores!colaborador_id(data_admissao, tipo_contratacao)",
     )
     .eq("id", rescisaoId)
     .eq("tenant_id", session.activeTenant.id)
@@ -134,6 +371,11 @@ export async function recalcularRescisao(
     colab.data_admissao,
     resc.data_rescisao as string,
     colab.tipo_contratacao,
+    {
+      causa: (resc.causa_afastamento as CausaAfastamento | null) ?? null,
+      tipoAviso: (resc.tipo_aviso_previo as TipoAvisoPrevio | null) ?? null,
+      diasAviso: resc.dias_aviso_previo as number | null,
+    },
   );
 
   if (!snapshot) {
@@ -146,6 +388,7 @@ export async function recalcularRescisao(
 
   const totalLiquido = calcularTotalLiquido(
     snapshot.total_bruto,
+    snapshot.total_descontos,
     Number(resc.ajuste_valor ?? 0),
   );
 

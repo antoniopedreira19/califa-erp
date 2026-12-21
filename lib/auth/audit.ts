@@ -478,6 +478,8 @@ export type AuditAction =
   // `colaborador.inativado`; o RH ajusta descontos e envia ao financeiro
   // como avulsa (`contas_avulsas` plano 05.013 Rescisão).
   | "rescisao.ajuste_editado"
+  | "rescisao.causa_editada"
+  | "rescisao.descontos_editados"
   | "rescisao.recalculada"
   | "rescisao.enviada_financeiro"
   | "rescisao.termo_quitacao_anexado"

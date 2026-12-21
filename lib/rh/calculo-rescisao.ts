@@ -10,10 +10,27 @@
  * - Avos de 13º → regra do dia 15 em TS (mês admissão só conta se
  *   admitiu ≤15; mês demissão só conta se demitiu ≥15). Doc
  *   `docs/modulos/rh/60-decimo-terceiro.md` §5.1.
+ *
+ * Causa + aviso prévio (migration 20261221900001):
+ * - A causa (SJ2/SJ3/PD/AM/JC/FC/MO) determina quais verbas entram.
+ * - Aviso indenizado projeta `data_rescisao + dias_aviso` e recalcula
+ *   os avos de férias com essa data projetada. O delta vai pra
+ *   `avos_ferias_aviso` / `valor_ferias_sobre_aviso` (verba 71 TRCT).
+ *
+ * Deduções (INSS/IRRF/adiantamento 13º): tabela padrão Receita (ver
+ * `tabelas-fiscais.ts`). INSS saldo e INSS 13º são lançados separados
+ * porque a base de incidência é diferente (TRCT 112.1 e 112.2). Aviso
+ * indenizado e multa FGTS ficam isentos (Lei 7.713/88 art. 6º).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { TipoContratacao } from "@/lib/types";
+import type {
+  CausaAfastamento,
+  TipoAvisoPrevio,
+  TipoContratacao,
+} from "@/lib/types";
+import { regrasPorCausa } from "@/lib/types";
+import { calcularInss, calcularIrrf } from "./tabelas-fiscais";
 
 export type RescisaoSnapshot = {
   salario_vigente: number;
@@ -24,7 +41,21 @@ export type RescisaoSnapshot = {
   valor_um_terco_ferias: number;
   avos_decimo: number;
   valor_decimo_terceiro: number;
+  valor_aviso_indenizado: number;
+  avos_ferias_aviso: number;
+  valor_ferias_sobre_aviso: number;
+  desconto_adiantamento_13: number;
+  desconto_inss: number;
+  desconto_inss_decimo: number;
+  desconto_irrf: number;
+  total_descontos: number;
   total_bruto: number;
+};
+
+export type EntradasCausa = {
+  causa: CausaAfastamento | null;
+  tipoAviso: TipoAvisoPrevio | null;
+  diasAviso: number | null;
 };
 
 function round2(n: number): number {
@@ -111,9 +142,19 @@ export async function calcularDiasFeriasNoSaldo(
   return total;
 }
 
+function addDias(isoDate: string, dias: number): string {
+  const d = new Date(isoDate + "T00:00:00");
+  d.setDate(d.getDate() + dias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 /**
  * Monta o snapshot do cálculo da rescisão. Retorna null se faltar
  * salário vigente (colaborador sem registro em colaboradores_salarios).
+ *
+ * `entradas` é opcional pra compatibilidade com rescisões antigas sem
+ * causa/aviso preenchidos. Nesse caso cai no modo "legado" (as 4 verbas
+ * originais, sem aviso, sem deduções automáticas).
  */
 export async function calcularSnapshotRescisao(
   supabase: SupabaseClient,
@@ -121,6 +162,7 @@ export async function calcularSnapshotRescisao(
   dataAdmissao: string,
   dataDemissao: string,
   tipoContratacao: TipoContratacao,
+  entradas?: EntradasCausa,
 ): Promise<RescisaoSnapshot | null> {
   const { data: salarios } = await supabase
     .from("colaboradores_salarios")
@@ -134,14 +176,38 @@ export async function calcularSnapshotRescisao(
   if (!salarios || salarios.length === 0) return null;
   const salario = Number(salarios[0].valor);
 
-  const { data: avosFeriasData } = await supabase.rpc(
+  const regras = entradas?.causa ? regrasPorCausa(entradas.causa) : null;
+  const avisoIndenizado =
+    entradas?.tipoAviso === "indenizado" &&
+    !!regras?.aviso &&
+    (entradas?.diasAviso ?? 0) > 0;
+  const diasAviso = avisoIndenizado ? Number(entradas?.diasAviso ?? 0) : 0;
+
+  // Avos originais (sem projeção).
+  const { data: avosOriginalData } = await supabase.rpc(
     "fn_calcular_meses_rescisao",
     {
       p_colaborador_id: colaboradorId,
       p_data_demissao: dataDemissao,
     },
   );
-  const avosFerias = Number(avosFeriasData ?? 0);
+  const avosFeriasOriginal = Number(avosOriginalData ?? 0);
+
+  // Avos com projeção do aviso indenizado (data_rescisao + dias_aviso).
+  // O delta é o que entra como "férias sobre aviso" (TRCT verba 71).
+  let avosFeriasTotal = avosFeriasOriginal;
+  if (avisoIndenizado) {
+    const dataProjetada = addDias(dataDemissao, diasAviso);
+    const { data: avosProjData } = await supabase.rpc(
+      "fn_calcular_meses_rescisao",
+      {
+        p_colaborador_id: colaboradorId,
+        p_data_demissao: dataProjetada,
+      },
+    );
+    avosFeriasTotal = Number(avosProjData ?? avosFeriasOriginal);
+  }
+  const avosFeriasAviso = Math.max(0, avosFeriasTotal - avosFeriasOriginal);
 
   const dem = new Date(dataDemissao + "T00:00:00");
   const diasFeriasNoMes = await calcularDiasFeriasNoSaldo(
@@ -153,34 +219,114 @@ export async function calcularSnapshotRescisao(
   // demitida em 27/11 com férias 09/10–07/11 = 7 dias de nov em férias
   // → saldo = 27 - 7 = 20 dias efetivamente trabalhados.
   const saldoDias = Math.max(0, dem.getDate() - diasFeriasNoMes);
-  const avosDecimo = calcularAvos13Rescisao(dataAdmissao, dataDemissao);
+  const avosDecimo = regras && !regras.decimoProp
+    ? 0
+    : calcularAvos13Rescisao(dataAdmissao, dataDemissao);
+
+  const feriasOn = regras ? regras.feriasProp : true;
+  const ehEstagio = tipoContratacao === "estagio";
 
   const saldoValor = round2((salario / 30) * saldoDias);
-  const valorFerias = round2((salario / 12) * avosFerias);
+  const valorFerias = feriasOn ? round2((salario / 12) * avosFeriasOriginal) : 0;
+  const valorFeriasAviso = feriasOn ? round2((salario / 12) * avosFeriasAviso) : 0;
   // Estagiário não tem direito a 1/3 constitucional de férias — a Lei
   // do Estágio (11.788/2008) prevê recesso remunerado proporcional,
-  // sem o adicional de 1/3.
-  const valorUmTerco =
-    tipoContratacao === "estagio" ? 0 : round2(valorFerias / 3);
+  // sem o adicional de 1/3. Nos demais, 1/3 incide sobre o total de
+  // férias (originais + projetadas pelo aviso).
+  const valorUmTerco = ehEstagio
+    ? 0
+    : round2((valorFerias + valorFeriasAviso) / 3);
   const valorDecimo = round2((salario / 12) * avosDecimo);
-  const totalBruto = round2(saldoValor + valorFerias + valorUmTerco + valorDecimo);
+  const valorAvisoIndenizado = avisoIndenizado
+    ? round2(((salario * (regras?.fatorAviso ?? 1)) / 30) * diasAviso)
+    : 0;
+
+  const totalBruto = round2(
+    saldoValor +
+      valorFerias +
+      valorUmTerco +
+      valorDecimo +
+      valorAvisoIndenizado +
+      valorFeriasAviso,
+  );
+
+  // DEDUÇÕES automáticas (só quando a causa está preenchida; sem causa
+  // continua tudo zero e vale o ajuste manual).
+  let descontoInss = 0;
+  let descontoInssDecimo = 0;
+  let descontoIrrf = 0;
+  let descontoAdiantamento13 = 0;
+  if (regras) {
+    // Adiantamento = 50% do 13º proporcional (regra típica da 1ª
+    // parcela paga em novembro). Só faz sentido se o colaborador foi
+    // admitido antes de novembro do ano da rescisão. Default pragmático
+    // que o Financeiro ajusta na tela se divergir.
+    const adm = new Date(dataAdmissao + "T00:00:00");
+    const recebeu1aParcela =
+      adm.getFullYear() < dem.getFullYear() ||
+      (adm.getFullYear() === dem.getFullYear() && adm.getMonth() <= 9); // out=9
+    descontoAdiantamento13 = recebeu1aParcela ? round2(valorDecimo * 0.5) : 0;
+
+    // INSS saldo: base = saldo salário (não incide sobre aviso
+    // indenizado nem férias indenizadas conforme interpretação padrão
+    // da Receita; férias proporcionais tributadas por cautela — delta
+    // residual cai no ajuste manual se o contador divergir).
+    descontoInss = calcularInss(saldoValor);
+
+    // INSS 13º: base = valor do 13º proporcional. Tributação separada
+    // conforme Lei 8.620/93 art. 7º.
+    descontoInssDecimo = calcularInss(valorDecimo);
+
+    // IRRF: base = saldo + férias prop + 1/3 sobre férias prop − INSS.
+    // Aviso indenizado isento (Lei 7.713/88 art. 6º IV). Férias
+    // indenizadas sobre aviso + 1/3 sobre aviso: isentas (natureza
+    // indenizatória, Súmula 125 TST). 13º tributado em separado, não
+    // soma aqui (fica como ajuste do contador se o TRCT trouxer IRRF
+    // do 13º — é edge case).
+    const umTercoFeriasProp = valorFerias > 0 ? round2(valorFerias / 3) : 0;
+    const baseIrrf = Math.max(
+      0,
+      saldoValor + valorFerias + umTercoFeriasProp - descontoInss,
+    );
+    descontoIrrf = calcularIrrf(baseIrrf);
+  }
+  const totalDescontos = round2(
+    descontoAdiantamento13 + descontoInss + descontoInssDecimo + descontoIrrf,
+  );
 
   return {
     salario_vigente: salario,
     saldo_salario_dias: saldoDias,
     saldo_salario_valor: saldoValor,
-    avos_ferias: avosFerias,
+    avos_ferias: avosFeriasOriginal,
     valor_ferias: valorFerias,
     valor_um_terco_ferias: valorUmTerco,
     avos_decimo: avosDecimo,
     valor_decimo_terceiro: valorDecimo,
+    valor_aviso_indenizado: valorAvisoIndenizado,
+    avos_ferias_aviso: avosFeriasAviso,
+    valor_ferias_sobre_aviso: valorFeriasAviso,
+    desconto_adiantamento_13: descontoAdiantamento13,
+    desconto_inss: descontoInss,
+    desconto_inss_decimo: descontoInssDecimo,
+    desconto_irrf: descontoIrrf,
+    total_descontos: totalDescontos,
     total_bruto: totalBruto,
   };
 }
 
+/**
+ * Líquido = bruto − descontos automáticos − ajuste manual.
+ *
+ * `ajusteValor` continua bidirecional? Não: pela modelagem do campo
+ * (positivo = desconto), mantém só subtração. Quando o contador emite
+ * TRCT com delta positivo (líquido maior que o calculado) o ajuste vai
+ * com sinal negativo pelo motivo. Edge case raro.
+ */
 export function calcularTotalLiquido(
   totalBruto: number,
+  totalDescontos: number,
   ajusteValor: number,
 ): number {
-  return round2(totalBruto - (ajusteValor || 0));
+  return round2(totalBruto - (totalDescontos || 0) - (ajusteValor || 0));
 }

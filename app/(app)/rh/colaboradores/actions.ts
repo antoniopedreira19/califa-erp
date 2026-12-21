@@ -644,6 +644,10 @@ export async function inativarColaborador(
   // recalcular na tela. A rescisão só vira "enviada" depois que o RH
   // revisar os descontos/ajustes manualmente.
   let rescisaoCriada = false;
+  // Rescisão nasce sem causa/aviso preenchidos — o RH escolhe na tela
+  // antes do envio. Snapshot aqui é só o "legado" (4 verbas originais)
+  // pra o Financeiro ver algum valor inicial; recalcula no primeiro
+  // save de causa/aviso.
   const snapshot = await calcularSnapshotRescisao(
     supabase,
     id,
@@ -652,7 +656,7 @@ export async function inativarColaborador(
     colab.tipo_contratacao as TipoContratacao,
   );
   const totalLiquido = snapshot
-    ? calcularTotalLiquido(snapshot.total_bruto, 0)
+    ? calcularTotalLiquido(snapshot.total_bruto, snapshot.total_descontos, 0)
     : null;
   const { error: rescErr } = await supabase.from("rescisoes").insert({
     tenant_id: tenantId,

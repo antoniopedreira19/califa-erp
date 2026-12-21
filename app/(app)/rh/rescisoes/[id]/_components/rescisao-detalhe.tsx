@@ -17,14 +17,29 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  causaAfastamentoLabel,
+  diasAvisoLegal,
   rescisaoStatusLabel,
+  regrasPorCausa,
+  tipoAvisoPrevioLabel,
   tipoContratacaoLabel,
+  type CausaAfastamento,
   type NfAnexoDoLancamento,
   type RescisaoStatus,
+  type TipoAvisoPrevio,
   type TipoContratacao,
 } from "@/lib/types";
 import {
   atualizarAjusteRescisao,
+  atualizarCausaAvisoRescisao,
+  atualizarDescontosRescisao,
   recalcularRescisao,
   enviarRescisaoAoFinanceiro,
 } from "../../actions";
@@ -45,6 +60,10 @@ export type Rescisao = {
   id: string;
   status: RescisaoStatus;
   data_rescisao: string;
+  causa_afastamento: CausaAfastamento | null;
+  tipo_aviso_previo: TipoAvisoPrevio | null;
+  dias_aviso_previo: number | null;
+  data_inicio_aviso_previo: string | null;
   salario_vigente: number | null;
   saldo_salario_dias: number | null;
   saldo_salario_valor: number | null;
@@ -53,6 +72,14 @@ export type Rescisao = {
   valor_um_terco_ferias: number | null;
   avos_decimo: number | null;
   valor_decimo_terceiro: number | null;
+  valor_aviso_indenizado: number | null;
+  avos_ferias_aviso: number | null;
+  valor_ferias_sobre_aviso: number | null;
+  desconto_adiantamento_13: number | null;
+  desconto_inss: number | null;
+  desconto_inss_decimo: number | null;
+  desconto_irrf: number | null;
+  total_descontos: number | null;
   ajuste_valor: number;
   ajuste_motivo: string | null;
   total_bruto: number | null;
@@ -77,12 +104,48 @@ const brl = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
+const CAUSAS: CausaAfastamento[] = [
+  "sem_justa_causa",
+  "rescisao_indireta",
+  "pedido_demissao",
+  "acordo_mutuo",
+  "justa_causa",
+  "fim_contrato_exp",
+  "morte",
+];
+
+const TIPOS_AVISO: TipoAvisoPrevio[] = [
+  "indenizado",
+  "trabalhado",
+  "dispensado",
+  "nao_aplicavel",
+];
+
 export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const router = useRouter();
   const [salvando, startSalvar] = React.useTransition();
+  const [salvandoCausa, startSalvarCausa] = React.useTransition();
+  const [salvandoDescontos, startSalvarDescontos] = React.useTransition();
   const [recalculando, startRecalcular] = React.useTransition();
   const [enviando, startEnviar] = React.useTransition();
   const [erro, setErro] = React.useState<string | null>(null);
+
+  // Causa + aviso prévio
+  const [causa, setCausa] = React.useState<CausaAfastamento | "">(
+    rescisao.causa_afastamento ?? "",
+  );
+  const diasLegaisDefault = diasAvisoLegal(
+    rescisao.colaborador.data_admissao,
+    rescisao.data_rescisao,
+  );
+  const [tipoAviso, setTipoAviso] = React.useState<TipoAvisoPrevio | "">(
+    rescisao.tipo_aviso_previo ?? "",
+  );
+  const [diasAviso, setDiasAviso] = React.useState<string>(
+    (rescisao.dias_aviso_previo ?? diasLegaisDefault).toString(),
+  );
+
+  // Ajuste manual (desconto)
   const [ajusteValor, setAjusteValor] = React.useState(
     rescisao.ajuste_valor > 0 ? rescisao.ajuste_valor.toFixed(2) : "",
   );
@@ -90,27 +153,78 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
     rescisao.ajuste_motivo ?? "",
   );
 
+  // Deduções fiscais editáveis (defaults vêm do cálculo automático).
+  // Financeiro ajusta se o TRCT do escritório divergir da tabela padrão.
+  const [adiant13, setAdiant13] = React.useState(
+    (rescisao.desconto_adiantamento_13 ?? 0).toFixed(2),
+  );
+  const [inssSaldo, setInssSaldo] = React.useState(
+    (rescisao.desconto_inss ?? 0).toFixed(2),
+  );
+  const [inssDecimo, setInssDecimo] = React.useState(
+    (rescisao.desconto_inss_decimo ?? 0).toFixed(2),
+  );
+  const [irrf, setIrrf] = React.useState(
+    (rescisao.desconto_irrf ?? 0).toFixed(2),
+  );
+
+  // Ressincroniza os inputs quando a rescisão é recalculada (mudar
+  // causa, clicar Recalcular, etc.) — senão o usuário vê valor antigo.
+  React.useEffect(() => {
+    setAdiant13((rescisao.desconto_adiantamento_13 ?? 0).toFixed(2));
+    setInssSaldo((rescisao.desconto_inss ?? 0).toFixed(2));
+    setInssDecimo((rescisao.desconto_inss_decimo ?? 0).toFixed(2));
+    setIrrf((rescisao.desconto_irrf ?? 0).toFixed(2));
+  }, [
+    rescisao.desconto_adiantamento_13,
+    rescisao.desconto_inss,
+    rescisao.desconto_inss_decimo,
+    rescisao.desconto_irrf,
+  ]);
+
+  const toNum = (s: string): number => {
+    const n = Number(s.replace(",", "."));
+    return Number.isFinite(n) ? n : 0;
+  };
+  const adiant13Num = toNum(adiant13);
+  const inssSaldoNum = toNum(inssSaldo);
+  const inssDecimoNum = toNum(inssDecimo);
+  const irrfNum = toNum(irrf);
+  const totalDescontosDigitado =
+    Math.round(
+      (adiant13Num + inssSaldoNum + inssDecimoNum + irrfNum) * 100,
+    ) / 100;
+
   const podeEditar = rescisao.status === "rascunho";
-  // Anexar distrato/NF/termo é permitido enquanto a rescisão não foi
-  // paga nem cancelada.
   const podeAnexar =
     rescisao.status === "rascunho" ||
     rescisao.status === "enviada_financeiro";
-  // Dois fluxos de documentação pra rescisão:
-  //  - PJ/MEI/Híbrido/Sócio: distrato (1 PDF) + NF do colaborador
-  //  - CLT/estágio: termo de quitação em duas páginas (2 PDFs); sem NF
   const tipo = rescisao.colaborador.tipo_contratacao;
   const fluxoTermoDuasPaginas = tipo === "clt" || tipo === "estagio";
-  // Gerar distrato (download do .docx preenchido) é só do fluxo PJ.
   const podeGerarDistrato =
     !fluxoTermoDuasPaginas &&
     rescisao.status !== "cancelada" &&
     rescisao.salario_vigente != null;
   const temSnapshot = rescisao.salario_vigente != null;
+  const temCausa = !!rescisao.causa_afastamento;
+
+  // Regras da causa escolhida (não da salva) controlam a UI em tempo real.
+  const causaEscolhida = (causa || null) as CausaAfastamento | null;
+  const regrasEscolhidas = causaEscolhida ? regrasPorCausa(causaEscolhida) : null;
+  const avisoPermitido = !!regrasEscolhidas?.aviso;
+  const mostraDiasAviso = tipoAviso === "indenizado";
+
   const ajusteNum = Number(ajusteValor.replace(",", ".") || "0");
   const liquidoCalc =
     (rescisao.total_bruto ?? 0) -
+    totalDescontosDigitado -
     (Number.isFinite(ajusteNum) ? ajusteNum : 0);
+
+  const descontosMudaram =
+    Math.abs(adiant13Num - (rescisao.desconto_adiantamento_13 ?? 0)) > 0.005 ||
+    Math.abs(inssSaldoNum - (rescisao.desconto_inss ?? 0)) > 0.005 ||
+    Math.abs(inssDecimoNum - (rescisao.desconto_inss_decimo ?? 0)) > 0.005 ||
+    Math.abs(irrfNum - (rescisao.desconto_irrf ?? 0)) > 0.005;
 
   const temDistrato = !!rescisao.distrato;
   const temDistratoP2 = !!rescisao.distrato_pagina2;
@@ -119,7 +233,34 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const documentosOk = fluxoTermoDuasPaginas
     ? temDistrato && temDistratoP2 && temGuia
     : temDistrato && temNf;
-  const prontoPraEnviar = temSnapshot && liquidoCalc > 0 && documentosOk;
+  const prontoPraEnviar =
+    temSnapshot && temCausa && liquidoCalc > 0 && documentosOk;
+
+  function salvarCausaAviso() {
+    if (!causa) {
+      setErro("Selecione a causa do afastamento.");
+      return;
+    }
+    if (!tipoAviso) {
+      setErro("Selecione o tipo de aviso prévio.");
+      return;
+    }
+    const dias = Number(diasAviso) || 0;
+    setErro(null);
+    startSalvarCausa(async () => {
+      const r = await atualizarCausaAvisoRescisao({
+        rescisao_id: rescisao.id,
+        causa_afastamento: causa as CausaAfastamento,
+        tipo_aviso_previo: tipoAviso as TipoAvisoPrevio,
+        dias_aviso_previo: dias,
+      });
+      if (!r.ok) {
+        setErro(r.message);
+        return;
+      }
+      router.refresh();
+    });
+  }
 
   function salvarAjuste() {
     setErro(null);
@@ -128,6 +269,24 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
         rescisao_id: rescisao.id,
         ajuste_valor: Number.isFinite(ajusteNum) ? ajusteNum : 0,
         ajuste_motivo: ajusteMotivo.trim() || null,
+      });
+      if (!r.ok) {
+        setErro(r.message);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  function salvarDescontos() {
+    setErro(null);
+    startSalvarDescontos(async () => {
+      const r = await atualizarDescontosRescisao({
+        rescisao_id: rescisao.id,
+        desconto_adiantamento_13: adiant13Num,
+        desconto_inss: inssSaldoNum,
+        desconto_inss_decimo: inssDecimoNum,
+        desconto_irrf: irrfNum,
       });
       if (!r.ok) {
         setErro(r.message);
@@ -156,6 +315,19 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
         (Number.isFinite(ajusteNum) ? ajusteNum : 0) ||
       (rescisao.ajuste_motivo ?? "") !== ajusteMotivo.trim();
     startEnviar(async () => {
+      if (descontosMudaram) {
+        const upd = await atualizarDescontosRescisao({
+          rescisao_id: rescisao.id,
+          desconto_adiantamento_13: adiant13Num,
+          desconto_inss: inssSaldoNum,
+          desconto_inss_decimo: inssDecimoNum,
+          desconto_irrf: irrfNum,
+        });
+        if (!upd.ok) {
+          setErro(upd.message);
+          return;
+        }
+      }
       if (ajusteMudou) {
         const upd = await atualizarAjusteRescisao({
           rescisao_id: rescisao.id,
@@ -176,11 +348,17 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
     });
   }
 
-  const busy = salvando || recalculando || enviando;
+  const busy =
+    salvando || recalculando || enviando || salvandoCausa || salvandoDescontos;
+
+  const avisoIndenizadoAtivo =
+    rescisao.tipo_aviso_previo === "indenizado" &&
+    (rescisao.valor_aviso_indenizado ?? 0) > 0;
+  const temFeriasAviso = (rescisao.valor_ferias_sobre_aviso ?? 0) > 0;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-      {/* COLUNA ESQUERDA — breakdown + ajuste + botões */}
+      {/* COLUNA ESQUERDA — causa/aviso + verbas + deduções + ajuste */}
       <div className="space-y-5">
         <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
           <div className="flex items-center justify-between">
@@ -193,6 +371,128 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
           <p className="mt-2 text-2xl font-bold tabular-nums">
             {brl.format(rescisao.salario_vigente ?? 0)}
           </p>
+        </div>
+
+        {/* Causa do afastamento e aviso prévio */}
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Causa do afastamento e aviso prévio
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              A causa determina quais verbas e deduções entram no cálculo.
+            </p>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="md:col-span-1">
+              <label className="block text-xs text-muted-foreground mb-1">
+                Causa
+              </label>
+              <Select
+                value={causa || undefined}
+                onValueChange={(v) => {
+                  const nova = v as CausaAfastamento;
+                  setCausa(nova);
+                  const regras = regrasPorCausa(nova);
+                  if (!regras.aviso) {
+                    setTipoAviso("nao_aplicavel");
+                  } else if (
+                    tipoAviso === "nao_aplicavel" ||
+                    tipoAviso === ""
+                  ) {
+                    setTipoAviso("indenizado");
+                  }
+                }}
+                disabled={!podeEditar || busy}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione a causa..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {CAUSAS.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {causaAfastamentoLabel(c)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="md:col-span-1">
+              <label className="block text-xs text-muted-foreground mb-1">
+                Aviso prévio
+              </label>
+              <Select
+                value={tipoAviso || undefined}
+                onValueChange={(v) => setTipoAviso(v as TipoAvisoPrevio)}
+                disabled={!podeEditar || busy || !avisoPermitido}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione o tipo..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIPOS_AVISO.filter((t) =>
+                    avisoPermitido ? true : t === "nao_aplicavel",
+                  ).map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {tipoAvisoPrevioLabel(t)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="md:col-span-1">
+              <label className="block text-xs text-muted-foreground mb-1">
+                Dias de aviso
+              </label>
+              <Input
+                type="number"
+                min="0"
+                max="90"
+                step="1"
+                value={mostraDiasAviso ? diasAviso : ""}
+                onChange={(e) => setDiasAviso(e.target.value)}
+                disabled={!podeEditar || busy || !mostraDiasAviso}
+                placeholder={mostraDiasAviso ? "" : "—"}
+              />
+              {mostraDiasAviso && (
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Lei 12.506: {diasLegaisDefault} dias neste contrato.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {podeEditar && (
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={salvarCausaAviso}
+                disabled={busy || !causa || !tipoAviso}
+                className="gap-1.5"
+              >
+                {salvandoCausa ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                Salvar e recalcular
+              </Button>
+            </div>
+          )}
+
+          {!temCausa && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                Preencha a causa e salve pra o cálculo considerar aviso
+                prévio, projeção de férias e deduções (INSS, IRRF,
+                adiantamento 13º). Sem isso, só as 4 verbas básicas.
+              </span>
+            </div>
+          )}
         </div>
 
         {!temSnapshot ? (
@@ -210,63 +510,159 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border border-border bg-card shadow-soft overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
-                <tr>
-                  <th className="px-5 py-3 text-left">Verba</th>
-                  <th className="px-5 py-3 text-center">Quantidade</th>
-                  <th className="px-5 py-3 text-right">Valor</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                <LinhaVerba
-                  rotulo="Saldo de salário"
-                  qtd={`${rescisao.saldo_salario_dias ?? 0} dias`}
-                  valor={rescisao.saldo_salario_valor ?? 0}
-                  dica={(() => {
-                    const dem = new Date(
-                      rescisao.data_rescisao + "T00:00:00",
-                    );
-                    const diaDem = dem.getDate();
-                    const desconto =
-                      diaDem - (rescisao.saldo_salario_dias ?? 0);
-                    return desconto > 0
-                      ? `${desconto} dia(s) descontado(s) por férias no mês da rescisão`
-                      : undefined;
-                  })()}
-                />
-                <LinhaVerba
-                  rotulo="Férias"
-                  qtd={`${rescisao.avos_ferias ?? 0} avos`}
-                  valor={rescisao.valor_ferias ?? 0}
-                  dica="Regra dos avos: 12 por período + proporcional do atual (≥ 15 dias)."
-                />
-                {tipo !== "estagio" && (
+          <>
+            {/* VERBAS (bruto) */}
+            <div className="rounded-2xl border border-border bg-card shadow-soft overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
+                  <tr>
+                    <th className="px-5 py-3 text-left">Verba</th>
+                    <th className="px-5 py-3 text-center">Quantidade</th>
+                    <th className="px-5 py-3 text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
                   <LinhaVerba
-                    rotulo="1/3 férias"
-                    qtd=""
-                    valor={rescisao.valor_um_terco_ferias ?? 0}
+                    rotulo="Saldo de salário"
+                    qtd={`${rescisao.saldo_salario_dias ?? 0} dias`}
+                    valor={rescisao.saldo_salario_valor ?? 0}
+                    dica={(() => {
+                      const dem = new Date(
+                        rescisao.data_rescisao + "T00:00:00",
+                      );
+                      const diaDem = dem.getDate();
+                      const desconto =
+                        diaDem - (rescisao.saldo_salario_dias ?? 0);
+                      return desconto > 0
+                        ? `${desconto} dia(s) descontado(s) por férias no mês da rescisão`
+                        : undefined;
+                    })()}
                   />
-                )}
-                <LinhaVerba
-                  rotulo="13º proporcional"
-                  qtd={`${rescisao.avos_decimo ?? 0} meses`}
-                  valor={rescisao.valor_decimo_terceiro ?? 0}
-                />
-              </tbody>
-              <tfoot>
-                <tr className="bg-muted/30 font-medium">
-                  <td className="px-5 py-3" colSpan={2}>
-                    Subtotal bruto
-                  </td>
-                  <td className="px-5 py-3 text-right tabular-nums">
-                    {brl.format(rescisao.total_bruto ?? 0)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                  {(rescisao.valor_ferias ?? 0) > 0 && (
+                    <LinhaVerba
+                      rotulo="Férias proporcionais"
+                      qtd={`${rescisao.avos_ferias ?? 0} avos`}
+                      valor={rescisao.valor_ferias ?? 0}
+                      dica="Regra dos avos: 12 por período + proporcional do atual (≥ 15 dias)."
+                    />
+                  )}
+                  {temFeriasAviso && (
+                    <LinhaVerba
+                      rotulo="Férias sobre aviso prévio"
+                      qtd={`${rescisao.avos_ferias_aviso ?? 0} avo${(rescisao.avos_ferias_aviso ?? 0) === 1 ? "" : "s"}`}
+                      valor={rescisao.valor_ferias_sobre_aviso ?? 0}
+                      dica="Projeção do aviso indenizado nos avos de férias (verba 71 TRCT)."
+                    />
+                  )}
+                  {tipo !== "estagio" && (rescisao.valor_um_terco_ferias ?? 0) > 0 && (
+                    <LinhaVerba
+                      rotulo="1/3 de férias"
+                      qtd=""
+                      valor={rescisao.valor_um_terco_ferias ?? 0}
+                      dica={temFeriasAviso ? "Incide sobre férias proporcionais + sobre aviso." : undefined}
+                    />
+                  )}
+                  {(rescisao.valor_decimo_terceiro ?? 0) > 0 && (
+                    <LinhaVerba
+                      rotulo="13º proporcional"
+                      qtd={`${rescisao.avos_decimo ?? 0} meses`}
+                      valor={rescisao.valor_decimo_terceiro ?? 0}
+                    />
+                  )}
+                  {avisoIndenizadoAtivo && (
+                    <LinhaVerba
+                      rotulo="Aviso prévio indenizado"
+                      qtd={`${rescisao.dias_aviso_previo ?? 0} dias`}
+                      valor={rescisao.valor_aviso_indenizado ?? 0}
+                      dica="Isento de INSS e IRRF (Lei 7.713/88)."
+                    />
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-muted/30 font-medium">
+                    <td className="px-5 py-3" colSpan={2}>
+                      Subtotal bruto
+                    </td>
+                    <td className="px-5 py-3 text-right tabular-nums">
+                      {brl.format(rescisao.total_bruto ?? 0)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {/* DEDUÇÕES — editáveis pelo Financeiro */}
+            {temCausa && (
+              <div className="rounded-2xl border border-border bg-card shadow-soft overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-5 py-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Deduções fiscais
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Valores sugeridos pela tabela 2025. Ajuste para bater
+                      com o TRCT emitido pelo escritório contábil.
+                    </p>
+                  </div>
+                  {podeEditar && descontosMudaram && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={salvarDescontos}
+                      disabled={busy}
+                      className="gap-1.5 shrink-0"
+                    >
+                      {salvandoDescontos ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : null}
+                      Salvar deduções
+                    </Button>
+                  )}
+                </div>
+                <table className="w-full text-sm">
+                  <tbody className="divide-y divide-border">
+                    <LinhaDeducaoEditavel
+                      rotulo="Adiantamento 13º (1ª parcela)"
+                      dica="50% do 13º proporcional, tipicamente pago em novembro."
+                      value={adiant13}
+                      onChange={setAdiant13}
+                      disabled={!podeEditar || busy}
+                    />
+                    <LinhaDeducaoEditavel
+                      rotulo="Previdência Social (INSS)"
+                      dica="Progressivo sobre o saldo de salário."
+                      value={inssSaldo}
+                      onChange={setInssSaldo}
+                      disabled={!podeEditar || busy}
+                    />
+                    <LinhaDeducaoEditavel
+                      rotulo="Previdência Social sobre 13º"
+                      dica="Progressivo sobre o 13º proporcional."
+                      value={inssDecimo}
+                      onChange={setInssDecimo}
+                      disabled={!podeEditar || busy}
+                    />
+                    <LinhaDeducaoEditavel
+                      rotulo="IRRF"
+                      dica="Progressivo sobre (saldo + férias + 1/3 − INSS saldo)."
+                      value={irrf}
+                      onChange={setIrrf}
+                      disabled={!podeEditar || busy}
+                    />
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-muted/30 font-medium">
+                      <td className="px-5 py-3">Total deduções</td>
+                      <td className="px-5 py-3 text-right tabular-nums">
+                        − {brl.format(totalDescontosDigitado)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </>
         )}
 
         <div className="rounded-2xl border border-border bg-card p-5 shadow-soft space-y-3">
@@ -301,7 +697,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                 Motivo
               </label>
               <Input
-                placeholder="ex: plano de saúde, TotalPass, adiantamento..."
+                placeholder="ex: plano de saúde, TotalPass, devolução de benefício..."
                 value={ajusteMotivo}
                 onChange={(e) => setAjusteMotivo(e.target.value)}
                 disabled={!podeEditar || busy}
@@ -311,8 +707,9 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
           </div>
           <p className="text-xs text-muted-foreground flex items-center gap-1.5">
             <Info className="h-3.5 w-3.5" />
-            Entra como subtração no líquido. Benefícios recorrentes ainda
-            viram tema do subsistema de Benefícios — por enquanto é manual.
+            Deduções fiscais (INSS, IRRF, adiantamento 13º) ficam no bloco
+            acima, uma linha por tributo. Aqui é só pra benefícios ou
+            descontos extras (TotalPass, plano de saúde, etc.).
           </p>
         </div>
 
@@ -368,9 +765,11 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                 className="gap-1.5 bg-california-red hover:bg-california-red/90"
                 title={
                   !prontoPraEnviar
-                    ? fluxoTermoDuasPaginas
-                      ? "Anexe as duas páginas do termo e a guia dos encargos antes de enviar"
-                      : "Anexe distrato e NF antes de enviar"
+                    ? !temCausa
+                      ? "Preencha a causa do afastamento antes de enviar"
+                      : fluxoTermoDuasPaginas
+                        ? "Anexe as duas páginas do termo e a guia dos encargos antes de enviar"
+                        : "Anexe distrato e NF antes de enviar"
                     : undefined
                 }
               >
@@ -651,6 +1050,44 @@ function LinhaVerba({
       <td className="px-5 py-3 text-center text-muted-foreground">{qtd}</td>
       <td className="px-5 py-3 text-right font-medium tabular-nums">
         {brl.format(valor)}
+      </td>
+    </tr>
+  );
+}
+
+function LinhaDeducaoEditavel({
+  rotulo,
+  dica,
+  value,
+  onChange,
+  disabled,
+}: {
+  rotulo: string;
+  dica?: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <tr>
+      <td className="px-5 py-3">
+        <p>{rotulo}</p>
+        {dica && <p className="text-xs text-muted-foreground mt-0.5">{dica}</p>}
+      </td>
+      <td className="px-5 py-3 text-right">
+        <div className="flex items-center justify-end gap-1.5">
+          <span className="text-muted-foreground tabular-nums">−</span>
+          <Input
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            min="0"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled}
+            className="w-32 text-right tabular-nums"
+          />
+        </div>
       </td>
     </tr>
   );
