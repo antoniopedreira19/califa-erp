@@ -343,6 +343,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 338 | [Devolver a errata desfazendo: os números voltam ao que eram](338-devolver-errata-desfazendo.md) | 2026-12-21 |
 | 339 | [Selo "Faturado parcialmente" na faixa Erratas da Abertura de Job](339-selo-faturado-parcialmente-na-fila-de-erratas.md) | 2026-12-21 |
 | 340 | [Rendimento pela Conciliação da corrente](340-rendimento-pela-conciliacao-da-corrente.md) | 2026-12-21 |
+| 341 | [Exportar XLSX e Data de vencimento na aba Títulos a Receber](341-exportar-xlsx-e-vencimento-em-contas-a-receber.md) | 2026-12-21 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

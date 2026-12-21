@@ -1,12 +1,11 @@
 "use client";
 
 /**
- * "Exportar XLSX" da aba Títulos a Pagar: o botão e a confirmação.
- *
- * O botão fica na barra de cima, à esquerda da remessa, e aparece em todos
- * os status (inclusive Pagos, onde a remessa e o "+ Lançamento" somem). O
- * modal diz quantos títulos vão e com que filtros; com títulos marcados,
- * pergunta se vão todos os filtrados (padrão) ou só os marcados.
+ * "Exportar XLSX" das listas de títulos do financeiro: o botão e a
+ * confirmação. Nasceu em Contas a Pagar (decisão 298) e serve também a
+ * Contas a Receber. O modal diz quantos títulos vão e com que filtros; com
+ * títulos marcados, pergunta se vão todos os filtrados (padrão) ou só os
+ * marcados.
  */
 
 import * as React from "react";
@@ -20,16 +19,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { FiltroDaExportacao } from "./_exportar-contas-a-pagar-xlsx";
+import type { FiltroDaExportacao } from "@/lib/financeiro/exportar-xlsx";
 
 export type Abrangencia = "filtrados" | "marcados";
 
 export function ExportarXlsxDialog({
+  relatorio,
+  conteudo,
   totalFiltrados,
   totalMarcados,
   filtros,
   onExportar,
+  textoDosMarcados = "Os títulos marcados na lista, inclusive os escondidos pelos filtros.",
 }: {
+  /** "Contas a Pagar", "Contas a Receber": vai na pergunta do modal. */
+  relatorio: string;
+  /** O que cada título leva, numa frase, embaixo da contagem. */
+  conteudo: string;
   /** Quantos títulos a tela mostra agora (todos os filtros). */
   totalFiltrados: number;
   /** Quantos títulos estão marcados na seleção da baixa em lote. */
@@ -38,6 +44,9 @@ export function ExportarXlsxDialog({
   filtros: FiltroDaExportacao[];
   /** Gera e baixa o arquivo. Rejeita com a mensagem do erro. */
   onExportar: (abrangencia: Abrangencia) => Promise<void>;
+  /** Contas a Pagar: os marcados escondidos pelo filtro continuam marcados.
+   *  Contas a Receber: quem sai da lista sai da seleção. */
+  textoDosMarcados?: string;
 }) {
   const [aberto, setAberto] = React.useState(false);
   const [abrangencia, setAbrangencia] = React.useState<Abrangencia>("filtrados");
@@ -70,8 +79,8 @@ export function ExportarXlsxDialog({
 
   return (
     <>
-      {/* Secundário e discreto (aprovado no protótipo, 07/12/2026): a borda
-          vermelha fica com a remessa, que é a ação de dinheiro. */}
+      {/* Secundário e discreto (aprovado no protótipo, 07/12/2026): o
+          vermelho fica com a ação principal da barra. */}
       <button
         type="button"
         onClick={() => abrir(true)}
@@ -89,7 +98,7 @@ export function ExportarXlsxDialog({
               Exportar XLSX
             </DialogTitle>
             <DialogDescription>
-              Deseja exportar o relatório de Contas a Pagar em XLSX?
+              Deseja exportar o relatório de {relatorio} em XLSX?
             </DialogDescription>
           </DialogHeader>
 
@@ -129,13 +138,13 @@ export function ExportarXlsxDialog({
                 </dl>
               ) : (
                 <p className="mt-1.5 text-[12.5px] text-muted-foreground">
-                  Os títulos marcados na lista, inclusive os escondidos pelos filtros.
+                  {textoDosMarcados}
                 </p>
               )}
             </div>
 
             <p className="text-[12px] text-muted-foreground">
-              Cada título vem com job, cliente, fornecedor, retenções, pagamento e aprovação.
+              {conteudo}
             </p>
 
             {erro && (

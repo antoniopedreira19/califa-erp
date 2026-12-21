@@ -18,9 +18,9 @@
  *     total, com a dica no próprio valor;
  *   * retenção e baixa parcial moram num ícone à esquerda do valor;
  *   * o Centro de Custo mostra só o tipo; a REG, a sigla ou "TD";
- *   * em Contas a Pagar, a Data de vencimento vem antes da prevista, com o
- *     "venceu há X dias" nela, e o lápis e o "Reverter" ficam na prevista
- *     (decisão 321);
+ *   * em Contas a Pagar e Contas a Receber, a Data de vencimento vem antes
+ *     da prevista, com o "venceu há X dias" nela, e o lápis e o "Reverter"
+ *     ficam na prevista (decisões 321 e 341);
  *   * em Contas a Pagar, a pessoa escolhe as colunas e a ordem (`visao`,
  *     decisão 328), e a Ação fica colada à direita;
  *   * "Baixar" encostado à esquerda da Ação, a 6px da borda, e o ⓘ a 8px.
@@ -164,6 +164,9 @@ export interface PropsDaPlanilha<L extends LinhaDaPlanilha> {
   semJob?: boolean;
   /** A coluna Data de vencimento, à esquerda da prevista (decisão 321). */
   colunaVencimento?: boolean;
+  /** Status nos 120 px mesmo com a coluna Data de vencimento (Contas a
+   *  Receber, decisão 341: "Inadimplente" não cabe em 100). */
+  statusLargo?: boolean;
   /** O título de cada coluna com o filtro (`useFiltrosDeColuna().titulo`). */
   titulo: (chave: ChaveDoTitulo) => React.ReactNode;
   cabecalhoDaSelecao: React.ReactNode;
@@ -265,6 +268,7 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
     semContraparte: !!p.semContraparte,
     semJob: !!p.semJob,
     vencimento: !!p.colunaVencimento,
+    statusLargo: !!p.statusLargo,
   });
   const grade: Array<[string, number | null]> = p.visao
     ? [

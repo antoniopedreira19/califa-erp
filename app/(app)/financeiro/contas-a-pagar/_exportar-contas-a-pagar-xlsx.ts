@@ -20,6 +20,18 @@ import {
   trimestreDe,
 } from "@/lib/financeiro/planilha-de-titulos";
 import { formaPagamentoLabel, situacaoVerbaLabel, type FormaPagamento } from "@/lib/types";
+import {
+  COR_DO_GRUPO,
+  FORMATO_DATA,
+  FORMATO_MOEDA,
+  competenciaDoXlsx as competencia,
+  dataDoXlsx as data,
+  nomeDoArquivo as nomeComPrefixo,
+  r2,
+  simNao,
+  type FiltroDaExportacao,
+} from "@/lib/financeiro/exportar-xlsx";
+export { baixarArquivo } from "@/lib/financeiro/exportar-xlsx";
 
 /** O que a tela não tem e a exportação busca no banco, por título. */
 export interface DetalheParaExportar {
@@ -73,15 +85,10 @@ export interface DetalheParaExportar {
   fora_do_cadastro: string | null;
 }
 
-export interface FiltroDaExportacao {
-  rotulo: string;
-  valor: string;
-}
+export type { FiltroDaExportacao };
 
-// O mesmo formato do "Exportar planilha" da seleção (_titulos-exportar-excel).
-// A célula guarda o número puro: o "R$" é só formato, e a SOMA funciona.
-const FORMATO_MOEDA = '"R$" #,##0.00;-"R$" #,##0.00';
-const FORMATO_DATA = "dd/mm/yyyy";
+// O formato (moeda como número puro, data à meia-noite UTC) e os helpers
+// moram no motor comum, que Contas a Receber também usa.
 const IMPOSTOS = ["ISS", "IRRF", "PIS", "COFINS", "CSLL", "NAO_DESTRINCHADO"] as const;
 const NOME_IMPOSTO: Record<(typeof IMPOSTOS)[number], string> = {
   ISS: "ISS retido",
@@ -119,25 +126,6 @@ interface Contexto {
   retencaoPrevista: boolean;
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
-
-/** Data ISO → Date em UTC: o Excel lê o dia certo, sem o fuso deslocar. */
-function data(iso: string | null | undefined): Date | null {
-  if (!iso) return null;
-  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
-  if (!y || !m || !d) return null;
-  return new Date(Date.UTC(y, m - 1, d));
-}
-
-function simNao(v: boolean | null | undefined): string {
-  return v == null ? "" : v ? "Sim" : "Não";
-}
-
-function competencia(iso: string | null): string {
-  if (!iso) return "";
-  const [y, m] = iso.split("-");
-  return `${m}/${y}`;
-}
 
 function forma(f: FormaPagamento | null): string {
   return f ? formaPagamentoLabel(f) : "";
@@ -286,24 +274,9 @@ const COLUNAS: Coluna[] = [
   { grupo: "Auditoria", titulo: "Observações", largura: 48, tipo: "texto", valor: (c) => c.d?.observacoes ?? "" },
 ];
 
-/** Tons claros por grupo, só no cabeçalho: ajudam a achar o bloco. */
-const COR_DO_GRUPO: Record<string, string> = {
-  Identificação: "FFF3F3F2",
-  Datas: "FFEFF4FB",
-  Valores: "FFEEF6F1",
-  Vínculos: "FFFBF3EA",
-  Fornecedor: "FFF4F0FA",
-  Pagamento: "FFF4F0FA",
-  Auditoria: "FFF1F1F1",
-};
-
 /** Contas_a_Pagar_Califa_2026-12-04_1530.xlsx, na hora de Brasília. */
 export function nomeDoArquivo(agora = new Date()): string {
-  const p = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(agora);
-  const v = (t: string) => p.find((x) => x.type === t)?.value ?? "";
-  return `Contas_a_Pagar_Califa_${v("year")}-${v("month")}-${v("day")}_${v("hour")}${v("minute")}.xlsx`;
+  return nomeComPrefixo("Contas_a_Pagar_Califa", agora);
 }
 
 export const TOTAL_DE_COLUNAS = COLUNAS.length;
@@ -407,16 +380,4 @@ export async function montarPlanilhaDeContasAPagar(e: {
     arquivo: new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
     nome: nomeDoArquivo(),
   };
-}
-
-/** Baixa o arquivo no navegador. */
-export function baixarArquivo(arquivo: Blob, nome: string): void {
-  const url = URL.createObjectURL(arquivo);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = nome;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

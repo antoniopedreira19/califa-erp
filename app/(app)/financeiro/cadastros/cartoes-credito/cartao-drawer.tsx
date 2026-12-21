@@ -24,9 +24,6 @@ import { criarCartao, atualizarCartao } from "./actions";
 import type { CartaoCredito, BandeiraCartao } from "@/lib/types";
 import type { FinalDoHistorico } from "@/lib/historico-cartoes/no-cartao";
 
-/** Chave da opção "nenhuma": o Radix Select não aceita item com valor vazio. */
-const SEM_EMPRESA = "__sem_empresa__";
-
 export type EmpresaOpcao = { id: string; nome: string };
 
 type Props =
@@ -92,10 +89,10 @@ export function CartaoDrawer(props: Props) {
     setOpen(next);
   }
 
-  /** O Radix recusa `value=""` num item, então "nenhuma" tem chave
-   *  própria e vira `undefined` no envio. */
+  /** A empresa é obrigatória (21/12/2026): o banco recusa o cartão sem uma.
+   *  O cartão novo já vem com a primeira da lista, a principal. */
   const [empresaId, setEmpresaId] = React.useState<string>(
-    cartao?.empresa_id ?? SEM_EMPRESA,
+    cartao?.empresa_id ?? props.empresas[0]?.id ?? "",
   );
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -122,7 +119,7 @@ export function CartaoDrawer(props: Props) {
       dono,
       dia_vencimento_fatura: isNaN(dia) ? undefined : dia,
       dia_fechamento_fatura: isNaN(diaFecha) ? undefined : diaFecha,
-      empresa_id: empresaId === SEM_EMPRESA ? undefined : empresaId,
+      empresa_id: empresaId || undefined,
       ...(isEditar && cartao ? { id: cartao.id } : {}),
     };
 
@@ -228,18 +225,15 @@ export function CartaoDrawer(props: Props) {
                 qualquer empresa, como as contas bancárias fazem. A empresa
                 de cada despesa vem do item (28/08/2026). */}
             <div className="space-y-2">
-              <Label htmlFor="empresa_id">Empresa do cartão</Label>
+              <Label htmlFor="empresa_id">Empresa do cartão *</Label>
               {/* Sem `name`: o valor vai ao servidor pelo estado, no
                   `handleSubmit` — o `<select>` nativo saiu porque não
                   aplica a escolha dentro do drawer (decisão 090). */}
               <Select value={empresaId} onValueChange={setEmpresaId}>
                 <SelectTrigger id="empresa_id" aria-label="Empresa do cartão">
-                  <SelectValue placeholder="Nenhuma em especial" />
+                  <SelectValue placeholder="Selecione a empresa" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={SEM_EMPRESA}>
-                    Nenhuma em especial
-                  </SelectItem>
                   {props.empresas.map((e) => (
                     <SelectItem key={e.id} value={e.id}>
                       {e.nome}
@@ -248,8 +242,8 @@ export function CartaoDrawer(props: Props) {
                 </SelectContent>
               </Select>
               <p className="text-[11px] leading-relaxed text-muted-foreground">
-                Só informativo. O cartão pode pagar despesa de qualquer
-                empresa — quem define a empresa da despesa é o lançamento.
+                O cartão pode pagar despesa de qualquer empresa: quem define a
+                empresa da despesa é o lançamento.
               </p>
             </div>
 

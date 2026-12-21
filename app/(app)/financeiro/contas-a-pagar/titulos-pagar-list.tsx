@@ -106,7 +106,7 @@ import {
   paraOLoteAPagar,
 } from "../conciliacao/alvos-da-baixa";
 import { ExportarRemessaCnabDialog } from "./remessa-cnab-dialog";
-import { ExportarXlsxDialog, type Abrangencia } from "./exportar-xlsx-dialog";
+import { ExportarXlsxDialog, type Abrangencia } from "@/components/financeiro/exportar-xlsx-dialog";
 import { detalhesParaExportar } from "./actions-exportar-xlsx";
 import type { FiltroDaExportacao } from "./_exportar-contas-a-pagar-xlsx";
 import type { VisoesSalvas } from "./visao/carregar";
@@ -1207,6 +1207,8 @@ export function TitulosPagarList({
         <div className="flex items-center gap-2">
           {/* Exportar XLSX: em todos os status, inclusive Pagos. */}
           <ExportarXlsxDialog
+            relatorio="Contas a Pagar"
+            conteudo="Cada título vem com job, cliente, fornecedor, retenções, pagamento e aprovação."
             totalFiltrados={filtrados.length}
             totalMarcados={selecionadosRows.length}
             filtros={filtrosDaExportacao}
