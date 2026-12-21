@@ -10309,3 +10309,11 @@ rodapé da revisão: devolve a revisão inteira com motivo, sem limite de vezes.
 "Devolvida, aguardando Produção", e a errata que chega depois aparece como "Reenvio". Registrar a revisão com a
 errata devolvida encerra a devolução. Pedido de save fica fora: tem a recusa própria (099). Regra em
 `lib/calculos/devolucao-da-errata.ts`; a escrita é só pela função `devolver_errata_do_job`.
+
+## ⚠️ Nota de 2026-12-20 — compra no cartão: parcelamento de volta e só pela fatura (decisão 285)
+
+- **Parcelamento:** a compra no cartão em 2x ou mais voltou a funcionar. Estava quebrada desde 20/09 porque exigia a fatura, que desde a decisão 093 só existe depois da baixa. Cada parcela vence um mês depois da anterior, no dia de vencimento do cartão.
+- **Só pela fatura:** o lançamento avulso ou a recorrência com cartão previsto só se paga pela fatura. A baixa no cartão continua e leva o item à fatura. O banco recusa a baixa por conta. A Conciliação automática não oferece essas compras para as linhas do banco. O "Lançar avulso" pela linha não oferece o cartão. A baixa em lote e a remessa respeitam a regra. Para pagar de outro jeito, troca-se a forma no lançamento.
+- **Banco:** migration `20261220960001` (aplicada e conferida) e `20261212960001`, o cartão de teste do Sandbox.
+- **Fica para depois:** PP e desembolso com cartão previsto, e a conciliação do cartão (previsões × fatura), pedida pelo Tiago como próximo passo.
+

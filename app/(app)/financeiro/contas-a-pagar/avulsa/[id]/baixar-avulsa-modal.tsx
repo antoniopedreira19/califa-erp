@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { CreditCard, AlertCircle } from "lucide-react";
@@ -27,6 +28,10 @@ interface Props {
   descricao: string;
   valor: number;
   contas: ContaBancaria[];
+  /** Compra no cartão (20/12/2026): só se paga pela fatura. Este modal só
+   *  baixa por conta bancária; a baixa no cartão, com o cartão e a fatura,
+   *  é a de Títulos a Pagar. */
+  noCartao?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -36,6 +41,7 @@ export function BaixarAvulsaModal({
   descricao,
   valor,
   contas,
+  noCartao = false,
   open,
   onOpenChange,
 }: Props) {
@@ -83,6 +89,30 @@ export function BaixarAvulsaModal({
           </DialogTitle>
         </DialogHeader>
 
+        {noCartao ? (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Compra no cartão: só se paga pela fatura. Dê a baixa em <strong className="font-semibold text-foreground">Títulos a Pagar</strong>, onde se escolhem o cartão e a fatura em que ela entra. Para pagar de outro jeito, troque antes a forma de pagamento em Editar.
+            </p>
+            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted"
+              >
+                Fechar
+              </button>
+              <Link
+                href="/financeiro/contas-a-pagar?aba=titulos"
+                prefetch={false}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+              >
+                Ir para Títulos a Pagar
+              </Link>
+            </div>
+          </div>
+        ) : (
+        <>
         {erro && (
           <div className="flex items-start gap-2 rounded border border-california-red/40 bg-california-red/5 p-3 text-sm text-california-red">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -157,6 +187,8 @@ export function BaixarAvulsaModal({
             {pending ? "Confirmando..." : "Confirmar baixa"}
           </button>
         </div>
+        </>
+        )}
       </DialogContent>
     </Dialog>
   );

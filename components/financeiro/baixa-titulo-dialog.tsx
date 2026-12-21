@@ -170,6 +170,13 @@ export interface BaixaTituloAlvo {
    * que já tem baixa parcial (o restante não vai para a fatura).
    */
   semCartao?: boolean;
+  /**
+   * `true` no lançamento avulso (e na recorrência) com cartão previsto: a
+   * compra no cartão só se paga pela fatura (Tiago, 20/12/2026). A forma vem
+   * travada no cartão, e a baixa leva o item à fatura. O banco recusa
+   * qualquer outra forma (`baixar_conta_avulsa`).
+   */
+  soCartao?: boolean;
 }
 
 /**
@@ -343,9 +350,13 @@ function FormularioDaBaixa({
   const [tipoId, setTipoId] = React.useState(alvo.planoContaTipoId ?? "");
   const [subtipoId, setSubtipoId] = React.useState(alvo.planoContaSubtipoId ?? "");
   const [forma, setForma] = React.useState<FormaPagamento | null>(
-    alvo.isDevolucao ? null : linhaDoBanco?.forma ?? "pix",
+    alvo.isDevolucao ? null : alvo.soCartao ? "cartao_credito" : linhaDoBanco?.forma ?? "pix",
   );
-  const [cartaoId, setCartaoId] = React.useState<string | null>(null);
+  const [cartaoId, setCartaoId] = React.useState<string | null>(() =>
+    alvo.soCartao
+      ? cartoes.find((c) => c.id === cartaoPlanejadoId)?.id ?? (cartoes.length === 1 ? cartoes[0].id : null)
+      : null,
+  );
   // A competência escolhida no campo Fatura; `null` segue a da data.
   const [competenciaEscolhida, setCompetenciaEscolhida] = React.useState<string | null>(null);
   // Juros e multa (decisão 196). A linha do banco que pagou mais que o título
@@ -572,7 +583,11 @@ function FormularioDaBaixa({
 
   const mensagemErro = erro ?? erroLocal;
   const baixaParcial = v.parcial && v.resta > 0.004;
-  const formas: FormaPagamento[] = alvo.semCartao ? FORMAS_DA_CONTA : [...FORMAS_DA_CONTA, "cartao_credito"];
+  const formas: FormaPagamento[] = alvo.soCartao
+    ? ["cartao_credito"]
+    : alvo.semCartao
+      ? FORMAS_DA_CONTA
+      : [...FORMAS_DA_CONTA, "cartao_credito"];
 
   return (
     <>
@@ -686,8 +701,11 @@ function FormularioDaBaixa({
           )}
 
           {!alvo.isDevolucao && (
-            <Campo rotulo="Forma de pagamento">
-              <Select value={forma ?? undefined} onValueChange={(f) => handleForma(f as FormaPagamento)} disabled={pending}>
+            <Campo
+              rotulo="Forma de pagamento"
+              ajuda={alvo.soCartao ? "Compra no cartão: só se paga pela fatura. Para pagar de outro jeito, troque a forma no lançamento." : undefined}
+            >
+              <Select value={forma ?? undefined} onValueChange={(f) => handleForma(f as FormaPagamento)} disabled={pending || alvo.soCartao}>
                 <SelectTrigger aria-required>
                   <SelectValue placeholder="Selecione a forma" />
                 </SelectTrigger>

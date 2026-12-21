@@ -101,7 +101,14 @@ export function AcoesDoTitulo({
             cartoes={listas.cartoes}
             onFechou={onMudou}
           />
-          <BaixarAvulsaModalClient contaId={c.id} descricao={c.descricao} valor={valor} contas={contas} onFechou={onMudou} />
+          <BaixarAvulsaModalClient
+            contaId={c.id}
+            descricao={c.descricao}
+            valor={valor}
+            contas={contas}
+            noCartao={c.forma_pagamento === "cartao_credito"}
+            onFechou={onMudou}
+          />
           <ExcluirAvulsaButton contaId={c.id} descricao={c.descricao} recorrenteId={c.recorrente_id ?? null} onExcluido={onExcluido} />
         </>
       )}

@@ -251,6 +251,8 @@ interface BaixarProps {
   descricao: string;
   valor: number;
   contas: ContaBancaria[];
+  /** Compra no cartão: só se paga pela fatura (o modal explica onde). */
+  noCartao?: boolean;
   /** Chamado quando o modal fecha (baixou ou desistiu). */
   onFechou?: () => void;
 }
@@ -260,6 +262,7 @@ export function BaixarAvulsaModalClient({
   descricao,
   valor,
   contas,
+  noCartao = false,
   onFechou,
 }: BaixarProps) {
   const [open, setOpen] = React.useState(false);
@@ -283,6 +286,7 @@ export function BaixarAvulsaModalClient({
         descricao={descricao}
         valor={valor}
         contas={contas}
+        noCartao={noCartao}
         open={open}
         onOpenChange={mudar}
       />
