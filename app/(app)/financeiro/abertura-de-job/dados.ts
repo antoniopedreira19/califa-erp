@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { notasEmitidasDosJobs } from "@/lib/data/faturamento-por-job";
 import {
   calcularTotaisVersao,
   tipoGeraDesembolso,
@@ -170,6 +171,13 @@ export interface JobNaFila {
   contatos: ContatoCobranca[];
   /** Preenchido só quando o job está no mural por causa de uma errata. */
   revisao: RevisaoDeErrata | null;
+  /**
+   * Decisão 339: a errata muda o faturamento de um job que o financeiro já
+   * faturou em parte — nota emitida (sem as canceladas), abaixo do previsto
+   * de antes da errata. O selo "Faturado parcialmente" da faixa Erratas.
+   * `null` fora desse caso (e sempre fora da fila).
+   */
+  faturadoParcialmente: { total: number; notas: number } | null;
   /**
    * As linhas com save (gerado ou consumido) da planilha — o bloco "Saves
    * deste job" da conferência (decisão 099). Só vem preenchido para o job
@@ -577,6 +585,8 @@ function montarJobNaFila(
     motivo_devolucao: j.motivo_rejeicao ?? null,
     contatos: contatos ?? [],
     revisao,
+    // Só a fila lê as notas (`listarFilaDeAbertura`); aqui, o neutro.
+    faturadoParcialmente: null,
     saves,
     excecao_fechamento: excecaoDaVersao(j.versao_excecao),
     midia_system: j.midia_system === true,
@@ -729,7 +739,10 @@ export async function listarFilaDeAbertura(
   const idsAguardando = linhas
     .filter((j) => j.status === "aguardando_abertura")
     .map((j) => j.id as string);
-  const [totais, contatos, revisoes, saves, primeiros] = await Promise.all([
+  const idsEmRevisao = linhas
+    .filter((j) => j.abertura_em_revisao === true)
+    .map((j) => j.id as string);
+  const [totais, contatos, revisoes, saves, primeiros, notas] = await Promise.all([
     totaisDasPlanilhas(ids),
     contatosDeCobrancaPorJob(ids, tenantId),
     revisoesPendentes(
@@ -744,10 +757,16 @@ export async function listarFilaDeAbertura(
     ),
     savesDaConferencia(idsAguardando, tenantId),
     nomesDasPessoas(linhas.map((j) => j.created_by as string | null)),
+    // Decisão 339: as notas emitidas só dos jobs em revisão (a faixa
+    // Erratas), numa leitura só. Falhou, a fila segue sem o selo.
+    notasEmitidasDosJobs(tenantId, idsEmRevisao).catch((e: Error) => {
+      console.error("[abertura-job.fila.notas]", e.message);
+      return new Map<string, Array<{ parte_do_job: number }>>();
+    }),
   ]);
 
-  return linhas.map((j) =>
-    montarJobNaFila(
+  return linhas.map((j) => {
+    const job = montarJobNaFila(
       j,
       totais.get(j.id),
       contatos.get(j.id),
@@ -759,8 +778,35 @@ export async function listarFilaDeAbertura(
         : null,
       saves.get(j.id) ?? [],
       primeiros.get(j.created_by) ?? null,
-    ),
-  );
+    );
+    return {
+      ...job,
+      faturadoParcialmente: faturadoParcialmenteDaErrata(
+        job.revisao,
+        notas.get(j.id) ?? [],
+      ),
+    };
+  });
+}
+
+/**
+ * Decisão 339: o job da errata que muda o faturamento já foi faturado em
+ * parte — há nota emitida e a soma dela fica abaixo do faturamento
+ * previsto de antes da errata (o da primeira errata da revisão). Faturado
+ * por inteiro não entra: lá a errata só remaneja (337).
+ */
+export function faturadoParcialmenteDaErrata(
+  revisao: RevisaoDeErrata | null,
+  notas: Array<{ parte_do_job: number }>,
+): { total: number; notas: number } | null {
+  if (!revisao || revisao.soOrganizacao || revisao.soDeSave) return null;
+  const centavos = (n: number) => Math.round(n * 100);
+  const antes = revisao.faturamentoAntes;
+  const depois = revisao.faturamentoDepois;
+  if (antes === null || depois === null || centavos(antes) === centavos(depois)) return null;
+  const total = notas.reduce((t, n) => t + Number(n.parte_do_job ?? 0), 0);
+  if (centavos(total) <= 0 || centavos(total) >= centavos(antes)) return null;
+  return { total: centavos(total) / 100, notas: notas.length };
 }
 
 /** A revisão pendente de UM job — a página do job no financeiro usa no

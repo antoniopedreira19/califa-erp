@@ -61,6 +61,28 @@ export interface SaveFilaLinha extends SaveNaFila {
   enviado_em_label: string;
 }
 
+/** Decisão 339: a dica do selo "Faturado parcialmente" — o que já saiu em
+ *  nota e para onde a errata leva o faturamento previsto. */
+function dicaDoFaturadoParcialmente(
+  f: { total: number; notas: number },
+  revisao: { faturamentoAntes: number | null; faturamentoDepois: number | null },
+): string {
+  const antes = revisao.faturamentoAntes ?? 0;
+  const depois = revisao.faturamentoDepois ?? antes;
+  const delta = Math.round((depois - antes) * 100) / 100;
+  return (
+    `O financeiro já emitiu ${formatCurrency(f.total)} em ${f.notas === 1 ? "1 nota" : `${f.notas} notas`} deste job, ` +
+    `de ${formatCurrency(antes)} previstos antes da errata.\n` +
+    `A errata leva o faturamento previsto para ${formatCurrency(depois)} ` +
+    `(${delta >= 0 ? "+" : "−"}${formatCurrency(Math.abs(delta))}). O valor do job não pode ficar abaixo do já emitido (decisão 279).` +
+    // Errata anterior à trava por valor da 279 pode ter levado o previsto
+    // para baixo do já emitido: a dica diz isso com todas as letras.
+    (Math.round(depois * 100) < Math.round(f.total * 100)
+      ? `\nAtenção: com a errata, o faturamento previsto fica ${formatCurrency(f.total - depois)} abaixo do já emitido.`
+      : "")
+  );
+}
+
 /** Uma linha da tabela da fila: um pedido de save ou um job (errata ou
  *  abertura nova). As três faixas usam as mesmas colunas. */
 type LinhaDaFila = { tipo: "save"; s: SaveFilaLinha } | { tipo: "job"; l: FilaLinha };
@@ -318,7 +340,17 @@ export function FilaAbertura({
             periodo={formatPeriodo(l.data_inicio_prevista, l.data_fim_prevista)}
             detalhe={marca ? { texto: marca } : null}
             selo={
-              devolvida ? (
+              // Decisão 339: o job já faturado em parte, ao lado da devolução
+              // (333) quando houver.
+              l.faturadoParcialmente && l.revisao ? (
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <SeloDaFila
+                    tipo="faturadoParcialmente"
+                    dica={dicaDoFaturadoParcialmente(l.faturadoParcialmente, l.revisao)}
+                  />
+                  {devolvida && <SeloDaFila tipo="devolvida" dica={dicaDaDevolucao(devolvida)} />}
+                </span>
+              ) : devolvida ? (
                 <SeloDaFila tipo="devolvida" dica={dicaDaDevolucao(devolvida)} />
               ) : // Decisão 162: a errata só reorganizou a planilha.
               l.revisao?.soOrganizacao ? (

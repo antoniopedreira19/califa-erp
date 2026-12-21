@@ -10340,3 +10340,12 @@ AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
 - **Novo faturamento:** `emitirFaturamento` recusa os jobs da nota com errata esperando revisão ou errata pronta parada (função `jobs_com_errata_ativa`, que responde pelo financeiro sem expor a pronta), como o envio do GP já fazia.
 - **Banco:** migration `20261221880001` (aplicada e conferida): colunas em `jobs_erratas` e `jobs_erratas_devolucoes`; funções `desfazer_errata_do_job`, `tirar_devolucao_do_destaque`, `registrar_errata_substituindo_pronta`, `jobs_com_errata_ativa`; a 333 (`devolver_errata_do_job`) pula a errata desfeita.
 - **Conferido no Sandbox** no TES-1012/26 (ver a decisão).
+
+## ⚠️ Nota de 2026-12-21 — selo "Faturado parcialmente" na faixa Erratas (decisão 339)
+
+- **Onde:** Abertura de Job, faixa Erratas da fila. O job cuja errata muda o faturamento e que já tem nota emitida
+  abaixo do previsto (caso da 279) ganha o selo vermelho claro "Faturado parcialmente", com a dica de quanto já saiu
+  em nota e para onde a errata leva o previsto.
+- **Dados:** `listarFilaDeAbertura` lê as notas só dos jobs em revisão (`notasEmitidasDosJobs`, uma leitura);
+  regra em `faturadoParcialmenteDaErrata`. Sem migration.
+

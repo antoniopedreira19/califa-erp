@@ -17,7 +17,7 @@
  */
 
 import * as React from "react";
-import { Ban, ClipboardCheck, CornerUpLeft, FilePenLine, ListRestart, PiggyBank, ShieldAlert } from "lucide-react";
+import { Ban, ClipboardCheck, CornerUpLeft, FilePenLine, ListRestart, PiggyBank, ReceiptText, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -234,6 +234,14 @@ const SELO = {
     rotulo: "Devolvida, aguardando Produção",
     icone: CornerUpLeft,
     classes: "border-amber-300 bg-amber-50 text-amber-800",
+  },
+  // Decisão 339: a errata muda o faturamento de um job que o financeiro já
+  // faturou em parte (279). Vermelho de fundo claro, pedido do Tiago: em
+  // evidência, sem parecer o botão "Revisar" da mesma linha.
+  faturadoParcialmente: {
+    rotulo: "Faturado parcialmente",
+    icone: ReceiptText,
+    classes: "border-california-red/40 bg-california-red/[0.06] text-california-red",
   },
   reorganizada: {
     rotulo: "Nenhum valor alterado",
