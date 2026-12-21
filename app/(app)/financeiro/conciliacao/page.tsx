@@ -34,7 +34,7 @@ import { carregarTitulosDaConciliacao } from "./titulos-dados";
 import { carregarBancoDaConciliacao, contarPendentesDoBanco } from "./banco-dados";
 import { carregarFechamentoDaConciliacao } from "./fechamento-dados";
 import { FaixaDoFechamento } from "./fechamento";
-import { carregarSaldosDoBanco } from "./saldos-dados";
+import { carregarSaldoInformado, carregarSaldosDoBanco } from "./saldos-dados";
 import { AbaMovimentacao } from "./movimentacao";
 import { carregarMovimentacao, lerFiltrosDaMovimentacao } from "./movimentacao-dados";
 import { FaixaDosSaldos } from "./saldos-da-conta";
@@ -352,6 +352,14 @@ export default async function ConciliacaoPage({
 
   const saldoFinal = saldoAnterior + creditos - debitos;
   const contaAberta = listaContas.find((c) => c.id === contaId);
+  // Decisão 336: a conta de aplicação sem extrato mostra o saldo informado
+  // pelo banco no lugar do "Nenhum extrato importado". Só nela: uma leitura a
+  // mais, depois do lote, porque o tipo da conta e a falta de extrato só se
+  // sabem depois dele.
+  const saldoInformado =
+    contaId && contaAberta?.tipo === "investimento" && !saldosDoBanco.get(contaId)
+      ? await carregarSaldoInformado(supabase, contaId)
+      : null;
   // O período todo antes de a conta começar no sistema é só histórico: os
   // cartões do sistema diriam o saldo inicial e "nenhum lançamento".
   const periodoNoHistorico = historico?.periodo ?? null;
@@ -384,7 +392,7 @@ export default async function ConciliacaoPage({
       />
 
       {/* Decisão 290: o saldo do banco e o conciliado, iguais nas três abas. */}
-      {contaId && <FaixaDosSaldos s={saldosDoBanco.get(contaId) ?? null} />}
+      {contaId && <FaixaDosSaldos s={saldosDoBanco.get(contaId) ?? null} conta={contaAberta ?? null} informado={saldoInformado} />}
 
       {/* Decisão 262: na Conciliação automática, o fechamento fica na linha dos meses. */}
       {contaId && aba !== "banco" && (

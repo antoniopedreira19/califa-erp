@@ -14,7 +14,8 @@
 import { Check, Info } from "lucide-react";
 import { Dica } from "@/components/ui/dica";
 import { cn, formatCurrency } from "@/lib/utils";
-import type { SaldosDoBanco } from "./saldos-dados";
+import type { SaldoInformadoDaConta, SaldosDoBanco } from "./saldos-dados";
+import { FaixaSaldoInformado } from "./faixa-saldo-informado";
 
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const plural = (k: number, um: string, varios: string) => `${k} ${k === 1 ? um : varios}`;
@@ -130,8 +131,18 @@ function Diferenca({ s }: { s: SaldosDoBanco }) {
   );
 }
 
-export function FaixaDosSaldos({ s }: { s: SaldosDoBanco | null }) {
+export function FaixaDosSaldos({
+  s,
+  conta,
+  informado,
+}: {
+  s: SaldosDoBanco | null;
+  /** Decisão 336: a conta de aplicação sem extrato mostra o saldo informado pelo banco. */
+  conta: { id: string; nome: string; banco: string; tipo: string } | null;
+  informado: SaldoInformadoDaConta | null;
+}) {
   const rotulo = "text-[11px] uppercase tracking-wider text-muted-foreground";
+  if (!s && conta?.tipo === "investimento") return <FaixaSaldoInformado conta={conta} informado={informado} />;
   if (!s)
     return (
       <div className="flex items-center gap-3 rounded-xl border border-dashed border-border bg-card px-5 py-3 text-sm text-muted-foreground">

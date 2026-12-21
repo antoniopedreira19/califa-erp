@@ -103,3 +103,71 @@ export async function carregarSaldosDoBanco(
   }
   return mapa;
 }
+
+// ---------------------------------------------------------------------------
+// Decisão 336: o saldo informado pelo banco (conta de aplicação sem extrato)
+// ---------------------------------------------------------------------------
+
+export interface SaldoInformadoDaConta {
+  /** Hoje em Brasília, o dia do "Saldo no sistema" antes do primeiro saldo informado. */
+  hoje: string;
+  sistemaHoje: number;
+  ultimo: {
+    id: string;
+    data: string;
+    valor: number;
+    /** A diferença no momento em que foi informado (antes do ajuste). */
+    diferenca: number;
+    /** O saldo do sistema no dia, hoje (com o ajuste e o que entrou depois). */
+    sistemaNoDia: number;
+    conciliados: number;
+    comprovantePath: string;
+    comprovanteNome: string;
+    informadoPor: string | null;
+    ajuste: { valor: number; codigo: string | null } | null;
+  } | null;
+}
+
+/** A faixa da conta de aplicação sem extrato. O erro é lido e a faixa fica sem o saldo. */
+export async function carregarSaldoInformado(supabase: Supabase, contaId: string): Promise<SaldoInformadoDaConta | null> {
+  const { data, error } = await supabase.rpc("saldo_informado_da_conta", { p_conta_id: contaId });
+  if (error || !data) {
+    if (error) console.error("[conciliacao.saldo_informado]", error.message);
+    return null;
+  }
+  const r = data as {
+    hoje: string;
+    sistema_hoje: number | string;
+    ultimo: {
+      id: string;
+      data: string;
+      valor: number | string;
+      diferenca: number | string;
+      sistema_no_dia: number | string;
+      conciliados: number;
+      comprovante_path: string;
+      comprovante_nome: string;
+      informado_por: string | null;
+      ajuste: { valor: number | string; codigo: string | null } | null;
+    } | null;
+  };
+  const u = r.ultimo;
+  return {
+    hoje: r.hoje,
+    sistemaHoje: Number(r.sistema_hoje),
+    ultimo: u
+      ? {
+          id: u.id,
+          data: u.data,
+          valor: Number(u.valor),
+          diferenca: Number(u.diferenca),
+          sistemaNoDia: Number(u.sistema_no_dia),
+          conciliados: Number(u.conciliados ?? 0),
+          comprovantePath: u.comprovante_path,
+          comprovanteNome: u.comprovante_nome,
+          informadoPor: u.informado_por,
+          ajuste: u.ajuste ? { valor: Number(u.ajuste.valor), codigo: u.ajuste.codigo } : null,
+        }
+      : null,
+  };
+}

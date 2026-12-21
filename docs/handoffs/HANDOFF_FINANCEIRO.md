@@ -10326,3 +10326,10 @@ Gatilho `trg_lancamento_juros_*` recalcula o item quando os juros nascem, somem,
 reclassificados. Recalculados os 7 itens com juros (8 juros em 6 jobs, R$ 617,60); o Seguro do
 AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
 `20261214950001_juros_da_baixa_no_realizado_do_item.sql`.
+
+## ⚠️ Nota de 2026-12-20 — saldo informado pelo banco, na conta de aplicação sem extrato (decisão 336)
+
+- **Onde:** Conciliação, na conta de aplicação sem OFX (ContaMax, Rende Fácil, XP). No lugar do "Nenhum extrato importado", a faixa mostra o último saldo informado, o do sistema no mesmo dia e a diferença, com o botão **"Informar saldo do banco"**.
+- **O diálogo:** data, saldo do aplicativo do banco e comprovante (obrigatório). A diferença vira ajuste já conciliado na mão: positiva = Rendimento de aplicação (um por conta e mês); negativa = saída com o centro de custo escolhido. Acima de 2% do saldo, recusa e lista as linhas da planilha do financeiro sem lançamento no sistema. A opção ligada concilia na mão, junto, o que a conta tem "A conciliar" até a data.
+- **Banco:** migration `20261220970001` (aplicada e conferida): tabela `saldos_informados` e as funções `previa_do_saldo_informado`, `informar_saldo_do_banco` e `saldo_informado_da_conta`.
+- **Conferido no Sandbox** na conta "XP Teste": recusa acima do limite, rendimento com a transferência conciliada junto e ajuste de saída.
