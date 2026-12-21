@@ -92,3 +92,44 @@ export function devolucaoDesfeitaPendente(
   return erratasQueValem.some((e) => ms(e.em) > ms(ultima.em)) ? null : ultima;
 }
 
+
+/** A errata desfeita que espera a Produção, como a fila a mostra (decisão
+ *  342): a devolução e quem fez a errata devolvida, e quando. */
+export interface DesfeitaNaFila {
+  devolucao: DevolucaoDaErrata;
+  errataAutorNome: string | null;
+  errataEm: string;
+}
+
+/**
+ * Decisão 342: as devoluções que desfizeram a errata e ainda esperam a
+ * correção, por job. Fica na fila até a Produção registrar uma errata nova
+ * (`devolucaoDesfeitaPendente`); tirar a faixa do destaque na página do job
+ * não a tira daqui.
+ */
+export function desfeitasPendentesPorJob(
+  devolucoes: ReadonlyArray<DevolucaoGravada & { job_id: string }>,
+  fotos: ReadonlyArray<{ job_id: string; registrado_em: string }>,
+  erratas: ReadonlyArray<{ id: string; job_id: string; created_at: string; desfeita_em: string | null; autorNome: string | null }>,
+): Map<string, DesfeitaNaFila> {
+  const mapa = new Map<string, DesfeitaNaFila>();
+  for (const jobId of new Set(devolucoes.map((d) => d.job_id))) {
+    const todas = numerarDevolucoes(
+      devolucoes.filter((d) => d.job_id === jobId),
+      fotos.filter((f) => f.job_id === jobId).map((f) => f.registrado_em),
+    );
+    const doJob = erratas.filter((e) => e.job_id === jobId);
+    const pendente = devolucaoDesfeitaPendente(
+      todas,
+      doJob.filter((e) => e.desfeita_em === null).map((e) => ({ em: e.created_at })),
+    );
+    if (!pendente) continue;
+    const errata = doJob.find((e) => e.id === pendente.errataId);
+    mapa.set(jobId, {
+      devolucao: pendente,
+      errataAutorNome: errata?.autorNome ?? null,
+      errataEm: errata?.created_at ?? pendente.em,
+    });
+  }
+  return mapa;
+}

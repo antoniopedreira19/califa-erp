@@ -59,10 +59,16 @@ export default async function AberturaDeJobPage({
       // mais recente — antes a coluna mostrava a criação do job, que nada
       // dizia da errata. Na abertura, o último envio (o reenvio, se houve).
       const ultimaErrata = j.revisao?.erratas.at(-1) ?? null;
+      // Decisão 342: na errata desfeita, quem a fez e quando.
+      const desfeita = j.devolucaoDesfeita;
       return {
         ...j,
-        enviado_por_label: ultimaErrata ? ultimaErrata.autorNome : j.enviado_por_nome,
-        enviado_em_label: formatEnviadoEm(ultimaErrata?.em ?? j.enviado_em, agora),
+        enviado_por_label: ultimaErrata
+          ? ultimaErrata.autorNome
+          : desfeita
+            ? desfeita.errataAutorNome
+            : j.enviado_por_nome,
+        enviado_em_label: formatEnviadoEm(ultimaErrata?.em ?? desfeita?.errataEm ?? j.enviado_em, agora),
       };
     });
 
