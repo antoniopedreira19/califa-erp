@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { devolucaoDesfeitaPendente, devolucaoPendente, numerarDevolucoes, ultimaErrataDevolvivel } from "./devolucao-da-errata";
+import { desfeitasPendentesPorJob, devolucaoDesfeitaPendente, devolucaoPendente, numerarDevolucoes, ultimaErrataDevolvivel } from "./devolucao-da-errata";
 
 const dia = (d: number) => `2026-12-${String(d).padStart(2, "0")}T12:00:00+00:00`;
 const errata = (errataId: string, d: number, deSave = false) => ({ errataId, em: dia(d), deSave });
@@ -41,4 +41,21 @@ test("decisão 338: a devolução que desfez fica pendente até chegar uma errat
   assert.equal(devolucaoDesfeitaPendente(d, [{ em: dia(1) }])?.id, "d1");
   assert.equal(devolucaoDesfeitaPendente(d, [{ em: dia(1) }, { em: dia(4) }]), null);
   assert.equal(devolucaoDesfeitaPendente(numerarDevolucoes([gravada("d1", "e2", 3)], []), []), null);
+});
+
+test("decisão 342: a fila mostra a desfeita até a correção, mesmo tirada do destaque", () => {
+  const dev = (id: string, job_id: string, d: number, desfez = true) => ({
+    ...gravada(id, "e1", d), job_id, desfez, tirada_do_destaque_em: id === "d2" ? dia(5) : null,
+  });
+  const errataDe = (id: string, job_id: string, d: number, desfeita = false) => ({
+    id, job_id, created_at: dia(d), desfeita_em: desfeita ? dia(3) : null, autorNome: "COLABORADOR 002 EXEMPLO",
+  });
+  const mapa = desfeitasPendentesPorJob(
+    [dev("d1", "a", 3), dev("d2", "b", 3), dev("d3", "c", 3), dev("d4", "d", 3, false)],
+    [],
+    [errataDe("e1", "a", 1, true), errataDe("e1", "b", 1, true), errataDe("e1", "c", 1, true), errataDe("e9", "c", 4), errataDe("e1", "d", 1)],
+  );
+  assert.deepEqual([...mapa.keys()].sort(), ["a", "b"]);
+  assert.equal(mapa.get("a")?.errataAutorNome, "COLABORADOR 002 EXEMPLO");
+  assert.equal(mapa.get("a")?.errataEm, dia(1));
 });

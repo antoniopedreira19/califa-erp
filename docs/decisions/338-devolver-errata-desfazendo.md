@@ -1,7 +1,7 @@
 # 338 — Devolver a errata desfazendo: os números voltam ao que eram
 
 **Data:** 2026-12-21
-**Status:** aceita e implementada em 21/12/2026 (migration aplicada no mesmo dia).
+**Status:** aceita e implementada em 21/12/2026 (migration aplicada no mesmo dia). · **revisada em 2026-12-21** pela [342](342-erratas-devolvidas-numa-faixa-propria.md): a errata desfeita não sai mais da fila; vai para a faixa "Erratas devolvidas" até a correção.
 **Quem decidiu:** Tiago, pelo protótipo "Reprovar errata" (v4 e v5, 20 e 21/12/2026).
 **Protótipo:** https://claude.ai/artifact/KuobHYMorowWNokdHTrazr (v5)
 **Revê:** [333](333-devolver-errata.md) (que descartou desfazer por causa da PP).
@@ -24,7 +24,7 @@ No pop-up "Devolver errata" (fila e revisão da abertura), "Os números da errat
 | Escolha | O que acontece |
 |---|---|
 | **Continuam valendo** | A 333, sem mudança. |
-| **Voltam ao que eram** | Tudo o que as erratas da revisão mudaram volta, e o job sai da fila. |
+| **Voltam ao que eram** | Tudo o que as erratas da revisão mudaram volta, e o job vai para a faixa "Erratas devolvidas" até a correção (342; até ali ele saía da fila). |
 
 O que volta (Tiago, 21/12/2026: "tudo"):
 

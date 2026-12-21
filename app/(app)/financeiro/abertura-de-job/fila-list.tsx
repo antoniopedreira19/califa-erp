@@ -9,6 +9,7 @@ import { ConferenciaDialog } from "./conferencia-dialog";
 import { ReprovarDialog } from "./reprovar-dialog";
 import { DevolverErrataDialog } from "./devolver-errata-dialog";
 import { dicaDaDevolucao } from "./devolucao-da-errata";
+import { useRouter } from "next/navigation";
 import { ResumoErrataDialog } from "./resumo-errata-dialog";
 import { AprovarSaveDialog } from "./aprovar-save-dialog";
 import { RecusarSaveDialog } from "./recusar-save-dialog";
@@ -91,12 +92,14 @@ type LinhaDaFila = { tipo: "save"; s: SaveFilaLinha } | { tipo: "job"; l: FilaLi
  *  só "Revisar" (14/10/2026); o filtro continua com o nome inteiro. */
 function acaoDaLinha(x: LinhaDaFila): string {
   if (x.tipo === "save") return ROTULO_DO_FILTRO[x.s.tipo === "gera" ? "gera" : "consome"];
+  if (x.l.devolucaoDesfeita) return ROTULO_DO_FILTRO.desfeita;
   return ROTULO_DO_FILTRO[x.l.revisao !== null ? "errata" : "nova"];
 }
 const ORDEM_DA_ACAO = [
   ROTULO_DO_FILTRO.gera,
   ROTULO_DO_FILTRO.consome,
   ROTULO_DO_FILTRO.errata,
+  ROTULO_DO_FILTRO.desfeita,
   ROTULO_DO_FILTRO.nova,
 ];
 
@@ -261,13 +264,19 @@ export function FilaAbertura({
     () => visiveis.filter((l) => l.revisao !== null),
     [visiveis],
   );
+  // Decisão 342: as devolvidas numa faixa própria — as que valem e esperam
+  // a correção (333) e as desfeitas (338), que saíram da revisão.
+  const devolvidasNaFaixa = React.useMemo(
+    () => visiveis.filter((l) => l.revisao?.devolucaoPendente || l.devolucaoDesfeita),
+    [visiveis],
+  );
   const novas = React.useMemo(
-    () => visiveis.filter((l) => l.revisao === null),
+    () => visiveis.filter((l) => l.revisao === null && !l.devolucaoDesfeita),
     [visiveis],
   );
 
-  // Paginação (09/12/2026), por linha, nas quatro faixas em ordem:
-  // Cancelamentos, Saves, Erratas e Aberturas novas. Busca, títulos das
+  // Paginação (09/12/2026), por linha, nas faixas em ordem: Cancelamentos,
+  // Saves, Erratas, Erratas devolvidas (decisão 342) e Aberturas novas. Busca, títulos das
   // colunas ou "Por página" novos voltam para a página 1.
   type ItemDaFaixa =
     | { tipo: "cancelamento"; c: CancelamentoDaFila }
@@ -277,10 +286,17 @@ export function FilaAbertura({
     (): Array<{ rotulo: string; itens: ItemDaFaixa[] }> => [
       { rotulo: "Cancelamentos", itens: cancelamentos.map((c) => ({ tipo: "cancelamento" as const, c })) },
       { rotulo: "Saves", itens: savesVisiveis.map((s) => ({ tipo: "save" as const, s })) },
-      { rotulo: "Erratas", itens: erratas.map((l) => ({ tipo: "job" as const, l })) },
+      {
+        rotulo: "Erratas",
+        itens: erratas.filter((l) => !devolvidasNaFaixa.includes(l)).map((l) => ({ tipo: "job" as const, l })),
+      },
+      {
+        rotulo: "Erratas devolvidas, aguardando Produção",
+        itens: devolvidasNaFaixa.map((l) => ({ tipo: "job" as const, l })),
+      },
       { rotulo: "Aberturas novas", itens: novas.map((l) => ({ tipo: "job" as const, l })) },
     ],
-    [cancelamentos, savesVisiveis, erratas, novas],
+    [cancelamentos, savesVisiveis, erratas, devolvidasNaFaixa, novas],
   );
   const totalDeLinhas = faixas.reduce((n, f) => n + f.itens.length, 0);
   const [porPagina, setPorPagina] = React.useState<PorPagina>(POR_PAGINA_PADRAO);
@@ -295,7 +311,8 @@ export function FilaAbertura({
   const reprovando = linhas.find((l) => l.id === reprovandoId) ?? null;
   const revisando = linhas.find((l) => l.id === revisandoId) ?? null;
   const devolvendo = linhas.find((l) => l.id === devolvendoId) ?? null;
-  const devolvidas = erratas.filter((l) => l.revisao?.devolucaoPendente).length;
+  const devolvidas = devolvidasNaFaixa.length;
+  const router = useRouter();
   const aprovandoSave = saves.find((s) => s.id === aprovandoSaveId) ?? null;
   const recusandoSave = saves.find((s) => s.id === recusandoSaveId) ?? null;
 
@@ -313,8 +330,14 @@ export function FilaAbertura({
   /** Uma linha da fila. A faixa a que ela pertence decide o clique. */
   function Linha({ l }: { l: FilaLinha }) {
     const ehErrata = l.revisao !== null;
+    // Decisão 342: a desfeita não se revisa; o botão leva ao job.
+    const desfeita = l.devolucaoDesfeita?.devolucao ?? null;
     const abrir = () =>
-      ehErrata ? setRevisandoId(l.id) : setConferindoId(l.id);
+      desfeita
+        ? router.push(`/financeiro/jobs/${l.id}`)
+        : ehErrata
+          ? setRevisandoId(l.id)
+          : setConferindoId(l.id);
     const marca = textoDaMarcaDeSave(l.saves, l.planilha_itens);
     const devolvida = l.revisao?.devolucaoPendente ?? null;
 
@@ -342,16 +365,18 @@ export function FilaAbertura({
             selo={
               // Decisão 339: o job já faturado em parte, ao lado da devolução
               // (333) quando houver.
-              l.faturadoParcialmente && l.revisao ? (
+              desfeita ? (
+                <SeloDaFila tipo="desfeita" dica={dicaDaDevolucao(desfeita)} />
+              ) : l.faturadoParcialmente && l.revisao ? (
                 <span className="flex shrink-0 items-center gap-1.5">
                   <SeloDaFila
                     tipo="faturadoParcialmente"
                     dica={dicaDoFaturadoParcialmente(l.faturadoParcialmente, l.revisao)}
                   />
-                  {devolvida && <SeloDaFila tipo="devolvida" dica={dicaDaDevolucao(devolvida)} />}
+                  {devolvida && <SeloDaFila tipo="mantida" compacto dica={dicaDaDevolucao(devolvida)} />}
                 </span>
               ) : devolvida ? (
-                <SeloDaFila tipo="devolvida" dica={dicaDaDevolucao(devolvida)} />
+                <SeloDaFila tipo="mantida" dica={dicaDaDevolucao(devolvida)} />
               ) : // Decisão 162: a errata só reorganizou a planilha.
               l.revisao?.soOrganizacao ? (
                 <SeloDaFila tipo="reorganizada" dica="Nenhum valor alterado · itens reorganizados" />
@@ -383,9 +408,9 @@ export function FilaAbertura({
         </td>
         <td className={CLASSE_DA_CELULA}>
           <BotaoDaFila
-            acao={ehErrata ? "errata" : "nova"}
+            acao={desfeita ? "desfeita" : ehErrata ? "errata" : "nova"}
             onClick={abrir}
-            aguardando={devolvida !== null}
+            aguardando={devolvida !== null || desfeita !== null}
           />
         </td>
       </tr>

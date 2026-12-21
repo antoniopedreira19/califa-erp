@@ -17,7 +17,7 @@
  */
 
 import * as React from "react";
-import { Ban, ClipboardCheck, CornerUpLeft, FilePenLine, ListRestart, PiggyBank, ReceiptText, ShieldAlert } from "lucide-react";
+import { Ban, ClipboardCheck, Eye, Undo2, CornerUpLeft, FilePenLine, ListRestart, PiggyBank, ReceiptText, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -150,7 +150,7 @@ export function CelulaEnviado({
 
 // ---- Botão --------------------------------------------------------------------
 
-export type AcaoDaFila = "cancelamento" | "gera" | "consome" | "errata" | "nova";
+export type AcaoDaFila = "cancelamento" | "gera" | "consome" | "errata" | "nova" | "desfeita";
 
 const BOTAO: Record<
   AcaoDaFila,
@@ -162,6 +162,8 @@ const BOTAO: Record<
   consome: { rotulo: "Revisar", dica: "Revisar o consumo de save", icone: PiggyBank },
   errata: { rotulo: "Revisar", dica: "Revisar a errata", icone: FilePenLine },
   nova: { rotulo: "Abrir job", dica: "Abrir o job", icone: ClipboardCheck },
+  // Decisão 342: a errata desfeita voltou para a Produção; não há o que revisar.
+  desfeita: { rotulo: "Ver job", dica: "Ver o job: a errata desfeita voltou para a Produção", icone: Eye },
 };
 
 /** O que o filtro do título "Abertura" lista. O botão diz uma palavra só;
@@ -171,6 +173,7 @@ export const ROTULO_DO_FILTRO: Record<Exclude<AcaoDaFila, "cancelamento">, strin
   consome: "Revisar consumo",
   errata: "Revisar errata",
   nova: "Abrir job",
+  desfeita: "Aguardando Produção",
 };
 
 /** O botão da linha: 92 × 32 px em todas as faixas, centralizado sob o
@@ -208,7 +211,7 @@ export function BotaoDaFila({
             {b.rotulo}
           </button>
         </TooltipTrigger>
-        <TooltipContent side="left">{aguardando ? "Ver a errata devolvida" : b.dica}</TooltipContent>
+        <TooltipContent side="left">{aguardando && acao !== "desfeita" ? "Ver a errata devolvida" : b.dica}</TooltipContent>
       </Tooltip>
     </div>
   );
@@ -235,6 +238,18 @@ const SELO = {
     icone: CornerUpLeft,
     classes: "border-amber-300 bg-amber-50 text-amber-800",
   },
+  // Decisão 342: na faixa das devolvidas, os números da errata seguem
+  // valendo (333) ou voltaram ao que eram (338).
+  mantida: {
+    rotulo: "Números mantidos",
+    icone: CornerUpLeft,
+    classes: "border-amber-300 bg-amber-50 text-amber-800",
+  },
+  desfeita: {
+    rotulo: "Números desfeitos",
+    icone: Undo2,
+    classes: "border-border bg-muted text-muted-foreground",
+  },
   // Decisão 339: a errata muda o faturamento de um job que o financeiro já
   // faturou em parte (279). Vermelho de fundo claro, pedido do Tiago: em
   // evidência, sem parecer o botão "Revisar" da mesma linha.
@@ -255,24 +270,35 @@ const SELO = {
  * inteira na dica. Antes eram 258 × 43 px ("Pedido de cancelamento · aberto
  * em …", em duas linhas) e 242 × 23 px.
  */
-export function SeloDaFila({ tipo, dica }: { tipo: keyof typeof SELO; dica: string }) {
+/** `compacto`: só o ícone, com o rótulo na dica — o segundo selo da mesma
+ *  linha (decisão 342), que com o texto passaria da coluna Job. */
+export function SeloDaFila({
+  tipo,
+  dica,
+  compacto = false,
+}: {
+  tipo: keyof typeof SELO;
+  dica: string;
+  compacto?: boolean;
+}) {
   const s = SELO[tipo];
   const Icone = s.icone;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
+          aria-label={compacto ? s.rotulo : undefined}
           className={cn(
             "inline-flex h-[18px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[10px] font-semibold leading-none",
             s.classes,
           )}
         >
           <Icone className="h-[11px] w-[11px]" />
-          {s.rotulo}
+          {!compacto && s.rotulo}
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" className="max-w-[360px] whitespace-pre-wrap break-words">
-        {dica}
+        {compacto ? `${s.rotulo}\n${dica}` : dica}
       </TooltipContent>
     </Tooltip>
   );

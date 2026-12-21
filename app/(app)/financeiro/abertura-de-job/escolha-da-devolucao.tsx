@@ -79,7 +79,7 @@ export function EscolhaDaDevolucao({
           ativo={modo === "valendo"}
           onClick={() => onModo("valendo")}
           titulo="Continuam valendo"
-          texto="O job fica na fila com o selo Devolvida. A Produção corrige com uma errata nova."
+          texto="O job vai para Erratas devolvidas. A Produção corrige com uma errata nova."
         />
         <Opcao
           ativo={modo === "desfaz"}
@@ -89,7 +89,7 @@ export function EscolhaDaDevolucao({
           texto={
             naoDa
               ? (p?.motivo ?? "")
-              : "A errata é desfeita e o job sai da fila. Ela volta pronta na Planilha Interna, para a Produção corrigir e reenviar."
+              : "A errata é desfeita e o job vai para Erratas devolvidas até a correção. Ela volta pronta na Planilha Interna, para a Produção corrigir e reenviar."
           }
         />
       </div>

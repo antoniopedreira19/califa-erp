@@ -10336,7 +10336,7 @@ AMB-1041/26 e o Catering do GOO-1011/26 passaram do orçado. Migration
 
 ## ⚠️ Nota de 2026-12-21 — devolver a errata desfazendo e a trava do Novo faturamento (decisão 338)
 
-- **Onde:** Abertura de Job, pop-up "Devolver errata": "Os números da errata" — continuam valendo (333) ou voltam ao que eram, com a prévia do que volta no job. Desfeita, o job sai da fila e a errata volta pronta para a Produção.
+- **Onde:** Abertura de Job, pop-up "Devolver errata": "Os números da errata" — continuam valendo (333) ou voltam ao que eram, com a prévia do que volta no job. Desfeita, o job vai para a faixa "Erratas devolvidas" até a correção (342) e a errata volta pronta para a Produção.
 - **Novo faturamento:** `emitirFaturamento` recusa os jobs da nota com errata esperando revisão ou errata pronta parada (função `jobs_com_errata_ativa`, que responde pelo financeiro sem expor a pronta), como o envio do GP já fazia.
 - **Banco:** migration `20261221880001` (aplicada e conferida): colunas em `jobs_erratas` e `jobs_erratas_devolucoes`; funções `desfazer_errata_do_job`, `tirar_devolucao_do_destaque`, `registrar_errata_substituindo_pronta`, `jobs_com_errata_ativa`; a 333 (`devolver_errata_do_job`) pula a errata desfeita.
 - **Conferido no Sandbox** no TES-1012/26 (ver a decisão).
@@ -10370,3 +10370,9 @@ lista (a principal). Continua só informativa: o cartão paga despesa de qualque
 - **Sem migration.** Conferido no Sandbox (ver a decisão).
 
 ⚠️ **O "Registrar" da transferência cabe na coluna Ação (2026-12-21).** Na planilha de títulos (Contas a Receber e Conciliação › Títulos), o botão "Registrar" e o ⓘ somavam 122 px numa coluna de 120 e cortavam o ⓘ. O botão da transferência passou a ter 6 px de folga lateral, no lugar de 8 px; o "Baixar" e a distância até o ⓘ não mudaram. Conferido no Sandbox: 120 de 120 px, nenhuma célula estoura.
+
+⚠️ **As erratas devolvidas numa faixa própria (2026-12-21), decisão 342.** Na fila da Abertura de Job, a faixa
+"Erratas devolvidas, aguardando Produção" fica logo abaixo de "Erratas": a com números mantidos (333, selo "Números
+mantidos", ainda dá para revisar) e a desfeita (338, selo "Números desfeitos", botão "Ver job"). A desfeita voltou a
+entrar na fila, até a correção: `listarFilaDeAbertura` a busca por `devolucoesDesfeitasPendentes`. Com dois selos na
+linha, o segundo fica só com o ícone. Sem migration.

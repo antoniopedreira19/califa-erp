@@ -28,9 +28,11 @@ import { detalheDoSaveAvulso, grupoDoPedido, idDaOrigem, rotulosDasOrigens } fro
 import { SELECT_PARAMETROS_DO_JOB, comParametrosDoJob } from "@/lib/data/parametros-do-job";
 import { SELECT_DEVOLUCAO } from "@/lib/data/devolucoes-da-errata";
 import {
+  desfeitasPendentesPorJob,
   devolucaoPendente,
   numerarDevolucoes,
   ultimaErrataDevolvivel,
+  type DesfeitaNaFila,
   type DevolucaoGravada,
 } from "@/lib/calculos/devolucao-da-errata";
 
@@ -178,6 +180,13 @@ export interface JobNaFila {
    * `null` fora desse caso (e sempre fora da fila).
    */
   faturadoParcialmente: { total: number; notas: number } | null;
+  /**
+   * Decisão 342: a errata que o financeiro devolveu desfazendo (338) e que
+   * ainda espera a correção da Produção. O job não está em revisão: ele
+   * entra na fila só pela faixa das devolvidas, até a errata nova chegar.
+   * `null` fora desse caso (e sempre fora da fila).
+   */
+  devolucaoDesfeita: DesfeitaNaFila | null;
   /**
    * As linhas com save (gerado ou consumido) da planilha — o bloco "Saves
    * deste job" da conferência (decisão 099). Só vem preenchido para o job
@@ -587,6 +596,8 @@ function montarJobNaFila(
     revisao,
     // Só a fila lê as notas (`listarFilaDeAbertura`); aqui, o neutro.
     faturadoParcialmente: null,
+    // Só a fila lê as devoluções desfeitas (decisão 342); aqui, o neutro.
+    devolucaoDesfeita: null,
     saves,
     excecao_fechamento: excecaoDaVersao(j.versao_excecao),
     midia_system: j.midia_system === true,
@@ -712,6 +723,13 @@ export async function listarFilaDeAbertura(
 ): Promise<JobNaFila[]> {
   const supabase = createClient();
 
+  // Decisão 342: a errata devolvida desfazendo (338) tira o job da revisão,
+  // mas ele fica na fila, na faixa das devolvidas, até a correção. A busca
+  // vem antes porque diz quais jobs entram no `.or` abaixo; a tabela das
+  // devoluções é pequena, e o filtro `desfez` a deixa menor.
+  const desfeitas = await devolucoesDesfeitasPendentes(tenantId);
+  const idsDesfeitas = [...desfeitas.keys()];
+
   // Duas coortes na mesma fila desde 27/08/2026: os jobs que nunca foram
   // abertos e os que uma errata devolveu para reconferência. O `.or` é o
   // que evita uma segunda query — e `abertura_em_revisao` tem índice
@@ -723,7 +741,13 @@ export async function listarFilaDeAbertura(
     // o bloco não aparecia — a linha é `any`, e nada acusava.
     .select(`${SELECT_JOB_FILA}, status, abertura_em_revisao, abertura_revisao_desde, abertura_revisao_errata_id, data_abertura_financeiro`)
     .eq("tenant_id", tenantId)
-    .or("status.eq.aguardando_abertura,abertura_em_revisao.is.true")
+    .or(
+      [
+        "status.eq.aguardando_abertura",
+        "abertura_em_revisao.is.true",
+        ...(idsDesfeitas.length > 0 ? [`id.in.(${idsDesfeitas.join(",")})`] : []),
+      ].join(","),
+    )
     .order("created_at", { ascending: true });
 
   if (error) {
@@ -731,7 +755,14 @@ export async function listarFilaDeAbertura(
     return [];
   }
 
-  const linhas = (data ?? []) as any[];
+  // O job da devolução desfeita só entra aberto e fora da revisão: com a
+  // correção ele já está em revisão, e cancelado não volta à fila.
+  const linhas = ((data ?? []) as any[]).filter(
+    (j) =>
+      j.status === "aguardando_abertura" ||
+      j.abertura_em_revisao === true ||
+      (j.status === "aberto" || j.status === "em_producao"),
+  );
   const ids = linhas.map((j) => j.id as string);
   // O bloco "Saves deste job" da conferência (decisão 099) só existe para
   // quem ainda aguarda abertura: no job em revisão o save já é pedido, e
@@ -785,8 +816,63 @@ export async function listarFilaDeAbertura(
         job.revisao,
         notas.get(j.id) ?? [],
       ),
+      devolucaoDesfeita:
+        j.status !== "aguardando_abertura" && j.abertura_em_revisao !== true
+          ? (desfeitas.get(j.id) ?? null)
+          : null,
     };
   });
+}
+
+/**
+ * Decisão 342: as erratas devolvidas desfazendo que ainda esperam a
+ * correção, por job. Três leituras pequenas, só quando há devolução que
+ * desfez: a maior parte das vezes a primeira volta vazia.
+ */
+async function devolucoesDesfeitasPendentes(
+  tenantId: string,
+): Promise<Map<string, DesfeitaNaFila>> {
+  const supabase = createClient();
+  const { data: devolucoes, error } = await supabase
+    .from("jobs_erratas_devolucoes")
+    .select(SELECT_DEVOLUCAO)
+    .eq("tenant_id", tenantId)
+    .eq("desfez", true)
+    .returns<Array<DevolucaoGravada & { job_id: string }>>();
+  if (error) {
+    // Sem a leitura, a fila fica como antes da 342: a desfeita fora dela.
+    console.error("[abertura-job.fila.desfeitas]", error.message);
+    return new Map();
+  }
+  if (!devolucoes || devolucoes.length === 0) return new Map();
+
+  const jobIds = [...new Set(devolucoes.map((d) => d.job_id))];
+  const [fotosRes, erratasRes] = await Promise.all([
+    supabase
+      .from("jobs_aberturas")
+      .select("job_id, registrado_em")
+      .eq("tenant_id", tenantId)
+      .in("job_id", jobIds)
+      .returns<Array<{ job_id: string; registrado_em: string }>>(),
+    supabase
+      .from("jobs_erratas")
+      .select("id, job_id, created_at, desfeita_em, autor:profiles!created_by(nome)")
+      .eq("tenant_id", tenantId)
+      .in("job_id", jobIds)
+      .returns<
+        Array<{ id: string; job_id: string; created_at: string; desfeita_em: string | null; autor: { nome: string | null } | null }>
+      >(),
+  ]);
+  if (fotosRes.error) console.error("[abertura-job.fila.desfeitas.fotos]", fotosRes.error.message);
+  if (erratasRes.error) {
+    console.error("[abertura-job.fila.desfeitas.erratas]", erratasRes.error.message);
+    return new Map();
+  }
+  return desfeitasPendentesPorJob(
+    devolucoes,
+    fotosRes.data ?? [],
+    (erratasRes.data ?? []).map((e) => ({ ...e, autorNome: e.autor?.nome ?? null })),
+  );
 }
 
 /**
