@@ -4021,9 +4021,10 @@ function Adicionar({
     return naLista.filter((x) => livre(x) && !noPeriodo(x) && busca(x) && doTipoCerto(x)).length;
   }, [naLista, texto, janela, doTipo, c.itens, mov, trocando?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Juntos fecham a conta" (08/12/2026): as combinações do mesmo fornecedor que fecham a linha.
+  // Só com o que está livre: a combinação entra de uma vez, sem a confirmação de mover (22/12/2026).
   const combos = React.useMemo(
-    () => (aberto && onAdicionarVarios && !trocando ? combinacoesQueFecham(candidatos.filter((x) => livre(x)), falta, mov.data) : []),
-    [aberto, candidatos, falta, mov.data, c.itens, trocando?.id, sugestao], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (aberto && onAdicionarVarios && !trocando ? combinacoesQueFecham(candidatos.filter((x) => livre(x) && !tomados.has(x.id)), falta, mov.data) : []),
+    [aberto, candidatos, tomados, falta, mov.data, c.itens, trocando?.id, sugestao], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Primeiro o que fecha a conta, depois o que é do mesmo fornecedor; o resto, pelo dia.
   const queFecha = lista.filter((i) => i.fecha);
@@ -4377,7 +4378,6 @@ function Adicionar({
                             <Layers className="h-3 w-3" />
                             {xs.length} juntos
                           </span>
-                          {cb.dif !== 0 && <span className="mr-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900">{moeda(Math.abs(cb.dif))} de diferença</span>}
                           {xs.map((x) => nomeCurto(x.descricao)).join(" + ")}
                         </TxtPassivo>
                       </span>
@@ -4423,8 +4423,7 @@ function Adicionar({
                         })}
                         <div className="flex items-center justify-between gap-3 border-b border-border/40 px-3 py-1.5 text-[11px]">
                           <span className="text-muted-foreground">
-                            Soma {moeda(Math.abs(cb.soma))}
-                            {cb.dif !== 0 ? ` · ${moeda(Math.abs(cb.dif))} de diferença para o banco` : " · fecha com o banco"}
+                            Soma {moeda(Math.abs(cb.soma))} · fecha com o banco
                           </span>
                           <button type="button" onClick={usar} className="inline-flex h-7 items-center gap-1 rounded-md bg-violet-600 px-2.5 text-xs font-semibold text-white hover:bg-violet-700">
                             <Layers className="h-3.5 w-3.5" />

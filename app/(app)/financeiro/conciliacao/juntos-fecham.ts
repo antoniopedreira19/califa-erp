@@ -7,10 +7,15 @@
  *
  * Limites, para a busca ficar instantânea e não sugerir o improvável: até 12
  * lançamentos por fornecedor (os mais perto da data do banco), combinações de
- * 2 a 5, ± 15 dias de cada um e até 5 dias de distância média; a soma fecha
- * com o banco ou fica a até R$ 1,00 dele. A planilha fica de fora (ela já tem
- * a sua ligação mista, decisão 281). As 2 melhores: a menor diferença, depois
- * a mais perto da data, depois a com menos lançamentos.
+ * 2 a 5, ± 15 dias de cada um e até 5 dias de distância média. A soma fecha
+ * com o banco no centavo: com vários lançamentos não há ajuste que feche a
+ * sobra (o arredondamento da 307 é de um título só). A planilha fica de fora
+ * (ela já tem a sua ligação mista, decisão 281). As 2 melhores: a mais perto
+ * da data, depois a com menos lançamentos.
+ *
+ * Quem chama passa só o que está livre: o lançamento já escolhido em outra
+ * linha não entra, porque a combinação vai de uma vez, sem a confirmação de
+ * mover (revisão de 22/12/2026 da decisão 302).
  */
 
 export interface ItemDaCombinacao {
@@ -26,8 +31,6 @@ export interface Combinacao {
   ids: string[];
   soma: number;
   quem: string;
-  /** O que sobra para o banco (0, ou centavos). */
-  dif: number;
   /** Os tipos que entram ("baixado + em aberto"). */
   rotulos: string;
   /** A distância média, em dias, até a data do banco. */
@@ -59,21 +62,19 @@ export function combinacoesQueFecham<T extends ItemDaCombinacao>(itens: readonly
       if (bits < 2 || bits > 5) continue;
       const escolhidos = xs.filter((_, k) => m & (1 << k));
       const soma = r2(escolhidos.reduce((t, x) => t + x.valor, 0));
-      const dif = r2(falta - soma);
-      if (Math.abs(dif) > 1.0001) continue;
+      if (cents(soma) !== cents(falta)) continue;
       const longe = escolhidos.reduce((t, x) => t + Math.abs(dias(x.data, dataDoBanco)), 0) / escolhidos.length;
       if (longe > 5) continue;
       achadas.push({
         ids: escolhidos.map((x) => x.id),
         soma,
         quem: xs[0].quem as string,
-        dif,
         rotulos: [...new Set(escolhidos.map((x) => ROTULO[x.k]))].join(" + "),
         longe,
       });
     }
   }
-  return achadas.sort((a, b) => Math.abs(a.dif) - Math.abs(b.dif) || a.longe - b.longe || a.ids.length - b.ids.length).slice(0, 2);
+  return achadas.sort((a, b) => a.longe - b.longe || a.ids.length - b.ids.length).slice(0, 2);
 }
 
 /** O nome curto de cada lançamento na linha da combinação: o código (PP-, AV-, REC-), ou a descrição cortada. */

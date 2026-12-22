@@ -10394,3 +10394,21 @@ linha, o segundo fica só com o ícone. Sem migration.
 - **Arquivos novos:** `lib/financeiro/carteira-flash.ts` (+ teste), `contas-a-pagar/actions-carga-flash.ts`, `carga-flash-dialog.tsx`, `carteira-flash-dialog.tsx`. **Mudanças:** `titulos-pagar-list.tsx`, `components/financeiro/baixa-em-lote.tsx`, cadastro de contas (`conta-bancaria-drawer.tsx`, `actions.ts`, `lib/validations/contas-bancarias.ts`), `lib/types.ts` (`ContaBancaria.controla_por_carga`), `lib/auth/audit.ts`, `fiscal/impostos/aba-impostos.tsx` (conta com a marca em `false`).
 - **Subtipo (decisão 251):** a PP nasce sem subtipo; as ações do Flash completam com o único subtipo ativo do tipo (`lib/financeiro/subtipo-unico.ts`) e, quando o tipo tem mais de um, o pop-up pede o "Centro de custo dos pagamentos", como a baixa em lote.
 - **Fica para depois:** o "Baixar" da linha abre a baixa em lote e já pede a carga; outros caminhos de baixa na conta Flash (pela Conciliação, por exemplo) são recusados pelo banco sem carga. Fase 3, a importação do extrato do Flash na conta Flash, depende de uma amostra real do arquivo.
+
+## ⚠️ Nota de 2026-12-22 — "Juntos fecham a conta" só com o que está livre e soma exata (revisão da decisão 302)
+
+Dois defeitos vistos na tela real (Santander, 09/12) e corrigidos:
+
+- a combinação oferecia lançamento já escolhido em outra linha e, usada, o
+  tirava de lá sem a confirmação de mover;
+- a combinação com até R$ 1,00 de diferença vinha acima do lançamento que
+  fecha exato, e não havia ajuste que a fechasse (o arredondamento da 307 é
+  de um título só).
+
+**Arquivos:** `juntos-fecham.ts` (com teste novo, `juntos-fecham.test.ts`) e
+`dia-a-dia-tabela.tsx`. Sem migration.
+
+**Conferido no Sandbox** (conta "Teste", 02/12, duas linhas de R$ 50,00): a
+combinação aparece, "Usar os 2" fecha a primeira linha, na segunda ela some e
+os dois mostram "Já na linha"; conciliada com um clique e desfeita. Os avulsos
+AV-00036 e AV-00037 (R$ 20 + R$ 30) ficaram em aberto lá, para testes futuros.
