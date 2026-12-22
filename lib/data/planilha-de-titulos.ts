@@ -15,6 +15,7 @@
  */
 
 import type { createClient } from "@/lib/supabase/server";
+import { emLotes } from "@/lib/supabase/em-lotes";
 import type { ImpostoDaRetencao, ImpostoRetido } from "@/lib/types";
 import { carregarExtratoDaFatura, type ExtratoDaFatura } from "@/lib/data/fatura-cartao-extrato";
 import { limparDescricaoDaFatura } from "@/lib/cartoes/descricao-fatura";
@@ -125,25 +126,6 @@ export function itensDoExtratoDaFatura(extrato: ExtratoDaFatura): ItemDaFatura[]
         rateio,
       };
     });
-}
-
-/** Quantos ids vão numa consulta `.in()`: a lista viaja na URL, e os
- *  títulos pagos de Contas a Pagar só crescem. */
-const TAMANHO_DO_LOTE = 150;
-
-/** A mesma consulta em lotes de ids, em paralelo, com as linhas juntas. */
-async function emLotes(
-  ids: string[],
-  consulta: (lote: string[]) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
-): Promise<{ data: unknown[]; error: { message: string } | null }> {
-  if (ids.length === 0) return { data: [], error: null };
-  const lotes: string[][] = [];
-  for (let i = 0; i < ids.length; i += TAMANHO_DO_LOTE) lotes.push(ids.slice(i, i + TAMANHO_DO_LOTE));
-  const respostas = await Promise.all(lotes.map((lote) => consulta(lote)));
-  return {
-    data: respostas.flatMap((r) => r.data ?? []),
-    error: respostas.find((r) => r.error)?.error ?? null,
-  };
 }
 
 /**
