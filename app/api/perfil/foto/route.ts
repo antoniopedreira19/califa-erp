@@ -11,14 +11,16 @@ import { createClient } from "@/lib/supabase/server";
  * o nome muda a cada envio, a resposta pode ficar em cache por um ano: o
  * navegador só busca de novo quando a foto muda.
  *
- * As fotos antigas do cadastro de boas-vindas são o arquivo original (até
- * 8 MB). Pedimos ao Storage a versão reduzida (192 px); se a transformação
- * não estiver disponível, vai o original (uma vez, depois fica em cache).
+ * Servimos o arquivo direto do Storage — sem `transform`. Foto nova vem do
+ * Editar já em 400x400 (recortada no canvas); foto nova do boas-vindas vem
+ * encolhida no cliente (lib/perfil/upload-documento-cliente.ts). Fotos
+ * legadas (até 8 MB) continuam grandes até o backfill rodar
+ * (scripts/encolher-fotos-legadas.ts) — o cache do navegador por 1 ano
+ * segura o impacto.
  */
 export const dynamic = "force-dynamic";
 
 const BUCKET = "colaboradores-documentos";
-const LADO = 192;
 
 export async function GET() {
   const session = await requireSession();
@@ -34,12 +36,7 @@ export async function GET() {
   const path = (colab as { foto_path: string | null } | null)?.foto_path;
   if (!path) return new NextResponse(null, { status: 404 });
 
-  const reduzida = await supabase.storage.from(BUCKET).download(path, {
-    transform: { width: LADO, height: LADO, resize: "cover" },
-  });
-  const arquivo = reduzida.data
-    ? reduzida
-    : await supabase.storage.from(BUCKET).download(path);
+  const arquivo = await supabase.storage.from(BUCKET).download(path);
 
   if (!arquivo.data) return new NextResponse(null, { status: 404 });
 

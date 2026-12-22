@@ -29,7 +29,8 @@
     "test:sql:13": "node --import tsx --test supabase/tests/recalcular-status-folha-13.test.ts",
     "test:enviar-selecionadas": "node --import tsx --test \"app/(app)/rh/decimo-terceiro/actions.enviar-selecionadas.test.ts\"",
     "test:bonus-calc": "node --import tsx --test lib/bonus/calc.test.ts",
-    "test:bonus-importador": "node --import tsx --test lib/bonus/importador.test.ts"
+    "test:bonus-importador": "node --import tsx --test lib/bonus/importador.test.ts",
+    "encolher:fotos-legadas": "node --env-file=.env.local --import tsx scripts/encolher-fotos-legadas.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.4",
@@ -81,6 +82,7 @@
     "eslint": "^8.57.0",
     "eslint-config-next": "^14.2.35",
     "postcss": "^8.4.35",
+    "sharp": "^0.33.5",
     "tailwindcss": "^3.4.1",
     "tsx": "^4.23.1",
     "typescript": "^5.3.3"

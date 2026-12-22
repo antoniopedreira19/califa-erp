@@ -20,8 +20,17 @@ import {
   MIME_TYPES_ACEITOS,
   TAMANHO_MAX_BYTES,
 } from "./documentos-obrigatorios";
+import { FOTO_LADO_SAIDA } from "./foto-de-perfil";
 
 const BUCKET = "colaboradores-documentos";
+
+/** MIMEs que o browser consegue decodificar e redimensionar no canvas.
+ *  HEIC/HEIF ficam de fora: nem canvas abre, e a UI já mostra iniciais. */
+const MIMES_REDIMENSIONAVEIS = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
 
 export interface UploadResult {
   ok: boolean;
@@ -36,7 +45,8 @@ export async function uploadDocumentoDoMeuPerfil(params: {
   tipo: ColaboradorDocumentoTipo;
   arquivo: File;
 }): Promise<UploadResult> {
-  const { tenant_id, colaborador_id, tipo, arquivo } = params;
+  const { tenant_id, colaborador_id, tipo } = params;
+  let arquivo = params.arquivo;
 
   // Validações locais antes de gastar upload.
   if (arquivo.size > TAMANHO_MAX_BYTES) {
@@ -45,12 +55,25 @@ export async function uploadDocumentoDoMeuPerfil(params: {
       message: `Arquivo muito grande (máx ${Math.round(TAMANHO_MAX_BYTES / 1024 / 1024)} MB).`,
     };
   }
-  const mime = arquivo.type || inferirMime(arquivo.name);
+  let mime = arquivo.type || inferirMime(arquivo.name);
   if (!MIME_TYPES_ACEITOS.includes(mime)) {
     return {
       ok: false,
       message: "Formato não aceito. Use PDF, JPG, PNG ou HEIC.",
     };
+  }
+
+  // Foto do perfil: encolhe no navegador antes de subir. O servidor
+  // devolve essa mesma imagem pro avatar sem pedir transformação ao
+  // Storage — evita entrar no contador de Storage Image Transformations
+  // (que já derrubou o sistema inteiro em 22/12/2026). HEIC não passa
+  // pelo canvas: sobe como está e a UI mostra iniciais.
+  if (tipo === "foto" && MIMES_REDIMENSIONAVEIS.has(mime)) {
+    const encolhida = await encolherFotoParaAvatar(arquivo);
+    if (encolhida) {
+      arquivo = encolhida;
+      mime = encolhida.type;
+    }
   }
 
   const supabase = createClient();
@@ -87,6 +110,67 @@ export async function uploadDocumentoDoMeuPerfil(params: {
   }
 
   return { ok: true, id: result.id, path };
+}
+
+/**
+ * Carrega a foto num canvas, redimensiona pra FOTO_LADO_SAIDA (400 px) no
+ * modo "cover" (centraliza e preenche o quadrado), e devolve um JPEG. Volta
+ * `null` se não conseguir decodificar — aí o chamador segue com o original.
+ */
+async function encolherFotoParaAvatar(arquivo: File): Promise<File | null> {
+  try {
+    const bitmap = await criarBitmap(arquivo);
+    const lado = FOTO_LADO_SAIDA;
+    // Se a foto já é menor em ambos os lados, não ganha nada encolhendo.
+    if (bitmap.width <= lado && bitmap.height <= lado) {
+      bitmap.close?.();
+      return null;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = lado;
+    canvas.height = lado;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close?.();
+      return null;
+    }
+    // Cover: a menor dimensão da origem vira `lado`, o excedente é cortado.
+    const esc = lado / Math.min(bitmap.width, bitmap.height);
+    const w = bitmap.width * esc;
+    const h = bitmap.height * esc;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, lado, lado);
+    ctx.drawImage(bitmap, (lado - w) / 2, (lado - h) / 2, w, h);
+    bitmap.close?.();
+    const blob: Blob | null = await new Promise((r) =>
+      canvas.toBlob(r, "image/jpeg", 0.88),
+    );
+    if (!blob) return null;
+    const nomeBase = arquivo.name.replace(/\.(jpe?g|png|webp)$/i, "");
+    return new File([blob], `${nomeBase}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return null;
+  }
+}
+
+async function criarBitmap(arquivo: File): Promise<ImageBitmap> {
+  if (typeof createImageBitmap === "function") {
+    return createImageBitmap(arquivo);
+  }
+  // Fallback: carrega via <img>. Alguns browsers antigos não têm
+  // createImageBitmap para alguns formatos.
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("decode"));
+      i.src = url;
+    });
+    return (await createImageBitmap(img)) as ImageBitmap;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** URL assinada temporária pro cliente visualizar/baixar o próprio
