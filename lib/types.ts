@@ -1771,7 +1771,8 @@ export function competenciaLabelLongo(
  * da decisão 020).
  *
  * Encerrar exige nenhuma PP, BV, verba ou item em aberto, e passa pelo
- * fechamento.
+ * fechamento. A PP aprovada com nota não conta como em aberto (decisão 343,
+ * `ppTravaEncerramento`).
  *
  * ⚠️ Desde 16/09/2026 (decisão 087) o encerramento NÃO espera o
  * faturamento: nem o envio, nem a nota. `finalizado` é quem marca o fim das
@@ -1795,6 +1796,84 @@ export const PP_STATUS_EM_ABERTO: PPStatus[] = [
   "aprovada",
   "rejeitada",
 ];
+
+/**
+ * A PP impede o encerramento do job? (decisão 343, 21/12/2026)
+ *
+ * Trava toda PP de `PP_STATUS_EM_ABERTO`, menos a APROVADA que já tem nota:
+ * o financeiro aceitou o título e o documento fiscal está no job, como uma
+ * prestação de contas. Ela segue a pagar no Contas a Pagar depois do
+ * encerramento. "Nota" é qualquer anexo de `DOCUMENTO_TIPOS_FISCAIS`
+ * (nota fiscal, recibo, fatura, apólice).
+ *
+ * A gerada e a rejeitada continuam travando: são pendências da produção, e
+ * o job encerrado não deixa enviar nem cancelar PP. A em avaliação também:
+ * se o financeiro a reprovasse depois do encerramento, ela ficaria
+ * rejeitada num job congelado.
+ *
+ * Exceção (decisão 343, mesma data): a PP do REPASSE da Mídia Off segue a
+ * regra da 273, aprovada pelo Tiago: o job de mídia só encerra com ela
+ * paga. `repasseDaMidiaOff` é obrigatório — quem chama diz se a PP é de
+ * linha com repasse (`linhaComRepasse`) num job de modelo `midia_off`; o
+ * A · Repasse do job comum não entra.
+ */
+export function ppTravaEncerramento(
+  pp: {
+    status: PPStatus;
+    anexos: readonly { documento_tipo: DocumentoTipo | null }[] | null;
+  },
+  repasseDaMidiaOff: boolean,
+): boolean {
+  return travaDaPPNoEncerramento(pp, repasseDaMidiaOff) !== null;
+}
+
+/** Por que a PP trava o encerramento: `"em_aberto"` (sem baixa, ou o
+ *  repasse da Mídia Off ainda não pago), `"sem_nota"` (aprovada sem
+ *  documento fiscal) ou `null` (não trava). Decisão 343. */
+export function travaDaPPNoEncerramento(
+  pp: {
+    status: PPStatus;
+    anexos: readonly { documento_tipo: DocumentoTipo | null }[] | null;
+  },
+  repasseDaMidiaOff: boolean,
+): "em_aberto" | "sem_nota" | null {
+  if (!PP_STATUS_EM_ABERTO.includes(pp.status)) return null;
+  if (pp.status !== "aprovada" || repasseDaMidiaOff) return "em_aberto";
+  return ppTemNota(pp.anexos) ? null : "sem_nota";
+}
+
+/** A PP tem documento fiscal anexado (decisão 343)? */
+export function ppTemNota(
+  anexos: readonly { documento_tipo: DocumentoTipo | null }[] | null,
+): boolean {
+  return (anexos ?? []).some(
+    (a) => a.documento_tipo !== null && DOCUMENTO_TIPOS_FISCAIS.includes(a.documento_tipo),
+  );
+}
+
+/** "1 PP em aberto (PP-1)" e "2 PPs aprovadas sem nota (PP-2, PP-3)": as
+ *  PPs que travam o encerramento, em frases (decisão 343). A aprovada que
+ *  trava só pela falta da nota ganha a frase própria; o repasse da Mídia
+ *  Off ainda não pago segue "em aberto", como antes. */
+export function frasesDasPPsQueTravam(
+  pps: readonly { codigo: string; semNota: boolean }[],
+  codigos: (lista: string[]) => string = (l) => l.join(", "),
+): string[] {
+  const semNota = pps.filter((p) => p.semNota);
+  const emAberto = pps.filter((p) => !p.semNota);
+  const frases: string[] = [];
+  if (emAberto.length > 0) {
+    frases.push(
+      `${emAberto.length === 1 ? "1 PP em aberto" : `${emAberto.length} PPs em aberto`} (${codigos(emAberto.map((p) => p.codigo))})`,
+    );
+  }
+  if (semNota.length > 0) {
+    frases.push(
+      `${semNota.length === 1 ? "1 PP aprovada sem nota" : `${semNota.length} PPs aprovadas sem nota`} (${codigos(semNota.map((p) => p.codigo))})`,
+    );
+  }
+  return frases;
+}
 
 /** BV que ainda não foi recebido — impede o encerramento do job. */
 export const BV_SITUACAO_EM_ABERTO: BvSituacao[] = [
@@ -3867,6 +3946,10 @@ export interface ContaBancaria {
   /** DV da conta corrente (adicionado em 21/09/2026). */
   numero_conta_dv: string | null;
   tipo: TipoContaBancaria;
+  /** Decisão 344: conta-carteira (Flash). Toda saída de baixa nela sai de uma
+   *  carga (transferência para a conta) e a soma das baixas de uma carga não
+   *  passa do valor dela. */
+  controla_por_carga: boolean;
   saldo_inicial: string; // numeric vem como string do Supabase — parse com Number(...)
   saldo_inicial_data: string; // YYYY-MM-DD
   /** O saldo inicial veio do extrato do banco (recomeço de 03/11/2026). Só

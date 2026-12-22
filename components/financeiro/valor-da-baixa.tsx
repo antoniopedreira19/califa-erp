@@ -41,7 +41,7 @@ import {
   type RetencaoDaBaixa,
 } from "@/lib/types";
 import type { RetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
-import { OPCOES_DO_PARCIAL, type MotivoDaParcial } from "@/lib/financeiro/diferenca-na-baixa";
+import { NOME_DO_DESCONTO_NA_VERBA, OPCOES_DO_PARCIAL, type MotivoDaParcial } from "@/lib/financeiro/diferenca-na-baixa";
 
 export type LadoDaBaixa = "receber" | "pagar";
 
@@ -319,15 +319,16 @@ export function useValorDaBaixa(
       return lista;
     },
     /** `comDiferenca`: o pagamento de PP ou avulso, que leva o desconto e o
-     *  motivo da parcial (decisão 307). */
-    erro(comDiferenca = false): string | null {
+     *  motivo da parcial (decisão 307). `ehVerba`: na verba, o desconto é a
+     *  "verba paga a menos" (decisão 308). */
+    erro(comDiferenca = false, ehVerba = false): string | null {
       if (!valor || valor <= 0) return desconto ? "Informe quanto foi pago." : "Informe o valor a dar baixa.";
       if (valor > aberto + 0.004) {
         return `O valor a dar baixa passa do que falta (${formatCurrency(aberto, "BRL")}).`;
       }
       if (comDiferenca && desconto) {
         if (valorDoDesconto <= 0.004) return "Com desconto, o valor pago fica abaixo do título: informe quanto foi pago.";
-        if (motivoTexto.trim().length < 5) return "Escreva o motivo do desconto.";
+        if (motivoTexto.trim().length < 5) return ehVerba ? "Escreva por que a verba foi paga a menos." : "Escreva o motivo do desconto.";
       }
       if (comDiferenca && parcial && resta > 0.004) {
         if (!motivoTipo) return "Diga por que a baixa é parcial.";
@@ -500,6 +501,7 @@ export function BlocoValorDaBaixa({
   rodape = null,
   comDiferenca = false,
   ehFolha = false,
+  ehVerba = false,
 }: {
   v: EstadoDoValorDaBaixa;
   lado: LadoDaBaixa;
@@ -524,6 +526,9 @@ export function BlocoValorDaBaixa({
   /** Decisão 311: o título é da folha (textos ao colaborador e a retenção
    *  sem destrinchar, com motivo). */
   ehFolha?: boolean;
+  /** Decisão 308: a PP de verba — o desconto vira "Verba paga a menos", e a
+   *  prestação de contas é sobre o que foi pago. */
+  ehVerba?: boolean;
 }) {
   const t = TEXTOS[lado];
   const jaBaixado = arredondar(valorDoTitulo - v.aberto);
@@ -570,6 +575,7 @@ export function BlocoValorDaBaixa({
           <span>
             Restam <b className="font-mono">{formatCurrency(v.resta, "BRL")}</b> {t.restoEmAberto}
             {restoTexto ?? "."}
+            {ehVerba && " A prestação de contas só vai ao financeiro quando a verba estiver toda paga."}
           </span>
         </div>
       )}
@@ -596,8 +602,14 @@ export function BlocoValorDaBaixa({
           id="baixa-desconto-pagar"
           ligada={v.desconto}
           onChange={v.setDesconto}
-          rotulo={ehFolha ? "Desconto" : "Desconto do fornecedor"}
-          ajuda={parcial.aceita ? "O título fica quitado com menos." : parcial.motivo}
+          rotulo={ehVerba ? NOME_DO_DESCONTO_NA_VERBA : ehFolha ? "Desconto" : "Desconto do fornecedor"}
+          ajuda={
+            parcial.aceita
+              ? ehVerba
+                ? "A verba fica quitada com o que foi pago, e a prestação de contas é sobre esse valor."
+                : "O título fica quitado com menos."
+              : parcial.motivo
+          }
           desligada={!parcial.aceita}
         />
       )}
@@ -607,17 +619,37 @@ export function BlocoValorDaBaixa({
             <div className="flex items-start gap-2 border-t border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[12.5px] text-emerald-900">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
-                Desconto de <b className="font-mono">{formatCurrency(v.valorDoDesconto, "BRL")}</b>: o título fica quitado com{" "}
-                <b className="font-mono">{formatCurrency(v.valor, "BRL")}</b>. {ehFolha ? "O valor da folha não muda." : "O valor da PP não muda."}
+                {ehVerba ? (
+                  <>
+                    Pago a menos: <b className="font-mono">{formatCurrency(v.valorDoDesconto, "BRL")}</b>. A verba fica quitada com{" "}
+                    <b className="font-mono">{formatCurrency(v.valor, "BRL")}</b>, e a prestação de contas passa a ser sobre esse valor. O
+                    valor da PP não muda.
+                  </>
+                ) : (
+                  <>
+                    Desconto de <b className="font-mono">{formatCurrency(v.valorDoDesconto, "BRL")}</b>: o título fica quitado com{" "}
+                    <b className="font-mono">{formatCurrency(v.valor, "BRL")}</b>. {ehFolha ? "O valor da folha não muda." : "O valor da PP não muda."}
+                  </>
+                )}
               </span>
             </div>
           )}
           <MotivoDaDiferenca
-            titulo="Motivo do desconto"
+            titulo={ehVerba ? "Por que a verba foi paga a menos?" : "Motivo do desconto"}
             texto={v.motivoTexto}
             onTexto={v.setMotivoTexto}
-            placeholder="Ex.: desconto combinado pelo atraso na entrega."
-            ajuda={ehFolha ? "O desconto e o motivo ficam no título, para o financeiro." : "O desconto aparece na PP; o motivo, só para o financeiro."}
+            placeholder={
+              ehVerba
+                ? "Ex.: combinado com a produção: parte da compra saiu pelo cartão corporativo."
+                : "Ex.: desconto combinado pelo atraso na entrega."
+            }
+            ajuda={
+              ehVerba
+                ? "O pago aparece na PP e na prestação de contas; o motivo, só para o financeiro."
+                : ehFolha
+                  ? "O desconto e o motivo ficam no título, para o financeiro."
+                  : "O desconto aparece na PP; o motivo, só para o financeiro."
+            }
           />
         </>
       )}

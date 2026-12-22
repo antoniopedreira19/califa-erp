@@ -7033,6 +7033,11 @@ sócio, documentos do RH e guias do fiscal. Conferido no Sandbox
 - Código: `dataLimiteDeEnvio` em `lib/calculos/janelas-pagamento.ts`, por
   onde passam todas as travas da tela e do servidor. Sem migration.
 
+## ⚠️ Nota de 2026-12-14 — verba paga a menos: a prestação de contas é sobre o pago (decisão 308)
+
+- **Prestar contas:** quando a verba foi paga com menos (ou com arredondamento), a gaveta mostra a verba paga ("R$ 800,00 · paga · PP de R$ 1.000,00"); o saldo a devolver e o teto dos documentos saem dela.
+- **Aba de PPs:** embaixo do valor da verba paga a menos, "paga R$ X" (não "desconto"); no bloco "Pago" e no painel do item, "(−) Verba paga a menos".
+
 ## ⚠️ Nota de 2026-12-13 — o que foi pago aparece na PP e o Realizado desconta o desconto do fornecedor (decisão 307)
 
 - **Aba de PPs:** embaixo do valor da PP paga diferente, uma linha curta ("− R$ 400,00 desconto", "pago R$ 1.540,13"), com a conta na dica.
@@ -7119,3 +7124,14 @@ ser gravada, substitui a pronta (`registrar_errata_substituindo_pronta`). A faix
 (tirar do destaque, para todos). A errata desfeita fica no card, riscada, e sai da revisão, da foto e do
 histórico da planilha (`jobs_erratas.desfeita_em`). Quem lê `jobs_erratas` para revisão filtra
 `.is("desfeita_em", null)`.
+
+⚠️ **A PP aprovada com nota não trava o encerramento (2026-12-21), decisão 343.** O job encerra com PP
+aprovada ainda a pagar, desde que ela tenha nota anexada (nota fiscal, recibo, fatura ou apólice); ela segue
+a pagar no Contas a Pagar. A aprovada sem nota continua travando, com a frase "PP aprovada sem nota"; gerada,
+em avaliação e rejeitada travam com ou sem nota. A régua é `ppTravaEncerramento` (`lib/types.ts`), usada por
+`impedimentosDosJobs` e pela página do job; o `job.encerrado` grava `pps_a_pagar_com_nota`. Com PP a pagar, o
+rodapé liberado diz "1 PP aprovada com nota segue a pagar (PP-…)" e o pop-up de envio cita a PP no custo
+realizado, no lugar de "Nenhuma PP em aberto" e "todas as PPs pagas". Corrige a frase
+"job não encerra com PP em aberto" das notas anteriores: a aprovada com nota é a exceção. **Na Mídia Off o
+repasse continua só liberando pago** (273, mantida): a PP de linha com repasse em job `midia_off` trava
+aprovada, com ou sem nota, como "PP em aberto".

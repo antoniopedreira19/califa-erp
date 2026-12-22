@@ -497,18 +497,24 @@ export async function emitirFaturamento(
   // Decisão 292: o Novo faturamento cobre vários jobs do mesmo cliente, cada
   // item com o seu mês; o job que o GP enviou entra pela parcela do envio
   // (`do_envio`). A nota de envio e a avulsa não levam mês.
+  // Decisão 345: o Faturar do envio também ganha o Adicionar job. A nota
+  // junta as parcelas do envio (com `envio_parcela_id`) e os jobs
+  // adicionados: sem envio, pelo Novo (a nota fica "do financeiro"); com
+  // envio, pela parcela do envio deles (`do_envio`, resolvida aqui).
   if (d.faturado_pelo_financeiro) {
     if (
       d.origem_tipo !== "job" ||
-      d.itens.some((i) => i.envio_parcela_id || !i.origem_id || (i.origem_tipo !== "job" && i.origem_tipo !== "save"))
+      d.itens.some((i) => !i.origem_id || (i.origem_tipo !== "job" && i.origem_tipo !== "save"))
     ) {
       return { ok: false, message: "O Novo faturamento é uma nota de jobs; o envio do GP entra pelo job." };
     }
-    if (!d.itens.some((i) => !i.do_envio)) {
+    if (!d.itens.some((i) => !i.do_envio && !i.envio_parcela_id)) {
       return { ok: false, message: "O Novo faturamento cobre ao menos um job sem envio do GP esperando nota." };
     }
-  } else if (d.mes_referencia || d.itens.some((i) => i.mes_referencia || i.do_envio)) {
+  } else if (d.mes_referencia || d.itens.some((i) => i.mes_referencia && !i.do_envio)) {
     return { ok: false, message: "Só o Novo faturamento leva o mês." };
+  } else if (d.itens.some((i) => i.do_envio) && (d.origem_tipo !== "job" || d.itens.some((i) => i.origem_tipo === "bv"))) {
+    return { ok: false, message: "Só a nota de jobs junta outro job pelo envio do GP." };
   }
   if (d.valor_deducoes > d.valor_total + 0.004) {
     return { ok: false, message: "As deduções não podem passar do valor total da nota." };
@@ -522,7 +528,7 @@ export async function emitirFaturamento(
   // é uma segunda chamada e a nota emitida não volta atrás se ela recusar.
   // O texto `cnae` da nota sai do cadastro, e não do que o navegador mandou.
   const jobsDoNovo = d.faturado_pelo_financeiro
-    ? [...new Set(d.itens.filter((i) => !i.do_envio).map((i) => i.origem_id as string))]
+    ? [...new Set(d.itens.filter((i) => !i.do_envio && !i.envio_parcela_id).map((i) => i.origem_id as string))]
     : [];
 
   // Decisão 338: o Novo faturamento trava como o envio do GP
@@ -639,7 +645,7 @@ export async function emitirFaturamento(
   let itensDaNota: ItemDaNota[] = d.itens.map((i) => ({ ...i, previsto_do_mes: null }));
   if (d.faturado_pelo_financeiro) {
     for (const item of itensDaNota) {
-      if (item.do_envio) continue;
+      if (item.do_envio || item.envio_parcela_id) continue;
       const meses = mesesPorJob.get(item.origem_id as string) ?? null;
       const mesDoItem = item.mes_referencia ?? d.mes_referencia;
       if (meses && !mesDoItem) return { ok: false, message: "Escolha o mês de cada job mensal desta nota." };
@@ -651,6 +657,8 @@ export async function emitirFaturamento(
         item.previsto_do_mes = mes.faturamento;
       }
     }
+  }
+  if (d.itens.some((i) => i.do_envio)) {
     // O item do envio do GP vira os itens das parcelas com saldo, na ordem
     // das parcelas: o job primeiro, depois o save (decisão 028).
     if (pendentesRes.error) {
@@ -858,7 +866,8 @@ export async function emitirFaturamento(
         faturado_pelo_financeiro: d.faturado_pelo_financeiro,
         mes_referencia: d.mes_referencia,
         // Decisão 292: os jobs (e meses) do Novo e o que entrou pelo envio.
-        ...(d.faturado_pelo_financeiro
+        // 345: também na nota do envio com jobs adicionados.
+        ...(d.faturado_pelo_financeiro || d.itens.some((i) => i.do_envio)
           ? {
               itens_do_novo: itensDaNota
                 .filter((i) => !i.envio_parcela_id)

@@ -197,7 +197,7 @@ export function ErratasCard({
             </span>
           </div>
           <span className="whitespace-nowrap text-[11.5px] text-muted-foreground">
-            Aguardando o envio por um GP
+            {pronta.daDevolucao ? "Devolvida e desfeita pelo financeiro" : "Aguardando o envio por um GP"}
           </span>
           <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-amber-800">
             Pronta para envio

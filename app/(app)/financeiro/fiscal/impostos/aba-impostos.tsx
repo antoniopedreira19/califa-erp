@@ -374,7 +374,7 @@ export function AbaImpostos({ dados }: { dados: DadosDosImpostos }) {
         open={loteAberto}
         onOpenChange={setLoteAberto}
         itens={selecionados}
-        contas={dados.contas.map((c) => ({ ...c, ativo: true }))}
+        contas={dados.contas.map((c) => ({ ...c, ativo: true, controla_por_carga: false }))}
         tipos={[]}
         subtipos={[]}
         tenantId={dados.tenantId}

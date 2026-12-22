@@ -102,7 +102,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-063 | NFs da Fin · Nota em dobro ou com número trocado no sistema | Erro do sistema | 6475 (R$ 535.000,00), 6481 × 6483, 6406, 6415, 6421 e 6445 | Cópias canceladas e reemitidas em 30/11 e 01/12; o item das notas de outubro espera o XML de outubro |
 | DIV-064 | NFs da Fin · Número da NF errado nas abas de conta | Omissão da planilha com prova | Linhas das contas BB e Santander citam outra nota; Fortaleza de setembro com a numeração antiga | Vale o número da nota; aguarda a correção na planilha |
 | DIV-065 | NFs da Fin · Previsão de recebimento diferente do valor da nota | Omissão da planilha com prova | R$ 10,00 na 6461, R$ 0,20 na 6315, R$ 1,58 na 6407 e R$ 0,01 na 6303 | Vale a nota; aguarda a correção na planilha |
-| DIV-066 | NFs da Fin · Valor do job diferente da soma das notas | Regra do sistema | R$ 0,01 no AMB-1014, R$ 6.213,50 no WAR-1003, a 6513 inteira no GOO-1008 e R$ 0,02 no ANI-1008; em dezembro, R$ 0,01 no ANI-1013, no ASO-1004 e no AMB-1097, R$ 1,39 no AMB-1091, R$ 0,04 no IFO-1001, R$ 0,78 no AMB-1119 e R$ 90,44 a mais de nota no ANI-1001 | Decididos pelo Tiago (30/11 e 01/12); a 6513 aguarda o GP dividir a nota entre dois jobs; dezembro pelo ajuste mais próximo (Tiago, 21/12) |
+| DIV-066 | NFs da Fin · Valor do job diferente da soma das notas | Regra do sistema | R$ 0,01 no AMB-1014, R$ 6.213,50 no WAR-1003 e R$ 0,02 no ANI-1008; a 6513 foi zerada em 22/12; em dezembro, R$ 0,01 no ANI-1013, no ASO-1004 e no AMB-1097, R$ 1,39 no AMB-1091, R$ 0,04 no IFO-1001, R$ 0,78 no AMB-1119, R$ 0,01 no COL-1001, no COL-1005 e no MOR-1003 e R$ 90,44 a mais de nota no ANI-1001 | Decididos pelo Tiago (30/11 e 01/12); a 6513 foi dividida entre os três jobs em 22/12, como a Fin de 20/12; dezembro pelo ajuste mais próximo (Tiago, 21/12) |
 | DIV-067 | NFs da Fin · Tomador da nota diferente do cliente da planilha | Regra do sistema | Sem valor: só o tomador | O sistema segue o tomador do XML; notas corrigidas em 30/11 e 01/12 |
 | DIV-068 | NFs da Fin · NF 58 da GoCrazy recebida com retenções que a planilha não prevê | Omissão da planilha com prova | R$ 49.948,53 de retenções (436.231,60 na nota, 386.283,07 no banco) | Vale o banco; baixa com retenções em 30/11; aguarda a correção na planilha |
 | DIV-069 | DRE 2T, 3T e 4T · Bloco de tributos de 30/10 da GoCrazy em dobro | Omissão da planilha com prova | 3T: R$ 227.461,78 no lucro líquido da California, R$ 58.354,44 no da CCH e R$ 46.256,32 no da Hitlab | Vale o sistema, sem a cópia; aguarda a correção na planilha, por quem a mantém |
@@ -110,9 +110,9 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-071 | NFs da Fin · Recebimento do "Sequencial Mídia 2T" da Ambev sem NF na aba Faturamento | Pendência de conciliação | R$ 136.416,00 e R$ 17.734,08 em 03/11 | Explicada pela Fin de 01/12 (NFs 5872 e 5873); nada a mudar no sistema |
 | DIV-072 | NFs da Fin · Reembolso de R$ 268,35 pago duas vezes (PP-01028) | Omissão da planilha com prova | R$ 268,35 no custo do job | Vale o sistema, que cobra a devolução; aguarda o financeiro confirmar |
 | DIV-073 | NFs da Fin · Job da planilha com outro nome no sistema (Ambev - Coffee Break 2 SP) | Regra do sistema | R$ 509,06 (NF 6474) | Registrada no AMB-1076 e no AMB-1056 em 01/12; falta ligar a chave da planilha ao AMB-1056 ou dar a ele o nome da planilha |
-| DIV-074 | NFs da Fin · Uma NF registrada em partes no sistema, com o mesmo número | Regra do sistema | Sem valor: a soma das partes é a nota (6222 e 6445) | Decidido pelo Tiago; somar as partes antes de comparar com a planilha ou o XML |
+| DIV-074 | NFs da Fin · Uma NF registrada em partes no sistema, com o mesmo número | Regra do sistema | Sem valor: a soma das partes é a nota (6222, 6445, 6513 e, em dezembro, 11 notas) | Decidido pelo Tiago; somar as partes antes de comparar com a planilha ou o XML |
 | DIV-075 | NFs da Fin · Tomador tirado do PIX, sem XML (6267 e 6268) | Pendência de conciliação | Sem valor: só o tomador | Pelo PIX, com o OK do Tiago (01/12); confirmar com o XML de setembro |
-| DIV-076 | NFs da Fin · Notas da Nacional Gás sem job na Fin (6528, 6529 e 6530) | Omissão da planilha com prova | R$ 3.200,73 em três notas | Presas ao job da planilha (decisão 276); aguarda o financeiro abrir o job e a planilha pôr o nome |
+| DIV-076 | NFs da Fin · Notas da Nacional Gás sem job na Fin (6528, 6529, 6530, 6629 e 6630) | Omissão da planilha com prova | R$ 11.179,53 em cinco notas | Presas ao job da planilha (decisão 276); aguarda o financeiro abrir o job e a planilha pôr o nome |
 | DIV-077 | Conciliação de outubro · Carrinho do Trident lançado no job Boca Rosa na Fin | Omissão da planilha com prova | R$ 6.000,00 de custo no job errado | Vale o job da PP (HOU-1001); aguarda o financeiro trocar o job da linha |
 | DIV-078 | Conciliação de outubro · Tarifa bancária da Fin sem débito no extrato (30/10) | Omissão da planilha com prova | R$ 35,64 | No só DRE (01/12, Tiago); se o extrato não mostrar a cobrança, sai do DRE no relatório final |
 | DIV-079 | Conciliação de outubro · Rendimento lançado na conta corrente do BB, que entrou na aplicação | Omissão da planilha com prova | R$ 21,17 | No só DRE (01/12, Tiago); o financeiro lança o rendimento na aba da aplicação |
@@ -121,6 +121,15 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-082 | Conciliação de novembro · Retenção destacada na NF e não descontada no pagamento (5 NFs) | Pendência de conciliação | R$ 1.239,15 de imposto ainda a recolher | Vale o pagamento cheio (planilha, sistema e banco batem); a guia entra como avulso quando chegar (Tiago, 14/12) |
 | DIV-083 | NFs da Fin de 20/12 · Valor da NF na aba Faturamento diferente da nota | Omissão da planilha com prova | Fortaleza 1: R$ 498,14 (a planilha tem o líquido); 6687: R$ 6,00; 6692: R$ 0,36; 6631: R$ 0,04; GoCrazy 72 e 6694: R$ 0,01 | Vale a nota (XML); registradas pelo XML em 21/12; aguarda a correção na planilha |
 | DIV-084 | NFs da Fin de 20/12 · NF 6641 registrada no sistema R$ 0,01 abaixo da nota | Erro do sistema | R$ 0,01 (R$ 55.161,54 no sistema, R$ 55.161,55 na nota e na planilha) | Registrada em dezembro pelo financeiro; corrigir é decisão do Tiago |
+| DIV-085 | NFs da Fin · NF 402 no job Artístico (AMB-1001) | Regra do sistema | Sem valor no total: R$ 406.542,81 mudam de job | Corrigido em 22/12 (Tiago); a planilha tem um job só |
+| DIV-086 | NFs da Fin · Notas do AMB-1028 acima do previsto do sistema | Regra do sistema | R$ 394.927,31 | Em aberto: subir só o orçado deixaria o job sem o custo da parte antiga; decisão do Tiago |
+| DIV-087 | NFs da Fin · NF por valor diferente da versão aprovada (3 jobs) | Regra do sistema | AMB-1009: R$ 0,01 (eram R$ 1.000,00); AMB-1052: zero (eram R$ 375,80); AMB-1015: R$ 938,37 | AMB-1009 e AMB-1052 ajustados em 22/12 (Tiago); o AMB-1015 está finalizado e não aceita ajuste |
+| DIV-088 | NFs da Fin de 22/12 · Notas do GOO-1010 acima do previsto | Regra do sistema | R$ 3.793,00 | Registradas como na planilha em 22/12, sem ajuste e sem mexer na 6222 (Tiago) |
+| DIV-089 | NFs da Fin de 22/12 · Parte da NF 6682 no Lives Shop AON 3T, e não no 4T | Regra do sistema | Sem valor no total: R$ 13.355,40 mudam de job | No sistema é do COL-1001 (Tiago, 22/12) |
+| DIV-090 | NFs da Fin de 22/12 · 6628 cancelada e número da nota da Pátria | Erro do sistema | 6628: R$ 12.970,00 em aberto no sistema; Pátria: sem valor (6694 no sistema, 6696 na planilha) | Em aberto: corrigir é decisão do Tiago |
+| DIV-091 | NFs da Fin de 22/12 · Ânima 6606 e 6607, de dezembro de 2025, sem job na Fin | Omissão da planilha com prova | R$ 35.000,00 em duas notas | Presas a um job só da planilha (decisão 276); falta o financeiro pôr o nome do job e confirmar com a cliente a NF 5581, de R$ 40.000,00, em aberto |
+| DIV-092 | Sete notas em aberto refeitas no job do sistema, com nome diferente do da Fin em cinco delas | Nome do job diferente e ajuste de centavos | R$ 0,25 no AMB-1084 | Notas nos jobs certos desde 22/12; falta corrigir o nome do financeiro do AMB-1074 |
+| DIV-093 | Cinco notas já recebidas que o sistema não ligava ao job (6178, 6212, 6353, 6465 e 6466) | Nota presa ao job da planilha ou ao mês errado | R$ 278.671,66 em cinco notas; R$ 95.671,66 repetidos na fila de faturamento | Quatro ligadas em 22/12 (R$ 272.706,70); a 6465 (R$ 5.964,96) aguarda a empresa certa do UNA-1004 |
 
 ---
 
@@ -456,6 +465,7 @@ Apuradas na conciliação de outubro, em 02/11/2026.
 ### DIV-032 · Três jobs com código diferente
 
 - **Diferença:** AMB-1002 × AMB-1001, DEE-1002 × DEE-1001 e ANI-1013 × ANI-1012. É o mesmo job, com número diferente em cada lado.
+- **AMB-1002 × AMB-1001 (22/12/2026):** no sistema são dois jobs do mesmo projeto, e o AMB-1001 é a parte artística. A NF 402 passou para ele (DIV-085).
 
 ### DIV-033 · Datas entre banco e planilha
 
@@ -781,7 +791,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **6475** (Beats - Quiosque Copacabana, AMB-1058, R$ 535.000,00): lançada duas vezes no sistema (17 e 19/11); a prefeitura tem uma nota só. A cópia de 19/11 foi cancelada em 30/11.
 - **6481 / 6483:** a nota da Tako (R$ 168.955,35) estava como 6481 no CHE-1001 e de novo como 6483 no job da planilha. Pela nota, é a 6483; a 6481 é da Orla (R$ 30.353,05, linha 6528 da planilha). Em 30/11 a cópia do job da planilha foi cancelada e a do CHE-1001 passou a 6483.
 - **6406, 6415 e 6421:** cada uma estava duas vezes no sistema. Pela planilha (linhas 6327, 6328 e 6366), a cópia em aberto era a NF de outubro: a 6300, a 6301 e a 6336, parcela 1/2 dos mesmos serviços (os PDFs da 6406, da 6415 e da 6421 dizem "parcela 2/2"). Em 30/11, com o OK do Tiago, a cópia em aberto de cada uma foi cancelada e reemitida como 6300 (PLA-1001, 09/10, R$ 35.241,50), 6301 (END-1001, 09/10, R$ 15.938,24) e 6336 (KIN-1001, 15/10, R$ 40.000,00), com a data e o vencimento da planilha. As cópias pagas da 6406, da 6415 e da 6421 ficaram; o PDF da 6406, que estava na cópia cancelada, foi anexado à que ficou. Pelos PDFs, a 6406 e a 6415 são item 17.10 e a 6421 é 12.08 (a cópia cancelada da 6421 estava em 17.10). A 6336 saiu primeiro em 17.10, copiando a cópia cancelada; no mesmo dia, com o OK do Tiago, foi cancelada e reemitida em 12.08, como a parcela 2/2. O item das três notas de outubro só se confirma com o XML de outubro.
-- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada. Em 01/12 a 6445 do MER-1001 foi cancelada e reemitida com R$ 39.166,00, e o Estúdio Creator House 2T (R$ 25.000,00) entrou como segunda parte da mesma nota (DIV-074). O centavo que sobra no envio do GP está na DIV-066.
+- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada. Em 01/12 a 6445 do MER-1001 foi cancelada e reemitida com R$ 39.166,00, e o Estúdio Creator House 2T (R$ 25.000,00) entrou como segunda parte da mesma nota (DIV-074). O centavo que sobra no envio do GP está na DIV-066. Em 22/12 a 6346 seguiu o mesmo caminho: R$ 39.166,00 no MER-1001, pelo envio de outubro, e R$ 25.000,00 presos ao Estúdio Creator House 2T (DIV-092).
 
 ### DIV-064 · Número da NF errado nas abas de conta
 
@@ -805,11 +815,14 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **AMB-1014 (Stella Artois - Press Kit NE):** a NF 6505 é R$ 30.000,00 (linha 6552). Nenhuma edição da planilha interna chega a 30.000,00: todas as linhas são do mesmo tipo de custo, e o faturamento anda em passos de cerca de R$ 0,014. O Tiago decidiu deixar o job em R$ 29.999,99 (30/11). R$ 0,01.
 - **WAR-1003 (Warner - FEE Mídia ON):** a planilha soma R$ 128.000,00 (6338, linha 6368; 6497, linha 6544; previsão de dezembro, linha 6637); o job tem R$ 134.213,50. R$ 6.213,50 a menos na planilha; o ajuste vai na última nota.
 - **6513 (Youtube - Booth Shopee Stand, linha 6565):** a planilha põe a nota inteira (R$ 374.073,00) no Booth Shopee (GOO-1008, R$ 147.168,70). A nota descreve três serviços: estande booth Mercado Livre, estande booth Shopee e brindes de criadores; e a planilha ainda tem a previsão do Booth Mercado Livre Stand (R$ 84.634,15, linha 6734). Decisão do Tiago em 01/12 (Fin de 01/12, que mantém a nota inteira no Booth Shopee): seguir a planilha. A 6513 foi registrada em 01/12 inteira no GOO-1008, que ficou R$ 226.904,30 acima do previsto; o GOO-1006 (Booth Mercado Livre) segue sem nota. Para zerar, o GP divide a nota entre os dois jobs.
+  - **Zerado em 22/12/2026 (decisão do Tiago):** a Fin de 20/12 já divide a nota em três (linhas 6568 a 6570): Booth Shopee R$ 147.168,70 (GOO-1008), Booth Mercado Livre R$ 84.634,15 (GOO-1006) e Youtube - Saving 4T 2026 R$ 142.270,15 (job só da planilha). O registro antigo foi cancelado, e a 6513 entrou em duas partes com o mesmo número: R$ 231.802,85 (GOO-1008 e GOO-1006, os dois iguais ao previsto) e R$ 142.270,15 como NF da planilha.
 - **ANI-1008 (Ânima - Always Holding), outubro e novembro:** o previsto de cada mês é R$ 168.105,09, e as dez notas de cada mês somam R$ 168.105,11 (em outubro, as oito de um job mais as partes da 6315 e da 6318; em novembro, mais as da 6458 e da 6464). O ajuste de R$ 0,02 pela planilha do job não foi possível: o sistema trava as linhas do mês que já tem nota ("Outubro já tem nota emitida: as linhas desse mês não mudam mais pelo financeiro"). As notas foram registradas pelo valor do XML em 01/12, e o job ficou R$ 0,02 acima em cada mês.
 - **MER-1001 (Meli - Aon Creator House 4T), NF 6445:** o envio do GP tem R$ 39.166,01; na nota (XML) e na planilha (linha 6487), o item é R$ 39.166,00. Em 01/12 a nota foi reemitida com R$ 39.166,00, e o envio continua com R$ 39.166,01. R$ 0,01 fica no envio sem nota.
 - **Dezembro (Fin de 20/12, registro de 21/12):** a nota que fecha o job leva o "Ajustar valor" da planilha antes de emitir, como em 30/11. Entraram assim: AMB-1096 (6610, R$ −0,55), NOV-1001 (Hitlab 39, R$ −86,74), AMB-1059 (6644, R$ +0,02), AMB-1065 (6658, R$ −610,31) e DEE-1008 (6677, R$ +0,01).
 - **Ficaram R$ 0,01 abaixo:** ANI-1013 em dezembro (a 6592 saiu sem o ajuste, porque o mês já tinha nota) e ASO-1004 (job finalizado; a 6616 fechou o envio do GP de R$ 15.000,00).
 - **Ajuste que não chega ao centavo (21/12, decisão do Tiago: "Registre com o ajuste mais próximo"):** o "Ajustar valor" muda o R$ unitário da linha de maior rentabilidade, e o faturamento do job anda em degraus (quantidade da linha × honorários e imposto). Ficou o degrau mais perto da nota: AMB-1097 (6552; Planejamento 15.000,00 → 14.876,79; job R$ 0,01 acima da nota), AMB-1091 (6555; Bucket 35,43 → 35,69; job R$ 1,39 acima) e IFO-1001 (6663; Promotores 600,00 → 599,99; job R$ 0,04 acima). Sem ajuste: AMB-1119 (6672; o degrau da linha é maior que a diferença; job R$ 0,78 acima) e ANI-1001 (6584; dezembro já tinha nota; job R$ 90,44 abaixo das notas). No mensal, o ajuste precisa vir antes da primeira nota do mês.
+- **Registro de 22/12 (Fin de 22/12, mesma regra):** COL-1005 (6682; Back Drop 3.100,00 → 3.099,96; job R$ 0,01 abaixo da nota) e AMB-1108 (6613; Diretor de Arte 7.848,23 → 7.848,22; fecha no centavo). O COL-1001 ficou R$ 0,01 abaixo das notas, sem ajuste (três meses de R$ 24.500,00, previsto de R$ 73.499,99). No envio do MER-1001, sobra R$ 0,01 também em dezembro (6632), como na 6445.
+- **GWM (6673 a 6676, R$ 175.330,14), registradas em 22/12 com o OK do Tiago:** a Fin de 22/12 (Res. Jobs CMH 2026, linhas 195, 196 e 211) divide as quatro notas em três jobs. O Conteúdo tinha R$ 10,00 a menos no sistema, e o Live, R$ 10,00 a mais. Ajustes: MOR-1003 (Coordenador de produção 3.000,00 → 3.007,19; job R$ 0,01 acima das notas) e MOR-1001 (Produção 900,00 → 892,82; fecha no centavo, e o envio do GP acompanhou). O MOR-1004 fechou sem ajuste.
 
 ### DIV-067 · Tomador da nota diferente do cliente da planilha
 
@@ -903,6 +916,11 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
   - parte 2, NF da planilha (California, regional SP): Creator Collective Q3 3T, Gemini Criadores 3T e Creator Collective Brand Edition 4T, R$ 633.808,48;
   - parte 3, NF da planilha (CCH, regional Agency): Programa Aprenda Conteúdo 3T, R$ 82.264,29. A CCH não tem CNPJ próprio: é uma divisão gerencial da California, e as notas dela saem pela California. Por isso a parte fica separada, mas não é divergência.
 - **6445 (12/11, vencimento 10/02/2027, Mercado Livre, R$ 64.166,00), em 2 partes:** MER-1001 pelo envio do GP (R$ 39.166,00, reemitida em 01/12) e Estúdio Creator House 2T como NF da planilha (R$ 25.000,00, cliente MEL, CCH, regional Agency).
+- **Dezembro, registradas em 22/12 em 2 partes (job do sistema + NF da planilha):**
+  - Google 6642 e 6648 a 6654: R$ 18.093,70 em cada um dos jobs GOO-1021 a GOO-1028, e o resto no "Youtube - Saving 1T 2027";
+  - Google 6558: GOO-1010 (R$ 103.378,91) e "Youtube - Saving 2 4T 2026" (R$ 3.499,09);
+  - Mercado Livre 6632: MER-1001 pelo envio do GP (R$ 39.166,00) e Estúdio Creator House 2T (R$ 25.000,00), como a 6445;
+  - Colgate 6686: COL-1001 (R$ 60.144,60) e "Colgate - Lives Shop AON 3T 2026" (R$ 49.000,00).
 - **Para conferir:** somar as partes pelo número e pelo estabelecimento antes de comparar com a planilha ou com o XML.
 
 ### DIV-075 · Tomador tirado do PIX, sem XML
@@ -916,7 +934,8 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Pelo XML:** "Expositores", ordens de compra 17125 a 17127, item 17.10, sem ISS retido.
 - **O que é:** um job já faturado que a produção ainda não abriu.
 - **Sistema:** registradas em 01/12 como NF presa ao job da planilha (decisão 276), com o nome provisório "Nacional Gás - Expositores 4T 2026" (regional NO). Quando o financeiro abrir o job e escolher esse nome na sugestão, as notas e os títulos passam para ele sozinhos. Se o job for aberto sem escolher a sugestão, as notas ficam avulsas, e hoje não há como ligá-las depois.
-- **Para zerar na planilha:** pôr o nome do job na coluna de jobs das três linhas.
+- **6629 e 6630 (22/12/2026):** na Fin de 22/12 (linhas 6702 e 6703, R$ 3.059,81 e R$ 4.918,99, emitidas em 10/12, vencimento em 01/02/2027, trimestre 3T 2026), também sem job. São das ordens de compra 17201 e 17200, item 17.06. Registradas da mesma forma, com o nome provisório "Nacional Gás - Campanha Empresarial 3T 2026" (regional NO).
+- **Para zerar na planilha:** pôr o nome do job na coluna de jobs das cinco linhas.
 
 ### DIV-077 · Carrinho do Trident lançado no job Boca Rosa na Fin
 
@@ -962,13 +981,123 @@ Base: Fin. Conta Califórnia de 20/12/2026 (versão 13), aba Faturamento, e o XM
 | 6694 (Deezer - Pacaembu & Praça Artes) | R$ 126.377,54 | R$ 126.377,53 |
 
 - **Fortaleza 1:** a planilha pôs o valor líquido (a nota menos os 5% de ISS retido pelo tomador, R$ 498,14). A 2 e a 3, da mesma data e do mesmo tomador, estão pelo valor da nota. A numeração de Fortaleza recomeçou em 1 em dezembro.
-- **Sistema:** registradas pelo XML em 21/12 (a 6631 já estava no sistema com o valor da nota; a 6687 e a 6694 ainda esperam decisão).
+- **Sistema:** registradas pelo XML em 21/12 (a 6631 já estava no sistema com o valor da nota; a 6694 entrou em 22/12; a 6687 ainda espera decisão).
 - **Para zerar na planilha:** corrigir o valor das seis linhas.
 
 ### DIV-084 · NF 6641 registrada no sistema R$ 0,01 abaixo da nota
 
 - **6641** (Ânima - Fotos IES Extras, ANI-1017, 14/12): R$ 55.161,55 no XML e na planilha; o sistema tem R$ 55.161,54. A nota foi registrada no sistema em dezembro, fora desta carga.
 - **Para zerar:** cancelar e reemitir com o valor da nota, ou deixar o centavo registrado aqui. Decisão do Tiago.
+
+### DIV-085 · NF 402 registrada no job Artístico
+
+- **Planilha:** um job só para o Beats - Esquenta Festival 3T 2026 (Res. Jobs HTLB, linha 11), com as NFs 402 (R$ 406.542,81) e 38 (R$ 2.011.107,39). Soma R$ 2.417.650,20.
+- **Sistema:** dois jobs do mesmo projeto. A 38 é do AMB-1002 e fecha com o previsto. A 402, que tem R$ 350.000,00 de dedução de cachê artístico, é do AMB-1001 (Artístico), que tem R$ 350.000,00 em PPs pagas.
+- **Causa:** em 23/11 a 402 foi registrada no AMB-1002, porque o de-para do histórico liga o job da planilha a ele. O AMB-1002 ficou R$ 406.542,81 acima do previsto, e o AMB-1001, sem nota.
+- **Corrigido em 22/12/2026 (decisão do Tiago):** a 402 foi cancelada no AMB-1002 e registrada pelo envio do AMB-1001, com a mesma data, o mesmo CNAE e o mesmo vencimento. O orçado do AMB-1001 subiu R$ 3.785,01 (faturamento de R$ 402.193,36 para R$ 406.542,81).
+- **Conta:** a soma dos dois jobs no sistema é a do job da planilha.
+
+### DIV-086 · Notas do AMB-1028 acima do previsto
+
+- **Planilha:** o Skol - Fortal Influs 3T 2026 (Res. Jobs 2026, linha 455) tem três notas: 6251 (R$ 55.672,92), 406 (R$ 383.311,80) e 408 (R$ 11.615,51). Somam R$ 450.600,23, com R$ 340.000,00 de custo planejado.
+- **Sistema:** o AMB-1028 nasceu em outubro só com a última contratação: custo de R$ 40.000,00 e previsto de R$ 55.672,92, igual à 6251. As outras contratações, de agosto e setembro, são do sistema antigo.
+- **Diferença:** R$ 394.927,31 de nota acima do previsto.
+- **Por que segue em aberto:** o ajuste do financeiro sobe o orçado, e o planejado não muda depois da abertura. O resultado previsto do job iria de R$ 4.800,00 para cerca de R$ 322.600,00, sem o custo da parte antiga. Decisão do Tiago.
+- **Na planilha:** a 408 tem R$ 11.615,51 na aba Faturamento e R$ 11.515,51 na entrada prevista (Conta BB, linha 45340). R$ 100,00 a corrigir.
+- **Conferido na Fin de 22/12/2026:** notas, custo e entradas previstas iguais aos da versão anterior.
+- **Custo da parte antiga:** os R$ 350.000,00 da planilha são nove pagamentos, de agosto a outubro (R$ 340.000,00 em agosto e setembro, R$ 10.000,00 em outubro). Eles já estão no histórico do sistema, ligados ao AMB-1028. A Rentabilidade não os soma, porque um job da planilha ligado a um job do sistema usa só os números do sistema: ela mostra R$ 450.600,23 faturados e custo zero.
+- **Custo da contratação de outubro:** os R$ 40.000,00 planejados não têm PP no sistema nem pagamento ou previsão na planilha. A confirmar com o GP.
+
+### DIV-087 · NF por valor diferente da versão aprovada
+
+| Job | NF | Versão aprovada | Na nota e na planilha | Depois de 22/12 |
+|---|---|---:|---:|---:|
+| AMB-1009 (Budweiser - Planejamento 2027 RJ) | 6359 | R$ 15.000,00 | R$ 16.000,00 | R$ 16.000,01 |
+| AMB-1015 (Skol - Menos é mais Backdrop) | 6330 | R$ 16.061,64 | R$ 17.000,01 | R$ 16.061,64 |
+| AMB-1052 (Bees - Jaquetas) | 6490 | R$ 1.781,53 | R$ 2.157,33 | R$ 2.157,33 |
+
+- **Causa:** a nota saiu por um valor que não está na versão aprovada, sem errata nem alteração no sistema.
+- **AMB-1009:** o Planejamento foi de R$ 10.777,23 para R$ 11.495,72. Uma linha só não chega a R$ 16.000,00, e o sistema recusa R$ 15.999,99, por ficar abaixo da nota.
+- **AMB-1052:** a nota tem R$ 270,00 de custo a mais que a versão. A Logística foi de R$ 270,00 para R$ 540,00; a linha foi deduzida pelo valor, sem confirmação do GP.
+- **AMB-1015:** a nota corresponde a R$ 674,29 a mais no orçado. O job está finalizado, e o orçado não muda mais. Fica R$ 938,37 de nota acima do previsto. A Fin de 22/12/2026 mantém a nota em R$ 17.000,01 e o custo em R$ 8.640,00.
+- **Decisão do Tiago em 22/12/2026:** ajustar pelo valor da nota.
+
+## NFs da Fin de 22/12/2026
+
+Base: Fin. Conta Califórnia de 22/12/2026 (versão 14), aba Faturamento, e o XML das NFS-e de Salvador. Registro de 23 notas em 22/12 (R$ 3.465.708,93), as mesmas na versão de 20/12.
+
+### DIV-088 · Notas do GOO-1010 acima do previsto
+
+- **Planilha:** o Youtube - GTA VI 4T 2026 (Res. Jobs 2026, linha 680) tem três notas: 6222 (R$ 27.069,93, linha 6246), 6558 (R$ 103.378,91, linha 6625) e 6680 (R$ 267.195,00, linha 6771). Somam R$ 397.643,84, o previsto da abertura do job.
+- **Sistema:** as notas do GOO-1010 somam R$ 400.573,91, e o previsto é de R$ 396.780,91. São R$ 3.793,00 de nota acima do previsto:
+  - R$ 2.930,07 da 6222: em 01/12 ela entrou com R$ 30.000,00 no GOO-1010 e R$ 30.000,00 no GOO-1015 (Black Creators), como a planilha da época. A planilha mudou depois a divisão para R$ 27.069,93 e R$ 32.930,07;
+  - R$ 862,93 da errata de 14/12, que baixou o previsto de R$ 397.643,84 para R$ 396.780,91.
+- **Decisão do Tiago em 22/12/2026:** registrar a 6558 e a 6680 como na planilha, sem ajustar o job e sem mexer na 6222.
+- **Para zerar:** cancelar e reemitir a parte 1 da 6222 com a divisão nova, e conferir a errata com o GP.
+
+### DIV-089 · Parte da NF 6682 no Lives Shop AON 3T
+
+- **Planilha:** o Colgate - Lives Shop AON 3T 2026 tem R$ 62.355,40 (6686, R$ 49.000,00, linha 6782, e 6682, R$ 13.355,40, linha 6777), e o do 4T tem R$ 60.144,60 (6686, linha 6783).
+- **Sistema:** o COL-1001 (o do 4T) tem previsto de R$ 73.499,99, em três meses iguais. R$ 60.144,60 mais R$ 13.355,40 são R$ 73.500,00: os R$ 13.355,40 da 6682 fecham o job do 4T, não o do 3T.
+- **Registro de 22/12/2026:** os R$ 13.355,40 entraram no COL-1001. Os R$ 49.000,00 ficaram no job do 3T, que só existe na planilha. No COL-1001, as notas foram divididas em R$ 24.500,00 por mês, de outubro a dezembro, como o previsto.
+- **Conta:** a soma dos dois jobs é a mesma nos dois lados (R$ 122.500,00).
+- **Para zerar na planilha:** trocar o job da linha 6777 para o do 4T.
+
+### DIV-090 · 6628 cancelada e número da nota da Pátria
+
+- **6628 (Ventura - Sesc Marília 4T 2026, SES-1001, R$ 12.970,00):** registrada em 21/12, quando a planilha e o XML a traziam como válida. Na Fin de 22/12 ela está como cancelada (linha 6701), e entrou a 6695 (linha 6793), do mesmo valor, de 21/12, com vencimento em 21/01/2027. O sistema ainda tem a 6628 e o título em aberto.
+- **Pátria - Live RH 4T 2026 (PAT-1007, R$ 30.000,00):** no sistema a nota está como 6694; na planilha é a 6696 (linha 6794). Pelo XML, a 6694 é da Deezer (DEE-1010, R$ 126.377,53). O PDF da nota da Pátria não foi conferido.
+- **Para zerar:** cancelar a 6628 e registrar a 6695; corrigir o número da nota da Pátria. Decisão do Tiago.
+
+### DIV-091 · Ânima 6606 e 6607, de dezembro de 2025, sem job na Fin
+
+- **Na Fin de 22/12:** as duas notas estão na aba Faturamento California (linhas 6676 e 6677, R$ 20.000,00 e R$ 15.000,00, emitidas em 07/12/2026, vencimento em 20/01/2027, trimestre 4T 2025), sem nome de job.
+- **Pelo XML:** always on de Ânima Educação de dezembro de 2025, ordens de compra AHPO00009219 e AHPO00010100, item 17.06, sem ISS retido.
+- **Sistema:** registradas em 22/12 com o OK do Tiago, como NF presa ao job da planilha (decisão 276), com o nome provisório "Ânima - Always On Dezembro 4T 2025" (regional Doca). Não são do ANI-1011, que é do 4T 2026.
+- **NF 5581 (Ânima - Holding 4T 2025, R$ 40.000,00, vencida em 17/04/2026):** segue em aberto no sistema, da mesma cliente e do mesmo trimestre. As três linhas da Fin têm a mesma observação sobre o atraso. Os valores são diferentes, e a Fin mantém as três notas e prevê receber a 5581 em 23/12. O texto da 5581 não foi conferido, porque ela entrou sem PDF nem XML. Se a 6606 e a 6607 forem a mesma cobrança refeita, uma das partes sobra no contas a receber.
+- **Para zerar:** o financeiro confirma a 5581 com a cliente e põe o nome do job nas duas linhas da planilha.
+
+### DIV-092 · Sete notas em aberto refeitas no job do sistema
+
+- **O que havia:** sete notas estavam presas só ao job da planilha (decisão 276), com o job já aberto no sistema e sem esse faturamento. Duas delas (6691 e 6346) ainda apareciam na fila "A faturar", com risco de nota em dobro.
+- **O que mudou em 22/12, com o OK do Tiago:** cada nota foi registrada no job e o registro antigo foi cancelado, com o mesmo número, valor, emissão, vencimento, CNAE e retenção. A soma das notas emitidas é a mesma antes e depois (R$ 67.384.822,88).
+
+| Nota | Valor | Job do sistema | Nome na Fin | Nome do financeiro no sistema |
+|---|---|---|---|---|
+| 6690 | R$ 173.254,13 | DEE-1002 | Deezer - Sessions Pacubra & Caldeiras Conteúdo 4T 2026 | Deezer - Sessions Pacubra 4T 2026 |
+| 6691 | R$ 76.522,43 | DEE-1003 | Deezer - Sessions Show Luisa Pacubra Conteúdo 4T 2026 | Deezer - Sessions Cobertura Show Luisa Pacubra 4T 2026 |
+| 6621 | R$ 43.508,39 | DEE-1013 | Deezer - Primavera Sound DJ 4T 2026 | Ativação Deezer Primavera Sound |
+| 6622 | R$ 26.082,76 | DEE-1012 | Deezer - Extilag DJ 4T 2026 | Ativação Deezer Exitlag |
+| 6331 | R$ 66.310,00 | AMB-1084 | Ambev - Ambientalização SP 4T 2026 | o mesmo |
+| 6486 | R$ 9.199,95 | AMB-1074 | Stella Artois - Personalização Cálice NO 4T 2026 | Casa Califórnia - Tako 4T 2026 |
+| 6346 | R$ 39.166,00 | MER-1001, outubro | Meli - Aon Creator House 4T 2026 | o mesmo |
+
+- **Como o par foi confirmado:** mesmo cliente e valor igual ao previsto do job. Na 6331 a diferença é de R$ 0,25, e na 6346, de R$ 0,01.
+- **AMB-1084:** o previsto era de R$ 66.309,75. A decoração geral dos nichos foi de R$ 10.000,00 para R$ 10.000,18, e o previsto fechou em R$ 66.310,00.
+- **6346:** passou a ter duas partes, como a 6445 e a 6632. A do MER-1001 fica no cliente do job; a de R$ 25.000,00, no cliente da nota.
+- **AMB-1074:** o nome do financeiro é o do CHE-1001, o verdadeiro Tako, da nota 6483 (R$ 168.955,35).
+- **Para zerar:** corrigir o nome do financeiro do AMB-1074. Decisão do Tiago.
+
+### DIV-093 · Cinco notas já recebidas que o sistema não ligava ao job
+
+- **O que havia:** quatro notas estavam presas só ao job da planilha (decisão 276), e a 6353, uma nota só para os três meses, estava toda em outubro. Com isso, R$ 95.671,66 continuavam na fila "A faturar" de quatro jobs, com risco de nota em dobro.
+- **O que mudou em 22/12, com o OK do Tiago** (migration `20261222900008`):
+
+| Nota | Valor | Job do sistema | Como ficou |
+|---|---|---|---|
+| 6178 | R$ 153.000,00 | AMB-1003 | Novo faturamento do job inteiro; o GP não tinha enviado |
+| 6212 | R$ 28.532,37 | AMB-1032 | Na parcela do envio do GP |
+| 6353 | R$ 90.000,00 | UNM-1001 | R$ 30.000,00 em cada mês: outubro pelo financeiro, novembro e dezembro nos envios do GP |
+
+- **O que não mudou:** valor das notas, títulos, baixas e linhas do extrato. A soma das notas emitidas é a mesma (R$ 67.384.822,88), e a fila caiu R$ 88.532,37, de R$ 1.690.471,32 para R$ 1.601.938,95.
+- **6353:** no envio de novembro e no de dezembro, a produção escreveu que a nota já tinha saído no valor total em 21/10.
+- **6212:** a Fin e o registro antigo dizem "KV Cheers 3T 2026"; o nome do financeiro do AMB-1032 diz 4T 2026.
+- **O cliente dos jobs da Una BH, corrigido em 22/12 com o OK do Tiago** (migration `20261222900009`): o Tiago definiu que subsidiária é o mesmo cliente, mesmo com outro CNPJ, para os jobs saírem juntos no filtro. É como a Fin faz: todo job da Una BH tem cliente Ânima. No sistema, os jobs UNA-1001 (cancelado), UNA-1002, UNA-1003 e UNA-1004 estavam no cliente Brasil Educação e passaram para a Ânima.
+- **O código continua UNA** (migration `20261222900010`, no mesmo dia): pela decisão 215, a troca de cliente deu aos quatro jobs os códigos ANI-1020 a ANI-1023. A Fin guarda o código do job e já tem UNA-1002 e UNA-1003 com o cliente Ânima, e o Tiago definiu que o código tem de bater com ela. Os quatro voltaram ao código UNA no mesmo dia. Nenhum job nasceu com os códigos ANI, que não voltam a ser usados.
+- **O que foi junto:** 3 orçamentos, 2 projetos, 2 projetos do financeiro e o cliente das NFs 6596 e 6600. O CNPJ do tomador, a empresa, os valores, os títulos e as baixas não mudaram.
+- **6466 → UNA-1003 (R$ 1.174,33), ligada em 22/12** na parcela de outubro do envio do GP, na migration `20261222900009`. A fila caiu mais R$ 1.174,33.
+- **6465 → UNA-1004 (R$ 5.964,96), em aberto:** o cliente já é o mesmo, mas a empresa não. A nota, o título e a baixa estão na CCH, como na Fin (CMH); o job está na Agência California, regional NE. A 6596, de novembro, saiu na Agência California porque segue o job.
+- **Para zerar:** o Tiago confirmar a empresa certa do UNA-1004.
 
 ## Como refazer a conferência
 

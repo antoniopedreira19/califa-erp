@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ExternalLink, Minus, Network, Plus, Users, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ExternalLink, Layers, Minus, Network, Plus, Users, X } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { Combobox } from "@/components/ui/combobox";
@@ -63,11 +63,22 @@ function DoisLideres({ p }: { p: PessoaOrg }) {
   );
 }
 
-function Cartao({ no }: { no: NoOrg }) {
+const SEM_NIVEL = "sem-nivel";
+
+function EtiquetaNivel({ p }: { p: PessoaOrg }) {
+  if (!p.nivel) return null;
+  return (
+    <span className="rounded-full border border-border bg-white px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+      {p.nivel}
+    </span>
+  );
+}
+
+function Cartao({ no, soCartao }: { no: NoOrg; soCartao?: boolean }) {
   const c = React.useContext(Contexto);
   const p = no.pessoa;
   const aberto = c.abertos.has(p.id);
-  const temEquipe = no.filhos.length > 0 || c.tambem(p.id).length > 0;
+  const temEquipe = !soCartao && (no.filhos.length > 0 || c.tambem(p.id).length > 0);
   return (
     <div
       data-pessoa={p.id}
@@ -87,6 +98,7 @@ function Cartao({ no }: { no: NoOrg }) {
         <TruncateTooltip as="span" linhas={2} text={p.nome} className="mt-1.5 w-full text-[12.5px] font-semibold leading-tight text-foreground" />
         <TruncateTooltip as="span" text={p.funcao} className="mt-0.5 block w-full text-[11px] text-muted-foreground" />
       </button>
+      <span className="pointer-events-none absolute left-1.5 top-1.5"><EtiquetaNivel p={p} /></span>
       <span className="pointer-events-none absolute right-1.5 top-1.5"><DoisLideres p={p} /></span>
       {temEquipe && (
         <button
@@ -223,6 +235,10 @@ function Painel({ id, pessoas, porId, trocar, fechar, localizar }: {
                   <dt className="text-xs text-muted-foreground">Empresa e regional</dt>
                   <dd className="mt-0.5 font-medium">{local(p)}</dd>
                 </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Nível</dt>
+                  <dd className="mt-0.5 font-medium">{p.nivel ?? "Sem nível"}</dd>
+                </div>
               </dl>
               <section>
                 <h3 className="mb-1 text-sm font-semibold">{lideres.length > 1 ? "Líderes" : "Líder"}</h3>
@@ -303,6 +319,49 @@ function useArrastarComDireito(caixa: React.RefObject<HTMLDivElement>) {
   };
 }
 
+function PorNivel({ pessoas }: { pessoas: PessoaOrg[] }) {
+  const grupos = React.useMemo(() => {
+    const m = new Map<string, PessoaOrg[]>();
+    for (const p of pessoas) m.set(p.nivel ?? SEM_NIVEL, [...(m.get(p.nivel ?? SEM_NIVEL) ?? []), p]);
+    return [...m.entries()]
+      .sort(([a], [b]) => (a === SEM_NIVEL ? 1 : b === SEM_NIVEL ? -1 : a.localeCompare(b)))
+      .map(([nivel, ps]) => ({
+        nivel,
+        pessoas: ps.sort((a, b) => (a.area ?? "~").localeCompare(b.area ?? "~", "pt-BR") || a.nome.localeCompare(b.nome, "pt-BR")),
+      }));
+  }, [pessoas]);
+  // Abertos de início: os níveis pequenos, do topo.
+  const [abertos, setAbertos] = React.useState(() => new Set(["N1", "N2", "N3"]));
+  return (
+    <div className="space-y-3">
+      {grupos.map((g) => {
+        const aberto = abertos.has(g.nivel);
+        return (
+          <section key={g.nivel} className="rounded-2xl border border-border bg-card shadow-soft">
+            <button
+              type="button"
+              aria-expanded={aberto}
+              onClick={() => setAbertos((a) => { const n = new Set(a); if (!n.delete(g.nivel)) n.add(g.nivel); return n; })}
+              className="flex w-full items-center gap-3 px-6 py-4 text-left"
+            >
+              <span className="text-base font-semibold">{g.nivel === SEM_NIVEL ? "Sem nível" : g.nivel}</span>
+              <span className="text-sm text-muted-foreground">
+                {g.pessoas.length} {g.pessoas.length === 1 ? "pessoa" : "pessoas"}
+              </span>
+              <ChevronDown className={cn("ml-auto h-4 w-4 text-muted-foreground transition-transform", aberto && "rotate-180")} />
+            </button>
+            {aberto && (
+              <div className="flex flex-wrap gap-2 border-t border-border px-6 py-5">
+                {g.pessoas.map((p) => <Cartao key={p.id} no={{ pessoa: p, filhos: [], total: 0 }} soCartao />)}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
   const { raizes, soltos } = React.useMemo(() => montarArvore(pessoas), [pessoas]);
   const porId = React.useMemo(() => new Map(pessoas.map((p) => [p.id, p])), [pessoas]);
@@ -313,6 +372,9 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
   const [painel, setPainel] = React.useState<string | null>(null);
   const [area, setArea] = React.useState(TODAS);
   const [empresa, setEmpresa] = React.useState(TODAS);
+  const [nivel, setNivel] = React.useState(TODAS);
+  const [visao, setVisao] = React.useState<"arvore" | "niveis">("arvore");
+  const porNivel = visao === "niveis";
   const raiz = React.useRef<HTMLDivElement>(null);
   const caixa = React.useRef<HTMLDivElement>(null);
   /** A última equipe aberta ou fechada, para a rolagem acompanhar. */
@@ -321,11 +383,12 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
   const [larguraUtil, setLarguraUtil] = React.useState(0);
   const [escalaFixa, setEscalaFixa] = React.useState<number | null>(null);
 
-  const filtrando = area !== TODAS || empresa !== TODAS;
+  const filtrando = area !== TODAS || empresa !== TODAS || nivel !== TODAS;
   const atende = React.useCallback(
     (p: PessoaOrg) =>
-      (area === TODAS || (area === SEM_AREA ? !p.area : p.area === area)) && (empresa === TODAS || p.empresa === empresa),
-    [area, empresa],
+      (area === TODAS || (area === SEM_AREA ? !p.area : p.area === area)) && (empresa === TODAS || p.empresa === empresa) &&
+      (nivel === TODAS || (nivel === SEM_NIVEL ? !p.nivel : p.nivel === nivel)),
+    [area, empresa, nivel],
   );
   const visiveis = React.useMemo(() => (filtrando ? podar(raizes, atende) : raizes), [raizes, filtrando, atende]);
   const segundoLider = React.useMemo(() => {
@@ -343,14 +406,16 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
     [pessoas],
   );
   const empresas = React.useMemo(() => [...new Set(pessoas.flatMap((p) => p.empresa ?? []))].sort((a, b) => a.localeCompare(b, "pt-BR")), [pessoas]);
+  const niveisDoCadastro = React.useMemo(() => [...new Set(pessoas.flatMap((p) => p.nivel ?? []))].sort(), [pessoas]);
   const achados = pessoas.filter(atende).length;
 
   // Filtrar abre os ramos até quem foi encontrado; limpar volta ao começo.
-  function filtrar(novaArea: string, novaEmpresa: string) {
+  function filtrar(novaArea: string, novaEmpresa: string, novoNivel = nivel) {
     setArea(novaArea);
     setEmpresa(novaEmpresa);
+    setNivel(novoNivel);
     setFoco(null);
-    setAbertos(novaArea === TODAS && novaEmpresa === TODAS ? topo : new Set(lideres));
+    setAbertos(novaArea === TODAS && novaEmpresa === TODAS && novoNivel === TODAS ? topo : new Set(lideres));
   }
   function localizar(id: string | null) {
     setFoco(id);
@@ -358,6 +423,10 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
     if (!atende(porId.get(id)!)) {
       setArea(TODAS);
       setEmpresa(TODAS);
+      setNivel(TODAS);
+    }
+    if (porNivel) {
+      setVisao("arvore");
     }
     setAbertos((a) => new Set([...a, ...acimaDe(id, porId)]));
   }
@@ -418,6 +487,23 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
           icon={Network}
           filters={
             <>
+              <div role="group" aria-label="Como ver" className="inline-flex flex-none items-center gap-0.5 rounded-full bg-[#f1f0ec] p-[3px]">
+                {([["arvore", "Árvore", Network], ["niveis", "Por nível", Layers]] as const).map(([v, rotulo, Icone]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={visao === v}
+                    onClick={() => setVisao(v)}
+                    className={cn(
+                      "inline-flex h-[30px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors",
+                      visao === v ? "bg-white text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  )}
+                  >
+                    <Icone className="h-3.5 w-3.5" aria-hidden="true" />
+                    {rotulo}
+                  </button>
+                ))}
+              </div>
               <Combobox
                 items={pessoas.map((p) => ({ value: p.id, label: p.nome, descricao: p.funcao }))}
                 value={foco}
@@ -443,6 +529,14 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
                   {empresas.map((a) => <SelectItem key={a} value={a}>{a}</SelectItem>)}
                 </SelectContent>
               </Select>
+              <Select value={nivel} onValueChange={(v) => filtrar(area, empresa, v)}>
+                <SelectTrigger aria-label="Nível" className="h-9 w-[160px] text-sm"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={TODAS}>Todos os níveis</SelectItem>
+                  {niveisDoCadastro.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+                  <SelectItem value={SEM_NIVEL}>Sem nível</SelectItem>
+                </SelectContent>
+              </Select>
               <span className="ml-1 text-xs text-muted-foreground">
                 <b className="font-semibold text-foreground">{achados}</b> {achados === 1 ? "pessoa" : "pessoas"}
                 {!filtrando && <> · <b className="font-semibold text-foreground">{lideres.size}</b> {lideres.size === 1 ? "líder" : "líderes"}</>}
@@ -450,7 +544,7 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
             </>
           }
           actions={
-            <>
+            porNivel ? undefined : <>
               <div className="mr-1 flex items-center gap-1">
                 <button type="button" aria-label="Diminuir" title="Diminuir" disabled={escala <= 0.3} onClick={() => mudarEscala(-0.1)} className={cn(BOTAO, "w-9 px-0")}>
                   <Minus className="h-3.5 w-3.5" />
@@ -478,8 +572,10 @@ export function Organograma({ pessoas }: { pessoas: PessoaOrg[] }) {
             </>
           }
         />
-        {visiveis.length === 0 && soltosVisiveis.length === 0 ? (
-          <EmptyState icon={Users} title="Ninguém com esses filtros" description="Troque a área ou a empresa para ver o organograma." />
+        {achados > 0 && porNivel ? (
+          <PorNivel pessoas={pessoas.filter(atende)} />
+        ) : visiveis.length === 0 && soltosVisiveis.length === 0 ? (
+          <EmptyState icon={Users} title="Ninguém com esses filtros" description="Troque a área, a empresa ou o nível para ver o organograma." />
         ) : (
           <div className={cn("space-y-6", arrastando && "cursor-grabbing [&_*]:cursor-grabbing")} {...eventos}>
             {visiveis.length > 0 && (

@@ -27,8 +27,8 @@ a mesma área tinha grafias diferentes ("CRIACAO" e "CRIAÇÃO"), que viravam gr
 5. **Grafia antiga não é reescrita sozinha.** Ela aparece como "(fora da lista)" só para quem já a tem, e
    salvar outro dado da pessoa não obriga a trocá-la.
 6. **Contratação criada antes da lista:** na efetivação, a área que só difere em acento ou caixa
-   ("Projetos") é gravada como a da lista. A que não corresponde ("CSC") passa como está, para o RH
-   corrigir no cadastro.
+   ("Projetos") é gravada como a da lista. A que não corresponde ("CSC") fica vazia, e o cadastro cobra
+   a área como pendência (mudou em 21/12/2026; ver a nota no fim).
 7. **A auditoria** `colaborador.editado` passa a levar a área.
 
 ⚠️ **O Financeiro não vê mais o "Editar" no perfil (2026-12-17).** Ele abria o painel e só descobria ao
@@ -41,3 +41,11 @@ tela dele as outras ações que o servidor já recusava: inativar ou reativar, a
 mudança de salário, anexar ou remover documento, convidar, vincular, alterar papel, editar empresas e
 desvincular. Anexar ou remover NF e termo de quitação segue `rh.nf.anexar_qualquer`; a própria NF a
 pessoa continua anexando, seja qual for o papel. Abrir documento, baixar NF e ver o histórico continuam.
+
+⚠️ **Só a grafia da lista, em todo caminho (2026-12-21).** Pedido do Gustavo: quem cadastra só consegue
+usar a grafia certa. A efetivação deixou de gravar a área da proposta que não corresponde à lista; ela
+fica vazia e o RH a escolhe no Editar (a contratação não tem onde editar a área, então bloquear travaria
+a efetivação). A migration `20261221980001_area_sem_acento_para_a_da_lista.sql` corrigiu os registros
+antigos da Agência California: 2 colaboradores ("CONTEUDO", "CRIACAO") e 3 contratações em andamento
+("CSC" → "CSC (adm/rh/jur)", "Projetos" → "PROJETOS"). Ficaram de fora o Sandbox e as contratações de
+teste. Sem trava no banco, por escolha: área nova continua entrando só em `lib/rh/areas.ts`.

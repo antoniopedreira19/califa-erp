@@ -132,21 +132,21 @@ export async function devolverErrataDesfazendo(
   const supabase = createClient();
   const r = await lerPreviaDoDesfazer(supabase, session.activeTenant.id, parsed.data.jobId);
   if (!r.ok) return r;
-  const { plano, antes, depois, ultimaErrataId } = r.previa;
+  const { plano, depois, comPronta, descricao, ultimaErrataId } = r.previa;
 
   // A pronta que volta para a Produção: do job como fica ("antes") ao job
   // com as erratas de novo ("depois").
   const pronta = prontaTemConteudo(plano.pronta)
     ? {
         conteudo: plano.pronta,
-        descricao: null,
+        descricao,
         resumo: resumoDaPronta(plano),
         custo_orcado_antes: depois.custo,
-        custo_orcado_depois: antes.custo,
+        custo_orcado_depois: comPronta.custo,
         valor_job_antes: depois.valor_total,
-        valor_job_depois: antes.valor_total,
+        valor_job_depois: comPronta.valor_total,
         faturamento_previsto_antes: depois.faturamento_previsto,
-        faturamento_previsto_depois: antes.faturamento_previsto,
+        faturamento_previsto_depois: comPronta.faturamento_previsto,
       }
     : null;
 

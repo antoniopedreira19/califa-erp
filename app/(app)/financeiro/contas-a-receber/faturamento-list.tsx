@@ -46,11 +46,13 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PopoverClose } from "@radix-ui/react-popover";
 import {
   AlertCircle,
   Building2,
   Check,
   ChevronDown,
+  ChevronRight,
   FileCheck2,
   FileText,
   HandCoins,
@@ -61,7 +63,8 @@ import {
   Search,
   Sheet,
   X,
-  XCircle,
+  MoreHorizontal,
+  Undo2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
@@ -99,6 +102,8 @@ import {
 } from "./recebimento-antes-nf-dialog";
 import { cancelarRecebimentoAntesNf } from "./actions-recebimento-antes-nf";
 import { RejeitarEnvioDialog } from "./rejeitar-envio-dialog";
+import { enviosParaDevolver, type EnvioParaDevolver } from "./envios-para-devolver";
+import { BotaoRecolherTodos } from "@/app/(app)/_planilha/recolher-grupos";
 import {
   BarraDosFiltrosDeColuna,
   celulaData,
@@ -310,6 +315,13 @@ function dedupContatos(lista: ContatoCobranca[]): ContatoCobranca[] {
 /** A chave da linha da fila (`chave-info.ts`): a nota do envio junta as
  *  parcelas dela, e a nota do envio em lote junta as partes dos jobs. */
 const chaveLinha = chaveDaLinhaDaFila;
+
+/** A mensagem depois de devolver. */
+function textoDosDevolvidos(codigos: string[]): string {
+  return codigos.length > 1
+    ? `${codigos.length} envios devolvidos ao GP: ${codigos.join(", ")}.`
+    : `Envio do ${codigos[0]} devolvido ao GP.`;
+}
 
 /** Os jobs distintos de uma linha, na ordem das parcelas. */
 function jobsDaLinha(l: LinhaDaFila): FaturamentoPendenteRow[] {
@@ -622,6 +634,15 @@ export function FaturamentoList({
   // lista de PPs. Abre no que espera o financeiro: A faturar.
   const [filtroSit, setFiltroSit] = React.useState<FiltroSituacao>("a_faturar");
   const [busca, setBusca] = React.useState("");
+  // As notas com vários jobs abertas na fila (um job por linha).
+  const [abertas, setAbertas] = React.useState<Set<string>>(new Set());
+  const alternarAberta = (k: string) =>
+    setAbertas((a) => {
+      const n = new Set(a);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
   // O aviso do canto. `apuracao` é a segunda linha do aviso da NF emitida
   // (módulo fiscal): em que Apuração os impostos dela entraram.
   const [toast, setToast] = React.useState<{ texto: string; apuracao: string | null } | null>(
@@ -635,15 +656,7 @@ export function FaturamentoList({
   const [erroAntes, setErroAntes] = React.useState<string | null>(null);
   const [pendingAntes, startAntes] = React.useTransition();
   // ADR 295: o envio que está sendo rejeitado — abre o RejeitarEnvioDialog.
-  const [rejeitandoEnvio, setRejeitandoEnvio] = React.useState<null | {
-    envioId: string;
-    codigoJob: string;
-    nomeJob: string;
-    valorFaturado: number;
-    enviadoPorNome: string;
-    enviadoEm: string;
-    jobId: string;
-  }>(null);
+  const [devolvendo, setDevolvendo] = React.useState<null | { envios: EnvioParaDevolver[]; notaDoLote: string | null }>(null);
 
   React.useEffect(() => {
     if (!toast) return;
@@ -1005,15 +1018,16 @@ export function FaturamentoList({
   }, [pendentes, faturados, passaNoCnpj, cnpjDaPendente, partesPorNota, recebidoAntesDaLinha]);
 
   const pendentesDoTopo = React.useMemo(
-    () =>
-      pendentes.filter((p) => {
+    () => {
+      const casa = (p: FaturamentoPendenteRow) =>
+        `${p.codigo ?? ""} ${p.descricao} ${p.contraparte_nome}`.toLowerCase().includes(q);
+      const linhasAchadas = q ? new Set(pendentes.filter(casa).map((p) => chaveLinha(p))) : null;
+      return pendentes.filter((p) => {
         if (filtroSit !== "a_faturar" && filtroSit !== "todos" && filtroSit !== "recebidos") return false;
         if (!passaNoCnpj(cnpjDaPendente(p))) return false;
-        if (!q) return true;
-        return `${p.codigo ?? ""} ${p.descricao} ${p.contraparte_nome}`
-          .toLowerCase()
-          .includes(q);
-      }),
+        return !linhasAchadas || linhasAchadas.has(chaveLinha(p));
+      });
+    },
     [pendentes, passaNoCnpj, cnpjDaPendente, filtroSit, q],
   );
 
@@ -1271,6 +1285,7 @@ export function FaturamentoList({
                       />
                     </td>
                   )}
+                  {comSeta && <td />}
                   <td className="px-3 py-2.5">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate font-mono text-xs font-bold text-emerald-700" title={codigos.join(", ")}>
@@ -1377,6 +1392,14 @@ export function FaturamentoList({
               );
   };
 
+  // Decisão 346: a nota com vários jobs expande como o projeto nas listas de
+  // Jobs. A coluna da seta só existe quando a lista tem uma nota dessas.
+  const notasComJobs = colunas.visiveis.flatMap((x) =>
+    x.tipo === "pendente" && x.parte !== "recebido" && jobsDaLinha(x.l).length > 1 ? [x.l.chave] : [],
+  );
+  const comSeta = notasComJobs.length > 0;
+  const algumaAberta = notasComJobs.some((k) => abertas.has(k));
+
   return (
     <div className={cn("space-y-4", modoSelecao && "pb-28")}>
       {/* Decisão 260: os chips da situação à esquerda, como na
@@ -1469,6 +1492,15 @@ export function FaturamentoList({
             </span>
           </>
         )}
+        {notasComJobs.length > 1 && (
+          <span className="-my-1.5 ml-auto">
+            <BotaoRecolherTodos
+              algumAberto={algumaAberta}
+              onAlternarTodos={() => setAbertas(algumaAberta ? new Set() : new Set(notasComJobs))}
+              rotulos={["Recolher notas", "Expandir notas"]}
+            />
+          </span>
+        )}
       </div>
 
       {/* Quantas notas os filtros dos títulos deixaram (o mesmo aviso da aba
@@ -1497,6 +1529,7 @@ export function FaturamentoList({
         <table className="w-full min-w-[1400px] table-fixed text-[13px]">
           <colgroup>
             {modoSelecao && <col className="w-[38px]" />}
+            {comSeta && <col className="w-[34px]" />}
             {/* Job: o código e a origem; embaixo, o nome do financeiro */}
             <col className="w-[300px]" />
             {/* Cliente fica com o que sobra */}
@@ -1550,7 +1583,8 @@ export function FaturamentoList({
                   </button>
                 </th>
               )}
-              <th className="px-3 py-2.5 font-semibold">{colunas.titulo("origem")}</th>
+              {comSeta && <th className="w-8" aria-label="Expandir" />}
+              <th className={cn("py-2.5 pr-3 font-semibold", comSeta ? "pl-1" : "pl-3")}>{colunas.titulo("origem")}</th>
               <th className="px-3 py-2.5 font-semibold">{colunas.titulo("cliente")}</th>
               <th className="px-3 py-2.5 font-semibold">Empresa</th>
               <th className="px-3 py-2.5 text-right font-semibold">{colunas.titulo("valor")}</th>
@@ -1568,7 +1602,7 @@ export function FaturamentoList({
           <tbody>
             {doTopo.length === 0 && (
               <tr>
-                <td colSpan={modoSelecao ? 12 : 11} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                <td colSpan={13} className="px-4 py-12 text-center text-sm text-muted-foreground">
                   {filtroSit === "a_faturar"
                     ? "Nada aguardando faturamento com esses filtros."
                     : "Nenhuma nota nesta situação com esses filtros."}
@@ -1577,7 +1611,7 @@ export function FaturamentoList({
             )}
             {doTopo.length > 0 && colunas.visiveis.length === 0 && (
               <tr>
-                <td colSpan={modoSelecao ? 12 : 11} className="px-4 py-12 text-center text-sm text-muted-foreground">
+                <td colSpan={13} className="px-4 py-12 text-center text-sm text-muted-foreground">
                   Nenhuma nota com esse filtro.
                 </td>
               </tr>
@@ -1608,23 +1642,38 @@ export function FaturamentoList({
               const agrupavel = motivoFora === null && !parteRecebida;
               const alvoAntes = alvoDoRecebido(linha);
               const recebidoAntes = alvoAntes ? somaDosRecebidos(alvoAntes.recebidos) : 0;
-              const jobsDaNota = jobsDaLinha(linha);
-              const descricao = p.lote ? jobsDaNota.map((j) => j.descricao).join(" + ") : p.descricao;
-              const jobDaLinha = p.lote ? null : (p.job_id ?? (p.origem_tipo === "job" ? p.origem_id : null));
+              // Na ordem do código: a do banco varia de uma leitura para outra.
+              const jobsDaNota = p.lote
+                ? jobsDaLinha(linha).sort((a, b) => (a.codigo ?? "").localeCompare(b.codigo ?? ""))
+                : jobsDaLinha(linha);
+              const outros = jobsDaNota.length - 1;
+              // Quantos códigos cabem na coluna (com o mês do mensal, um só).
+              const mesDaLinha = jobsDaNota.find((j) => j.mes_referencia)?.mes_referencia ?? null;
+              const codigosNaLinha = mesDaLinha ? 1 : 2;
+              const descricao = jobsDaNota[0]?.descricao ?? p.descricao;
+              // A busca que acha um job de dentro da nota abre a linha.
+              const termo = busca.trim().toLowerCase();
+              const achouDentro =
+                termo.length > 1 &&
+                jobsDaNota.slice(1).some((j) => `${j.codigo} ${j.descricao}`.toLowerCase().includes(termo));
+              const aberta = outros > 0 && !parteRecebida && (abertas.has(k) || achouDentro);
+              const jobDaLinha = outros > 0 ? null : (p.job_id ?? (p.origem_tipo === "job" ? p.origem_id : null));
+              // Na nota do lote a Planilha é só para ver, como nas linhas dos jobs dela.
+              const planilhaEditavel = podeEditarPlanilha && p.origem_tipo === "job" && !p.lote;
               const variacao = linha.parcelas.reduce((t, x) => t + x.variacao_cambial, 0);
               const parcial = !saldoNovo && linha.jaFaturado > 0.004;
               const quem = saldoNovo
                 ? { rotulo: "Novo faturamento", nome: "Financeiro", em: null as string | null }
                 : p.autor_nome
                   ? {
-                      rotulo: p.origem_tipo === "bv" ? "BV confirmado por" : p.lote ? "Enviado em lote por" : "Enviado por",
+                      rotulo: p.origem_tipo === "bv" ? "BV confirmado por" : "Enviado por",
                       nome: p.autor_nome,
                       em: p.autor_em,
                     }
                   : null;
               return (
+                <React.Fragment key={parteRecebida ? `${k}:recebido` : k}>
                 <tr
-                  key={parteRecebida ? `${k}:recebido` : k}
                   onClick={() => {
                     if (modoSelecao) {
                       if (agrupavel) alternarLinha(linha);
@@ -1642,6 +1691,7 @@ export function FaturamentoList({
                     "cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-accent/40",
                     junta && "border-dashed",
                     parteRecebida && "bg-emerald-50/35",
+                    outros > 0 && !parteRecebida && (aberta ? "bg-muted/90 hover:bg-[#f0eeee]" : "bg-muted/40 hover:bg-[#f0eeee]/85"),
                     marcado && "bg-california-red/[0.05]",
                     modoSelecao && !agrupavel && "cursor-not-allowed opacity-55",
                   )}
@@ -1669,26 +1719,61 @@ export function FaturamentoList({
                       </button>
                     </td>
                   )}
+                  {comSeta && (
+                    <td className="py-2.5 pl-2 align-middle">
+                      {outros > 0 && !parteRecebida && (
+                        <button
+                          type="button"
+                          aria-expanded={aberta}
+                          aria-label={aberta ? "Recolher os jobs desta nota" : "Expandir os jobs desta nota"}
+                          title={aberta ? "Recolher os jobs desta nota" : "Expandir os jobs desta nota"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            alternarAberta(k);
+                          }}
+                          className={cn(
+                            "flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-transform duration-150 hover:text-california-red",
+                            aberta && "rotate-90",
+                          )}
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      )}
+                    </td>
+                  )}
                   {/* Job: o código, a origem e o mês do mensal; embaixo, o nome
                       do job dado pelo financeiro (decisão 243). */}
-                  <td className="px-3 py-2.5">
+                  <td className={cn("py-2.5 pr-3", comSeta ? "pl-1" : "pl-3")}>
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span
                         className="truncate font-mono text-xs font-bold text-california-red"
-                        title={p.lote ? jobsDaNota.map((j) => j.codigo).join(", ") : (p.codigo ?? undefined)}
+                        title={jobsDaNota.map((j) => j.codigo).join(", ") || undefined}
                       >
-                        {p.lote ? `${jobsDaNota.length} jobs` : (p.codigo ?? "—")}
+                        {jobsDaNota.slice(0, codigosNaLinha).map((j) => j.codigo).join(", ") || "—"}
                       </span>
-                      <span className="shrink-0">
-                        <ChipOrigem tipo={p.lote ? "lote" : p.origem_tipo} />
-                      </span>
-                      {p.mes_referencia && (
+                      {jobsDaNota.length > codigosNaLinha && (
+                        <span className="shrink-0 font-mono text-[11px] font-semibold text-muted-foreground" title={jobsDaNota.map((j) => j.codigo).join(", ")}>
+                          +{jobsDaNota.length - codigosNaLinha}
+                        </span>
+                      )}
+                      {outros === 0 && (
+                        <span className="shrink-0">
+                          <ChipOrigem tipo={p.origem_tipo} />
+                        </span>
+                      )}
+                      {mesDaLinha && (
                         <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-muted-foreground">
-                          {mesCurto(p.mes_referencia)}
+                          {mesCurto(mesDaLinha)}
                         </span>
                       )}
                     </span>
-                    <TruncateTooltip as="span" className="mt-1 block font-semibold" text={descricao} />
+                    {outros > 0 ? (
+                      <span className="mt-1 block font-semibold">
+                        Nota com {jobsDaNota.length} jobs
+                      </span>
+                    ) : (
+                      <TruncateTooltip as="span" className="mt-1 block font-semibold" text={descricao} />
+                    )}
                   </td>
                   <td className="px-3 py-2.5">
                     <TruncateTooltip as="span" className="block text-[12.5px]" text={p.contraparte_nome} />
@@ -1737,7 +1822,7 @@ export function FaturamentoList({
                       title={
                         (p.lote?.total ?? p.nota_total ?? 1) > 1
                           ? p.lote
-                            ? "A posição desta nota no lote"
+                            ? "A posição desta nota entre as do envio"
                             : "A posição desta nota no envio"
                           : undefined
                       }
@@ -1812,13 +1897,13 @@ export function FaturamentoList({
                   <td className="px-1 py-2.5 text-center">
                     {jobDaLinha && (
                       <BotaoPlanilha
-                        editavel={podeEditarPlanilha && p.origem_tipo === "job"}
+                        editavel={planilhaEditavel}
                         onClick={() =>
                           setPlanilhaDe({
                             jobId: jobDaLinha,
                             codigo: p.codigo ?? "",
                             nome: p.descricao,
-                            ...(podeEditarPlanilha && p.origem_tipo === "job"
+                            ...(planilhaEditavel
                               ? { paraFaturar: true, linha: k, mes: p.mes_referencia ?? null }
                               : {}),
                           })
@@ -1827,48 +1912,156 @@ export function FaturamentoList({
                     )}
                   </td>
                   <td className="relative w-0 p-0">
-                    <BotaoInfo
-                      className="absolute left-3 top-1/2 h-[30px] w-[30px] -translate-y-1/2 shadow-sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setInfo(infoDaPendente(linha));
-                      }}
-                    />
-                    {/* ADR 295: botão rejeitar envio — apenas para jobs com
-                        envio do GP ainda não faturado em NF. */}
-                    {podeRejeitar &&
-                      p.origem_tipo === "job" &&
-                      p.envio_parcela_id != null &&
-                      !p.saldo_do_novo_faturamento &&
-                      linha.jaFaturado <= 0.004 && (() => {
-                        const jobId = p.job_id ?? p.origem_id;
-                        const chave = chaveInfoDoEnvio(jobId, p.mes_referencia);
-                        const envioId = envioIdPorChave[chave];
-                        if (!envioId) return null;
-                        return (
-                          <button
-                            type="button"
-                            title="Desfazer o envio e devolver o job para o GP"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setRejeitandoEnvio({
-                                envioId,
-                                codigoJob: p.codigo ?? "",
-                                nomeJob: p.descricao,
-                                valorFaturado: linha.saldo,
-                                enviadoPorNome: p.autor_nome ?? "—",
-                                enviadoEm: p.autor_em ?? "",
-                                jobId,
-                              });
-                            }}
-                            className="absolute left-3 top-[calc(50%+18px)] flex h-[26px] w-[26px] items-center justify-center rounded-full border border-california-red bg-california-red text-white shadow-sm transition-colors hover:bg-white hover:text-california-red"
-                          >
-                            <XCircle className="h-3.5 w-3.5" />
-                          </button>
-                        );
-                      })()}
+                    {/* Decisão 345: um botão só, de três pontinhos — as informações do
+                        envio (o que o (i) mostrava, tudo também no pop-up do
+                        Faturar) e o Devolver envio (ADR 295), quando dá. O envio
+                        com nota já emitida ou recebido antes da NF, mesmo na outra
+                        nota dele, não vem no `envioIdPorChave` (o banco recusa). */}
+                    {(() => {
+                      // Um envio por job da linha: a nota do lote tem vários.
+                      const envios = podeRejeitar ? enviosParaDevolver(linha.parcelas, pendentes, envioIdPorChave) : [];
+                      const podeDevolver = envios.some((e) => e.envioId);
+                      return (
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              title="Mais ações"
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute left-3 top-1/2 flex h-[30px] w-[30px] -translate-y-1/2 items-center justify-center rounded-full border border-border bg-white text-muted-foreground shadow-sm transition-colors hover:border-[#d7d7d7] hover:text-foreground"
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-60 p-1" onClick={(e) => e.stopPropagation()}>
+                            <PopoverClose asChild>
+                            <button
+                              type="button"
+                              onClick={() => setInfo(infoDaPendente(linha))}
+                              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground hover:bg-muted"
+                            >
+                              <Info className="h-4 w-4 text-muted-foreground" />
+                              Ver informações do envio
+                            </button>
+                            </PopoverClose>
+                            {podeDevolver && (
+                              <PopoverClose asChild>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDevolvendo({
+                                    envios,
+                                    notaDoLote: p.lote ? `${p.lote.total > 1 ? `Nota ${p.lote.ordem} de ${p.lote.total}` : "Uma nota"} · ${p.contraparte_nome}` : null,
+                                  })
+                                }
+                                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] font-semibold text-california-red hover:bg-california-red/5"
+                              >
+                                <Undo2 className="h-4 w-4" />
+                                {envios.length > 1 ? "Devolver envios ao GP" : "Devolver envio ao GP"}
+                              </button>
+                              </PopoverClose>
+                            )}
+                          </PopoverContent>
+                        </Popover>
+                      );
+                    })()}
                   </td>
                 </tr>
+                {aberta &&
+                  jobsDaNota.map((j, iJob) => {
+                    const partes = linha.parcelas.filter((x) => x.origem_id === j.origem_id && x.mes_referencia === j.mes_referencia);
+                    const jobId = j.job_id ?? j.origem_id;
+                    const soma = (de: (x: FaturamentoPendenteRow) => number) => partes.reduce((t, x) => t + de(x), 0);
+                    const ja = soma((x) => x.valor_ja_faturado);
+                    const [envio] = enviosParaDevolver(partes, pendentes, envioIdPorChave);
+                    const outrasNotas = (envio?.notas ?? []).filter((n) => !n.daLinha);
+                    // O (i) do job: a PO e os contatos só dele.
+                    const linhaDoJob: LinhaDaFila = { ...linha, p: j, parcelas: partes };
+                    return (
+                      <tr
+                        key={`${k}:${j.origem_id}:${j.mes_referencia ?? ""}`}
+                        onClick={() => {
+                          if (modoSelecao) {
+                            if (agrupavel) alternarLinha(linha);
+                            return;
+                          }
+                          limparErro();
+                          abrirLinha();
+                        }}
+                        className="cursor-pointer border-b border-b-[#f4f2f2] transition-colors last:border-0 hover:bg-muted/70"
+                      >
+                        {modoSelecao && <td />}
+                        <td className="relative">
+                          {/* A árvore das listas de Jobs: a vertical para na última linha. */}
+                          <span aria-hidden="true" className="absolute left-[19px] top-0 w-px bg-[#dad7d7]" style={{ height: iJob === jobsDaNota.length - 1 ? "50%" : "100%" }} />
+                          <span aria-hidden="true" className="absolute left-5 top-1/2 h-px w-[10px] bg-[#dad7d7]" />
+                        </td>
+                        <td className="py-3 pl-1 pr-3" colSpan={3}>
+                          <span className="flex min-w-0 items-center gap-3">
+                            <span className="shrink-0 font-mono text-xs font-bold text-california-red">{j.codigo}</span>
+                            {j.mes_referencia && (
+                              <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-muted-foreground">{mesCurto(j.mes_referencia)}</span>
+                            )}
+                            <TruncateTooltip as="span" className="block min-w-0 text-[13px]" text={j.descricao} />
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">{formatMoney(soma((x) => x.valor_previsto))}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground/80">{formatMoney(ja)}</td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{formatMoney(soma((x) => x.saldo))}</td>
+                        <td colSpan={2} />
+                        <td className="px-3 py-2 text-[12px] text-muted-foreground" title={outrasNotas.map((n) => `${n.rotulo}: ${formatMoney(n.valor)}`).join(" · ") || undefined}>
+                          {outrasNotas.length > 0 && (
+                            <span className="block">também na {outrasNotas.map((n) => n.rotulo).join(" e na ")}</span>
+                          )}
+                          {podeRejeitar && envio && !envio.envioId && (
+                            <span className="block" title="O envio deste job não pode mais ser devolvido">já tem nota emitida</span>
+                          )}
+                        </td>
+                        <td className="px-1 py-2 text-center">
+                          <BotaoPlanilha editavel={false} onClick={() => setPlanilhaDe({ jobId, codigo: j.codigo ?? "", nome: j.descricao })} />
+                        </td>
+                        <td className="relative w-0 p-0">
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                title={`Mais ações do ${j.codigo}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="absolute left-3 top-1/2 flex h-[26px] w-[26px] -translate-y-1/2 translate-x-[2px] items-center justify-center rounded-full border border-border bg-white text-muted-foreground shadow-sm transition-colors hover:border-[#d7d7d7] hover:text-foreground"
+                              >
+                                <MoreHorizontal className="h-3.5 w-3.5" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" className="w-60 p-1" onClick={(e) => e.stopPropagation()}>
+                              <PopoverClose asChild>
+                                <button
+                                  type="button"
+                                  onClick={() => setInfo(infoDaPendente(linhaDoJob))}
+                                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-foreground hover:bg-muted"
+                                >
+                                  <Info className="h-4 w-4 text-muted-foreground" />
+                                  Ver informações do envio
+                                </button>
+                              </PopoverClose>
+                              {podeRejeitar && envio?.envioId && (
+                                <PopoverClose asChild>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDevolvendo({ envios: [envio], notaDoLote: null })}
+                                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] font-semibold text-california-red hover:bg-california-red/5"
+                                  >
+                                    <Undo2 className="h-4 w-4" />
+                                    Devolver o {j.codigo} ao GP
+                                  </button>
+                                </PopoverClose>
+                              )}
+                            </PopoverContent>
+                          </Popover>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </React.Fragment>
               );
             })}
 
@@ -2099,8 +2292,9 @@ export function FaturamentoList({
           podeRejeitar={podeRejeitar}
           novoFaturamentoAbertoPorJob={novoFaturamentoAbertoPorJob}
           envioIdPorChave={envioIdPorChave}
+          pendentes={pendentes}
           onRejeitadoEnvio={(codigoJob) => {
-            setToast({ texto: `Envio do ${codigoJob} rejeitado.`, apuracao: null });
+            setToast({ texto: textoDosDevolvidos([codigoJob]), apuracao: null });
             router.refresh();
           }}
         />
@@ -2141,23 +2335,16 @@ export function FaturamentoList({
       />
 
       {/* ADR 295: diálogo de rejeição de envio — renderizado uma vez só. */}
-      {rejeitandoEnvio && (
+      {devolvendo && (
         <RejeitarEnvioDialog
           aberto
-          onFechar={() => setRejeitandoEnvio(null)}
-          envio={{
-            id: rejeitandoEnvio.envioId,
-            codigoJob: rejeitandoEnvio.codigoJob,
-            nomeJob: rejeitandoEnvio.nomeJob,
-            valorFaturado: rejeitandoEnvio.valorFaturado,
-            enviadoPorNome: rejeitandoEnvio.enviadoPorNome,
-            enviadoEm: rejeitandoEnvio.enviadoEm,
-            temNovoFaturamentoAberto: novoFaturamentoAbertoPorJob[rejeitandoEnvio.jobId] ?? false,
-          }}
-          onRejeitado={() => {
-            const codigo = rejeitandoEnvio.codigoJob;
-            setRejeitandoEnvio(null);
-            setToast({ texto: `Envio do ${codigo} rejeitado.`, apuracao: null });
+          onFechar={() => setDevolvendo(null)}
+          envios={devolvendo.envios}
+          notaDoLote={devolvendo.notaDoLote}
+          novoFaturamentoAbertoPorJob={novoFaturamentoAbertoPorJob}
+          onDevolvidos={(codigos) => {
+            setDevolvendo(null);
+            setToast({ texto: textoDosDevolvidos(codigos), apuracao: null });
             router.refresh();
           }}
         />
@@ -2198,20 +2385,17 @@ export function FaturamentoList({
 // Peças pequenas
 // ---------------------------------------------------------------------------
 
-function ChipOrigem({ tipo }: { tipo: "job" | "bv" | "lote" }) {
+function ChipOrigem({ tipo }: { tipo: "job" | "bv" }) {
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide",
         tipo === "bv"
           ? "border-violet-200 bg-violet-50 text-violet-700"
-          : tipo === "lote"
-            ? "border-sky-200 bg-sky-50 text-sky-700"
-            : "border-border bg-muted text-muted-foreground",
+          : "border-border bg-muted text-muted-foreground",
       )}
     >
-      {tipo === "lote" && <Layers className="h-2.5 w-2.5" />}
-      {tipo === "bv" ? "BV" : tipo === "lote" ? "Lote" : "Job"}
+      {tipo === "bv" ? "BV" : "Job"}
     </span>
   );
 }

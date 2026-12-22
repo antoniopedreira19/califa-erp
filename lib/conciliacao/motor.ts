@@ -106,6 +106,8 @@ export interface TituloDoMotor {
   loteId?: string | null;
   /** O título que entra na conta sem ser de receber (o estorno de verba). */
   entra?: boolean;
+  /** Decisão 308: a PP de verba (o desconto se chama "Verba paga a menos"). */
+  ehVerba?: boolean;
   /** Título de recorrência: o passo 3 aceita a janela em volta do
    *  vencimento, a conta que varia e o texto do débito automático
    *  (decisão 272, `custo-fixo.ts`). */

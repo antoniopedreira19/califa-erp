@@ -4,7 +4,8 @@
  * A árvore sai do líder informado no cadastro. Quem tem mais de um líder
  * aparece uma vez só, na equipe do principal, que hoje é o `lider_id` do
  * cadastro (o vínculo mais antigo). Os outros líderes mostram a pessoa na
- * linha "Também lidera".
+ * linha "Também lidera". O nível (N1 a N5) vem do cadastro e só aparece na
+ * tela: etiqueta, filtro e a visão por nível (decisão 323).
  */
 
 export type PessoaOrg = {
@@ -15,6 +16,8 @@ export type PessoaOrg = {
   empresa: string | null;
   regional: string | null;
   fotoUrl: string | null;
+  /** Código do nível do cadastro (N1 a N5); null quando não tem. */
+  nivel: string | null;
   /** Ids (de colaborador) dos líderes ativos. O primeiro é o principal. */
   lideres: string[];
 };

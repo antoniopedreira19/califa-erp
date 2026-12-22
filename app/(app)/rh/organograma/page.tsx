@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { urlDaFotoDoColaborador } from "@/lib/perfil/foto-de-perfil";
+import { areaDaLista } from "@/lib/rh/areas";
 import { lideresAtivos, type PessoaOrg } from "@/lib/rh/organograma";
 import { Organograma } from "./organograma";
 
@@ -15,6 +16,7 @@ type ColaboradorLinha = {
   user_id: string | null;
   lider_id: string | null;
   foto_path: string | null;
+  nivel: { codigo: string } | null;
 };
 type AlocacaoLinha = {
   colaborador_id: string;
@@ -45,7 +47,7 @@ export default async function OrganogramaPage() {
   const [colaboradoresRes, vinculosRes, alocacoesRes, empresasRes, regionaisRes] = await Promise.all([
     supabase
       .from("colaboradores")
-      .select("id, nome, funcao, area, user_id, lider_id, foto_path")
+      .select("id, nome, funcao, area, user_id, lider_id, foto_path, nivel:niveis(codigo)")
       .eq("tenant_id", tenantId)
       .eq("status", "ativo")
       .order("nome"),
@@ -73,7 +75,7 @@ export default async function OrganogramaPage() {
   // Sem os colaboradores não há tela: melhor o erro do que "ninguém".
   if (colaboradoresRes.error) throw new Error("Não foi possível carregar o organograma.");
 
-  const colaboradores = (colaboradoresRes.data ?? []) as ColaboradorLinha[];
+  const colaboradores = (colaboradoresRes.data ?? []) as unknown as ColaboradorLinha[];
   const colaboradorPorLogin = new Map(
     colaboradores.flatMap((c): [string, string][] => (c.user_id ? [[c.user_id, c.id]] : [])),
   );
@@ -109,10 +111,13 @@ export default async function OrganogramaPage() {
     id: c.id,
     nome: c.nome,
     funcao: c.funcao,
-    area: c.area?.trim() || null,
+    // Grafia antiga ("CRIACAO") vira a da lista (decisão 330) só na tela: o
+    // cadastro não é reescrito. A área fora da lista aparece como está.
+    area: areaDaLista(c.area) ?? (c.area?.trim() || null),
     empresa: alocacoes.get(c.id)?.empresa ?? null,
     regional: alocacoes.get(c.id)?.regional ?? null,
     fotoUrl: urlDaFotoDoColaborador(c.id, c.foto_path),
+    nivel: c.nivel?.codigo ?? null,
     lideres: lideresAtivos(c.lider_id, vinculos.get(c.id) ?? [], colaboradorPorLogin),
   }));
 

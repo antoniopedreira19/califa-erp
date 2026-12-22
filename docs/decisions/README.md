@@ -312,7 +312,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 305 | [O título da recorrência abre no pop-up da aba Recorrências](305-titulo-da-recorrencia-abre-no-pop-up.md) | 2026-12-10 |
 | 306 | [Escopo por projetos no membro do Comitê de Aprovações](306-escopo-por-projetos-no-membro-do-comite.md) | 2026-12-11 |
 | 307 | [A diferença do pagamento mora na baixa: desconto do fornecedor, arredondamento e motivo da parcial](307-diferenca-na-baixa-desconto-e-arredondamento.md) | 2026-12-13 |
-| 308 | *Reservada* — PP de verba paga diferente (outra sessão, ainda sem arquivo nesta pasta) | — |
+| 308 | [A PP de verba também aceita o pagamento diferente, e a prestação de contas é sobre o que foi pago](308-verba-paga-diferente.md) | 2026-12-14 |
 | 309 | [Os juros e a multa da baixa ficam no centro de custo do título](309-juros-da-baixa-no-centro-do-titulo.md) | 2026-12-14 |
 | 310 | [O saldo da conta inteira na Conciliação, e a barra de dias no dia mais recente](310-saldo-da-conta-inteira-na-conciliacao.md) | 2026-12-14 |
 | 312 | [Fornecedor cadastrado só pelo CNPJ, de dentro da recorrência](312-fornecedor-so-pelo-cnpj-na-recorrencia.md) | 2026-12-14 |
@@ -345,6 +345,10 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 340 | [Rendimento pela Conciliação da corrente](340-rendimento-pela-conciliacao-da-corrente.md) | 2026-12-21 |
 | 341 | [Exportar XLSX e Data de vencimento na aba Títulos a Receber](341-exportar-xlsx-e-vencimento-em-contas-a-receber.md) | 2026-12-21 |
 | 342 | [As erratas devolvidas numa faixa própria da fila](342-erratas-devolvidas-numa-faixa-propria.md) | 2026-12-21 |
+| 343 | [A PP aprovada com nota não trava o encerramento do job](343-pp-aprovada-com-nota-nao-trava-o-encerramento.md) | 2026-12-21 |
+| 344 | [Carteira Flash: o Flash como conta, a carga como transferência](344-carteira-flash-por-carga.md) | 2026-12-21 |
+| 345 | [O Faturar do envio com outros jobs, uma linha por job, o Distribuir e o Devolver envio](345-faturar-do-envio-com-outros-jobs.md) | 2026-12-21 |
+| 346 | [A nota com vários jobs na fila do financeiro, e devolver escolhendo os jobs](346-nota-com-varios-jobs-na-fila.md) | 2026-12-22 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

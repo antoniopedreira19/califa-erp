@@ -78,6 +78,8 @@ import {
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { producaoEditaNfDaAuditoria } from "@/lib/calculos/midia-system";
 import { formatDiaBr } from "@/lib/formatar-data-hora";
+import { usePagoDasPPs } from "@/components/financeiro/pago-da-pp";
+import { verbaPaga } from "@/lib/financeiro/diferenca-na-baixa";
 import {
   BarraDoComprovado,
   SeloDoDocumento,
@@ -193,6 +195,11 @@ export function PrestarContasDrawer({
    *  a gaveta fechar (aí a página se atualiza). */
   const [reaberta, setReaberta] = React.useState<PedidoCompraNaLista | null>(null);
   const ppVivo = reaberta && pp && reaberta.id === pp.id ? reaberta : pp;
+  // Decisão 308: a verba paga a menos (ou com arredondamento) presta contas do
+  // que foi pago. O banco decide o saldo (`_verba_paga`); aqui é a tela.
+  const pagos = usePagoDasPPs(
+    React.useMemo(() => (open && pp?.verba_producao ? [pp.id] : []), [open, pp?.id, pp?.verba_producao]),
+  );
   // Decisão 216: a PP que foi sem NF presta contas da nota na mesma gaveta.
   const editavel =
     !!ppVivo && podeEditar && (producaoEditaPrestacao(ppVivo) || producaoEditaNfDaAuditoria(ppVivo));
@@ -312,7 +319,9 @@ export function PrestarContasDrawer({
   const gastoCentavos = semGasto
     ? 0
     : somaComprovadaEmCentavos(validos.map((d) => ({ documento_tipo: d.campos.documento_tipo, valor: d.campos.valor })));
-  const verbaCentavos = Math.round(Number(ppAtual.valor) * 100);
+  const verbaDaPrestacao = ehMidia ? Number(ppAtual.valor) : verbaPaga(Number(ppAtual.valor), pagos.get(ppAtual.id));
+  const pagaDiferente = Math.abs(verbaDaPrestacao - Number(ppAtual.valor)) > 0.004;
+  const verbaCentavos = Math.round(verbaDaPrestacao * 100);
   const saldoCentavos = verbaCentavos - gastoCentavos;
   const passouDaVerba = saldoCentavos < 0;
   const reais = (centavos: number) => formatCurrency(centavos / 100, "BRL");
@@ -630,7 +639,12 @@ export function PrestarContasDrawer({
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                   {ehMidia ? "Valor da PP" : rotuloDaVerba(tipoDaVerba(ppAtual) ?? "producao")}
                 </p>
-                <p className="font-mono text-[13px] font-bold">{formatCurrency(Number(ppAtual.valor), "BRL")}</p>
+                <p className="font-mono text-[13px] font-bold">{formatCurrency(verbaDaPrestacao, "BRL")}</p>
+                {pagaDiferente && (
+                  <p className="text-[10.5px] text-muted-foreground">
+                    paga · PP de <span className="font-mono">{formatCurrency(Number(ppAtual.valor), "BRL")}</span>
+                  </p>
+                )}
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Paga em</p>
@@ -650,7 +664,7 @@ export function PrestarContasDrawer({
               <BarraDoComprovado
                 status={prestacao?.status ?? null}
                 comprovado={gastoCentavos / 100}
-                verba={Number(ppAtual.valor)}
+                verba={verbaDaPrestacao}
                 devolucao={ppAtual.devolucao}
                 semSaldo={ehMidia}
               />
@@ -676,7 +690,7 @@ export function PrestarContasDrawer({
                     <span className="font-semibold">Não houve gasto — a verba volta inteira</span>
                     <span className="block text-[11px] text-muted-foreground">
                       A prestação vai sem documento, e a aprovação cria o estorno de{" "}
-                      {formatCurrency(Number(ppAtual.valor), "BRL")}.
+                      {formatCurrency(verbaDaPrestacao, "BRL")}.
                     </span>
                     {semGasto && docs.length > 0 && (
                       <span className="mt-1 block text-[11px] font-semibold text-amber-800">
@@ -758,7 +772,7 @@ export function PrestarContasDrawer({
                 </span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>{ehMidia ? "Valor da PP" : "Verba"}</span>
+                <span>{ehMidia ? "Valor da PP" : pagaDiferente ? "Verba paga" : "Verba"}</span>
                 <span className="font-mono">{reais(verbaCentavos)}</span>
               </div>
               {passouDaVerba ? (

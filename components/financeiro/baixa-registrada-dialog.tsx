@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/select";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { RetencaoDaBaixa } from "@/lib/types";
+import { NOME_DO_DESCONTO_NA_VERBA } from "@/lib/financeiro/diferenca-na-baixa";
 
 /** Um estorno já registrado sobre a baixa. */
 export interface EstornoDaBaixa {
@@ -100,6 +101,8 @@ export interface BaixaDoTitulo {
 }
 
 export interface BaixaRegistradaAlvo {
+  /** Decisão 308: a PP de verba — o desconto se chama "Verba paga a menos". */
+  ehVerba: boolean;
   titulo: string;
   origem: string;
   parcela: string;
@@ -335,7 +338,9 @@ export function BaixaRegistradaDialog({
                   {Math.abs(b.ajuste) > 0.004 && (
                     <>
                       <span className="text-muted-foreground">
-                        {NOME_DO_AJUSTE[b.diferencaTipo ?? ""] ?? "Diferença"}
+                        {b.diferencaTipo === "desconto" && alvo.ehVerba
+                          ? NOME_DO_DESCONTO_NA_VERBA
+                          : NOME_DO_AJUSTE[b.diferencaTipo ?? ""] ?? "Diferença"}
                       </span>
                       <span>
                         <b className="font-mono">

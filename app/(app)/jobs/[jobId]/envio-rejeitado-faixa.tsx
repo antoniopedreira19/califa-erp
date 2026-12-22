@@ -57,12 +57,12 @@ export function EnvioRejeitadoFaixa({
           <div className="mb-2 flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-california-red" />
             <p className="text-xs font-semibold uppercase tracking-wider text-california-red">
-              Envio para faturamento rejeitado
+              Envio para faturamento devolvido
             </p>
           </div>
           <p className="mb-1 text-sm text-foreground">
             Envio de{" "}
-            <span className="font-semibold">{valorFormatado}</span> rejeitado
+            <span className="font-semibold">{valorFormatado}</span> devolvido
             por <span className="font-semibold">{rejeitadoPorNome}</span> em{" "}
             {formatDataAsHoraBr(rejeitadoEm)}
           </p>

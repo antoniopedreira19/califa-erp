@@ -680,6 +680,7 @@ export function TitulosList({
         ehFaturaDeCartao: false,
         ehTransferencia: conferindo.origem === "transferencia",
         // Rendimento não tem estorno (D16): errou, cancela.
+        ehVerba: false,
         semEstorno:
           conferindo.origem === "rendimento"
             ? "Rendimento de aplicação não tem estorno. Se foi lançado errado, cancele a baixa."

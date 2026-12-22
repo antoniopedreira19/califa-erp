@@ -19,7 +19,7 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { carregarPagoDasPPs } from "@/app/(app)/financeiro/actions-pago-das-pps";
 import {
-  NOME_DA_DIFERENCA,
+  nomeDaDiferenca,
   pagoPorPP,
   rotuloCurtoDoPago,
   type PagoDaPP,
@@ -62,7 +62,9 @@ function LinhasDaConta({ x, producao, m = "BRL" }: { x: PagoDaPP; producao: bool
     <>
       <Linha rotulo="Valor da PP" valor={moeda(x.valor, m)} />
       {x.juros > 0.004 && <Linha rotulo="(+) Juros e multa" valor={moeda(x.juros, m)} />}
-      {x.desconto > 0.004 && <Linha rotulo="(−) Desconto do fornecedor" valor={`− ${moeda(x.desconto, m)}`} />}
+      {x.desconto > 0.004 && (
+        <Linha rotulo={`(−) ${nomeDaDiferenca("desconto", x.ehVerba)}`} valor={`− ${moeda(x.desconto, m)}`} />
+      )}
       {Math.abs(x.arredondamento) > 0.004 && !producao && (
         <Linha
           rotulo={x.arredondamento > 0 ? "(−) Arredondamento" : "(+) Arredondamento"}
@@ -79,7 +81,7 @@ function Motivos({ x, producao, className }: { x: PagoDaPP; producao: boolean; c
     <>
       {x.motivos.map((mo, i) => (
         <p key={i} className={cn("mt-1.5 border-t border-border/70 pt-1.5 text-[11px] leading-snug", className)}>
-          <span className="font-semibold">{NOME_DA_DIFERENCA[mo.tipo]}:</span> <span className="text-muted-foreground">{mo.texto}</span>
+          <span className="font-semibold">{nomeDaDiferenca(mo.tipo, x.ehVerba)}:</span> <span className="text-muted-foreground">{mo.texto}</span>
         </p>
       ))}
     </>
@@ -224,7 +226,9 @@ export function AjusteDoItem({
   const falta = xs.filter((x) => x.diferente).reduce((t, x) => t + x.falta, 0);
   const real = pps.reduce((t, p) => t + (pagos.get(p.id)?.noRealizado ?? Number(p.valor)), 0);
   const partes = [`${f(emPPs)} em PPs`];
-  if (desconto > 0.004) partes.push(`− ${f(desconto)} de desconto do fornecedor`);
+  // Decisão 308: no item só de verbas, o desconto é a verba paga a menos.
+  const soVerba = xs.length > 0 && xs.every((x) => x.ehVerba);
+  if (desconto > 0.004) partes.push(`− ${f(desconto)} de ${soVerba ? "verba paga a menos" : "desconto do fornecedor"}`);
   if (Math.abs(arred) > 0.004 && !producao) partes.push(`${arred > 0 ? "−" : "+"} ${f(Math.abs(arred))} de arredondamento`);
   if (juros > 0.004) partes.push(`+ ${f(juros)} de juros e multa`);
   const notas: string[] = [];

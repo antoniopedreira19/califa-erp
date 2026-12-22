@@ -9965,6 +9965,16 @@ completo trouxe os mesmos pagamentos um a um. A importação reconhece a linha
 reescrita uma a uma (revisão da 198), mas não o lote. Sem elas, 08/12 fecha em
 zero. Auditoria `extrato.linhas_duplicadas_apagadas`.
 
+## ⚠️ Nota de 2026-12-14 — a PP de verba também aceita o pagamento diferente (decisão 308)
+
+- **O que mudou:** a verba ganha o que a 307 deu às outras PPs, menos a retenção: **"Verba paga a menos"** (o desconto, com outro nome), baixa parcial com motivo e arredondamento até R$ 2,00 pela linha do banco.
+- **A prestação de contas é sobre o que foi pago:** o teto dos documentos e o saldo a devolver saem da verba paga (a PP menos o ajuste das baixas), no banco (`_verba_paga`) e nas telas (gaveta "Prestar contas", tela da PP, "Aprovar prestação").
+- **Depois de a prestação ir ao financeiro,** a diferença da baixa não se registra mais.
+- **Banco:** `20261214500001_verba_paga_diferente.sql` (só funções). Nenhuma verba tinha ajuste na aplicação.
+- **No main em 22/12/2026,** revista sobre o motivo na linha (307, entrega 3), os juros no Realizado (309) e a folha (311).
+- **Corrigido junto:** a baixa parcial escrita na linha do banco era recusada para qualquer título ("O banco não pagou menos que o título.").
+- **Em aberto:** a verba paga a mais acima de R$ 2,00 (pergunta ao Tiago).
+
 ## ⚠️ Nota de 2026-12-13 — desconto do fornecedor, arredondamento e motivo da parcial (decisão 307)
 
 - **O que mudou:** a diferença entre o título e o que foi pago fica na própria baixa, e a PP nunca muda de valor.
@@ -10205,6 +10215,25 @@ estavam só ignoradas desde então, foram apagadas com o OK do Tiago pela migrat
 ligado, original conciliada; `extrato.linha_repetida_apagada` na auditoria). A BB California ficou com
 142 linhas e nenhum FITID repetido; os saldos dos dias e do Rende Fácil ficaram iguais aos de antes.
 
+⚠️ **As duas transferências de R$ 180,00 no sentido errado (2026-12-22).** Em 16/12, o resgate de
+R$ 180,00 do Rende Fácil de 04/12 foi lançado à mão duas vezes ao contrário (BB California → Rende
+Fácil): a TR-00153, a transferir, e a TR-00154, com baixa e sem linha do banco. A certa é a TR-00155,
+criada pela regra. Com o OK do Tiago, a migration
+`20261222900001_bb_transferencias_de_180_no_sentido_errado.sql` cancelou a baixa da TR-00154 e excluiu
+as duas, como a tela faria (auditoria com `via: migration`); a BB California subiu R$ 180,00 e o Rende
+Fácil desceu R$ 180,00. Aplicação e resgate se conciliam pela regra do extrato, nunca à mão.
+No mesmo dia, o PIX de R$ 500.000,00 de 15/12, do BB para a Santander, virou a TR-00174, ligada às duas
+linhas do banco (`20261222900002_pix_500_mil_bb_para_santander_1512.sql`, pelas funções da tela).
+A TR-00074 (R$ 1.000.000,00, 03/11, BB → Santander), parada "a transferir", foi excluída com o OK do
+Tiago (`20261222900003_exclui_tr_00074_repetida.sql`): o PIX dela já estava conciliado nas duas contas
+pelo histórico, e a baixa o repetiria.
+A previsão do Visa de 07/12 (Cartao 0386) foi de R$ 49.912,74 para R$ 43.912,74, o valor do banco e da
+planilha atual (`20261222900004_previsao_do_visa_0712_no_valor_certo.sql`), e a linha foi conciliada pela
+tela. A BB California + Rende Fácil bate com o banco até 15/12.
+A NF 6125 (R$ 18.485,82) teve a baixa em 22/09 pela tela, antes do início da conta (decisão 270), e foi
+ligada às 4 linhas da planilha (`20261222900007_baixa_da_nf_6125_ligada_a_planilha.sql`). O pagamento
+repetido de 23/09, devolvido em 17/11, segue só no histórico.
+
 ⚠️ **Transferência e mútuo no lançamento avulso a pagar (2026-12-17), decisão 324.** O pop-up de
 criação do avulso a pagar ganhou os cartões "Pagamento avulso", "Transferência entre contas" e "Mútuo
 entre empresas" (Títulos a Pagar, menu Novo lançamento e linha de saída da Conciliação; no cartão de
@@ -10376,3 +10405,31 @@ lista (a principal). Continua só informativa: o cartão paga despesa de qualque
 mantidos", ainda dá para revisar) e a desfeita (338, selo "Números desfeitos", botão "Ver job"). A desfeita voltou a
 entrar na fila, até a correção: `listarFilaDeAbertura` a busca por `devolucoesDesfeitasPendentes`. Com dois selos na
 linha, o segundo fica só com o ícone. Sem migration.
+
+## ⚠️ Nota de 2026-12-21 — Carteira Flash por carga (decisão 344)
+
+- **Estado:** no ar, com o aval do Tiago. Migration aplicada e conferida (coluna, RLS, policy, grants só para `authenticated`, índices, triggers, funções). Conferido no Sandbox: conta "Carteira Flash Teste" cadastrada pela tela; carga TR-00003 de R$ 150 pagando uma avulsa de R$ 100,40 (sobra R$ 49,60); verba de transporte PP-00968 de R$ 30 paga pela sobra (fica R$ 19,60); trava da baixa em lote quando a sobra não cobre; data futura bloqueada; no Santander só a transferência de R$ 150 a conciliar; na Carteira entradas 150, saídas 130,40, saldo 19,60; o GP não vê o Contas a Pagar.
+- **Modelo:** o Flash é uma conta (`contas_bancarias.controla_por_carga`, marcada em Cadastros › Contas bancárias, só em conta corrente). A carga é uma transferência banco → Flash (fora do DRE, conciliada no banco contra o PIX). Cada verba de PP ou avulso pago pelo Flash é uma baixa na conta Flash ligada à carga (`carteira_alocacoes`); a soma das baixas de uma carga não passa do valor dela (sobra = carga − baixas vivas).
+- **Banco (migration `20261221970001`):** coluna, tabela de ligação com RLS, trava da soma, trava diferida em `lancamentos_financeiros` (baixa na conta Flash sem carga é recusada, também imposto e fatura de cartão), view `vw_cargas_da_carteira`, funções `carteira_baixar` e `carregar_no_flash` (data do PIX hoje ou passada; uma empresa por carga).
+- **Telas:** Contas a Pagar › Títulos a Pagar ganha "Carregar no Flash" (na barra da seleção e pela Carteira) e o botão "Carteira Flash" ao lado do Exportar XLSX, que só aparecem com uma conta marcada. Na baixa em lote, a conta Flash pede "Carga do Flash" e grava por `darBaixaNaCarteira` (sem mudar `actions-baixa-em-lote.ts`).
+- **Arquivos novos:** `lib/financeiro/carteira-flash.ts` (+ teste), `contas-a-pagar/actions-carga-flash.ts`, `carga-flash-dialog.tsx`, `carteira-flash-dialog.tsx`. **Mudanças:** `titulos-pagar-list.tsx`, `components/financeiro/baixa-em-lote.tsx`, cadastro de contas (`conta-bancaria-drawer.tsx`, `actions.ts`, `lib/validations/contas-bancarias.ts`), `lib/types.ts` (`ContaBancaria.controla_por_carga`), `lib/auth/audit.ts`, `fiscal/impostos/aba-impostos.tsx` (conta com a marca em `false`).
+- **Subtipo (decisão 251):** a PP nasce sem subtipo; as ações do Flash completam com o único subtipo ativo do tipo (`lib/financeiro/subtipo-unico.ts`) e, quando o tipo tem mais de um, o pop-up pede o "Centro de custo dos pagamentos", como a baixa em lote.
+- **Fica para depois:** o "Baixar" da linha abre a baixa em lote e já pede a carga; outros caminhos de baixa na conta Flash (pela Conciliação, por exemplo) são recusados pelo banco sem carga. Fase 3, a importação do extrato do Flash na conta Flash, depende de uma amostra real do arquivo.
+
+## ⚠️ Nota de 2026-12-22 — "Juntos fecham a conta" só com o que está livre e soma exata (revisão da decisão 302)
+
+Dois defeitos vistos na tela real (Santander, 09/12) e corrigidos:
+
+- a combinação oferecia lançamento já escolhido em outra linha e, usada, o
+  tirava de lá sem a confirmação de mover;
+- a combinação com até R$ 1,00 de diferença vinha acima do lançamento que
+  fecha exato, e não havia ajuste que a fechasse (o arredondamento da 307 é
+  de um título só).
+
+**Arquivos:** `juntos-fecham.ts` (com teste novo, `juntos-fecham.test.ts`) e
+`dia-a-dia-tabela.tsx`. Sem migration.
+
+**Conferido no Sandbox** (conta "Teste", 02/12, duas linhas de R$ 50,00): a
+combinação aparece, "Usar os 2" fecha a primeira linha, na segunda ela some e
+os dois mostram "Já na linha"; conciliada com um clique e desfeita. Os avulsos
+AV-00036 e AV-00037 (R$ 20 + R$ 30) ficaram em aberto lá, para testes futuros.

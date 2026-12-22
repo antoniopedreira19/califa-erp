@@ -131,6 +131,7 @@ export function titulosDoMotor(
       centro: centroDoTitulo(l),
       loteId: null,
       entra: efeito > 0,
+      ehVerba: l.lado === "pagar" && l.t.origem === "pp" && l.t.eh_verba,
       // O título de recorrência (decisão 272): a chave é `pagar|recorrencia|<id>`.
       custoFixo: l.origem === "recorrencia" ? custosFixos[l.chave.split("|").pop() ?? ""] ?? null : null,
     });

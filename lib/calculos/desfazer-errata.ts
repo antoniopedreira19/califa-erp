@@ -165,6 +165,10 @@ export interface PlanoDoDesfazer {
   parametros: Record<string, unknown> | null;
   /** As linhas como ficam: a conta dos espelhos. Sem as apagadas. */
   linhasDepois: LinhaParaDesfazer[];
+  /** As linhas com a errata pronta aplicada de novo: as de hoje, com a linha
+   *  nova que virou vermelha zerada, porque ela não volta na pronta. É a
+   *  conta do "depois" que a faixa da pronta mostra. */
+  linhasDaPronta: LinhaParaDesfazer[];
   previa: LinhaDaPrevia[];
   conflitos: ConflitoDoDesfazer[];
   /** O que a errata pronta que volta para a Produção leva. */
@@ -347,20 +351,20 @@ export function planoDoDesfazer(input: {
   const parametros = comParametros?.parametros?.de ?? null;
 
   // ---- As linhas como ficam ----
+  const comoVermelha = (l: LinhaParaDesfazer): LinhaParaDesfazer => ({
+    ...l,
+    linha_vermelha: true,
+    valor_unitario_orcado: 0,
+    quantidade_orcada: 1,
+    dias_meses_orcado: 1,
+    valor_unitario_planejado: 0,
+    quantidade_planejada: 0,
+    dias_meses_planejado: 0,
+  });
+  const linhasDaPronta = input.linhas.map((l) => (vermelhas.includes(l.id) ? comoVermelha(l) : l));
   const linhasDepois: LinhaParaDesfazer[] = linhasQueFicam.map((l) => {
     const r = restauradaPorId.get(l.id);
-    if (vermelhas.includes(l.id)) {
-      return {
-        ...l,
-        linha_vermelha: true,
-        valor_unitario_orcado: 0,
-        quantidade_orcada: 1,
-        dias_meses_orcado: 1,
-        valor_unitario_planejado: 0,
-        quantidade_planejada: 0,
-        dias_meses_planejado: 0,
-      };
-    }
+    if (vermelhas.includes(l.id)) return comoVermelha(l);
     if (!r) return l;
     return {
       ...l,
@@ -409,6 +413,7 @@ export function planoDoDesfazer(input: {
     mesesRemover,
     parametros,
     linhasDepois,
+    linhasDaPronta,
     previa,
     conflitos,
     pronta: montarPronta({ erratas, linhas: input.linhas, grupos: input.grupos, meses: input.meses, ids, apagar, vermelhas, restaurar, itensRenomear, gruposRenomear, gruposRemover, mesesRemover }),
