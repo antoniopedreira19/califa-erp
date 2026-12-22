@@ -990,6 +990,9 @@ Base: Fin. Conta Califórnia de 20/12/2026 (versão 13), aba Faturamento, e o XM
 - **Diferença:** R$ 394.927,31 de nota acima do previsto.
 - **Por que segue em aberto:** o ajuste do financeiro sobe o orçado, e o planejado não muda depois da abertura. O resultado previsto do job iria de R$ 4.800,00 para cerca de R$ 322.600,00, sem o custo da parte antiga. Decisão do Tiago.
 - **Na planilha:** a 408 tem R$ 11.615,51 na aba Faturamento e R$ 11.515,51 na entrada prevista (Conta BB, linha 45340). R$ 100,00 a corrigir.
+- **Conferido na Fin de 22/12/2026:** notas, custo e entradas previstas iguais aos da versão anterior.
+- **Custo da parte antiga:** os R$ 350.000,00 da planilha são nove pagamentos, de agosto a outubro (R$ 340.000,00 em agosto e setembro, R$ 10.000,00 em outubro). Eles já estão no histórico do sistema, ligados ao AMB-1028. A Rentabilidade não os soma, porque um job da planilha ligado a um job do sistema usa só os números do sistema: ela mostra R$ 450.600,23 faturados e custo zero.
+- **Custo da contratação de outubro:** os R$ 40.000,00 planejados não têm PP no sistema nem pagamento ou previsão na planilha. A confirmar com o GP.
 
 ### DIV-087 · NF por valor diferente da versão aprovada
 
@@ -1002,7 +1005,7 @@ Base: Fin. Conta Califórnia de 20/12/2026 (versão 13), aba Faturamento, e o XM
 - **Causa:** a nota saiu por um valor que não está na versão aprovada, sem errata nem alteração no sistema.
 - **AMB-1009:** o Planejamento foi de R$ 10.777,23 para R$ 11.495,72. Uma linha só não chega a R$ 16.000,00, e o sistema recusa R$ 15.999,99, por ficar abaixo da nota.
 - **AMB-1052:** a nota tem R$ 270,00 de custo a mais que a versão. A Logística foi de R$ 270,00 para R$ 540,00; a linha foi deduzida pelo valor, sem confirmação do GP.
-- **AMB-1015:** a nota corresponde a R$ 674,29 a mais no orçado. O job está finalizado, e o orçado não muda mais. Fica R$ 938,37 de nota acima do previsto.
+- **AMB-1015:** a nota corresponde a R$ 674,29 a mais no orçado. O job está finalizado, e o orçado não muda mais. Fica R$ 938,37 de nota acima do previsto. A Fin de 22/12/2026 mantém a nota em R$ 17.000,01 e o custo em R$ 8.640,00.
 - **Decisão do Tiago em 22/12/2026:** ajustar pelo valor da nota.
 
 ## Como refazer a conferência
