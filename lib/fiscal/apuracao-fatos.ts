@@ -40,6 +40,7 @@
 import { carregarMutuosDoIof } from "./iof-mutuo-dados";
 import type { MutuoDoIof } from "./iof-mutuo";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { emLotes } from "@/lib/supabase/em-lotes";
 import type { ImpostoRetido } from "@/lib/types";
 import { dividirBaixaEntreNotas, type NotaDoTitulo } from "@/lib/fiscal/retencao-por-nota";
 import { carregarCadastroFiscal, type CadastroFiscal } from "./cadastro";
@@ -320,26 +321,27 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
   const idsDeAvulsa = [
     ...new Set(notasFornecedorBanco.flatMap((n) => (n.avulsas ?? []).filter((a) => a.conta).map((a) => a.conta!.id))),
   ];
+  // Em lotes de ids (`emLotes`): a lista de um `.in()` viaja na URL, e a das
+  // PPs com nota passou de mil em 21/12/2026. O servidor recusava o pedido
+  // com 400 e a apuração inteira falhava em `fiscal.fatos.pagamentos`.
   const [jobsRes, pagamentosRes, pagamentosAvulsosRes] = await Promise.all([
-    idsDeJob.length
-      ? supabase.from("jobs").select(SELECT_JOB).in("id", idsDeJob)
-      : Promise.resolve({ data: [] as unknown[], error: null }),
-    idsDePP.length
-      ? supabase
-          .from("lancamentos_financeiros")
-          .select("id, valor, data_movimento, pedido_compra_id, retencoes:baixas_retencoes(imposto, valor)")
-          .eq("tenant_id", tenantId)
-          .eq("origem", "pp_baixa")
-          .in("pedido_compra_id", idsDePP)
-      : Promise.resolve({ data: [] as unknown[], error: null }),
-    idsDeAvulsa.length
-      ? supabase
-          .from("lancamentos_financeiros")
-          .select("id, valor, data_movimento, conta_avulsa_id, retencoes:baixas_retencoes(imposto, valor)")
-          .eq("tenant_id", tenantId)
-          .eq("origem", "avulsa_baixa")
-          .in("conta_avulsa_id", idsDeAvulsa)
-      : Promise.resolve({ data: [] as unknown[], error: null }),
+    emLotes(idsDeJob, (lote) => supabase.from("jobs").select(SELECT_JOB).in("id", lote)),
+    emLotes(idsDePP, (lote) =>
+      supabase
+        .from("lancamentos_financeiros")
+        .select("id, valor, data_movimento, pedido_compra_id, retencoes:baixas_retencoes(imposto, valor)")
+        .eq("tenant_id", tenantId)
+        .eq("origem", "pp_baixa")
+        .in("pedido_compra_id", lote),
+    ),
+    emLotes(idsDeAvulsa, (lote) =>
+      supabase
+        .from("lancamentos_financeiros")
+        .select("id, valor, data_movimento, conta_avulsa_id, retencoes:baixas_retencoes(imposto, valor)")
+        .eq("tenant_id", tenantId)
+        .eq("origem", "avulsa_baixa")
+        .in("conta_avulsa_id", lote),
+    ),
   ]);
   if (jobsRes.error) throw new Error(`[fiscal.fatos.jobs] ${jobsRes.error.message}`);
   if (pagamentosRes.error) throw new Error(`[fiscal.fatos.pagamentos] ${pagamentosRes.error.message}`);
