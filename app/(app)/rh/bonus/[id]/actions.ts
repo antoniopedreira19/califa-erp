@@ -508,6 +508,22 @@ export async function enviarLinhasBonus(input: {
       continue;
     }
 
+    // 4.1 Replica o pacote de alocação vigente do colaborador para
+    // folhas_pagamento_alocacoes. Sem isso, o bônus chega em Contas a Pagar
+    // sem rateio por empresa/regional e some do DRE e do fluxo de caixa por
+    // empresa. Mesmo padrão do 13º (lib/decimo-terceiro/enviar-selecionadas-core.ts)
+    // e das férias (lib/ferias/criar-folhas-pagamento.ts): se a RPC falhar,
+    // loga e segue — não bloqueia o envio, mas registra pra investigação.
+    const { error: errAloc } = await supabase.rpc("replicar_alocacao_para_folha", {
+      p_folha_id: novaFolha.id,
+    });
+    if (errAloc) {
+      console.error(
+        "[rh.bonus.actions] enviarLinhasBonus replicar_alocacao_para_folha:",
+        errAloc.message,
+      );
+    }
+
     // 5. Atualiza bonus_linha status → enviada
     const { error: errUpdate } = await supabase
       .from("bonus_linhas")
