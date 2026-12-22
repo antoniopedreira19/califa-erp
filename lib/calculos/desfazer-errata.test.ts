@@ -108,6 +108,8 @@ test("linha nova sem PP sai e volta na pronta; com PP vira vermelha e fica fora 
   assert.equal(p.linhasDepois[0].linha_vermelha, true);
   assert.equal(p.linhasDepois[0].valor_unitario_orcado, 0);
   assert.deepEqual(p.pronta.novas.map((n) => [n.item, n.valor_unitario]), [["Item n1", 500]]);
+  // O "depois" da pronta não conta a linha que virou vermelha.
+  assert.deepEqual(p.linhasDaPronta.map((l) => [l.id, l.valor_unitario_orcado]), [["n1", 500], ["n2", 0]]);
 });
 
 test("linha cancelada volta a valer e a pronta a cancela de novo", () => {

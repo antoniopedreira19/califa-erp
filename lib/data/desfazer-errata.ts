@@ -61,6 +61,11 @@ export interface PreviaDoDesfazer {
   plano: PlanoDoDesfazer;
   antes: EspelhosDoJob & { custo: number };
   depois: EspelhosDoJob & { custo: number };
+  /** O job com a errata pronta aplicada de novo (sem a linha que virou
+   *  vermelha): o "depois" da faixa da pronta. */
+  comPronta: EspelhosDoJob & { custo: number };
+  /** A descrição da última errata: volta na pronta, para o GP ajustar. */
+  descricao: string | null;
 }
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -83,7 +88,7 @@ export async function lerPreviaDoDesfazer(
     supabase
       .from("jobs_erratas")
       .select(
-        "id, created_at, estrutura, parametros, desfeita_em, itens:jobs_erratas_itens(errata_id, job_item_orcado_id, acao, linha_vermelha, item_nome, grupo_nome, tipo_custo_de, valor_unitario_de, quantidade_de, dias_meses_de, valor_unitario_planejado_de, quantidade_planejada_de, dias_meses_planejado_de, total_de, total_para)",
+        "id, titulo, created_at, estrutura, parametros, desfeita_em, itens:jobs_erratas_itens(errata_id, job_item_orcado_id, acao, linha_vermelha, item_nome, grupo_nome, tipo_custo_de, valor_unitario_de, quantidade_de, dias_meses_de, valor_unitario_planejado_de, quantidade_planejada_de, dias_meses_planejado_de, total_de, total_para)",
       )
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
@@ -218,14 +223,19 @@ export async function lerPreviaDoDesfazer(
     ? montarBaseDosEspelhos({ ...job, parametros: plano.parametros as unknown as ParametrosGravadosDoJob }, linhasLidas as any[], pedidos)
     : baseHoje;
   const totaisDepois = totaisDoFinanceiro(plano.linhasDepois.map(paraEspelho), baseDepois);
+  const totaisDaPronta = totaisDoFinanceiro(plano.linhasDaPronta.map(paraEspelho), baseHoje);
+  const ultima = ids[ids.length - 1];
+  const titulo = ((erratasRes.data ?? []) as Array<{ id: string; titulo: string | null }>).find((e) => e.id === ultima)?.titulo;
 
   return {
     ok: true,
     previa: {
-      ultimaErrataId: ids[ids.length - 1],
+      ultimaErrataId: ultima,
       plano,
       antes: { ...espelhosDe(totaisHoje), custo: r2(totaisHoje.subtotalGeral) },
       depois: { ...espelhosDe(totaisDepois), custo: r2(totaisDepois.subtotalGeral) },
+      comPronta: { ...espelhosDe(totaisDaPronta), custo: r2(totaisDaPronta.subtotalGeral) },
+      descricao: titulo?.trim().slice(0, 500) || null,
     },
   };
 }
