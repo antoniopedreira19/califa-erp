@@ -100,6 +100,38 @@ Na página do job: a faixa "Errata devolvida e desfeita" com o ×; na planilha, 
 voltou o job à fila como "Reenvio"; o card mostrou a errata riscada. Por fim, uma 2ª devolução com os números
 valendo, e o × tirou a faixa (registrado "Admin Sandbox").
 
+Ficaram no Sandbox: no TES-1012/26, a Cenografia em R$ 105.000,00 e a errata esperando revisão; no TES-1023/26 e
+no TES-1035/26, a errata reenviada, esperando revisão; no TES-1006/26, uma pronta esperando a Produção, duas
+linhas vermelhas e as PPs PP-00966, 00967, 00969 (no Item 6 do Agrupamento 3, por engano do teste) e 00970.
+
+**2ª rodada (21/12/2026), também pela tela, no Sandbox:**
+
+- **TES-1006/26 — valores, linhas e organização.** O GP fez uma errata com Item 2 de R$ 10.000,00 para
+  R$ 14.000,00, duas linhas novas (uma em agrupamento novo, "Grupo 338"), um item renomeado, um item movido de
+  agrupamento e um agrupamento renomeado. Depois gerou PP-00966 (R$ 12.000,00) no Item 2 e PP-00967 (R$ 1.000,00)
+  numa linha nova. A prévia avisou as duas PPs; desfeita, o banco ficou com o Item 2 em R$ 10.000,00 (R$ 2.000,00
+  abaixo da PP), a linha nova com PP como linha vermelha, a sem PP apagada, o "Grupo 338" fora, os nomes de
+  volta, o item de volta ao agrupamento de antes, e os números do job iguais aos de antes da errata.
+- **TES-1023/26 — parâmetros.** Errata de honorários 12% → 15%; desfeita, voltou a 12% e o valor do job a
+  R$ 6.959,12. A pronta guarda os 15%.
+- **TES-1035/26 — mês incluído.** A errata da revisão tinha incluído dezembro (sem PP); desfeita, dezembro saiu da
+  versão aprovada com o agrupamento dele, o fim do job voltou a 30/11 (errata antiga, sem as datas guardadas:
+  vale o fim do último mês que ficou) e a pronta traz o mês de volta.
+- **Trava do Novo faturamento:** `jobs_com_errata_ativa`, chamada como o administrador do Sandbox, devolveu
+  TES-1012/26 (revisão), TES-1006/26 e TES-1023/26 (pronta) e deixou de fora TES-1001/26 (livre).
+
+**3ª rodada (22/12/2026), na versão publicada, com os usuários do Sandbox:**
+
+- **O GP enviou as três prontas que voltaram:** com organização (TES-1006/26: nomes, "Grupo 338" recriado, a
+  linha vermelha intacta), com parâmetros (TES-1023/26: honorários em 15%) e com mês (TES-1035/26: dezembro de
+  volta, fim do job em 31/12 e a data de antes, 30/11, guardada na errata).
+- **O Novo faturamento recusou a nota** do TES-1012/26 (errata em revisão) e do TES-1006/26 (errata pronta
+  parada), com o motivo na tela e sem criar nota.
+- **Erro achado e corrigido (cee01172):** a faixa da pronta contava a linha nova que virou vermelha e anunciava
+  R$ 172.203,31, quando o envio dava R$ 170.811,48. O envio sempre recalculou; só o número exibido estava errado.
+  A pronta passou também a voltar com a descrição da errata. Conferido depois da publicação: faixa e envio no
+  mesmo R$ 169.837,21.
+
 Ficaram no Sandbox: no TES-1012/26, a Cenografia em R$ 105.000,00, duas erratas (a 1ª desfeita), duas
 devoluções e a pronta descartada; no TES-1006/26, TES-1023/26 e TES-1035/26, a errata desfeita, a devolução e a
 pronta esperando a Produção; no TES-1006/26, PP-00966 e PP-00967 geradas.
