@@ -1781,8 +1781,10 @@ function PlanilhaDoJob({
       const mes = nome.charAt(0).toUpperCase() + nome.slice(1);
       const nf = nfPorMesId.get(m.id) ?? 0;
       if (nf > 0.005) {
-        // ADR 349: mês com NF emitida — trava por valor.
-        if (centavos(d.faturamentoPrevisto) < centavos(nf) - 1) {
+        // ADR 349: mês com NF emitida — trava por valor. Comparação em
+        // centavos (inteiros) sem tolerância, equivalente ao `< nf - 0.005`
+        // do servidor em floats.
+        if (centavos(d.faturamentoPrevisto) < centavos(nf)) {
           return `${mes} já tem nota emitida somando ${formatCurrency(nf, versao.moeda)}. Esta errata faria o faturamento desse mês cair para ${formatCurrency(d.faturamentoPrevisto, versao.moeda)}, abaixo do já emitido. Ajuste para o mês não valer menos do que já foi cobrado, ou peça o cancelamento da nota antes.`;
         }
       } else {
@@ -3161,6 +3163,7 @@ function PlanilhaDoJob({
       {errata.ativo && !modoFinanceiro && !modoSoVermelha && (
         <ErrataBarra
           remanejamento={modoRemanejar}
+          mensalPorMes={mensal}
           fechadoPeloFinanceiro={novoFaturamentoCompleto}
           motivoDoRemanejamento={motivoDoMesEnviado}
           custoOrcado={{ antes: totaisAntes.subtotalGeral, depois: totaisDepois.subtotalGeral }}

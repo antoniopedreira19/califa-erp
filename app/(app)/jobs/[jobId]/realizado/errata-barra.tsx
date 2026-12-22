@@ -62,6 +62,13 @@ interface Props {
   /** Decisão 337 no mensal: o mês enviado cuja conta não fecha (custo,
    *  faturamento ou valor do mês). Presente ⇒ Confirmar travado. */
   motivoDoRemanejamento?: string | null;
+  /** ADR 349: no mensal, a trava por valor acontece MÊS A MÊS pelo
+   *  `motivoDoRemanejamento`. O job inteiro pode crescer (cada mês pode
+   *  crescer desde que não caia abaixo da NF daquele mês), então a
+   *  equality do job inteiro do remanejamento da 337 NÃO se aplica.
+   *  Default `false` (equality do job inteiro mantida — comportamento
+   *  nacional da 337). `true` liga a ADR 349. */
+  mensalPorMes?: boolean;
   /** Revisão da 337: o job foi faturado por inteiro pelo Novo faturamento
    *  (sem envio) — muda só o começo dos textos. */
   fechadoPeloFinanceiro?: boolean;
@@ -144,6 +151,7 @@ export function ErrataBarra({
   remanejamento = false,
   custoOrcado,
   motivoDoRemanejamento = null,
+  mensalPorMes = false,
   fechadoPeloFinanceiro = false,
 }: Props) {
   const prepara = modo === "prepara";
@@ -152,9 +160,15 @@ export function ErrataBarra({
   const centavos = (n: number) => Math.round(n * 100);
   const diferenca = (p?: ParDeValores) => (p ? (centavos(p.depois) - centavos(p.antes)) / 100 : 0);
   const dCusto = diferenca(custoOrcado);
+  // ADR 349: no mensal (`mensalPorMes`) a equality do job inteiro do
+  // remanejamento sai — a trava por valor é por MÊS, feita pelo
+  // `motivoDoRemanejamento`. No nacional (default) a equality da 337
+  // continua travando o job inteiro.
   const foraDoRemanejamento =
     motivoDoRemanejamento !== null ||
-    (remanejamento && (dCusto !== 0 || diferenca(faturamento) !== 0 || diferenca(valorJob) !== 0));
+    (remanejamento &&
+      !mensalPorMes &&
+      (dCusto !== 0 || diferenca(faturamento) !== 0 || diferenca(valorJob) !== 0));
   const avisoDoRemanejamento = !foraDoRemanejamento
     ? null
     : motivoDoRemanejamento !== null
