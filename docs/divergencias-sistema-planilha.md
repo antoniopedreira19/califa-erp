@@ -129,6 +129,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-090 | NFs da Fin de 22/12 · 6628 cancelada e número da nota da Pátria | Erro do sistema | 6628: R$ 12.970,00 em aberto no sistema; Pátria: sem valor (6694 no sistema, 6696 na planilha) | Em aberto: corrigir é decisão do Tiago |
 | DIV-091 | NFs da Fin de 22/12 · Ânima 6606 e 6607, de dezembro de 2025, sem job na Fin | Omissão da planilha com prova | R$ 35.000,00 em duas notas | Presas a um job só da planilha (decisão 276); falta o financeiro pôr o nome do job e confirmar com a cliente a NF 5581, de R$ 40.000,00, em aberto |
 | DIV-092 | Sete notas em aberto refeitas no job do sistema, com nome diferente do da Fin em cinco delas | Nome do job diferente e ajuste de centavos | R$ 0,25 no AMB-1084 | Notas nos jobs certos desde 22/12; falta corrigir o nome do financeiro do AMB-1074 |
+| DIV-093 | Cinco notas já recebidas que o sistema não ligava ao job (6178, 6212, 6353, 6465 e 6466) | Nota presa ao job da planilha ou ao mês errado | R$ 278.671,66 em cinco notas; R$ 95.671,66 repetidos na fila de faturamento | Três ligadas em 22/12 (R$ 271.532,37); a 6465 e a 6466 (R$ 7.139,29) aguardam o Tiago |
 
 ---
 
@@ -1076,6 +1077,24 @@ Base: Fin. Conta Califórnia de 22/12/2026 (versão 14), aba Faturamento, e o XM
 - **6346:** passou a ter duas partes, como a 6445 e a 6632. A do MER-1001 fica no cliente do job; a de R$ 25.000,00, no cliente da nota.
 - **AMB-1074:** o nome do financeiro é o do CHE-1001, o verdadeiro Tako, da nota 6483 (R$ 168.955,35).
 - **Para zerar:** corrigir o nome do financeiro do AMB-1074. Decisão do Tiago.
+
+### DIV-093 · Cinco notas já recebidas que o sistema não ligava ao job
+
+- **O que havia:** quatro notas estavam presas só ao job da planilha (decisão 276), e a 6353, uma nota só para os três meses, estava toda em outubro. Com isso, R$ 95.671,66 continuavam na fila "A faturar" de quatro jobs, com risco de nota em dobro.
+- **O que mudou em 22/12, com o OK do Tiago** (migration `20261222900008`):
+
+| Nota | Valor | Job do sistema | Como ficou |
+|---|---|---|---|
+| 6178 | R$ 153.000,00 | AMB-1003 | Novo faturamento do job inteiro; o GP não tinha enviado |
+| 6212 | R$ 28.532,37 | AMB-1032 | Na parcela do envio do GP |
+| 6353 | R$ 90.000,00 | UNM-1001 | R$ 30.000,00 em cada mês: outubro pelo financeiro, novembro e dezembro nos envios do GP |
+
+- **O que não mudou:** valor das notas, títulos, baixas e linhas do extrato. A soma das notas emitidas é a mesma (R$ 67.384.822,88), e a fila caiu R$ 88.532,37, de R$ 1.690.471,32 para R$ 1.601.938,95.
+- **6353:** no envio de novembro e no de dezembro, a produção escreveu que a nota já tinha saído no valor total em 21/10.
+- **6212:** a Fin e o registro antigo dizem "KV Cheers 3T 2026"; o nome do financeiro do AMB-1032 diz 4T 2026.
+- **6466 → UNA-1003 (R$ 1.174,33), em aberto:** a nota e a baixa estão no cliente Ânima Holding. O job e o CNPJ do tomador da nota são da Brasil Educação.
+- **6465 → UNA-1004 (R$ 5.964,96), em aberto:** tem a mesma troca de cliente, e a empresa também é outra. A nota, o título e a baixa estão na CCH, como na Fin (CMH); o job está na Agência California, regional NE. A 6596, de novembro, saiu na Agência California porque segue o job.
+- **Para zerar:** o Tiago decidir o cliente das duas e a empresa certa do UNA-1004.
 
 ## Como refazer a conferência
 
