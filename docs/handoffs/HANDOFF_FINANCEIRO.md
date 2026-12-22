@@ -10205,6 +10205,14 @@ estavam só ignoradas desde então, foram apagadas com o OK do Tiago pela migrat
 ligado, original conciliada; `extrato.linha_repetida_apagada` na auditoria). A BB California ficou com
 142 linhas e nenhum FITID repetido; os saldos dos dias e do Rende Fácil ficaram iguais aos de antes.
 
+⚠️ **As duas transferências de R$ 180,00 no sentido errado (2026-12-22).** Em 16/12, o resgate de
+R$ 180,00 do Rende Fácil de 04/12 foi lançado à mão duas vezes ao contrário (BB California → Rende
+Fácil): a TR-00153, a transferir, e a TR-00154, com baixa e sem linha do banco. A certa é a TR-00155,
+criada pela regra. Com o OK do Tiago, a migration
+`20261222900001_bb_transferencias_de_180_no_sentido_errado.sql` cancelou a baixa da TR-00154 e excluiu
+as duas, como a tela faria (auditoria com `via: migration`); a BB California subiu R$ 180,00 e o Rende
+Fácil desceu R$ 180,00. Aplicação e resgate se conciliam pela regra do extrato, nunca à mão.
+
 ⚠️ **Transferência e mútuo no lançamento avulso a pagar (2026-12-17), decisão 324.** O pop-up de
 criação do avulso a pagar ganhou os cartões "Pagamento avulso", "Transferência entre contas" e "Mútuo
 entre empresas" (Títulos a Pagar, menu Novo lançamento e linha de saída da Conciliação; no cartão de
