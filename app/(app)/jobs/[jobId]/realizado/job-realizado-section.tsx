@@ -1756,31 +1756,48 @@ function PlanilhaDoJob({
     modeloPlanilha === "mensal" &&
     meses.length > 0 &&
     (hrefPlanilha !== undefined || mesNoLugar);
-  // Decisão 337 no mensal: no mês enviado a errata só remaneja — custo,
-  // faturamento e valor DO MÊS fecham iguais no centavo. O motivo trava o
-  // "Confirmar errata"; o servidor (`montarErrata`) confere de novo.
+  // Decisão 337 + ADR 349 no mensal: no mês enviado a errata só remaneja;
+  // o motivo abaixo trava o "Confirmar errata" e o servidor (`montarErrata`)
+  // confere de novo. A regra depende de ter NF emitida naquele mês:
+  //  - Mês com NF emitida (envio virou NF ou NF do Novo faturamento,
+  //    `m.faturado > 0`): ADR 349 — trava POR VALOR. O faturamento do mês
+  //    depois pode crescer; só é recusado se cai abaixo da soma das NFs
+  //    daquele mês.
+  //  - Mês enviado SEM NF ainda: ADR 337 — equality. Custo, faturamento e
+  //    valor do mês fecham iguais ao antes, para o envio não divergir da
+  //    planilha antes do financeiro emitir a NF.
   const motivoDoMesEnviado = React.useMemo(() => {
     if (!mensal || !errata.ativo || modoFinanceiro || modoSoVermelha || mesesEnviados.size === 0) {
       return null;
     }
     const mesDoGrupo = new Map(errata.grupos.map((g) => [g.id, g.mes_id ?? null]));
     const centavos = (n: number) => Math.round(n * 100);
+    const nfPorMesId = new Map(faturamentoMensal.map((m) => [m.mesId, m.faturado]));
     for (const m of meses) {
       if (!mesesEnviados.has(m.id)) continue;
       const doMes = (i: { grupo_id: string }) => mesDoGrupo.get(i.grupo_id) === m.id;
-      const a = paraTotaisSalvos(itens.filter(doMes));
       const d = paraTotais(errata.itens.filter(doMes));
       const nome = nomeDoMes(m.mes);
       const mes = nome.charAt(0).toUpperCase() + nome.slice(1);
-      const dCusto = (centavos(d.subtotalGeral) - centavos(a.subtotalGeral)) / 100;
-      if (dCusto !== 0) {
-        return `${mes} já foi enviado para faturamento: o custo do mês ficou ${formatCurrency(Math.abs(dCusto), versao.moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. Remaneje entre as linhas do mês até ele voltar ao mesmo valor.`;
-      }
-      if (
-        centavos(d.faturamentoPrevisto) !== centavos(a.faturamentoPrevisto) ||
-        centavos(d.valorJob) !== centavos(a.valorJob)
-      ) {
-        return `${mes} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Remaneje entre linhas do mesmo tipo de custo.`;
+      const nf = nfPorMesId.get(m.id) ?? 0;
+      if (nf > 0.005) {
+        // ADR 349: mês com NF emitida — trava por valor.
+        if (centavos(d.faturamentoPrevisto) < centavos(nf) - 1) {
+          return `${mes} já tem nota emitida somando ${formatCurrency(nf, versao.moeda)}. Esta errata faria o faturamento desse mês cair para ${formatCurrency(d.faturamentoPrevisto, versao.moeda)}, abaixo do já emitido. Ajuste para o mês não valer menos do que já foi cobrado, ou peça o cancelamento da nota antes.`;
+        }
+      } else {
+        // ADR 337: envio enviado sem NF ainda — equality dos três números.
+        const a = paraTotaisSalvos(itens.filter(doMes));
+        const dCusto = (centavos(d.subtotalGeral) - centavos(a.subtotalGeral)) / 100;
+        if (dCusto !== 0) {
+          return `${mes} já foi enviado para faturamento: o custo do mês ficou ${formatCurrency(Math.abs(dCusto), versao.moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. Remaneje entre as linhas do mês até ele voltar ao mesmo valor.`;
+        }
+        if (
+          centavos(d.faturamentoPrevisto) !== centavos(a.faturamentoPrevisto) ||
+          centavos(d.valorJob) !== centavos(a.valorJob)
+        ) {
+          return `${mes} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Remaneje entre linhas do mesmo tipo de custo.`;
+        }
       }
     }
     return null;
@@ -1797,6 +1814,7 @@ function PlanilhaDoJob({
     paraTotais,
     paraTotaisSalvos,
     versao.moeda,
+    faturamentoMensal,
   ]);
   // No pop-up (`mesNoLugar`) o mês mora aqui, não na URL: abre no Trimestre.
   const [mesNoPopUp, setMesNoPopUp] = React.useState("trimestre");

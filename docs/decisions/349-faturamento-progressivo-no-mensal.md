@@ -45,7 +45,9 @@ Regras:
 - `actions-errata.ts` → `montarErrata`: no bloco `if (mesesRemanejados.size > 0)`, a conferência de equality vira duas:
   - Lê `notasEmitidasPorMesDoJob(tenantId, jobId)` uma vez antes do loop.
   - Pra cada mês remanejado: se `nf > 0`, confere `depois.faturamentoPrevisto ≥ nf - 0.005` (ADR 349). Senão, confere equality nos três números (ADR 337).
-- `job-realizado-section.tsx`: `motivoErrataTravada` perde o ramo `todosOsMesesEnviados`. `podeErrata` e `soVermelhaPeloEnvio` seguem iguais — a UI entra em modo remanejamento quando todos os meses estão enviados, é o modo certo.
+- `job-realizado-section.tsx`:
+  - `motivoErrataTravada` perde o ramo `todosOsMesesEnviados`. `podeErrata` e `soVermelhaPeloEnvio` seguem iguais — a UI entra em modo remanejamento quando todos os meses estão enviados, é o modo certo.
+  - `motivoDoMesEnviado` (validação client-side em tempo real que trava o botão "Confirmar errata") espelha a mesma bifurcação do servidor: lê `m.faturado` de `faturamentoMensal` como piso de NF do mês. Mês com NF (`m.faturado > 0`) vira trava por valor; mês enviado sem NF mantém equality. Sem isso, a produção fica presa na mensagem antiga de "remaneje até voltar ao mesmo valor" antes mesmo de tentar confirmar — foi o bug que apareceu em 22/12/2026 depois do commit do passo 1, com a AGP tentando aumentar linha de FREELAS em R$ 64,40 num mês já faturado.
 
 **Caminho do financeiro (Editar planilha):** fica pra uma iteração seguinte. A ADR 279 mexeu no `montarAlteracao` nacional, mas o ramo mensal de lá (`actions-alteracao-financeiro.ts:601`) recusa qualquer alteração em mês com nota, sem conceito de remanejamento. Estender exige refatorar mais código do que a dor atual justifica. Documentado no final como débito conhecido.
 
