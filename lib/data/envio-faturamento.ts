@@ -34,6 +34,7 @@
  *     valor do job.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/server";
 import { notasEmitidasDosJobs } from "@/lib/data/faturamento-por-job";
 
 /** O que fechou a porta do faturamento: o envio do GP, ou a nota do Novo
@@ -197,6 +198,92 @@ export async function somaDasNotasEmitidasDoJob(
   const notasPorJob = await notasEmitidasDosJobs(tenantId, [jobId]);
   const notas = notasPorJob.get(jobId) ?? [];
   return notas.reduce((s, n) => s + n.parte_do_job, 0);
+}
+
+/** ADR 349 (addendum da 279 pro mensal): a soma da parte do job em NFs
+ *  emitidas, quebrada por MÊS. No mensal cada NF cobre um mês específico,
+ *  e a trava por valor confere mês a mês — o faturamento de um mês depois
+ *  da errata não pode cair abaixo do que já foi emitido em NF naquele mês.
+ *
+ *  O mês vem de dois caminhos:
+ *   - NF do Novo faturamento (decisão 265): `faturamentos.mes_novo_faturamento`.
+ *   - NF emitida contra parcela de envio mensal: o mês do envio, pelas
+ *     parcelas (`jobs_envio_faturamento.mes`, envio não rejeitado).
+ *
+ *  Nota cancelada é excluída pelo filtro `status = 'emitido'`. Mês nulo (o
+ *  envio ou NF do job inteiro) não entra — essa trava é por mês. */
+export async function notasEmitidasPorMesDoJob(
+  tenantId: string,
+  jobId: string,
+): Promise<Map<string, number>> {
+  const supabase = createClient();
+
+  // 1. Parcelas de envio mensal do job → id da parcela → mês do envio.
+  const parcelasRes = await supabase
+    .from("jobs_envio_faturamento_parcelas")
+    .select("id, envio:jobs_envio_faturamento!inner(mes, rejeitado_em)")
+    .eq("tenant_id", tenantId)
+    .eq("job_id", jobId)
+    .is("envio.rejeitado_em", null)
+    .not("envio.mes", "is", null);
+  if (parcelasRes.error) {
+    console.error("[envio-faturamento.notasPorMes.parcelas]", parcelasRes.error.message);
+    throw new Error("Não foi possível conferir as NFs por mês deste job.");
+  }
+  const mesPorParcela = new Map<string, string>();
+  for (const p of (parcelasRes.data ?? []) as any[]) {
+    const mes = p.envio?.mes ? String(p.envio.mes).slice(0, 10) : null;
+    if (mes) mesPorParcela.set(p.id as string, mes);
+  }
+
+  // 2. Itens das NFs emitidas do job (origem_tipo job ou save, origem_id
+  //    = jobId). Cada item traz ou `envio_parcela_id` (envio virou NF) ou
+  //    `mes_novo_faturamento` no cabeçalho (NF do Novo faturamento).
+  const itensRes = await supabase
+    .from("faturamento_itens")
+    .select(
+      "valor, envio_parcela_id, faturamento:faturamentos!inner(status, mes_novo_faturamento, faturado_pelo_financeiro)",
+    )
+    .eq("tenant_id", tenantId)
+    .eq("origem_id", jobId)
+    .in("origem_tipo", ["job", "save"])
+    .eq("faturamento.status", "emitido");
+  if (itensRes.error) {
+    console.error("[envio-faturamento.notasPorMes.itens]", itensRes.error.message);
+    throw new Error("Não foi possível conferir as NFs por mês deste job.");
+  }
+
+  const mapa = new Map<string, number>();
+  for (const it of (itensRes.data ?? []) as any[]) {
+    const valor = Number(it.valor ?? 0);
+    const mesNovo =
+      it.faturamento?.faturado_pelo_financeiro && it.faturamento?.mes_novo_faturamento
+        ? String(it.faturamento.mes_novo_faturamento).slice(0, 10)
+        : null;
+    const mesEnvio = it.envio_parcela_id
+      ? (mesPorParcela.get(it.envio_parcela_id) ?? null)
+      : null;
+    const mes = mesNovo ?? mesEnvio;
+    if (mes) mapa.set(mes, (mapa.get(mes) ?? 0) + valor);
+  }
+  return mapa;
+}
+
+/** ADR 349: a frase da trava por valor por mês — quando a errata faria o
+ *  faturamento de um mês cair abaixo do que já foi emitido em NF nele. */
+export function mensagemValorDoMesAbaixoDaNota(
+  contexto: "errata" | "edicao",
+  nomeDoMes: string,
+  valorNovo: string,
+  somaDasNotas: string,
+): string {
+  const quem = contexto === "errata" ? "Esta errata" : "Esta edição";
+  const mes = nomeDoMes.charAt(0).toUpperCase() + nomeDoMes.slice(1);
+  return (
+    `${mes} já tem nota emitida somando ${somaDasNotas}. ` +
+    `${quem} faria o faturamento desse mês cair para ${valorNovo}, abaixo do já emitido. ` +
+    `Ajuste para o mês não valer menos do que já foi cobrado, ou peça o cancelamento da nota antes.`
+  );
 }
 
 /** A porta do CONSUMO de save no modelo mensal: fecha só no mês já

@@ -14,7 +14,9 @@ import { motivoDaTrocaRecusada, travaDoTipo } from "@/lib/calculos/alteracao-fin
 import {
   jobJaEnviadoParaFaturamento,
   mensagemValorAbaixoDasNotas,
+  mensagemValorDoMesAbaixoDaNota,
   mesesEnviadosDoJob,
+  notasEmitidasPorMesDoJob,
   somaDasNotasEmitidasDoJob,
 } from "@/lib/data/envio-faturamento";
 import { mesesDoTrimestre, nomeDoMes, trimestreDe } from "@/lib/calculos/meses-trimestre";
@@ -2125,8 +2127,17 @@ async function montarErrata(
   const depois = totaisDoFinanceiro(depoisItens, baseDepois);
   const espelhos = espelhosDe(depois);
 
-  // Decisão 337 no mensal: o mês enviado só remaneja — o tipo não muda e
-  // custo, faturamento e valor DO MÊS fecham iguais no centavo.
+  // Decisão 337 + ADR 349 no mensal: o mês enviado aceita remanejamento de
+  // valor (tipo de custo não muda em nenhum caso). A conferência por mês
+  // depende da origem da trava:
+  //  - Mês já faturado em NF emitida (envio virou NF ou NF do Novo
+  //    faturamento): ADR 349 — por VALOR. O faturamento do mês depois
+  //    precisa ser ≥ soma das NFs emitidas naquele mês. Mês pode crescer;
+  //    só é recusado se o mês cai abaixo do já cobrado em NF.
+  //  - Mês enviado mas SEM NF ainda (envio na mão do financeiro, pendente
+  //    de emissão): ADR 337 — por EQUALITY. Custo, faturamento e valor do
+  //    mês fecham iguais ao antes, para o envio não divergir da planilha
+  //    antes do financeiro emitir a NF.
   if (mesesRemanejados.size > 0) {
     if (
       mudancas.some(
@@ -2135,25 +2146,51 @@ async function montarErrata(
     ) {
       return { ok: false, message: mensagemDepoisDoEnvioTipo(JOB_ENVIADO) };
     }
+    let notasPorMes: Map<string, number>;
+    try {
+      notasPorMes = await notasEmitidasPorMesDoJob(session.activeTenant.id, jobId);
+    } catch {
+      return {
+        ok: false,
+        message: "Não foi possível conferir as NFs por mês deste job. Tente de novo.",
+      };
+    }
     const mudou = (a: number, b: number) => dinheiro(a) !== dinheiro(b);
     for (const mes of [...mesesRemanejados].sort()) {
       const doMes = (i: { id: string }) => mesEnviadoDaLinha.get(i.id) === mes;
-      const a = totaisDoFinanceiro(base.itens.filter(doMes), base);
       const d = totaisDoFinanceiro(depoisItens.filter(doMes), baseDepois);
-      if (
-        mudou(a.subtotalGeral, d.subtotalGeral) ||
-        mudou(a.faturamentoPrevisto, d.faturamentoPrevisto) ||
-        mudou(a.valorJob, d.valorJob)
-      ) {
-        return {
-          ok: false,
-          message: mensagemDoRemanejamentoDoMes(
-            nomeDoMes(mes),
-            formatCurrency(a.subtotalGeral),
-            formatCurrency(d.subtotalGeral),
-            dinheiro(a.subtotalGeral) === dinheiro(d.subtotalGeral),
-          ),
-        };
+      const nf = notasPorMes.get(mes) ?? 0;
+      if (nf > 0.005) {
+        // ADR 349: mês com NF emitida — trava por valor.
+        if (dinheiro(d.faturamentoPrevisto) < nf - 0.005) {
+          return {
+            ok: false,
+            message: mensagemValorDoMesAbaixoDaNota(
+              "errata",
+              nomeDoMes(mes),
+              formatCurrency(dinheiro(d.faturamentoPrevisto)),
+              formatCurrency(nf),
+            ),
+          };
+        }
+      } else {
+        // ADR 337: envio enviado sem NF ainda — equality dos três números.
+        const a = totaisDoFinanceiro(base.itens.filter(doMes), base);
+        if (
+          mudou(a.subtotalGeral, d.subtotalGeral) ||
+          mudou(a.faturamentoPrevisto, d.faturamentoPrevisto) ||
+          mudou(a.valorJob, d.valorJob)
+        ) {
+          return {
+            ok: false,
+            message: mensagemDoRemanejamentoDoMes(
+              nomeDoMes(mes),
+              formatCurrency(a.subtotalGeral),
+              formatCurrency(d.subtotalGeral),
+              dinheiro(a.subtotalGeral) === dinheiro(d.subtotalGeral),
+            ),
+          };
+        }
       }
     }
   }

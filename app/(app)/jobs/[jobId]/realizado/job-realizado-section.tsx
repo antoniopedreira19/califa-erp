@@ -1549,11 +1549,14 @@ function PlanilhaDoJob({
   // Decisão 279: a mensagem só fala em trava DURA. Com nota do Novo
   // faturamento parcial, a errata segue — o servidor confere se o valor do
   // job novo ficaria abaixo do já emitido e recusa só nesse caso.
+  // ADR 349 (addendum da 279 pro mensal): o ramo `todosOsMesesEnviados`
+  // saiu — a errata segue em modo remanejamento (ADR 337) com trava por
+  // valor por mês no servidor (`notasEmitidasPorMesDoJob`). O mês pode
+  // crescer; só é recusado se o faturamento do mês cai abaixo da NF
+  // emitida daquele mês.
   const motivoErrataTravada = envioFechouOJob
     ? "Job já enviado para faturamento: o valor da nota está congelado e não há mais errata. Fale com o financeiro antes da emissão da nota."
-    : todosOsMesesEnviados
-      ? "Todos os meses do job já foram enviados para faturamento: o valor das notas está congelado e não há mais errata."
-      : null;
+    : null;
 
   // Cmd+Z / Ctrl+Z desfaz um passo do rascunho da errata.
   //
