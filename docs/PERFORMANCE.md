@@ -588,6 +588,20 @@ A lista de 105 lançamentos abria em 0,09 s e continua (0,08 a 0,09 s). Os casos
 - Dentro de função chamada por linha, não chame `current_tenant_ids()` nem outra função SQL `security definer`: confira direto na tabela. Em policy, o `in (select …)` é calculado uma vez; dentro de função, não.
 - O tempo de uma lista pode vir de um campo, não das ligações nem do volume: tire coluna por coluna antes de culpar a policy ou a máquina.
 
+### 19. Lista de jobs do financeiro calculando o fluxo de caixa duas vezes (dez/2026)
+
+**Sintoma:** em 22/12, 21 de 34 aberturas da lista de jobs do financeiro estouraram o limite de 8 s nas leituras `vw_fluxo_caixa_job_totais` e `vw_fluxo_caixa_job_datas` (mediana de 8,6 s). A tela não avisa: as colunas de caixa e de datas vêm em branco.
+
+**Diagnóstico:** sozinha, cada view leva ~1,5 s: as duas agregam a `vw_fluxo_caixa` inteira (9.673 linhas), com o mesmo recorte. A lista lia as duas em paralelo, junto das outras leituras da tela, e o mesmo cálculo pesado rodava duas vezes ao mesmo tempo. Por ramo, o custo fixo da `vw_fluxo_caixa` é ~0,6 s (o CTE `save_alocado`/`save_fatias_ord`, calculado mesmo quando nenhum ramo o usa) e o ramo `previsao_custo` soma +0,7 s.
+
+**Fix:** migration `20261222980002_fluxo_de_caixa_por_job_numa_leitura.sql`: view `vw_fluxo_caixa_job_resumo` com as colunas das duas e o mesmo recorte; `caixaEDatasPorJob` (`lib/data/caixa-por-job.ts`) faz uma leitura só. Ensaiada em transação desfeita contra as duas views, como quatro usuários: zero divergências.
+
+**Aprendizado:**
+- Duas views que agregam a mesma view pesada, lidas na mesma tela, pagam o cálculo duas vezes: junte as colunas numa leitura.
+- `Promise.all` evita a fila, mas não o custo: leituras pesadas em paralelo disputam o mesmo processador e chegam juntas ao limite.
+- Leitura que falha e devolve vazio em silêncio (`console.error` + mapa vazio) esconde a lentidão de quem usa: o sintoma vira "coluna em branco", não "erro".
+- Em aberto: o custo fixo dos saves e o ramo `previsao_custo` dentro da `vw_fluxo_caixa`.
+
 ---
 
 ## Anti-padrões proibidos

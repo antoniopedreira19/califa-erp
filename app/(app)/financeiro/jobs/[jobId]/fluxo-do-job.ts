@@ -111,7 +111,7 @@ export async function carregarLinhasDeFluxo(
  *
  * O filtro vive aqui, e não na view, justamente porque a view é lida
  * também pela tesouraria, onde esses títulos TÊM de aparecer. A
- * `vw_fluxo_caixa_job_totais` aplica o mesmo recorte do lado do banco,
+ * `vw_fluxo_caixa_job_resumo` aplica o mesmo recorte do lado do banco,
  * para a lista de jobs não divergir desta aba.
  */
 function soDepoisDaBaixa(classe: string, origemTipo: string): boolean {

@@ -6,7 +6,7 @@ import {
   faturamentoPorJob,
   FATURAMENTO_VAZIO,
 } from "@/lib/data/faturamento-por-job";
-import { caixaPorJob, CAIXA_VAZIO } from "@/lib/data/caixa-por-job";
+import { caixaEDatasPorJob, CAIXA_VAZIO } from "@/lib/data/caixa-por-job";
 import { servicoPorOrcamento } from "@/lib/data/servicos";
 import { jobsComCancelamentoPendente } from "@/lib/data/cancelamentos";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
@@ -179,7 +179,7 @@ export interface JobAberto {
   data_faturamento: string | null;
   notas_emitidas: number;
   /** A próxima data prevista de recebimento ou, com tudo recebido, a do
-   *  último recebimento (`vw_fluxo_caixa_job_datas`). */
+   *  último recebimento (`vw_fluxo_caixa_job_resumo`). */
   recebimento_data: string | null;
   recebimento_previsto: boolean;
   /** Prazo de recebimento do job (abertura → recebimento, decisão 075) e
@@ -260,13 +260,12 @@ export async function listarJobsDoFinanceiro(
   const [
     jobsRes,
     esteira,
-    caixa,
+    { caixa, datas: datasPor },
     servicos,
     servicosRes,
     rateiosRes,
     comPedidoDeCancelamento,
     rentabilidades,
-    datasRes,
     impostosRes,
     parametrosRes,
   ] = await Promise.all([
@@ -279,7 +278,9 @@ export async function listarJobsDoFinanceiro(
         // começa pela sigla do cliente, e o texto não diz mais a ordem.
         .order("created_at", { ascending: true }),
       faturamentoPorJob(tenantId, hoje),
-      caixaPorJob(tenantId),
+      // Os totais de caixa e as datas do "Exibir" (decisão 248) numa leitura
+      // só: uma linha por job, somada no banco, com o fluxo calculado uma vez.
+      caixaEDatasPorJob(tenantId),
       servicoPorOrcamento(supabase, tenantId),
       // Nomes dos serviços, para resolver `jobs.servico_id` em memória.
       supabase
@@ -300,10 +301,6 @@ export async function listarJobsDoFinanceiro(
       // As colunas do "Exibir" (decisão 248): uma linha por job em cada uma,
       // somada no banco — nada das linhas cruas do fluxo.
       supabase
-        .from("vw_fluxo_caixa_job_datas")
-        .select("job_id, pagamento_data_media, recebimento_proximo, recebimento_ultimo")
-        .eq("tenant_id", tenantId),
-      supabase
         .from("vw_job_rentabilidade")
         .select("job_id, imposto_realizado")
         .eq("tenant_id", tenantId),
@@ -315,15 +312,11 @@ export async function listarJobsDoFinanceiro(
 
   const { data, error } = jobsRes;
   for (const [nome, res] of [
-    ["datas", datasRes],
     ["impostos", impostosRes],
     ["parametros", parametrosRes],
   ] as const) {
     if (res.error) console.error(`[jobs-do-financeiro.${nome}]`, res.error.message);
   }
-  const datasPor = new Map(
-    ((datasRes.data ?? []) as Array<{ job_id: string; pagamento_data_media: string | null; recebimento_proximo: string | null; recebimento_ultimo: string | null }>).map((d) => [d.job_id, d]),
-  );
   const impostoRealizadoPor = new Map(
     ((impostosRes.data ?? []) as Array<{ job_id: string; imposto_realizado: number | null }>).map((r) => [r.job_id, Number(r.imposto_realizado ?? 0)]),
   );
