@@ -39,6 +39,7 @@ import { CargaFlashDialog } from "./carga-flash-dialog";
 import { BotaoCarteiraFlash } from "./carteira-flash-dialog";
 import { botaoDoFlash } from "@/lib/financeiro/carteira-flash";
 import { ReverterAprovacaoDialog } from "./reverter-aprovacao-dialog";
+import { DesfazerBaixaEmLoteDialog, type ItemDoDesfazer } from "@/components/financeiro/desfazer-baixa-em-lote";
 import { casaRecorte, descreverRecorte, somarTitulos, urlSemRecorte, type RecorteDoResumo } from "@/lib/financeiro/resumo";
 import { BarraDoRecorte } from "../_resumo/barra-do-recorte";
 import { GRUPO_DA_FATURA, tituloAPagarNoResumo } from "../_resumo/titulos-da-lista";
@@ -529,6 +530,36 @@ function dataCurta(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
+/** Decisão 348: por que o título pago não entra no desfazer em lote; null
+ *  entra. O que fica fora se desfaz pelo olho, como sempre. */
+function motivoForaDoDesfazer(r: TituloRow): string | null {
+  if (r.origem === "fatura_cartao") return "Pagamento de fatura de cartão: cancele pela fatura.";
+  if (r.fatura_cartao_id || r.forma_pagamento === "cartao_credito") return "Pago no cartão: desfaça pela fatura do cartão.";
+  const porDocumento = r.origem === "desembolso" || r.origem === "pp_devolucao_verba";
+  if (!porDocumento && !(r.baixas.length ? r.baixas.every((b) => b.lancamentoId) : r.baixa_lancamento_id)) {
+    return "Baixa sem lançamento próprio: desfaça pelo olho.";
+  }
+  return null;
+}
+
+/** O título pago no formato do desfazer em lote (decisão 348). */
+function itemDoDesfazer(r: TituloRow): ItemDoDesfazer {
+  const baixas = r.baixas.length
+    ? r.baixas
+    : [{ lancamentoId: r.baixa_lancamento_id, data: r.pago_em, contaNome: r.conta_nome, contaBancariaId: r.baixa_conta_id, movimentado: r.valor }];
+  return {
+    chave: chaveDoLoteAPagar(r),
+    titulo: `${r.origem_label}${r.parcela_total > 1 ? ` · ${r.parcela_numero}/${r.parcela_total}` : ""} · ${r.descricao}`,
+    contraparte: r.fornecedor_nome !== "—" ? r.fornecedor_nome : null,
+    baixas: baixas.map((b) => ({ lancamentoId: b.lancamentoId, data: b.data, contaNome: b.contaNome, contaBancariaId: b.contaBancariaId, movimentado: b.movimentado })),
+    // Desembolso e devolução de verba se cancelam pelo documento, como no olho.
+    cancelamentos:
+      r.origem === "desembolso" || r.origem === "pp_devolucao_verba"
+        ? [{ tipo: r.origem, id: r.id }]
+        : baixas.flatMap((b) => (b.lancamentoId ? [{ tipo: "baixa" as const, id: b.lancamentoId }] : [])),
+  };
+}
+
 export function TitulosPagarList({
   rows: rowsBruto,
   tenantId,
@@ -841,18 +872,21 @@ export function TitulosPagarList({
   const elegiveis = filtrados.flatMap((l) => {
     const r = tituloDe(l);
     const t = motivoForaDoLoteAPagar(r) === null ? paraOLoteAPagar(r) : null;
-    return t ? [elegivelDoLote(t)] : [];
+    if (r.status === "pago") return motivoForaDoDesfazer(r) === null ? [{ chave: chaveDoLoteAPagar(r), origem: "desfazer" as const }] : [];
+        return t ? [elegivelDoLote(t)] : [];
   });
   const universoDaSelecao = React.useMemo(
     () =>
       rowsBruto.flatMap((r) => {
         const t = motivoForaDoLoteAPagar(r) === null ? paraOLoteAPagar(r) : null;
+        if (r.status === "pago") return motivoForaDoDesfazer(r) === null ? [{ chave: chaveDoLoteAPagar(r), origem: "desfazer" as const }] : [];
         return t ? [elegivelDoLote(t)] : [];
       }),
     [rowsBruto],
   );
   const selecao = useSelecao(elegiveis, { universoEstavel: universoDaSelecao });
   const [loteAberto, setLoteAberto] = React.useState(false);
+  const [desfazendo, setDesfazendo] = React.useState(false);
   const [datasAberto, setDatasAberto] = React.useState(false);
   // Carteira Flash (decisão 344): os botões só aparecem com uma conta marcada.
   const temCarteiraFlash = contas.some((c) => c.controla_por_carga);
@@ -869,6 +903,8 @@ export function TitulosPagarList({
   const selecionadosRows = rowsBruto.filter((r) =>
     selecao.marcado(chaveDoLoteAPagar(r)),
   );
+  // Decisão 348: os títulos pagos marcados, para desfazer a baixa.
+  const pagosMarcados = selecionadosRows.filter((r) => r.status === "pago");
   const selecionados = selecionadosRows
     .map(paraOLoteAPagar)
     .filter((t): t is TituloParaLote => t !== null);
@@ -1089,7 +1125,7 @@ export function TitulosPagarList({
   const caixaDe = (l: Linha) => {
     const r = tituloDe(l);
     const chaveLote = chaveDoLoteAPagar(r);
-    const motivoLote = motivoForaDoLoteAPagar(r) ?? selecao.foraDaOrigem(chaveLote);
+    const motivoLote = (r.status === "pago" ? motivoForaDoDesfazer(r) : motivoForaDoLoteAPagar(r)) ?? selecao.foraDaOrigem(chaveLote);
     return (
       <span title={motivoLote ?? undefined}>
         <CaixaDaLinha
@@ -1396,6 +1432,7 @@ export function TitulosPagarList({
           hoje={hoje}
           vazio="Nenhum título encontrado com esses filtros."
           caixa={caixaDe}
+          caixaNosPagos
           detalhes={detalhesDe}
           onBaixar={(l) => {
             setErroAcao(null);
@@ -1417,6 +1454,7 @@ export function TitulosPagarList({
         titulo={(chave) => colunas.titulo(chave)}
         cabecalhoDaSelecao={<CaixaDoCabecalho {...selecao.cabecalho} />}
         caixa={caixaDe}
+          caixaNosPagos
         onBaixar={(l) => {
           setErroAcao(null);
           setBaixando(tituloDe(l));
@@ -1477,6 +1515,12 @@ export function TitulosPagarList({
         itens={selecionados}
         onLimpar={selecao.limpar}
         onBaixar={() => setLoteAberto(true)}
+        desfazer={{
+          quantos: pagosMarcados.length,
+          total: pagosMarcados.reduce((s, r) => s + (r.baixas.length ? r.baixas.reduce((x, b) => x + b.movimentado, 0) : r.valor), 0),
+          sentido: "pagar",
+          onDesfazer: () => setDesfazendo(true),
+        }}
         onAlterarData={() => setDatasAberto(true)}
         onCarregarFlash={temCarteiraFlash && botaoDoFlash(selecionadosRows).pode ? () => abrirCargaFlash(selecionadosRows.map((r) => r.id)) : undefined}
         carregarFlashTitle={temCarteiraFlash ? botaoDoFlash(selecionadosRows).title : undefined}
@@ -1827,6 +1871,23 @@ export function TitulosPagarList({
           }}
         />
       )}
+
+      {/* Desfazer a baixa em lote (decisão 348): quem foi desfeito sai da
+          seleção; quem falhou fica no pop-up, com o motivo. */}
+      <DesfazerBaixaEmLoteDialog
+        open={desfazendo}
+        onOpenChange={setDesfazendo}
+        sentido="pagar"
+        itens={pagosMarcados.map(itemDoDesfazer)}
+        onConcluido={(feitas, total, fechar) => {
+          if (fechar) {
+            setDesfazendo(false);
+            selecao.limpar();
+            setToast(`Baixa desfeita em ${total} ${total === 1 ? "título: voltou" : "títulos: voltaram"} para A pagar.`);
+          } else feitas.forEach((c) => selecao.alternar(c));
+          router.refresh();
+        }}
+      />
 
       {/* Baixa em lote: a data e a conta uma vez, uma baixa por título. */}
       <BaixaEmLoteDialog
