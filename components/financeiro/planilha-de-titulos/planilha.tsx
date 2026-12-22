@@ -171,6 +171,8 @@ export interface PropsDaPlanilha<L extends LinhaDaPlanilha> {
   titulo: (chave: ChaveDoTitulo) => React.ReactNode;
   cabecalhoDaSelecao: React.ReactNode;
   caixa: (l: L) => React.ReactNode;
+  /** A caixa também nas linhas pagas: desfazer a baixa em lote (decisão 348). */
+  caixaNosPagos?: boolean;
   onBaixar: (l: L) => void;
   onEditarData: (l: L) => void;
   onVerBaixas: (l: L) => void;
@@ -761,7 +763,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
         }}
       >
       <td key="sel" className={cn("py-2 pl-3 pr-1 text-center", sinal && "shadow-[inset_3px_0_0_0_#10b981]")}>
-        {!l.pagoEm && !cancelado && p.caixa(l)}
+        {(!l.pagoEm || p.caixaNosPagos) && !cancelado && p.caixa(l)}
       </td>
       {p.colunaVencimento && <CelulaDoVencimento key="vencimento" l={l} situacao={situacao} />}
       {p.colunaVencimento && (

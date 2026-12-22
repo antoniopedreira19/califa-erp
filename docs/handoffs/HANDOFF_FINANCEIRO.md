@@ -10433,3 +10433,10 @@ Dois defeitos vistos na tela real (Santander, 09/12) e corrigidos:
 combinação aparece, "Usar os 2" fecha a primeira linha, na segunda ela some e
 os dois mostram "Já na linha"; conciliada com um clique e desfeita. Os avulsos
 AV-00036 e AV-00037 (R$ 20 + R$ 30) ficaram em aberto lá, para testes futuros.
+
+⚠️ **Desfazer baixa em lote (2026-12-22), decisão 348.** Em Títulos a Pagar e em Títulos a Receber, os
+títulos já baixados ganham caixa, e a barra da seleção mostra "Desfazer baixa em N". O pop-up lista cada
+baixa (o título pago em partes perde todas), avisa quantas linhas do banco voltam a pendente na
+Conciliação e pede um motivo só. A baixa num período fechado fica de fora; cartão, fatura,
+transferência e rendimento seguem pelo olho. Cada baixa passa pelo `cancelarBaixa` de sempre
+(`actions-desfazer-baixa-em-lote.ts`). O lote é só de baixados ou só de em aberto. Sem migration.

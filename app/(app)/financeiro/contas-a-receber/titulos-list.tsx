@@ -38,6 +38,7 @@
  */
 
 import * as React from "react";
+import { DesfazerBaixaEmLoteDialog, type ItemDoDesfazer } from "@/components/financeiro/desfazer-baixa-em-lote";
 import { useRouter } from "next/navigation";
 import { CheckCheck, Eye, Info, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -323,6 +324,31 @@ function dedupContatos(lista: ContatoCobranca[]): ContatoCobranca[] {
   });
 }
 
+/** Decisão 348: por que o título recebido não entra no desfazer em lote;
+ *  null entra. Transferência e rendimento se desfazem pelo olho. */
+function motivoForaDoDesfazer(r: TituloRow): string | null {
+  if (r.origem === "transferencia") return "Transferência: desfaça sozinha, pelo olho.";
+  if (r.origem === "rendimento") return "Rendimento: desfaça sozinho, pelo olho.";
+  if (r.origem !== "nf" && !r.conta_avulsa_id) return "Este título se desfaz sozinho, pelo olho.";
+  if (r.baixas.length === 0 || r.baixas.some((b) => !b.lancamentoId)) return "Baixa sem lançamento próprio: desfaça pelo olho.";
+  return null;
+}
+const motivoDaCaixa = (r: TituloRow) => (r.status === "pago" ? motivoForaDoDesfazer(r) : motivoForaDoLote(r));
+
+/** O título recebido no formato do desfazer em lote (decisão 348). */
+function itemDoDesfazer(r: TituloRow): ItemDoDesfazer {
+  return {
+    chave: chaveDoLote(r),
+    titulo:
+      r.origem === "nf"
+        ? `NF ${r.fat_numero_nf}${r.total_parcelas > 1 ? ` · ${r.numero_parcela}/${r.total_parcelas}` : ""} · ${r.fat_descricao}`
+        : `${r.codigo_avulsa ?? "Avulso"} · ${r.fat_descricao}`,
+    contraparte: r.contraparte_nome !== "—" ? r.contraparte_nome : null,
+    baixas: r.baixas.map((b) => ({ lancamentoId: b.lancamentoId, data: b.data, contaNome: b.contaNome, contaBancariaId: b.contaBancariaId, movimentado: b.movimentado })),
+    cancelamentos: r.baixas.flatMap((b) => (b.lancamentoId ? [{ tipo: "baixa" as const, id: b.lancamentoId }] : [])),
+  };
+}
+
 export function TitulosList({
   rows: todasAsRows,
   recorteInicial,
@@ -512,10 +538,13 @@ export function TitulosList({
   // seleção. Uma origem por lote (revisão da decisão 140, 05/10/2026).
   const elegiveis = visiveis.flatMap((r) => {
     const t = motivoForaDoLote(r) === null ? paraOLote(r) : null;
+    if (r.status === "pago") return motivoForaDoDesfazer(r) === null ? [{ chave: chaveDoLote(r), origem: "desfazer" as const }] : [];
     return t ? [elegivelDoLote(t)] : [];
   });
   const selecao = useSelecao(elegiveis);
   const [loteAberto, setLoteAberto] = React.useState(false);
+  const [desfazendo, setDesfazendo] = React.useState(false);
+  const recebidosMarcados = visiveis.filter((r) => r.status === "pago" && selecao.marcado(chaveDoLote(r)));
   const selecionados = visiveis
     .filter((r) => selecao.marcado(chaveDoLote(r)))
     .map(paraOLote)
@@ -796,9 +825,10 @@ export function TitulosList({
         statusLargo
         titulo={(chave) => colunas.titulo(chave)}
         cabecalhoDaSelecao={<CaixaDoCabecalho {...selecao.cabecalho} />}
+        caixaNosPagos
         caixa={(l) => {
           const chaveLote = chaveDoLote(tituloDe(l));
-          const motivoLote = motivoForaDoLote(tituloDe(l)) ?? selecao.foraDaOrigem(chaveLote);
+          const motivoLote = motivoDaCaixa(tituloDe(l)) ?? selecao.foraDaOrigem(chaveLote);
           return (
             <span title={motivoLote ?? undefined}>
               <CaixaDaLinha
@@ -890,6 +920,12 @@ export function TitulosList({
         itens={selecionados}
         onLimpar={selecao.limpar}
         onBaixar={() => setLoteAberto(true)}
+        desfazer={{
+          quantos: recebidosMarcados.length,
+          total: recebidosMarcados.reduce((s, r) => s + r.baixas.reduce((x, b) => x + b.movimentado, 0), 0),
+          sentido: "receber",
+          onDesfazer: () => setDesfazendo(true),
+        }}
       />
       <BaixaEmLoteDialog
         open={loteAberto}
@@ -904,6 +940,22 @@ export function TitulosList({
         onConcluido={(mensagem) => {
           selecao.limpar();
           setToast(mensagem);
+        }}
+      />
+
+      {/* Desfazer a baixa em lote (decisão 348). */}
+      <DesfazerBaixaEmLoteDialog
+        open={desfazendo}
+        onOpenChange={setDesfazendo}
+        sentido="receber"
+        itens={recebidosMarcados.map(itemDoDesfazer)}
+        onConcluido={(feitas, total, fechar) => {
+          if (fechar) {
+            setDesfazendo(false);
+            selecao.limpar();
+            setToast(`Baixa desfeita em ${total} ${total === 1 ? "título: voltou" : "títulos: voltaram"} para Em aberto.`);
+          } else feitas.forEach((c) => selecao.alternar(c));
+          router.refresh();
         }}
       />
 

@@ -37,7 +37,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { AlertCircle, AlertTriangle, ArrowRightLeft, CreditCard, Download, Eye, FileSpreadsheet, Info, Landmark, Loader2, CalendarClock, Wallet } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRightLeft, CreditCard, Download, Eye, FileSpreadsheet, Info, Landmark, Loader2, CalendarClock, Undo2, Wallet } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -333,6 +333,7 @@ export function BarraDeSelecao({
   onAlterarData,
   onCarregarFlash,
   carregarFlashTitle,
+  desfazer,
 }: {
   itens: TituloParaLote[];
   onLimpar: () => void;
@@ -371,7 +372,44 @@ export function BarraDeSelecao({
    *  `carregarFlashTitle` e sem a ação, o botão fica desligado com o motivo. */
   onCarregarFlash?: () => void;
   carregarFlashTitle?: string;
+  /** Decisão 348: os marcados já foram baixados, e a barra só oferece
+   *  desfazer a baixa. Sem títulos baixados marcados, a barra de sempre. */
+  desfazer?: { quantos: number; total: number; sentido: "pagar" | "receber"; onDesfazer: () => void };
 }) {
+  if (desfazer && desfazer.quantos > 0) {
+    const receber = desfazer.sentido === "receber";
+    return (
+      <div className="pointer-events-none sticky bottom-4 z-20 flex justify-center">
+        <div className="pointer-events-auto flex items-center gap-4 rounded-2xl bg-[#282828] py-2.5 pl-5 pr-2.5 text-sm text-white shadow-elevated">
+          <span className="font-semibold">
+            {desfazer.quantos}{" "}
+            {desfazer.quantos === 1
+              ? receber ? "título recebido selecionado" : "título pago selecionado"
+              : receber ? "títulos recebidos selecionados" : "títulos pagos selecionados"}
+          </span>
+          <span className="h-4 w-px bg-white/20" />
+          <span className="text-white/75">
+            {receber ? "Entraram" : "Saíram"} <strong className="font-mono font-semibold text-white">{moeda(desfazer.total)}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={onLimpar}
+            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            Limpar seleção
+          </button>
+          <button
+            type="button"
+            onClick={desfazer.onDesfazer}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-california-red px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-california-red/90"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            {desfazer.quantos === 1 ? "Desfazer baixa" : `Desfazer baixa em ${desfazer.quantos}`}
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (itens.length === 0) return null;
   // Sai o que se paga (títulos a pagar e impostos); entra o que se recebe.
   const saidas =

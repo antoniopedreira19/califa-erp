@@ -88,7 +88,9 @@ export type OrigemReceberNoLote = (typeof ORIGENS_RECEBER_NO_LOTE)[number];
 export type OrigemDoLote =
   | `pagar|${OrigemPagarNoLote}`
   | `receber|${OrigemReceberNoLote}`
-  | "imposto";
+  | "imposto"
+  /** Títulos já baixados, para desfazer a baixa em lote (decisão 348). */
+  | "desfazer";
 
 /** O nome da origem nas mensagens. */
 export const NOME_DA_ORIGEM_NO_LOTE: Record<OrigemDoLote, string> = {
@@ -99,6 +101,7 @@ export const NOME_DA_ORIGEM_NO_LOTE: Record<OrigemDoLote, string> = {
   "receber|nf": "Nota fiscal",
   "receber|recebimento_avulso": "Recebimento avulso",
   imposto: "Imposto",
+  desfazer: "títulos já baixados",
 };
 
 export function origemDoLote(alvo: AlvoDaBaixaEmLote): OrigemDoLote {
@@ -151,6 +154,9 @@ export function selecaoPorOrigem(
       if (!origem) return null;
       const e = elegiveis.find((x) => x.chave === chave);
       if (!e || e.origem === origem) return null;
+      // Decisão 348: o lote de desfazer leva só títulos já baixados.
+      if (origem === "desfazer") return "Os marcados já foram baixados: o lote de desfazer leva só títulos baixados.";
+      if (e.origem === "desfazer") return "Os marcados estão em aberto: o lote leva só títulos em aberto.";
       return `Só uma origem por lote: os títulos marcados são de ${NOME_DA_ORIGEM_NO_LOTE[origem]}.`;
     },
     cabecalho: {

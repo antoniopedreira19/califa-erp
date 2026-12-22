@@ -575,6 +575,19 @@ A lista de 105 lançamentos abria em 0,09 s e continua (0,08 a 0,09 s). Os casos
 - Estado gravado num efeito a cada abertura (`setX(novoVetor)`) redesenha tudo mesmo quando o valor é o mesmo: compare antes de gravar.
 - O que custa numa lista nem sempre é a conta: aqui a conta dava menos de 1 ms e o desenho, centenas.
 
+### 18. Campo calculado rodando por linha na lista de títulos avulsos (dez/2026)
+
+**Sintoma:** a lista de títulos avulsos do Contas a Pagar (`SELECT_AVULSA_A_PAGAR`) levava de 4 a 8 s para todo usuário da produção desde 15/12. Em 22/12, 94 de 177 chamadas estouraram o limite de 8 s entre 10h e 12h50, as 30 conexões da API ficaram presas, a memória comprometida chegou a 3,6 GB numa máquina de 2 GB e o banco saiu do ar.
+
+**Diagnóstico:** eram só 899 títulos. A consulta com as quatro ligações custava 21 ms; os outros 3,1 s vinham de `folha_com_nf`, que parece coluna no `select` mas é campo calculado do PostgREST (função `folha_com_nf(contas_avulsas)`), executado uma vez por linha. Dentro dela, `tenant_id in (select current_tenant_ids())` chamava uma função SQL de dentro de outra função SQL, que o Postgres planeja de novo a cada chamada: ~7 ms por título de folha.
+
+**Fix:** migration `20261222980001_folha_com_nf_sem_custo_por_linha.sql`: a função passa a PL/pgSQL (plano guardado na sessão) e confere o vínculo direto em `tenant_members` + `profiles`. Ensaiada em transação desfeita: 3.100 ms → 79 ms, zero divergências contra a função antiga nas 955 linhas, em quatro situações de usuário.
+
+**Aprendizado:**
+- Campo calculado do PostgREST é função por linha: meça com `EXPLAIN (ANALYZE, BUFFERS)` na lista inteira antes de pôr num `select` de lista.
+- Dentro de função chamada por linha, não chame `current_tenant_ids()` nem outra função SQL `security definer`: confira direto na tabela. Em policy, o `in (select …)` é calculado uma vez; dentro de função, não.
+- O tempo de uma lista pode vir de um campo, não das ligações nem do volume: tire coluna por coluna antes de culpar a policy ou a máquina.
+
 ---
 
 ## Anti-padrões proibidos
@@ -589,6 +602,7 @@ A lista de 105 lançamentos abria em 0,09 s e continua (0,08 a 0,09 s). Os casos
 - ❌ Lista pesada montada dentro de `PopoverContent`/`DialogContent` de cada linha de uma tabela: o JSX é criado mesmo com o pop-up fechado. Só com ele aberto.
 - ❌ Server Action com `revalidatePath` chamada num laço, ou seguida de `router.refresh()`: cada chamada monta a página inteira na resposta ([case study 12](#12-conciliação-automática-uma-leitura-da-página-por-gesto-dez2026)). Um gesto, uma leitura.
 - ❌ `history.replaceState`/`pushState` (ou biblioteca que sincroniza a query string) numa tela com Server Action em curso: o roteador do Next 14 descarta a ação e relê a página inteira ([case study 11](#11-conciliação-automática-um-dia-por-vez-dez2026)). Estado que o servidor precisa na releitura vai em cookie.
+- ❌ Campo calculado do PostgREST (função que recebe a linha da tabela) em `select` de lista sem medir, e função SQL `security definer` chamada de dentro dele ([case study 18](#18-campo-calculado-rodando-por-linha-na-lista-de-títulos-avulsos-dez2026)).
 - ❌ `for (const x of items) { await supabase.from(...).insert(x); }`. Bulk sempre.
 - ❌ `console.log` de debug esquecido em produção.
 - ❌ `export const dynamic = "force-dynamic"` removido sem plano de compensação de prefetch.

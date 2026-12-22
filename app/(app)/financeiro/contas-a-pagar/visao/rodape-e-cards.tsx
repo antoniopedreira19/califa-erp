@@ -36,9 +36,11 @@ export function RodapeDeTotais({ titulos, selecionados }: { titulos: TituloRow[]
   );
 }
 
-export function TitulosEmCards({ linhas, colunas, hoje, caixa, detalhes, onBaixar, onVerBaixas, vazio }: {
+export function TitulosEmCards({ linhas, colunas, hoje, caixa, caixaNosPagos = false, detalhes, onBaixar, onVerBaixas, vazio }: {
   linhas: Linha[]; hoje: string; colunas: string[]; caixa: (l: Linha) => React.ReactNode; detalhes: (l: Linha) => React.ReactNode;
   onBaixar: (l: Linha) => void; onVerBaixas: (l: Linha) => void; vazio: string;
+  /** A caixa também nos pagos: desfazer a baixa em lote (decisão 348). */
+  caixaNosPagos?: boolean;
 }) {
   if (linhas.length === 0) return <div className="rounded-xl border border-border bg-card px-3 py-12 text-center text-sm text-muted-foreground">{vazio}</div>;
   const resto = colunas.filter((c) => !["descricao", "status", "debito", "credito"].includes(c));
@@ -47,7 +49,7 @@ export function TitulosEmCards({ linhas, colunas, hoje, caixa, detalhes, onBaixa
       {linhas.map((l) => (
         <article key={l.chave} className="flex flex-col rounded-xl border border-border bg-card p-4">
           <div className="flex items-start gap-3">
-            <span className="pt-0.5">{!l.pagoEm && caixa(l)}</span>
+            <span className="pt-0.5">{(!l.pagoEm || caixaNosPagos) && caixa(l)}</span>
             <h3 className="line-clamp-2 min-w-0 flex-1 break-words text-sm font-semibold leading-snug" title={l.descricao}>{l.descricao}</h3>
             {colunas.includes("status") && <SeloDoStatus l={l} />}
           </div>
