@@ -21,10 +21,12 @@ A nota do envio em lote aparecia como "3 jobs", com o selo Lote e os nomes dos j
 | D4 | Devolver | Na linha da nota, o diálogo lista os jobs, todos marcados, com o valor do envio inteiro; desmarca-se o que está certo. O envio volta inteiro, com as outras notas dele, e o diálogo avisa. O que o banco recusa aparece apagado. O motivo é um só. Na linha de um job, e no Faturar, devolve só aquele. |
 | D5 | Todos ou nenhum | Os marcados voltam numa transação só. |
 | D6 | Busca | Acha a nota, não o pedaço: um job de dentro mostra a nota inteira, já aberta. |
+| D7 | O job devolvido volta mesmo para o GP | A devolução (295) não desfazia o carimbo `faturamento_enviado_em`: o job seguia "Em faturamento", fora do envio em lote e dos pendentes da Home. Agora o carimbo sai quando nada mais cobre o job, e o finalizado volta a encerrado: a mesma regra da `cancelar_faturamento` (256). |
 
 ## Implementação
 
 - `20261222960001_devolver_varios_envios.sql`: `devolver_envios_faturamento(uuid[], text)`, SECURITY INVOKER, que chama a `rejeitar_envio_faturamento` (inalterada) para cada envio. A recusa diz o código do job.
+- `20261222960002_envio_devolvido_reabre_o_job.sql`: o gatilho `trg_envio_devolvido_reabre_job`, espelho do `envio_faturamento_marca_job`, e a limpeza dos já devolvidos (só os dois jobs do teste).
 - `envios-para-devolver.ts` (com testes): os envios de uma linha, com as notas de cada um. `actions-rejeicao-envio.ts`: `devolverEnvios` no lugar de `rejeitarEnvio`. `rejeitar-envio-dialog.tsx`, `faturamento-list.tsx`, `faturar-drawer.tsx`.
 - O aviso depois de devolver ainda dizia "rejeitado" (345): passa a "devolvido ao GP".
 
@@ -33,9 +35,9 @@ A nota do envio em lote aparecia como "3 jobs", com o selo Lote e os nomes dos j
 - Os jobs TES-1045/26 e TES-1046/26 foram criados, abertos e enviados em lote pela tela, em duas notas (R$ 10.000,00 e R$ 3.918,23), os dois jobs em ambas.
 - Devolver a nota 1: o diálogo mostrou os dois jobs e as duas notas; os dois envios voltaram e as duas notas saíram da fila; a página do job mostrou a faixa com o motivo.
 - Todos ou nenhum, em transação desfeita: um envio livre com um que já tem nota, nas duas ordens. Recusado com o código do job, nenhum devolvido.
+- O job devolvido, com o gatilho: os dois jobs foram reenviados em lote (antes a lista os recusava). Devolvido só o TES-1045/26, ele saiu das duas notas e ficou sem o carimbo; o TES-1046/26 seguiu na fila, com R$ 9.000,00 e R$ 3.526,41. O finalizado que volta a encerrado, em transação desfeita.
 - Expandir, busca, clique no job, "Todos" e o Devolver de um job (aberto e cancelado).
 
 ## Fica de fora
 
-- **O job devolvido continua "Em faturamento".** A devolução (295) não desfaz o carimbo `faturamento_enviado_em`: o job fica fora do envio em lote e dos pendentes da Home, e o GP só reenvia pela página dele. Achado neste teste; a correção (o gatilho espelho do `envio_faturamento_marca_job`) está pronta e espera o OK do Tiago.
 - O Faturar ainda diz "nota 1 de 2 do lote" no título.
