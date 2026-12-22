@@ -3,10 +3,11 @@
 /**
  * Rejeição de envio para faturamento (ADR 295).
  *
- * O financeiro rejeita um envio que ainda não foi faturado em NF. O RPC
- * `rejeitar_envio_faturamento` valida o estado do envio, registra o motivo,
- * devolve o job ao status anterior e grava a auditoria — tudo na mesma
- * transação. Aqui ficam o schema Zod, o gate de papel e a tradução do erro.
+ * O financeiro devolve envios que ainda não foram faturados em NF. O RPC
+ * `rejeitar_envio_faturamento` valida o estado de cada envio, registra o
+ * motivo e grava a auditoria; o `devolver_envios_faturamento` (decisão 346)
+ * chama aquele para todos os marcados, numa transação só. Aqui ficam o
+ * schema Zod, o gate de papel e a tradução do erro.
  */
 
 import { z } from "zod";
@@ -45,18 +46,22 @@ function mensagemDoBanco(msg: string, generica: string): string {
   return generica;
 }
 
-const rejeicaoSchema = z.object({
-  envioId: z.string().uuid("Informe o envio a devolver."),
+const devolucaoSchema = z.object({
+  envioIds: z
+    .array(z.string().uuid("Informe o envio a devolver."))
+    .min(1, "Marque ao menos um job para devolver.")
+    .max(100, "Devolva no máximo 100 envios de cada vez."),
   motivo: z
     .string()
     .trim()
     .min(10, "O motivo é obrigatório (mínimo 10 letras)."),
 });
 
-export async function rejeitarEnvio(
-  input: { envioId: string; motivo: string },
+/** Devolve os envios ao GP: todos os marcados, ou nenhum (decisão 346). */
+export async function devolverEnvios(
+  input: { envioIds: string[]; motivo: string },
 ): Promise<Result> {
-  const parsed = rejeicaoSchema.safeParse(input);
+  const parsed = devolucaoSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Entrada inválida." };
   }
@@ -64,32 +69,29 @@ export async function rejeitarEnvio(
   const gate = await gateFinanceiro("envio_faturamento.rejeitar");
   if (!gate.ok) return gate;
 
-  const { envioId, motivo } = parsed.data;
+  const envioIds = [...new Set(parsed.data.envioIds)];
 
-  // Buscar job_id antes do RPC — se o RPC falhar ainda precisamos do caminho
-  // para revalidar (e o envio pode ter sido soft-deleted pelo RPC em rollback).
-  const { data: envioRow, error: selectError } = await gate.supabase
+  // Os jobs, para revalidar a página de cada um.
+  const { data: envios, error: selectError } = await gate.supabase
     .from("jobs_envio_faturamento")
     .select("job_id")
-    .eq("id", envioId)
-    .single();
+    .eq("tenant_id", gate.session.activeTenant.id)
+    .in("id", envioIds);
 
-  if (selectError || !envioRow) {
-    return { ok: false, message: "Envio não encontrado." };
+  if (selectError || (envios ?? []).length !== envioIds.length) {
+    return { ok: false, message: "Envio não encontrado. Atualize a página e tente de novo." };
   }
 
-  const jobId = envioRow.job_id as string;
-
-  const { error } = await gate.supabase.rpc("rejeitar_envio_faturamento", {
-    p_envio_id: envioId,
-    p_motivo: motivo,
+  const { error } = await gate.supabase.rpc("devolver_envios_faturamento", {
+    p_envio_ids: envioIds,
+    p_motivo: parsed.data.motivo,
   });
 
   if (error) {
     return {
       ok: false,
-      // Decisão 345: na tela é "devolver"; as mensagens da RPC (ADR 295)
-      // ainda dizem "rejeitar".
+      // Decisão 345: na tela é "devolver"; as mensagens da RPC de cada envio
+      // (ADR 295) ainda dizem "rejeitar".
       message: mensagemDoBanco(error.message, "Não foi possível devolver o envio.")
         .replace(/rejeitad([oa])/g, "devolvid$1")
         .replace(/rejeitar/g, "devolver"),
@@ -98,7 +100,7 @@ export async function rejeitarEnvio(
 
   revalidatePath("/financeiro/contas-a-receber");
   revalidatePath("/financeiro");
-  revalidatePath(`/jobs/${jobId}`);
+  for (const jobId of new Set((envios ?? []).map((e) => e.job_id as string))) revalidatePath(`/jobs/${jobId}`);
 
   return { ok: true };
 }

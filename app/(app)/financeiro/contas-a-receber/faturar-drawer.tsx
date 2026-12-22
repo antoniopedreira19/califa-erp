@@ -108,6 +108,7 @@ import { ImpostosDestaNota } from "./impostos-desta-nota";
 import { NotaEmitidaDrawer } from "./nota-emitida-drawer";
 import { ehNotasDeSocio } from "@/lib/financeiro/notas-de-socio";
 import { RejeitarEnvioDialog } from "./rejeitar-envio-dialog";
+import { enviosParaDevolver, type EnvioParaDevolver } from "./envios-para-devolver";
 
 export type DrawerState =
   /** `doNovo` (decisão 288): o Faturar do envio aberto pelo Novo faturamento,
@@ -228,6 +229,8 @@ interface Props {
   /** ADR 295: ID do jobs_envio_faturamento por chave do envio
    *  (chaveInfoDoEnvio), para passar ao Server Action de rejeição. */
   envioIdPorChave?: Record<string, string>;
+  /** A fila inteira: o envio devolvido sai também das outras notas dele. */
+  pendentes?: FaturamentoPendenteRow[];
   /** ADR 295: chamado quando um envio é rejeitado — o pai exibe toast e
    *  atualiza a lista. */
   onRejeitadoEnvio?: (codigoJob: string) => void;
@@ -608,6 +611,7 @@ function FormularioDeFaturar({
   podeRejeitar = false,
   novoFaturamentoAbertoPorJob = {},
   envioIdPorChave = {},
+  pendentes = [],
   onRejeitadoEnvio,
 }: Props & { state: Exclude<DrawerState, { modo: "leitura" }> }) {
   const router = useRouter();
@@ -644,15 +648,7 @@ function FormularioDeFaturar({
   const [erro, setErro] = React.useState<string | null>(null);
   const [info, setInfo] = React.useState<InfoFaturamento | null>(null);
   // ADR 295: o envio que está sendo rejeitado — abre o RejeitarEnvioDialog.
-  const [rejeitandoEnvio, setRejeitandoEnvio] = React.useState<null | {
-    envioId: string;
-    codigoJob: string;
-    nomeJob: string;
-    valorFaturado: number;
-    enviadoPorNome: string;
-    enviadoEm: string;
-    jobId: string;
-  }>(null);
+  const [devolvendo, setDevolvendo] = React.useState<EnvioParaDevolver[] | null>(null);
 
   const jobPorId = React.useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]);
   const nomeDaEmpresa = (id: string | null) => empresas.find((e) => e.id === id)?.nome ?? "—";
@@ -2665,24 +2661,13 @@ function FormularioDeFaturar({
                 if (doGrupo.some((x) => x.saldo_do_novo_faturamento || x.valor_ja_faturado > 0.004)) return null;
                 // O envio com nota já emitida ou recebido antes da NF não vem no
                 // `envioIdPorChave`: o banco recusa a devolução (decisão 345).
-                const jobId = l.job_id ?? l.origem_id;
-                const envioId = envioIdPorChave[chaveInfoDoEnvio(jobId, l.mes_referencia)];
-                if (!envioId) return null;
+                const envios = enviosParaDevolver(doGrupo, pendentes, envioIdPorChave);
+                if (!envios.some((e) => e.envioId)) return null;
                 return (
                   <button
                     type="button"
                     title="Devolver envio ao GP"
-                    onClick={() =>
-                      setRejeitandoEnvio({
-                        envioId,
-                        codigoJob: l.codigo ?? "",
-                        nomeJob: l.descricao,
-                        valorFaturado: saldoG,
-                        enviadoPorNome: l.autor_nome ?? "—",
-                        enviadoEm: l.autor_em ?? "",
-                        jobId,
-                      })
-                    }
+                    onClick={() => setDevolvendo(envios)}
                     className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-california-red/60 bg-california-red/5 px-2.5 text-[11.5px] font-semibold text-california-red transition-colors hover:border-california-red hover:bg-california-red hover:text-white"
                   >
                     <Undo2 className="h-3.5 w-3.5" />
@@ -3554,24 +3539,16 @@ function FormularioDeFaturar({
 
       {/* ADR 295: diálogo de rejeição de envio — renderizado uma vez só.
           Ao rejeitar, o envio deixa de existir: fecha o drawer. */}
-      {rejeitandoEnvio && (
+      {devolvendo && (
         <RejeitarEnvioDialog
           aberto
-          onFechar={() => setRejeitandoEnvio(null)}
-          envio={{
-            id: rejeitandoEnvio.envioId,
-            codigoJob: rejeitandoEnvio.codigoJob,
-            nomeJob: rejeitandoEnvio.nomeJob,
-            valorFaturado: rejeitandoEnvio.valorFaturado,
-            enviadoPorNome: rejeitandoEnvio.enviadoPorNome,
-            enviadoEm: rejeitandoEnvio.enviadoEm,
-            temNovoFaturamentoAberto: novoFaturamentoAbertoPorJob[rejeitandoEnvio.jobId] ?? false,
-          }}
-          onRejeitado={() => {
-            const codigo = rejeitandoEnvio.codigoJob;
-            setRejeitandoEnvio(null);
+          onFechar={() => setDevolvendo(null)}
+          envios={devolvendo}
+          novoFaturamentoAbertoPorJob={novoFaturamentoAbertoPorJob}
+          onDevolvidos={(codigos) => {
+            setDevolvendo(null);
             // O envio deixou de existir: fecha o drawer e sinaliza o pai.
-            onRejeitadoEnvio?.(codigo);
+            onRejeitadoEnvio?.(codigos[0]);
             onClose();
           }}
         />
