@@ -10230,6 +10230,9 @@ pelo histórico, e a baixa o repetiria.
 A previsão do Visa de 07/12 (Cartao 0386) foi de R$ 49.912,74 para R$ 43.912,74, o valor do banco e da
 planilha atual (`20261222900004_previsao_do_visa_0712_no_valor_certo.sql`), e a linha foi conciliada pela
 tela. A BB California + Rende Fácil bate com o banco até 15/12.
+A NF 6125 (R$ 18.485,82) teve a baixa em 22/09 pela tela, antes do início da conta (decisão 270), e foi
+ligada às 4 linhas da planilha (`20261222900007_baixa_da_nf_6125_ligada_a_planilha.sql`). O pagamento
+repetido de 23/09, devolvido em 17/11, segue só no histórico.
 
 ⚠️ **Transferência e mútuo no lançamento avulso a pagar (2026-12-17), decisão 324.** O pop-up de
 criação do avulso a pagar ganhou os cartões "Pagamento avulso", "Transferência entre contas" e "Mútuo
