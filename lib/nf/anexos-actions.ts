@@ -11,7 +11,7 @@ import type { NfAnexoEscopo } from "@/lib/nf/anexos-escopo";
 // encapsulam a complexidade. O helper continua disponível para consumers
 // externos via "@/lib/nf/anexos-escopo".
 import { resolverEscopo, validarAcessoAnexo } from "@/lib/nf/anexos-validators";
-import { conferirEmissorNoEnvio, validarArquivoDaNf } from "@/lib/nf/emissor-da-nf";
+import { validarArquivoDaNf } from "@/lib/nf/emissor-da-nf";
 import { lerEmissorDoArquivo } from "@/lib/nf/leitura-da-nf";
 
 type ActionResult<T = Record<string, unknown>> =
@@ -62,9 +62,9 @@ function pathNoBucketPorEscopo(
 
 /**
  * Anexa um arquivo a um lançamento (folha mensal, férias, 13º, rescisão), ao
- * lado dos que já estão lá: sem teto de quantidade (decisão 322). A NF
- * precisa ser do CNPJ do cadastro do colaborador, conferido pela leitura do
- * arquivo antes de guardar; emissor não lido entra, e o financeiro confere.
+ * lado dos que já estão lá: sem teto de quantidade (decisão 322). A leitura
+ * do emissor segue sendo gravada pra o financeiro conferir na aprovação,
+ * mas o envio não barra mais CNPJ divergente.
  */
 export async function anexarNfPorEscopo(input: {
   escopoTipo: NfAnexoEscopo;
@@ -131,11 +131,10 @@ export async function anexarNfPorEscopo(input: {
     input.escopoId,
   );
 
-  // 5. Os arquivos que o lançamento já tem: o mesmo arquivo não entra duas
-  //    vezes, e sem CNPJ no cadastro as notas se comparam entre si.
+  // 5. Os arquivos que o lançamento já tem: o mesmo arquivo não entra duas vezes.
   const { data: existentes, error: existentesErr } = await supabase
     .from("colaboradores_nf_anexos")
-    .select("id, arquivo_hash, emissor_cnpj")
+    .select("id, arquivo_hash")
     .eq("tenant_id", session.activeTenant.id)
     .eq("colaborador_id", resolvido.colaboradorId)
     .eq("escopo_tipo", input.escopoTipo)
@@ -147,7 +146,8 @@ export async function anexarNfPorEscopo(input: {
     return { ok: false, message: "Este arquivo já está anexado." };
   }
 
-  // 6. Quem emitiu a nota, pelo texto do PDF e pela IA (decisão 322).
+  // 6. Quem emitiu a nota, pelo texto do PDF e pela IA: só pra gravar.
+  //    O financeiro confere na aprovação.
   const leitura = await lerEmissorDoArquivo(
     supabase,
     session.activeTenant.id,
@@ -155,27 +155,6 @@ export async function anexarNfPorEscopo(input: {
     arquivoHash,
     colab.cnpj,
   );
-  const conferencia = conferirEmissorNoEnvio({
-    tipo: leitura.tipo,
-    emissor: leitura.emissor,
-    cnpjDoCadastro: colab.cnpj,
-    emissoresDoLancamento: (existentes ?? []).map((e) => e.emissor_cnpj as string | null),
-  });
-  if (!conferencia.ok) {
-    await logAuditEvent({
-      acao: "colaborador.nf_recusada",
-      tenantId: session.activeTenant.id,
-      entidadeTipo: "colaborador",
-      entidadeId: resolvido.colaboradorId,
-      metadata: {
-        motivo: "emissor_diferente_do_cadastro",
-        escopo_tipo: input.escopoTipo,
-        escopo_id: input.escopoId,
-        arquivo_hash: arquivoHash,
-      },
-    });
-    return conferencia;
-  }
 
   // 7. Upload, num caminho só deste arquivo.
   const upload = await supabase.storage

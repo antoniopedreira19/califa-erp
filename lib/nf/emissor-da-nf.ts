@@ -56,34 +56,6 @@ export function situacaoDoEmissor(emissor: string | null, cnpjDoCadastro: string
 /** Documento que não é NF (recibo, contrato) não passa pela conferência. */
 export const tipoPassaPelaConferencia = (tipo: DocumentoTipo | null) => tipo === null || tipo === "nota_fiscal";
 
-/**
- * A conferência no envio. Emissor não lido passa, sem dizer nada a quem
- * anexa: quem confere é o financeiro, na aprovação.
- */
-export function conferirEmissorNoEnvio(input: {
-  tipo: DocumentoTipo | null;
-  emissor: string | null;
-  cnpjDoCadastro: string | null;
-  /** Emissores das outras NFs do lançamento: valem quando falta o cadastro. */
-  emissoresDoLancamento: Array<string | null>;
-}): { ok: true } | { ok: false; message: string } {
-  if (!tipoPassaPelaConferencia(input.tipo) || !input.emissor) return { ok: true };
-  const cadastro = soDigitos(input.cnpjDoCadastro);
-  if (cadastro) {
-    if (input.emissor === cadastro) return { ok: true };
-    return {
-      ok: false,
-      message: `Esta nota foi emitida pelo CNPJ ${formatarCnpjDaNf(input.emissor)}, e o do cadastro é ${formatarCnpjDaNf(cadastro)}. Emita a nota pelo CNPJ do cadastro ou Fale com o Financeiro.`,
-    };
-  }
-  const outro = input.emissoresDoLancamento.find((e) => e && e !== input.emissor);
-  if (!outro) return { ok: true };
-  return {
-    ok: false,
-    message: `Esta nota foi emitida pelo CNPJ ${formatarCnpjDaNf(input.emissor)}, e a outra nota deste pagamento é do ${formatarCnpjDaNf(outro)}. Todas precisam ser do mesmo CNPJ.`,
-  };
-}
-
 /** A leitura foi tentada e não achou o emissor: "Conferir CNPJ" na lista. */
 export function precisaConferirCnpj(a: {
   documento_tipo: DocumentoTipo | null;
