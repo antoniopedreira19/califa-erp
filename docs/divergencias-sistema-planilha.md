@@ -129,7 +129,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-090 | NFs da Fin de 22/12 · 6628 cancelada e número da nota da Pátria | Erro do sistema | 6628: R$ 12.970,00 em aberto no sistema; Pátria: sem valor (6694 no sistema, 6696 na planilha) | Em aberto: corrigir é decisão do Tiago |
 | DIV-091 | NFs da Fin de 22/12 · Ânima 6606 e 6607, de dezembro de 2025, sem job na Fin | Omissão da planilha com prova | R$ 35.000,00 em duas notas | Presas a um job só da planilha (decisão 276); falta o financeiro pôr o nome do job e confirmar com a cliente a NF 5581, de R$ 40.000,00, em aberto |
 | DIV-092 | Sete notas em aberto refeitas no job do sistema, com nome diferente do da Fin em cinco delas | Nome do job diferente e ajuste de centavos | R$ 0,25 no AMB-1084 | Notas nos jobs certos desde 22/12; falta corrigir o nome do financeiro do AMB-1074 |
-| DIV-093 | Cinco notas já recebidas que o sistema não ligava ao job (6178, 6212, 6353, 6465 e 6466) | Nota presa ao job da planilha ou ao mês errado | R$ 278.671,66 em cinco notas; R$ 95.671,66 repetidos na fila de faturamento | Quatro ligadas em 22/12 (R$ 272.706,70); a 6465 (R$ 5.964,96) aguarda a empresa certa do ANI-1023 (antigo UNA-1004) |
+| DIV-093 | Cinco notas já recebidas que o sistema não ligava ao job (6178, 6212, 6353, 6465 e 6466) | Nota presa ao job da planilha ou ao mês errado | R$ 278.671,66 em cinco notas; R$ 95.671,66 repetidos na fila de faturamento | Quatro ligadas em 22/12 (R$ 272.706,70); a 6465 (R$ 5.964,96) aguarda a empresa certa do UNA-1004 |
 
 ---
 
@@ -1092,19 +1092,12 @@ Base: Fin. Conta Califórnia de 22/12/2026 (versão 14), aba Faturamento, e o XM
 - **O que não mudou:** valor das notas, títulos, baixas e linhas do extrato. A soma das notas emitidas é a mesma (R$ 67.384.822,88), e a fila caiu R$ 88.532,37, de R$ 1.690.471,32 para R$ 1.601.938,95.
 - **6353:** no envio de novembro e no de dezembro, a produção escreveu que a nota já tinha saído no valor total em 21/10.
 - **6212:** a Fin e o registro antigo dizem "KV Cheers 3T 2026"; o nome do financeiro do AMB-1032 diz 4T 2026.
-- **O cliente dos jobs da Una BH, corrigido em 22/12 com o OK do Tiago** (migration `20261222900009`): o Tiago definiu que subsidiária é o mesmo cliente, mesmo com outro CNPJ, para os jobs saírem juntos no filtro. É como a Fin faz: todo job da Una BH tem cliente Ânima. No sistema, quatro jobs estavam no cliente Brasil Educação. Eles passaram para a Ânima, com o código da sigla nova; os códigos antigos não voltam a ser usados:
-
-| Código antigo | Código novo | Situação |
-|---|---|---|
-| UNA-1001/26 | ANI-1020/26 | Cancelado |
-| UNA-1002/26 | ANI-1021/26 | Aberto |
-| UNA-1003/26 | ANI-1022/26 | Aberto |
-| UNA-1004/26 | ANI-1023/26 | Aberto |
-
+- **O cliente dos jobs da Una BH, corrigido em 22/12 com o OK do Tiago** (migration `20261222900009`): o Tiago definiu que subsidiária é o mesmo cliente, mesmo com outro CNPJ, para os jobs saírem juntos no filtro. É como a Fin faz: todo job da Una BH tem cliente Ânima. No sistema, os jobs UNA-1001 (cancelado), UNA-1002, UNA-1003 e UNA-1004 estavam no cliente Brasil Educação e passaram para a Ânima.
+- **O código continua UNA** (migration `20261222900010`, no mesmo dia): pela decisão 215, a troca de cliente deu aos quatro jobs os códigos ANI-1020 a ANI-1023. A Fin guarda o código do job e já tem UNA-1002 e UNA-1003 com o cliente Ânima, e o Tiago definiu que o código tem de bater com ela. Os quatro voltaram ao código UNA no mesmo dia. Nenhum job nasceu com os códigos ANI, que não voltam a ser usados.
 - **O que foi junto:** 3 orçamentos, 2 projetos, 2 projetos do financeiro e o cliente das NFs 6596 e 6600. O CNPJ do tomador, a empresa, os valores, os títulos e as baixas não mudaram.
-- **6466 → ANI-1022 (R$ 1.174,33), ligada em 22/12** na parcela de outubro do envio do GP, na mesma migration. A fila caiu mais R$ 1.174,33.
-- **6465 → ANI-1023 (R$ 5.964,96), em aberto:** o cliente já é o mesmo, mas a empresa não. A nota, o título e a baixa estão na CCH, como na Fin (CMH); o job está na Agência California, regional NE. A 6596, de novembro, saiu na Agência California porque segue o job.
-- **Para zerar:** o Tiago confirmar a empresa certa do ANI-1023.
+- **6466 → UNA-1003 (R$ 1.174,33), ligada em 22/12** na parcela de outubro do envio do GP, na migration `20261222900009`. A fila caiu mais R$ 1.174,33.
+- **6465 → UNA-1004 (R$ 5.964,96), em aberto:** o cliente já é o mesmo, mas a empresa não. A nota, o título e a baixa estão na CCH, como na Fin (CMH); o job está na Agência California, regional NE. A 6596, de novembro, saiu na Agência California porque segue o job.
+- **Para zerar:** o Tiago confirmar a empresa certa do UNA-1004.
 
 ## Como refazer a conferência
 
