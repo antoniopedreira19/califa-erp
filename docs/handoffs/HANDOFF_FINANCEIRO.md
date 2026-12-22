@@ -10227,6 +10227,9 @@ linhas do banco (`20261222900002_pix_500_mil_bb_para_santander_1512.sql`, pelas 
 A TR-00074 (R$ 1.000.000,00, 03/11, BB → Santander), parada "a transferir", foi excluída com o OK do
 Tiago (`20261222900003_exclui_tr_00074_repetida.sql`): o PIX dela já estava conciliado nas duas contas
 pelo histórico, e a baixa o repetiria.
+A previsão do Visa de 07/12 (Cartao 0386) foi de R$ 49.912,74 para R$ 43.912,74, o valor do banco e da
+planilha atual (`20261222900004_previsao_do_visa_0712_no_valor_certo.sql`), e a linha foi conciliada pela
+tela. A BB California + Rende Fácil bate com o banco até 15/12.
 
 ⚠️ **Transferência e mútuo no lançamento avulso a pagar (2026-12-17), decisão 324.** O pop-up de
 criação do avulso a pagar ganhou os cartões "Pagamento avulso", "Transferência entre contas" e "Mútuo
