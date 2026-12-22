@@ -64,7 +64,6 @@ function motivoSemParcialDa(r: TituloRow): string | null {
       return "Devolução de verba só aceita a baixa do valor inteiro.";
     // Decisão 311: a folha aceita a parcial (com o motivo), como a PP.
   }
-  if (r.eh_verba) return "PP de verba só aceita a baixa do valor inteiro.";
   if (r.em_remessa)
     return r.em_remessa_com_retencao
       ? "Pago pela remessa: só a baixa do que falta."
@@ -132,6 +131,9 @@ export function alvoDaBaixaAPagar(
     planoContaSubtipoId: baixando.plano_conta_subtipo_id,
     foraDoCadastro: baixando.fora_do_cadastro,
     isDevolucao: baixando.origem === "pp_devolucao_verba",
+    // Decisão 308: a verba aceita a parcial e o pago a menos (sem retenção);
+    // o desconto se chama "Verba paga a menos".
+    ehVerba: baixando.origem === "pp" && baixando.eh_verba,
     // Fatura não se paga com cartão, folha também não (Tiago,
     // 01/10/2026; o banco recusa), e o restante de uma parcial não vai
     // para a fatura.

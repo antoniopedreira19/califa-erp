@@ -21,9 +21,9 @@
  * Decisão 125 (29/09/2026): o valor sai do quadro do topo e vira o bloco
  * "Valor a dar baixa" (`BlocoValorDaBaixa`, o mesmo de Títulos a Receber),
  * com a baixa parcial e a retenção na fonte. Parcial e retenção valem para
- * PP, avulso e recorrência; o cartão, a folha, a PP de verba, o desembolso,
- * a fatura, a devolução de verba e o que foi para uma remessa só aceitam o
- * valor inteiro. O formulário é um filho com `key` do título: o estado
+ * PP, avulso e recorrência; o cartão, a folha, o desembolso, a fatura, a
+ * devolução de verba e o que foi para uma remessa só aceitam o valor
+ * inteiro. A PP de verba aceita a parcial desde a decisão 308, sem retenção. O formulário é um filho com `key` do título: o estado
  * recomeça a cada título (antes o efeito de abertura rodava a cada
  * renderização da tela, porque o `alvo` é remontado sempre).
  *
@@ -146,6 +146,9 @@ export interface BaixaTituloAlvo {
   /** "+ Juros e multa" (decisão 196): PP, avulso e recorrência. O link só
    *  aparece com a forma boleto. */
   aceitaJuros: boolean;
+  /** Decisão 308: a PP de verba — o desconto vira "Verba paga a menos" e a
+   *  prestação de contas passa a ser sobre o pago. */
+  ehVerba: boolean;
   empresaId: string;
   planoContaTipoId: string | null;
   planoContaSubtipoId: string | null;
@@ -549,7 +552,7 @@ function FormularioDaBaixa({
       setErroLocal("Selecione o centro de custo do pagamento.");
       return;
     }
-    const erroDoValor = v.erro(comDiferenca);
+    const erroDoValor = v.erro(comDiferenca, alvo.ehVerba);
     if (erroDoValor) {
       setErroLocal(erroDoValor);
       return;
@@ -598,7 +601,9 @@ function FormularioDaBaixa({
             ? " O banco pagou menos que o título, e a diferença bate com retenção na fonte: a baixa abre com ela, editável."
             : linhaDoBanco.parcial
               ? linhaDoBanco.desconto
-                ? " O banco pagou menos que o título: a baixa abre com o desconto do fornecedor, para você dizer o motivo."
+                ? alvo.ehVerba
+                  ? " O banco pagou menos que a verba: a baixa abre com a verba paga a menos, para você dizer o motivo."
+                  : " O banco pagou menos que o título: a baixa abre com o desconto do fornecedor, para você dizer o motivo."
                 : " O banco pagou menos que o título: a baixa abre parcial, com o valor do banco."
               : ""}{" "}
           Confira e confirme.
@@ -828,6 +833,7 @@ function FormularioDaBaixa({
           ajudaDaRetencao={aprovacao.ajuda}
           comDiferenca={comDiferenca}
           ehFolha={ehFolha}
+          ehVerba={alvo.ehVerba}
           rodape={
             jurosDisponivel ? (
               comJuros ? (
@@ -959,7 +965,9 @@ function FormularioDaBaixa({
             Define onde o custo entra no DRE.
             {jurosDaBaixa > 0 ? " Os juros e a multa entram no mesmo centro." : ""}
             {alvo.chave.startsWith("pp-") && (jurosDaBaixa > 0 || v.desconto || (v.parcial && v.resta > 0.004))
-              ? ` No Realizado do job: ${TEXTO_DA_REGRA_DO_REALIZADO}.`
+              ? alvo.ehVerba
+                ? " No Realizado do job, a verba entra pelo que foi pago menos o que a prestação devolver."
+                : ` No Realizado do job: ${TEXTO_DA_REGRA_DO_REALIZADO}.`
               : ""}
           </p>
         </div>

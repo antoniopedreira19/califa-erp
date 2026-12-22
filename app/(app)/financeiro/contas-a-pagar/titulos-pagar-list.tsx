@@ -1017,6 +1017,7 @@ export function TitulosPagarList({
         viaCartao: conferindo.forma_pagamento === "cartao_credito",
         ehFaturaDeCartao: conferindo.origem === "fatura_cartao",
         ehTransferencia: false,
+        ehVerba: conferindo.origem === "pp" && conferindo.eh_verba,
         semEstorno: motivoSemEstorno(conferindo),
       }
     : null;
@@ -1668,7 +1669,9 @@ export function TitulosPagarList({
                       ? ` ${formatMoney(retidoNaBaixa)} retidos, a recolher.`
                       : "") +
                     (comDesconto && diferenca > 0.004
-                      ? ` Desconto de ${formatMoney(diferenca)}: título quitado.`
+                      ? alvo.origem === "pp" && alvo.eh_verba
+                        ? ` ${formatMoney(diferenca)} pagos a menos: verba quitada.`
+                        : ` Desconto de ${formatMoney(diferenca)}: título quitado.`
                       : "") +
                     (resta > 0.004 ? ` Faltam ${formatMoney(resta)}.` : ""),
             );

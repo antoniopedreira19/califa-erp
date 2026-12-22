@@ -92,6 +92,8 @@ import {
   type CamposDoDocumento,
 } from "@/lib/calculos/prestacao-da-verba";
 import { SituacaoVerbaChip } from "@/components/financeiro/situacao-verba-chip";
+import { usePagoDasPPs } from "@/components/financeiro/pago-da-pp";
+import { verbaPaga } from "@/lib/financeiro/diferenca-na-baixa";
 import { rejeitarPedidoCompraFinanceiro } from "./actions";
 import { ReverterAprovacaoDialog } from "./reverter-aprovacao-dialog";
 import { SeloDaPPAtrasadaNaTela } from "@/app/(app)/_pagamentos-atrasados/componentes";
@@ -305,6 +307,11 @@ export function PPTela(
     };
   }, [open, anexoId, ehPrestacao]);
 
+  // Decisão 308: a verba de produção presta contas do que foi pago (a PP menos
+  // o pago a menos e o arredondamento); a PP da auditoria, do valor da PP.
+  const pagosDaVerba = usePagoDasPPs(
+    React.useMemo(() => (open && pp?.verba_producao ? [pp.id] : []), [open, pp?.id, pp?.verba_producao]),
+  );
   if (!pp) return null;
 
   // Decisão 241: o arquivo sai com o número e quem a PP paga — o fornecedor,
@@ -337,6 +344,7 @@ export function PPTela(
   const gastoDaPrestacao = documentosDaPrestacao
     ? somaComprovadaEmCentavos(documentosDaPrestacao) / 100
     : 0;
+  const verbaDaPrestacao = pp.verba_producao ? verbaPaga(pp.valor, pagosDaVerba.get(pp.id)) : pp.valor;
   const anexoEhImagem =
     anexo != null && /\.(png|jpe?g|webp|gif)$/i.test(anexo.arquivo_nome_original);
   // Módulo fiscal: as NFs desta PP como estão na conferência (null = a PP
@@ -805,7 +813,7 @@ export function PPTela(
                 <strong className="font-semibold text-white">
                   {formatCurrency(gastoDaPrestacao, "BRL")}
                 </strong>{" "}
-                de {formatCurrency(pp.valor, "BRL")}
+                de {formatCurrency(verbaDaPrestacao, "BRL")}
               </span>
               <button
                 type="button"
@@ -928,10 +936,10 @@ export function PPTela(
                 ? {
                     id: pp.id,
                     codigo: pp.codigo,
-                    valor: pp.valor,
+                    valor: verbaDaPrestacao,
                     gasto: gastoDaPrestacao,
                     // Decisão 216: a PP da auditoria foi paga cheia: sem saldo.
-                    saldo: pp.sem_nf_na_auditoria ? 0 : Math.round((pp.valor - gastoDaPrestacao) * 100) / 100,
+                    saldo: pp.sem_nf_na_auditoria ? 0 : Math.round((verbaDaPrestacao - gastoDaPrestacao) * 100) / 100,
                     midiaSystem: pp.sem_nf_na_auditoria && !pp.verba_producao,
                     documentos: pp.prestacao.documentos.length,
                     // Decisão 189: as NFs que vão para o cadastro de notas.

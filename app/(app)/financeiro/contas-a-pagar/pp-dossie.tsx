@@ -97,6 +97,7 @@ import { rotuloDoTipoDaPP } from "@/lib/pagamentos-atrasados";
 import { SeloDoTipoDaPP } from "@/app/(app)/_pagamentos-atrasados/componentes";
 import { formatDataEHoraBr } from "@/lib/formatar-data-hora";
 import { usePagoDasPPs, ValorEPagoDaPP } from "@/components/financeiro/pago-da-pp";
+import { verbaPaga } from "@/lib/financeiro/diferenca-na-baixa";
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
@@ -504,6 +505,7 @@ export function PPDossie({
             <>
               <Prestacao
                 pp={pp}
+                verba={pp.verba_producao ? verbaPaga(pp.valor, pagos.get(pp.id)) : pp.valor}
                 documentos={documentosDaPrestacao ?? []}
                 anexoAtivo={anexoAtivo}
                 onDocumento={onAnexo}
@@ -808,6 +810,7 @@ function Caixa({
  */
 function Prestacao({
   pp,
+  verba,
   documentos,
   anexoAtivo,
   onDocumento,
@@ -815,6 +818,9 @@ function Prestacao({
   estabelecimentos,
 }: {
   pp: PPRow;
+  /** Decisão 308: a verba da prestação — a paga, na verba de produção; o
+   *  valor da PP, na PP da auditoria. */
+  verba: number;
   documentos: DocumentoDaPrestacao[];
   /** Índice do documento aberto no painel do meio. */
   anexoAtivo: number;
@@ -833,7 +839,8 @@ function Prestacao({
       return n;
     });
   const gasto = somaComprovadaEmCentavos(documentos) / 100;
-  const saldo = Math.round((pp.valor - gasto) * 100) / 100;
+  const saldo = Math.round((verba - gasto) * 100) / 100;
+  const pagaDiferente = Math.abs(verba - pp.valor) > 0.004;
   const nfs = documentos.filter((d) => d.documento_tipo === "nota_fiscal");
   const nfsNoFiscal = nfs.filter((d) => d.nota_fiscal_id);
   const corrige = onCorrigir !== null && pr?.status === "em_avaliacao";
@@ -947,9 +954,15 @@ function Prestacao({
             <span className="font-mono">{brl(gasto)}</span>
           </div>
           <div className="flex justify-between text-muted-foreground">
-            <span>{pp.verba_producao ? "Verba" : "Valor da PP"}</span>
-            <span className="font-mono">{brl(pp.valor)}</span>
+            <span>{pp.verba_producao ? (pagaDiferente ? "Verba paga" : "Verba") : "Valor da PP"}</span>
+            <span className="font-mono">{brl(verba)}</span>
           </div>
+          {pagaDiferente && (
+            <div className="flex justify-between text-muted-foreground">
+              <span>Valor da PP</span>
+              <span className="font-mono">{brl(pp.valor)}</span>
+            </div>
+          )}
           {pp.devolucao ? (
             <>
               <div className="flex justify-between rounded-md bg-teal-50 px-2 py-1 font-semibold text-teal-800">

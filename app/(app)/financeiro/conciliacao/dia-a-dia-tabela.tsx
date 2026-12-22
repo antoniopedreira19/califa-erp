@@ -77,7 +77,7 @@ import { combinacoesQueFecham, nomeCurto } from "./juntos-fecham";
 import { ROTULO_SEM_TITULO, type PPSemTitulo } from "./pp-sem-titulo-dados";
 import { itemDoLote, type ResultadoDaLinha } from "./motor-da-conta";
 import { abaterPagoAMaisPelaLinha, arredondarEConciliar, diferencaEConciliar, jurosEConciliar, registrarPagoAMaisPelaLinha } from "./actions-dia-a-dia";
-import { cabeNoArredondamento } from "@/lib/financeiro/diferenca-na-baixa";
+import { cabeNoArredondamento, NOME_DO_DESCONTO_NA_VERBA } from "@/lib/financeiro/diferenca-na-baixa";
 // Sem a página montada junto na resposta (`lib/releitura.ts`): o `p.rodar` relê no fim.
 import { trocarPlanilhaPelaBaixa } from "./actions-sem-releitura";
 import * as semReleitura from "./actions-sem-releitura";
@@ -943,7 +943,7 @@ function motivoPronto(ajuste: Ajuste | null, m: MotivoDaLinha | null | undefined
   return true;
 }
 /** O que falta na linha e se completa nela mesma (o subtipo, o motivo): o botão é "Conciliar". */
-const FALTA_NA_LINHA = /^(Falta o centro de custo|Falta o subtipo|Pago a mais:|Desconto do fornecedor:|Baixa parcial: diga embaixo)/;
+const FALTA_NA_LINHA = /^(Falta o centro de custo|Falta o subtipo|Pago a mais:|Desconto do fornecedor:|Verba paga a menos:|Baixa parcial: diga embaixo)/;
 
 /** Decisão 307: a baixa parcial de um título só, de PP ou avulso a pagar, pede o motivo (abre a baixa). */
 const pedeMotivoDaParcial = (t: Candidato) => t.k === "titulo" && ["pp", "avulso", "recorrencia", "folha"].includes(String(t.t.origem));
@@ -1515,7 +1515,8 @@ function TabelaDeComposicoesSemMemo({
       const m = motivos[r.mov.id];
       if (titulos.length !== 1 || baixas.length || !motivoPronto(c.ajuste, m)) return null;
       const tipo = c.ajuste === "desconto" ? "desconto" : m!.tipo;
-      return { nome: "diferencaEConciliar", args: [{ linhaId: r.mov.id, itens: [finais[0]], tipo, motivo: m!.texto.trim() }], tipo: c.ajuste === "desconto" ? "desconto" : "parcial" };
+      // O item vai com o que falta do título (`itens`, não `finais`): a ação tira a diferença contra o banco.
+      return { nome: "diferencaEConciliar", args: [{ linhaId: r.mov.id, itens: [itens[0]!], tipo, motivo: m!.texto.trim(), ehVerba: ehVerbaDaComp(c) }], tipo: c.ajuste === "desconto" ? "desconto" : "parcial" };
     }
     if (c.ajuste === "abater")
       return titulos.length === 1 && !baixas.length ? { nome: "abaterPagoAMaisPelaLinha", args: [{ linhaId: r.mov.id, itens: finais, recuperarIds: c.creditos.map((v) => v.avulsaId) }], tipo: "abater" } : null;
@@ -1537,7 +1538,7 @@ function TabelaDeComposicoesSemMemo({
     // Entrega 3: o motivo que ainda falta; escrito, a dica passa ao que vem depois (o centro).
     const m = motivos[c.r.mov.id];
     if (c.ajuste === "amais" && !motivoPronto("amais", m)) return "Pago a mais: escreva embaixo da linha o que aconteceu.";
-    if (c.ajuste === "desconto" && !motivoPronto("desconto", m)) return "Desconto do fornecedor: escreva o motivo embaixo da linha.";
+    if (c.ajuste === "desconto" && !motivoPronto("desconto", m)) return `${ehVerbaDaComp(c) ? NOME_DO_DESCONTO_NA_VERBA : "Desconto do fornecedor"}: escreva o motivo embaixo da linha.`;
     if (c.ajuste === "parcial" && c.itens.length === 1 && c.itens[0].k === "titulo" && pedeMotivoDaParcial(c.itens[0]) && c.r.mov.valor < 0 && !motivoPronto("parcial", m))
       return "Baixa parcial: diga embaixo da linha por que é parcial.";
     for (const t of titulos) {
@@ -2259,8 +2260,13 @@ const NOME_DO_AJUSTE: Record<Ajuste, string> = {
   arredondamento: "Arredondamento",
 };
 /** O nome do ajuste (16/11/2026: o do "valor" virou "Corrigir o valor do título", escolha do Tiago). */
+/** Decisão 308: um título só, de PP de verba (o desconto é a "Verba paga a menos"). */
+const ehVerbaDaComp = (c?: Pick<Comp, "itens">) => !!c && c.itens.length === 1 && c.itens[0].k === "titulo" && c.itens[0].t.ehVerba === true;
 /** Decisão 290: a baixa parcial de um valor a recuperar é a devolução parcial. */
-const nomeDoAjuste = (a: Ajuste, c?: Pick<Comp, "ar">) => (a === "parcial" && c?.ar ? "Devolução parcial" : NOME_DO_AJUSTE[a]);
+const nomeDoAjuste = (a: Ajuste, c?: Pick<Comp, "ar" | "itens">) =>
+  a === "parcial" && c?.ar ? "Devolução parcial" : a === "desconto" && ehVerbaDaComp(c) ? NOME_DO_DESCONTO_NA_VERBA : NOME_DO_AJUSTE[a];
+/** O rótulo curto do ajuste escolhido (a etiqueta da linha). */
+const rotuloDoAjuste = (a: Ajuste, c: Pick<Comp, "itens">) => (a === "desconto" && ehVerbaDaComp(c) ? "verba paga a menos" : ROTULO_DO_AJUSTE[a]);
 /** O que o ajuste faz, por extenso (o "i", a dica e a lista), com os valores da linha. */
 function textoDoAjuste(a: Ajuste, c: Comp): string {
   const n = c.itens.length;
@@ -2280,6 +2286,10 @@ function textoDoAjuste(a: Ajuste, c: Comp): string {
     return `O cliente pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que o título, por arredondamento. O título fica recebido com ${banco}, o valor do banco, e a diferença fica registrada na baixa. A receita do job passa a ser o valor recebido; a NF e o imposto não mudam. Sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
   if (a === "arredondamento")
     return `O banco pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que o título, por arredondamento. O título fica quitado com ${banco}, o valor do banco, e a diferença fica registrada na baixa, no custo do próprio título (o Realizado do job passa a ser o valor pago). Sem juros, sem valor a recuperar e sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
+  if (a === "desconto" && ehVerbaDaComp(c))
+    return `A verba foi paga com ${banco}, ${dif} a menos que a PP. Ela fica quitada com ${banco}, e a prestação de contas da verba passa a ser sobre esse valor. A PP continua com o valor que a produção emitiu; o motivo fica para o financeiro.`;
+  if (a === "parcial" && c.r.mov.valor < 0 && n === 1 && ehVerbaDaComp(c))
+    return `O banco pagou só uma parte da verba. A baixa é de ${moeda(parteDoUltimo(c))}, e o resto continua a pagar. A baixa pede o motivo, e a prestação de contas só vai ao financeiro quando a verba estiver toda paga.`;
   if (a === "desconto") return `O fornecedor deu ${dif} de desconto. O título fica quitado com ${banco}, o valor do banco. A PP continua com o valor que a produção emitiu; o desconto aparece nela, e o motivo fica para o financeiro.`;
   if (a === "parcial" && c.r.mov.valor < 0 && n === 1)
     return `O banco pagou só uma parte. A baixa ${titulo} é de ${moeda(parteDoUltimo(c))}, e o resto continua a pagar. A baixa pede o motivo (combinado em partes ou erro), que fica registrado nela.`;
@@ -2298,6 +2308,7 @@ function textoCurtoDoAjuste(a: Ajuste, c: Comp): string {
   if (a === "retencao") return `Imposto retido na fonte: ${dif}.`;
   if (a === "arredondamento" && c.r.mov.valor > 0) return `Arredondamento de ${dif}: recebido com o valor do banco, num clique.`;
   if (a === "arredondamento") return `Arredondamento de ${dif}: quitado com o valor do banco, num clique.`;
+  if (a === "desconto" && ehVerbaDaComp(c)) return `Quitada com ${moeda(Math.abs(c.r.mov.valor))}: a prestação é sobre esse valor, com o motivo.`;
   if (a === "desconto") return `Quitado com menos: ${dif} de desconto, com o motivo.`;
   if (a === "parcial" && c.r.mov.valor < 0 && c.itens.length === 1) return `Pagou só uma parte: ${dif} ficam a pagar, com o motivo.`;
   if (a === "parcial") return `Pagou só uma parte: ${dif} ficam em aberto.`;
@@ -2773,7 +2784,7 @@ function StatusRevisado({ c, detalhe }: { c: Comp; detalhe: (t: React.ReactNode)
             ? `baixa parcial: fica ${moeda(Math.abs(c.falta))} em aberto`
             : c.ajuste === "valor"
               ? `o título passa a ${moeda(Math.abs(c.r.mov.valor))}`
-              : `${ROTULO_DO_AJUSTE[c.ajuste as Ajuste]}: ${moeda(Math.abs(c.falta))}`,
+              : `${rotuloDoAjuste(c.ajuste as Ajuste, c)}: ${moeda(Math.abs(c.falta))}`,
         )}
       {s === "confirmar" && (
         <span className="flex items-center gap-1 text-[10px] font-normal leading-tight">
@@ -2817,7 +2828,7 @@ function Situacao({ c, ajustes = null }: { c: Comp; /** Opção "Na coluna Statu
               ? `baixa parcial: fica ${moeda(Math.abs(c.falta))} em aberto`
               : c.ajuste === "valor"
                 ? `o título passa a ${moeda(Math.abs(c.r.mov.valor))}`
-                : `${ROTULO_DO_AJUSTE[c.ajuste as Ajuste]}: ${moeda(Math.abs(c.falta))}`,
+                : `${rotuloDoAjuste(c.ajuste as Ajuste, c)}: ${moeda(Math.abs(c.falta))}`,
           )}
       </span>
     );
@@ -3260,11 +3271,14 @@ function RecebidoAntesDaLinha({
 /** Decisão 307, entrega 3: o motivo da diferença escrito na própria linha. */
 function MotivoNaLinha({
   ajuste,
+  ehVerba,
   motivo,
   destaque,
   onMotivo,
 }: {
   ajuste: "amais" | "desconto" | "parcial";
+  /** Decisão 308: a PP de verba (o desconto é a "Verba paga a menos"). */
+  ehVerba: boolean;
   motivo: MotivoDaLinha | null;
   destaque: boolean;
   onMotivo: (m: MotivoDaLinha) => void;
@@ -3292,10 +3306,16 @@ function MotivoNaLinha({
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <input
-        aria-label={ajuste === "amais" ? "O que aconteceu no pagamento" : "Motivo do desconto"}
+        aria-label={ajuste === "amais" ? "O que aconteceu no pagamento" : ehVerba ? "Por que a verba foi paga a menos" : "Motivo do desconto"}
         value={m.texto}
         onChange={(e) => mudar({ texto: e.target.value })}
-        placeholder={ajuste === "amais" ? "O que aconteceu? (ex.: valor digitado errado)" : "Motivo do desconto (ex.: combinado pelo atraso)"}
+        placeholder={
+          ajuste === "amais"
+            ? "O que aconteceu? (ex.: valor digitado errado)"
+            : ehVerba
+              ? "Por que foi paga a menos? (ex.: combinado)"
+              : "Motivo do desconto (ex.: combinado pelo atraso)"
+        }
         maxLength={500}
         className={cn(campo, "w-[300px]")}
       />
@@ -3534,7 +3554,7 @@ function LinhaDoBancoSemMemo({
             <EscolhaDoAjuste c={c} possiveis={possiveis} onAjuste={onAjuste} modo="menu" />
           )}
           {c.editada && n === 1 && (c.ajuste === "amais" || c.ajuste === "desconto" || (c.ajuste === "parcial" && r.mov.valor < 0)) && (
-            <MotivoNaLinha ajuste={c.ajuste} motivo={motivoDaLinha} destaque={!!faltaNaLinha && !faltaOCentro} onMotivo={(m) => ops.motivo(c, m)} />
+            <MotivoNaLinha ajuste={c.ajuste} ehVerba={ehVerbaDaComp(c)} motivo={motivoDaLinha} destaque={!!faltaNaLinha && !faltaOCentro} onMotivo={(m) => ops.motivo(c, m)} />
           )}
           {faltaNaLinha && (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-california-red">
@@ -3542,7 +3562,7 @@ function LinhaDoBancoSemMemo({
               {faltaOCentro ? "Escolha o tipo e o subtipo na coluna Subtipo para conciliar." : "Escreva o motivo para conciliar."}
             </span>
           )}
-          {n === 1 && c.itens[0].k === "titulo" && c.itens[0].t.origem === "pp" && r.mov.valor < 0 && Math.abs(r.mov.valor) < Math.abs(c.soma) && c.ajuste !== "abater" && c.ajuste !== "desconto" && c.ajuste !== "arredondamento" && (
+          {n === 1 && c.itens[0].k === "titulo" && c.itens[0].t.origem === "pp" && !ehVerbaDaComp(c) && r.mov.valor < 0 && Math.abs(r.mov.valor) < Math.abs(c.soma) && c.ajuste !== "abater" && c.ajuste !== "desconto" && c.ajuste !== "arredondamento" && (
             <span className="text-[11px] text-muted-foreground">
               Se a diferença for retenção na fonte, ela precisa estar na aprovação da PP.
             </span>

@@ -1018,6 +1018,8 @@ export async function diferencaEConciliar(entrada: {
   itens: ItensDaBaixa;
   tipo: "desconto" | "combinado" | "erro" | "outro";
   motivo: string;
+  /** Decisão 308: PP de verba — só muda o texto da confirmação. */
+  ehVerba: boolean;
 }): Promise<Resultado> {
   if (!["desconto", "combinado", "erro", "outro"].includes(entrada.tipo)) return { ok: false, message: "Entrada inválida." };
   const motivo = String(entrada.motivo ?? "").trim().slice(0, 500);
@@ -1048,7 +1050,9 @@ export async function diferencaEConciliar(entrada: {
     ok: true,
     mensagem:
       entrada.tipo === "desconto"
-        ? `Título quitado por ${moedaBr(v.banco)}, com ${moedaBr(falta)} de desconto, e linha conciliada.`
+        ? entrada.ehVerba
+          ? `Verba quitada por ${moedaBr(v.banco)}, ${moedaBr(falta)} a menos que a PP, e linha conciliada. A prestação de contas é sobre o valor pago.`
+          : `Título quitado por ${moedaBr(v.banco)}, com ${moedaBr(falta)} de desconto, e linha conciliada.`
         : `Baixa parcial de ${moedaBr(v.banco)} com o motivo, e linha conciliada. ${moedaBr(falta)} continuam a pagar.`,
   };
 }

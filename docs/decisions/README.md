@@ -312,7 +312,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 305 | [O título da recorrência abre no pop-up da aba Recorrências](305-titulo-da-recorrencia-abre-no-pop-up.md) | 2026-12-10 |
 | 306 | [Escopo por projetos no membro do Comitê de Aprovações](306-escopo-por-projetos-no-membro-do-comite.md) | 2026-12-11 |
 | 307 | [A diferença do pagamento mora na baixa: desconto do fornecedor, arredondamento e motivo da parcial](307-diferenca-na-baixa-desconto-e-arredondamento.md) | 2026-12-13 |
-| 308 | *Reservada* — PP de verba paga diferente (outra sessão, ainda sem arquivo nesta pasta) | — |
+| 308 | [A PP de verba também aceita o pagamento diferente, e a prestação de contas é sobre o que foi pago](308-verba-paga-diferente.md) | 2026-12-14 |
 | 309 | [Os juros e a multa da baixa ficam no centro de custo do título](309-juros-da-baixa-no-centro-do-titulo.md) | 2026-12-14 |
 | 310 | [O saldo da conta inteira na Conciliação, e a barra de dias no dia mais recente](310-saldo-da-conta-inteira-na-conciliacao.md) | 2026-12-14 |
 | 312 | [Fornecedor cadastrado só pelo CNPJ, de dentro da recorrência](312-fornecedor-so-pelo-cnpj-na-recorrencia.md) | 2026-12-14 |

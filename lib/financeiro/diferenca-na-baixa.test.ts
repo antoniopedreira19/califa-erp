@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cabeNoArredondamento, pagoDaPP, rotuloCurtoDoPago, textoDoAjusteDaPP, type PagoDaPPLinha } from "./diferenca-na-baixa";
+import { cabeNoArredondamento, nomeDaDiferenca, pagoDaPP, rotuloCurtoDoPago, textoDoAjusteDaPP, verbaPaga, type PagoDaPPLinha } from "./diferenca-na-baixa";
 
 const linha = (x: Partial<PagoDaPPLinha>): PagoDaPPLinha => ({
   pedido_compra_id: "pp",
@@ -11,6 +11,7 @@ const linha = (x: Partial<PagoDaPPLinha>): PagoDaPPLinha => ({
   arredondamento: 0,
   baixas: 1,
   motivos: [],
+  eh_verba: false,
   ...x,
 });
 
@@ -77,4 +78,28 @@ test("a produção recebe motivos nulos e não vê o porquê", () => {
   const x = pagoDaPP(linha({ valor: 8200, principal: 7800, desconto: 400, motivos: null }));
   assert.equal(x.motivos, null);
   assert.equal(x.diferente, true);
+});
+
+test("decisão 308: a verba paga a menos mostra o pago, não um desconto", () => {
+  const x = pagoDaPP(linha({ valor: 2000, principal: 1460, desconto: 540, eh_verba: true, motivos: [{ tipo: "desconto", motivo: "Combinado com a produção.", data: "2026-10-30", ajuste: 540 }] }));
+  assert.equal(x.ehVerba, true);
+  assert.equal(rotuloCurtoDoPago(x, true).texto, "paga R$\u00a01.460,00");
+  assert.equal(rotuloCurtoDoPago(x, false).texto, "paga R$\u00a01.460,00");
+  assert.equal(textoDoAjusteDaPP(x, true), "verba paga R$\u00a01.460,00");
+  assert.equal(nomeDaDiferenca("desconto", true), "Verba paga a menos");
+  assert.equal(nomeDaDiferenca("desconto", false), "Desconto do fornecedor");
+});
+
+test("decisão 308: a verba da prestação é a PP menos o pago a menos e o arredondamento", () => {
+  assert.equal(verbaPaga(2000, null), 2000);
+  assert.equal(verbaPaga(2000, pagoDaPP(linha({ valor: 2000, principal: 1460, desconto: 540, eh_verba: true }))), 1460);
+  assert.equal(verbaPaga(650, pagoDaPP(linha({ valor: 650, principal: 649.69, arredondamento: 0.31, eh_verba: true }))), 649.69);
+  // O arredondamento a mais (negativo) sobe a verba.
+  assert.equal(verbaPaga(650, pagoDaPP(linha({ valor: 650, principal: 650.8, arredondamento: -0.8, eh_verba: true }))), 650.8);
+});
+
+test("decisão 308: os juros somam no Realizado, mas não na verba da prestação", () => {
+  const x = pagoDaPP(linha({ valor: 1000, principal: 1000, juros: 30, eh_verba: true }));
+  assert.equal(x.noRealizado, 1030);
+  assert.equal(verbaPaga(1000, x), 1000);
 });

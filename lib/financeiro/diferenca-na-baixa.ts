@@ -14,6 +14,10 @@
  * continua dentro. Desde 14/12/2026 (com a 309) os juros e a multa somam: o
  * item fica no que saiu do banco. A mesma conta está no banco
  * (`recalcular_realizado_do_item`); aqui ela é só para a tela.
+ *
+ * Decisão 308: a PP de verba aceita o mesmo (menos a retenção). Na verba, o
+ * desconto se chama "Verba paga a menos", e a prestação de contas é sobre a
+ * verba paga: a PP menos o desconto e o arredondamento (`_verba_paga` no banco).
  */
 
 /** Até quanto, para mais ou para menos, a diferença é arredondamento (o mesmo
@@ -31,6 +35,14 @@ export const NOME_DA_DIFERENCA: Record<TipoDaDiferenca | "juros", string> = {
   erro: "Pago a menos por erro",
   outro: "Pago a menos",
 };
+
+/** Decisão 308: na verba, quem recebe é o titular, não um fornecedor que deu desconto. */
+export const NOME_DO_DESCONTO_NA_VERBA = "Verba paga a menos";
+
+/** O nome da diferença, com o da verba no lugar do desconto. */
+export function nomeDaDiferenca(tipo: TipoDaDiferenca | "juros", ehVerba: boolean): string {
+  return tipo === "desconto" && ehVerba ? NOME_DO_DESCONTO_NA_VERBA : NOME_DA_DIFERENCA[tipo];
+}
 
 export const OPCOES_DO_PARCIAL: Array<{ id: MotivoDaParcial; nome: string }> = [
   { id: "combinado", nome: "Pago em partes, combinado" },
@@ -60,6 +72,8 @@ export interface PagoDaPPLinha {
   baixas: number;
   /** Só para admin e financeiro; nulo para os outros papéis. */
   motivos: Array<{ tipo: TipoDaDiferenca; motivo: string | null; data: string; ajuste: number | null }> | null;
+  /** Decisão 308: a PP é de verba (o `carregarPagoDasPPs` junta, de `pedidos_compra`). */
+  eh_verba: boolean;
 }
 
 export interface PagoDaPP {
@@ -78,6 +92,8 @@ export interface PagoDaPP {
   diferente: boolean;
   /** Quanto a PP pesa no Realizado do item (regra B, com os juros desde 14/12/2026). */
   noRealizado: number;
+  /** Decisão 308: a PP é de verba (o desconto é "verba paga a menos"). */
+  ehVerba: boolean;
 }
 
 export function pagoDaPP(l: PagoDaPPLinha): PagoDaPP {
@@ -106,6 +122,7 @@ export function pagoDaPP(l: PagoDaPPLinha): PagoDaPP {
     motivos,
     diferente,
     noRealizado: r2(valor - desconto - arredondamento + juros),
+    ehVerba: l.eh_verba,
   };
 }
 
@@ -124,6 +141,8 @@ const moeda = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curr
  */
 export function rotuloCurtoDoPago(x: PagoDaPP, producao: boolean): { texto: string; alerta: boolean } {
   if (!producao && x.falta > 0.004) return { texto: `falta ${moeda(x.falta)}`, alerta: true };
+  // Decisão 308: a verba paga a menos mostra o pago, não um "desconto".
+  if (x.ehVerba && x.desconto > 0.004) return { texto: `paga ${moeda(x.pago)}`, alerta: false };
   if (x.juros > 0.004 && x.desconto > 0.004) return { texto: `pago ${moeda(x.pago)}`, alerta: false };
   if (x.juros > 0.004) return { texto: `+ ${moeda(x.juros)} juros`, alerta: false };
   if (x.desconto > 0.004) return { texto: `− ${moeda(x.desconto)} desconto`, alerta: false };
@@ -134,7 +153,7 @@ export function rotuloCurtoDoPago(x: PagoDaPP, producao: boolean): { texto: stri
 export function textoDoAjusteDaPP(x: PagoDaPP, producao: boolean): string | null {
   if (!x.diferente) return null;
   const partes: string[] = [];
-  if (x.desconto > 0.004) partes.push(`− ${moeda(x.desconto)} de desconto`);
+  if (x.desconto > 0.004) partes.push(x.ehVerba ? `verba paga ${moeda(x.principal)}` : `− ${moeda(x.desconto)} de desconto`);
   if (x.juros > 0.004) partes.push(`+ ${moeda(x.juros)} de juros e multa`);
   if (producao) return partes.length ? partes.join(" · ") : `pago ${moeda(x.pago)}`;
   if (Math.abs(x.arredondamento) > 0.004) partes.push(`${x.arredondamento > 0 ? "−" : "+"} ${moeda(Math.abs(x.arredondamento))} de arredondamento`);
@@ -145,3 +164,13 @@ export function textoDoAjusteDaPP(x: PagoDaPP, producao: boolean): string | null
 /** A regra do Realizado, para o rodapé da baixa. */
 export const TEXTO_DA_REGRA_DO_REALIZADO =
   "valor da PP menos o desconto do fornecedor, mais os juros e a multa";
+
+/**
+ * Decisão 308: a verba da prestação de contas — o valor da PP menos o desconto
+ * ("verba paga a menos") e o arredondamento. Sem baixa diferente, é o valor da
+ * PP. A mesma conta de `_verba_paga` no banco, que é quem decide o saldo.
+ */
+export function verbaPaga(valor: number, pago: PagoDaPP | null | undefined): number {
+  if (!pago) return valor;
+  return r2(valor - pago.desconto - pago.arredondamento);
+}

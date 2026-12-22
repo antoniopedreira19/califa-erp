@@ -9965,6 +9965,16 @@ completo trouxe os mesmos pagamentos um a um. A importação reconhece a linha
 reescrita uma a uma (revisão da 198), mas não o lote. Sem elas, 08/12 fecha em
 zero. Auditoria `extrato.linhas_duplicadas_apagadas`.
 
+## ⚠️ Nota de 2026-12-14 — a PP de verba também aceita o pagamento diferente (decisão 308)
+
+- **O que mudou:** a verba ganha o que a 307 deu às outras PPs, menos a retenção: **"Verba paga a menos"** (o desconto, com outro nome), baixa parcial com motivo e arredondamento até R$ 2,00 pela linha do banco.
+- **A prestação de contas é sobre o que foi pago:** o teto dos documentos e o saldo a devolver saem da verba paga (a PP menos o ajuste das baixas), no banco (`_verba_paga`) e nas telas (gaveta "Prestar contas", tela da PP, "Aprovar prestação").
+- **Depois de a prestação ir ao financeiro,** a diferença da baixa não se registra mais.
+- **Banco:** `20261214500001_verba_paga_diferente.sql` (só funções). Nenhuma verba tinha ajuste na aplicação.
+- **No main em 22/12/2026,** revista sobre o motivo na linha (307, entrega 3), os juros no Realizado (309) e a folha (311).
+- **Corrigido junto:** a baixa parcial escrita na linha do banco era recusada para qualquer título ("O banco não pagou menos que o título.").
+- **Em aberto:** a verba paga a mais acima de R$ 2,00 (pergunta ao Tiago).
+
 ## ⚠️ Nota de 2026-12-13 — desconto do fornecedor, arredondamento e motivo da parcial (decisão 307)
 
 - **O que mudou:** a diferença entre o título e o que foi pago fica na própria baixa, e a PP nunca muda de valor.

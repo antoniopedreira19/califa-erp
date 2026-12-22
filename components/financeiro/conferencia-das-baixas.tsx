@@ -94,6 +94,7 @@ export function alvoDaConferenciaAPagar(t: TituloAPagar): BaixaRegistradaAlvo {
     viaCartao: t.forma_pagamento === "cartao_credito",
     ehFaturaDeCartao: t.origem === "fatura_cartao",
     ehTransferencia: false,
+    ehVerba: t.origem === "pp" && t.eh_verba,
     semEstorno: motivoSemEstornoAPagar(t),
   };
 }
@@ -120,6 +121,7 @@ export function alvoDaConferenciaAReceber(t: TituloAReceber): BaixaRegistradaAlv
     ehFaturaDeCartao: false,
     ehTransferencia: t.origem === "transferencia",
     // Rendimento não tem estorno (D16): errou, cancela.
+    ehVerba: false,
     semEstorno:
       t.origem === "rendimento"
         ? "Rendimento de aplicação não tem estorno. Se foi lançado errado, cancele a baixa."

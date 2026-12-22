@@ -406,6 +406,7 @@ export function CartaoFatura({
                 viaCartao: conferindo.forma_pagamento === "cartao_credito",
                 ehFaturaDeCartao: false,
                 ehTransferencia: false,
+                ehVerba: false,
                 // Tudo aqui foi pago no cartão (decisão 120): devolver é o
                 // "Estornar compra" da linha, que abate a fatura.
                 semEstorno:
