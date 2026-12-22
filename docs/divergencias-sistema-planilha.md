@@ -127,6 +127,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-088 | NFs da Fin de 22/12 · Notas do GOO-1010 acima do previsto | Regra do sistema | R$ 3.793,00 | Registradas como na planilha em 22/12, sem ajuste e sem mexer na 6222 (Tiago) |
 | DIV-089 | NFs da Fin de 22/12 · Parte da NF 6682 no Lives Shop AON 3T, e não no 4T | Regra do sistema | Sem valor no total: R$ 13.355,40 mudam de job | No sistema é do COL-1001 (Tiago, 22/12) |
 | DIV-090 | NFs da Fin de 22/12 · 6628 cancelada e número da nota da Pátria | Erro do sistema | 6628: R$ 12.970,00 em aberto no sistema; Pátria: sem valor (6694 no sistema, 6696 na planilha) | Em aberto: corrigir é decisão do Tiago |
+| DIV-091 | NFs da Fin de 22/12 · Ânima 6606 e 6607, de dezembro de 2025, sem job na Fin | Omissão da planilha com prova | R$ 35.000,00 em duas notas | Presas a um job só da planilha (decisão 276); falta o financeiro pôr o nome do job e confirmar com a cliente a NF 5581, de R$ 40.000,00, em aberto |
 
 ---
 
@@ -1045,6 +1046,14 @@ Base: Fin. Conta Califórnia de 22/12/2026 (versão 14), aba Faturamento, e o XM
 - **6628 (Ventura - Sesc Marília 4T 2026, SES-1001, R$ 12.970,00):** registrada em 21/12, quando a planilha e o XML a traziam como válida. Na Fin de 22/12 ela está como cancelada (linha 6701), e entrou a 6695 (linha 6793), do mesmo valor, de 21/12, com vencimento em 21/01/2027. O sistema ainda tem a 6628 e o título em aberto.
 - **Pátria - Live RH 4T 2026 (PAT-1007, R$ 30.000,00):** no sistema a nota está como 6694; na planilha é a 6696 (linha 6794). Pelo XML, a 6694 é da Deezer (DEE-1010, R$ 126.377,53). O PDF da nota da Pátria não foi conferido.
 - **Para zerar:** cancelar a 6628 e registrar a 6695; corrigir o número da nota da Pátria. Decisão do Tiago.
+
+### DIV-091 · Ânima 6606 e 6607, de dezembro de 2025, sem job na Fin
+
+- **Na Fin de 22/12:** as duas notas estão na aba Faturamento California (linhas 6676 e 6677, R$ 20.000,00 e R$ 15.000,00, emitidas em 07/12/2026, vencimento em 20/01/2027, trimestre 4T 2025), sem nome de job.
+- **Pelo XML:** always on de Ânima Educação de dezembro de 2025, ordens de compra AHPO00009219 e AHPO00010100, item 17.06, sem ISS retido.
+- **Sistema:** registradas em 22/12 com o OK do Tiago, como NF presa ao job da planilha (decisão 276), com o nome provisório "Ânima - Always On Dezembro 4T 2025" (regional Doca). Não são do ANI-1011, que é do 4T 2026.
+- **NF 5581 (Ânima - Holding 4T 2025, R$ 40.000,00, vencida em 17/04/2026):** segue em aberto no sistema, da mesma cliente e do mesmo trimestre. As três linhas da Fin têm a mesma observação sobre o atraso. Os valores são diferentes, e a Fin mantém as três notas e prevê receber a 5581 em 23/12. O texto da 5581 não foi conferido, porque ela entrou sem PDF nem XML. Se a 6606 e a 6607 forem a mesma cobrança refeita, uma das partes sobra no contas a receber.
+- **Para zerar:** o financeiro confirma a 5581 com a cliente e põe o nome do job nas duas linhas da planilha.
 
 ## Como refazer a conferência
 
