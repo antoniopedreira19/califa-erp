@@ -128,6 +128,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-089 | NFs da Fin de 22/12 · Parte da NF 6682 no Lives Shop AON 3T, e não no 4T | Regra do sistema | Sem valor no total: R$ 13.355,40 mudam de job | No sistema é do COL-1001 (Tiago, 22/12) |
 | DIV-090 | NFs da Fin de 22/12 · 6628 cancelada e número da nota da Pátria | Erro do sistema | 6628: R$ 12.970,00 em aberto no sistema; Pátria: sem valor (6694 no sistema, 6696 na planilha) | Em aberto: corrigir é decisão do Tiago |
 | DIV-091 | NFs da Fin de 22/12 · Ânima 6606 e 6607, de dezembro de 2025, sem job na Fin | Omissão da planilha com prova | R$ 35.000,00 em duas notas | Presas a um job só da planilha (decisão 276); falta o financeiro pôr o nome do job e confirmar com a cliente a NF 5581, de R$ 40.000,00, em aberto |
+| DIV-092 | Sete notas em aberto refeitas no job do sistema, com nome diferente do da Fin em cinco delas | Nome do job diferente e ajuste de centavos | R$ 0,25 no AMB-1084 | Notas nos jobs certos desde 22/12; falta corrigir o nome do financeiro do AMB-1074 |
 
 ---
 
@@ -789,7 +790,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **6475** (Beats - Quiosque Copacabana, AMB-1058, R$ 535.000,00): lançada duas vezes no sistema (17 e 19/11); a prefeitura tem uma nota só. A cópia de 19/11 foi cancelada em 30/11.
 - **6481 / 6483:** a nota da Tako (R$ 168.955,35) estava como 6481 no CHE-1001 e de novo como 6483 no job da planilha. Pela nota, é a 6483; a 6481 é da Orla (R$ 30.353,05, linha 6528 da planilha). Em 30/11 a cópia do job da planilha foi cancelada e a do CHE-1001 passou a 6483.
 - **6406, 6415 e 6421:** cada uma estava duas vezes no sistema. Pela planilha (linhas 6327, 6328 e 6366), a cópia em aberto era a NF de outubro: a 6300, a 6301 e a 6336, parcela 1/2 dos mesmos serviços (os PDFs da 6406, da 6415 e da 6421 dizem "parcela 2/2"). Em 30/11, com o OK do Tiago, a cópia em aberto de cada uma foi cancelada e reemitida como 6300 (PLA-1001, 09/10, R$ 35.241,50), 6301 (END-1001, 09/10, R$ 15.938,24) e 6336 (KIN-1001, 15/10, R$ 40.000,00), com a data e o vencimento da planilha. As cópias pagas da 6406, da 6415 e da 6421 ficaram; o PDF da 6406, que estava na cópia cancelada, foi anexado à que ficou. Pelos PDFs, a 6406 e a 6415 são item 17.10 e a 6421 é 12.08 (a cópia cancelada da 6421 estava em 17.10). A 6336 saiu primeiro em 17.10, copiando a cópia cancelada; no mesmo dia, com o OK do Tiago, foi cancelada e reemitida em 12.08, como a parcela 2/2. O item das três notas de outubro só se confirma com o XML de outubro.
-- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada. Em 01/12 a 6445 do MER-1001 foi cancelada e reemitida com R$ 39.166,00, e o Estúdio Creator House 2T (R$ 25.000,00) entrou como segunda parte da mesma nota (DIV-074). O centavo que sobra no envio do GP está na DIV-066.
+- **6445:** no sistema, R$ 39.166,01 (só o MER-1001); na nota e na planilha (linhas 6487 e 6488), R$ 64.166,00 com dois itens. A planilha também tem a 6346 (linhas 6378 e 6379) com o mesmo par; aguarda o XML de outubro para saber se a 6346 foi cancelada. Em 01/12 a 6445 do MER-1001 foi cancelada e reemitida com R$ 39.166,00, e o Estúdio Creator House 2T (R$ 25.000,00) entrou como segunda parte da mesma nota (DIV-074). O centavo que sobra no envio do GP está na DIV-066. Em 22/12 a 6346 seguiu o mesmo caminho: R$ 39.166,00 no MER-1001, pelo envio de outubro, e R$ 25.000,00 presos ao Estúdio Creator House 2T (DIV-092).
 
 ### DIV-064 · Número da NF errado nas abas de conta
 
@@ -1054,6 +1055,27 @@ Base: Fin. Conta Califórnia de 22/12/2026 (versão 14), aba Faturamento, e o XM
 - **Sistema:** registradas em 22/12 com o OK do Tiago, como NF presa ao job da planilha (decisão 276), com o nome provisório "Ânima - Always On Dezembro 4T 2025" (regional Doca). Não são do ANI-1011, que é do 4T 2026.
 - **NF 5581 (Ânima - Holding 4T 2025, R$ 40.000,00, vencida em 17/04/2026):** segue em aberto no sistema, da mesma cliente e do mesmo trimestre. As três linhas da Fin têm a mesma observação sobre o atraso. Os valores são diferentes, e a Fin mantém as três notas e prevê receber a 5581 em 23/12. O texto da 5581 não foi conferido, porque ela entrou sem PDF nem XML. Se a 6606 e a 6607 forem a mesma cobrança refeita, uma das partes sobra no contas a receber.
 - **Para zerar:** o financeiro confirma a 5581 com a cliente e põe o nome do job nas duas linhas da planilha.
+
+### DIV-092 · Sete notas em aberto refeitas no job do sistema
+
+- **O que havia:** sete notas estavam presas só ao job da planilha (decisão 276), com o job já aberto no sistema e sem esse faturamento. Duas delas (6691 e 6346) ainda apareciam na fila "A faturar", com risco de nota em dobro.
+- **O que mudou em 22/12, com o OK do Tiago:** cada nota foi registrada no job e o registro antigo foi cancelado, com o mesmo número, valor, emissão, vencimento, CNAE e retenção. A soma das notas emitidas é a mesma antes e depois (R$ 67.384.822,88).
+
+| Nota | Valor | Job do sistema | Nome na Fin | Nome do financeiro no sistema |
+|---|---|---|---|---|
+| 6690 | R$ 173.254,13 | DEE-1002 | Deezer - Sessions Pacubra & Caldeiras Conteúdo 4T 2026 | Deezer - Sessions Pacubra 4T 2026 |
+| 6691 | R$ 76.522,43 | DEE-1003 | Deezer - Sessions Show Luisa Pacubra Conteúdo 4T 2026 | Deezer - Sessions Cobertura Show Luisa Pacubra 4T 2026 |
+| 6621 | R$ 43.508,39 | DEE-1013 | Deezer - Primavera Sound DJ 4T 2026 | Ativação Deezer Primavera Sound |
+| 6622 | R$ 26.082,76 | DEE-1012 | Deezer - Extilag DJ 4T 2026 | Ativação Deezer Exitlag |
+| 6331 | R$ 66.310,00 | AMB-1084 | Ambev - Ambientalização SP 4T 2026 | o mesmo |
+| 6486 | R$ 9.199,95 | AMB-1074 | Stella Artois - Personalização Cálice NO 4T 2026 | Casa Califórnia - Tako 4T 2026 |
+| 6346 | R$ 39.166,00 | MER-1001, outubro | Meli - Aon Creator House 4T 2026 | o mesmo |
+
+- **Como o par foi confirmado:** mesmo cliente e valor igual ao previsto do job. Na 6331 a diferença é de R$ 0,25, e na 6346, de R$ 0,01.
+- **AMB-1084:** o previsto era de R$ 66.309,75. A decoração geral dos nichos foi de R$ 10.000,00 para R$ 10.000,18, e o previsto fechou em R$ 66.310,00.
+- **6346:** passou a ter duas partes, como a 6445 e a 6632. A do MER-1001 fica no cliente do job; a de R$ 25.000,00, no cliente da nota.
+- **AMB-1074:** o nome do financeiro é o do CHE-1001, o verdadeiro Tako, da nota 6483 (R$ 168.955,35).
+- **Para zerar:** corrigir o nome do financeiro do AMB-1074. Decisão do Tiago.
 
 ## Como refazer a conferência
 
