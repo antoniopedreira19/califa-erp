@@ -10214,6 +10214,9 @@ as duas, como a tela faria (auditoria com `via: migration`); a BB California sub
 Fácil desceu R$ 180,00. Aplicação e resgate se conciliam pela regra do extrato, nunca à mão.
 No mesmo dia, o PIX de R$ 500.000,00 de 15/12, do BB para a Santander, virou a TR-00174, ligada às duas
 linhas do banco (`20261222900002_pix_500_mil_bb_para_santander_1512.sql`, pelas funções da tela).
+A TR-00074 (R$ 1.000.000,00, 03/11, BB → Santander), parada "a transferir", foi excluída com o OK do
+Tiago (`20261222900003_exclui_tr_00074_repetida.sql`): o PIX dela já estava conciliado nas duas contas
+pelo histórico, e a baixa o repetiria.
 
 ⚠️ **Transferência e mútuo no lançamento avulso a pagar (2026-12-17), decisão 324.** O pop-up de
 criação do avulso a pagar ganhou os cartões "Pagamento avulso", "Transferência entre contas" e "Mútuo
