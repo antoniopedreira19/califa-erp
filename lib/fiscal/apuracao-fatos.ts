@@ -41,6 +41,7 @@ import { carregarMutuosDoIof } from "./iof-mutuo-dados";
 import type { MutuoDoIof } from "./iof-mutuo";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emLotes } from "@/lib/supabase/em-lotes";
+import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
 import type { ImpostoRetido } from "@/lib/types";
 import { dividirBaixaEntreNotas, type NotaDoTitulo } from "@/lib/fiscal/retencao-por-nota";
 import { carregarCadastroFiscal, type CadastroFiscal } from "./cadastro";
@@ -271,18 +272,30 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
       .eq("tenant_id", tenantId)
       .eq("origem", "titulo_baixa")
       .not("titulo.nota.estabelecimento_id", "is", null),
-    supabase
-      .from("notas_fiscais_fornecedor")
-      .select(
-        "id, numero, data_emissao, valor, tomador_estabelecimento_id, iss_retido_aliquota, " +
-          "credito_pis_cofins_retirado, credito_pis_cofins_motivo, registrada_na_pp_id, registrada_em, " +
-          "fornecedor:fornecedores(nome, razao_social), " +
-          `pp_que_registrou:pedidos_compra!registrada_na_pp_id(id, codigo, status, verba_producao, job:jobs(${SELECT_JOB})), ` +
-          `anexos:pedidos_compra_anexos(created_at, pp:pedidos_compra(id, codigo, status, job:jobs(${SELECT_JOB}))), ` +
-          `avulsas:contas_avulsas_anexos(created_at, nf_valor_na_conta, nf_retencoes, conta:contas_avulsas(${SELECT_AVULSA}))`,
-      )
-      .eq("tenant_id", tenantId)
-      .not("registrada_em", "is", null),
+    // Página a página (`todasAsLinhas`): o PostgREST corta em 1.000 linhas sem
+    // erro, e as notas registradas da produção eram 815 em 22/12/2026, com
+    // ~100 novas por semana. Sem isto a apuração passaria a calcular com
+    // notas faltando, em silêncio. A ordem (cadastro, depois id) é a chave
+    // estável que a paginação exige; ela também fixa qual nota fica por
+    // último na divisão da baixa entre as NFs do título (decisão 322), que
+    // antes seguia a ordem física da tabela.
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("notas_fiscais_fornecedor")
+        .select(
+          "id, numero, data_emissao, valor, tomador_estabelecimento_id, iss_retido_aliquota, " +
+            "credito_pis_cofins_retirado, credito_pis_cofins_motivo, registrada_na_pp_id, registrada_em, " +
+            "fornecedor:fornecedores(nome, razao_social), " +
+            `pp_que_registrou:pedidos_compra!registrada_na_pp_id(id, codigo, status, verba_producao, job:jobs(${SELECT_JOB})), ` +
+            `anexos:pedidos_compra_anexos(created_at, pp:pedidos_compra(id, codigo, status, job:jobs(${SELECT_JOB}))), ` +
+            `avulsas:contas_avulsas_anexos(created_at, nf_valor_na_conta, nf_retencoes, conta:contas_avulsas(${SELECT_AVULSA}))`,
+        )
+        .eq("tenant_id", tenantId)
+        .not("registrada_em", "is", null)
+        .order("created_at")
+        .order("id")
+        .range(de, ate),
+    ),
     supabase
       .from("fiscal_aprovacoes")
       .select("chave, data, valor_calculado, valor_guia, diferenca, compensacoes_usadas, cotas, saldo_credor_contabil, ajuste_base, ajuste_base_motivo")
