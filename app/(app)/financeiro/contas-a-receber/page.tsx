@@ -28,7 +28,7 @@ import type {
   PlanoContaSubtipo,
 } from "@/lib/types";
 import { nomeDoJobNoFinanceiro } from "@/lib/types";
-import { chaveDaLinhaDaFila, chaveInfoDoEnvio } from "./chave-info";
+import { chaveDaLinhaDaFila, chaveDoRecebidoAntes, chaveInfoDoEnvio } from "./chave-info";
 import { SELECT_RECEBIDO_ANTES, recebidosAntesPorChave } from "./dados-do-recebido-antes";
 import type { CambioDoJob, RecebidoAntesDaNf } from "./recebimento-antes-nf-dialog";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
@@ -878,18 +878,33 @@ export default async function ContasReceberPage({
   // ADR 295: ignora envios rejeitados — só o envio ativo (não-rejeitado) pode
   // ser rejeitado novamente; o unique parcial do schema garante no máximo um
   // ativo por (tenant_id, job_id, mes).
+  // Decisão 345: só o envio que ainda pode ser devolvido entra no mapa, com a
+  // regra do banco, que vale para o envio INTEIRO e não para a linha: nenhuma
+  // nota dele já emitida (lido logo abaixo) nem recebida antes da NF.
   const envioIdPorChave: Record<string, string> = {};
+  const chavesNaFila = new Set<string>();
+  const chavesComRecebido = new Set<string>();
+  for (const p of pendentes) {
+    if (p.origem_tipo !== "job" || p.envio_parcela_id == null) continue;
+    const chave = chaveInfoDoEnvio(p.job_id ?? p.origem_id, p.mes_referencia);
+    chavesNaFila.add(chave);
+    const chaveDaNota = chaveDoRecebidoAntes(p.envio_nota_id, null);
+    if (chaveDaNota && (recebidosAntes[chaveDaNota] ?? []).length > 0) chavesComRecebido.add(chave);
+  }
   for (const e of envios) {
     if (e.rejeitado_em != null) continue;
-    envioIdPorChave[chaveInfoDoEnvio(e.job_id, e.mes)] = e.id;
+    const chave = chaveInfoDoEnvio(e.job_id, e.mes);
+    if (!chavesNaFila.has(chave) || chavesComRecebido.has(chave)) continue;
+    envioIdPorChave[chave] = e.id;
   }
+  const idsDosEnvios = podeRejeitar ? Object.values(envioIdPorChave) : [];
 
   // O custo AR (repasse) de cada job — a sugestão das deduções no Faturar —
   // e os meses dos jobs mensais que já têm Novo faturamento por mês (a linha
   // do saldo do mês). Os meses dos outros jobs mensais o Faturar lê quando
   // o job é escolhido (`carregarMesesDoNovoFaturamento`).
   const idsDosJobs = jobsDaLista.map((j) => j.id);
-  const [arRes, mesesDosJobs] = await Promise.all([
+  const [arRes, mesesDosJobs, enviosComNotaRes] = await Promise.all([
     idsDosJobs.length
       ? supabase
           .from("jobs_itens_orcado")
@@ -901,7 +916,19 @@ export default async function ContasReceberPage({
     Promise.all(
       [...novoPorMes].map(async (id) => [id, await lerMesesDoNovoFaturamento(supabase, tenantId, id)] as const),
     ),
+    // Os envios da fila com alguma nota já emitida (decisão 345), inclusive a
+    // cancelada: é o que a `rejeitar_envio_faturamento` olha.
+    idsDosEnvios.length
+      ? supabase
+          .from("jobs_envio_faturamento_parcelas")
+          .select("envio_id, itens:faturamento_itens!inner(id)")
+          .eq("tenant_id", tenantId)
+          .in("envio_id", idsDosEnvios)
+      : Promise.resolve({ data: [] as Array<{ envio_id: string }>, error: null }),
   ]);
+  if (enviosComNotaRes.error) console.error("[contas-a-receber.envios_com_nota]", enviosComNotaRes.error.message);
+  const enviosComNota = new Set(((enviosComNotaRes.data ?? []) as Array<{ envio_id: string }>).map((l) => l.envio_id));
+  for (const [chave, id] of Object.entries(envioIdPorChave)) if (enviosComNota.has(id)) delete envioIdPorChave[chave];
   if (arRes.error) console.error("[contas-a-receber.repasse_ar]", arRes.error.message);
   const repasseDoJob = new Map<string, number>();
   for (const l of (arRes.data ?? []) as Array<{ job_id: string; total_orcado: number | string | null }>)

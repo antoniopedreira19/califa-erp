@@ -2663,8 +2663,8 @@ function FormularioDeFaturar({
                 if (l.origem_tipo !== "job") return null;
                 if (l.envio_parcela_id == null) return null;
                 if (doGrupo.some((x) => x.saldo_do_novo_faturamento || x.valor_ja_faturado > 0.004)) return null;
-                // O envio que já recebeu antes da NF não pode ser devolvido (o banco recusa).
-                if (recebidosDasLinhas(doGrupo, recebidosAntes).length > 0) return null;
+                // O envio com nota já emitida ou recebido antes da NF não vem no
+                // `envioIdPorChave`: o banco recusa a devolução (decisão 345).
                 const jobId = l.job_id ?? l.origem_id;
                 const envioId = envioIdPorChave[chaveInfoDoEnvio(jobId, l.mes_referencia)];
                 if (!envioId) return null;

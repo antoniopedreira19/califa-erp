@@ -20,7 +20,7 @@ No Novo faturamento, quem escolhe um job que o GP já enviou cai no Faturar do e
 | D3 | Parcelas do GP | O valor dos jobs adicionados **se acerta à mão** (Tiago). Com uma parcela livre, ela acompanha o total; com mais, um aviso diz quanto falta. |
 | D4 | Distribuir | Ao lado do 2× 3× 6×, divide o que falta da nota (fora o recebido antes) em partes iguais entre as parcelas, como nas previsões da abertura. Aparece com duas parcelas ou mais, ou quando a soma não fecha. Vale em todo Faturar. |
 | D5 | Uma linha por job | No "O que esta nota cobre", as parcelas do envio do mesmo job (e mês) viram uma linha, com "N parcelas do GP"; o detalhe fica no item 4. No parcial, o valor da linha se reparte entre as parcelas pela ordem do vencimento. |
-| D6 | Fila: três pontinhos | O (i) e o botão vermelho de rejeitar saem da linha da fila. No lugar, um botão de três pontinhos: **Ver informações do envio** (o mesmo conteúdo do (i), que também está no pop-up do Faturar) e **Devolver envio ao GP**, quando dá. O envio com recebido antes da NF não mostra o Devolver (o banco recusa), nem pela outra NF do mesmo envio. |
+| D6 | Fila: três pontinhos | O (i) e o botão vermelho de rejeitar saem da linha da fila. No lugar, um botão de três pontinhos: **Ver informações do envio** (o mesmo conteúdo do (i), que também está no pop-up do Faturar) e **Devolver envio ao GP**, quando dá. O Devolver não aparece, na fila nem no Faturar, quando o banco recusa: envio com recebido antes da NF ou com alguma nota já emitida (inclusive cancelada), mesmo que seja a outra nota do mesmo envio. |
 | D7 | "Devolver" no lugar de "Rejeitar" | Na tela: botão, diálogo ("Devolver envio ao GP", "Motivo da devolução"), faixa do GP na página do job ("Envio para faturamento devolvido") e mensagens. As mensagens da RPC `rejeitar_envio_faturamento` (ADR 295) ainda dizem "rejeitar" e são trocadas na Server Action; a função, as colunas (`rejeitado_em`) e a auditoria (`envio_faturamento.rejeitado`) não mudam. |
 
 ## Implementação
@@ -36,8 +36,14 @@ No Novo faturamento, quem escolhe um job que o GP já enviou cai no Faturar do e
 - **NF 339B** (R$ 276.249,47): pela fila, TET-1004/26 + TET-1005/26 (os dois com envio). Itens pelas parcelas do envio; nota não "do financeiro"; uma parcela; os dois saíram da fila.
 - O menu de três pontinhos abre sem abrir o Faturar da linha; Ver informações abre o (i); o diálogo de Devolver abre com os textos novos (cancelado, nada devolvido).
 
+## Revisão de 22/12/2026
+
+- **Conferido na versão publicada, pelo Sandbox:** NF 345A (R$ 204.260,77), nota de lote com o TET-1006/26 e o TET-1007/26 em duas parcelas do GP, mais o TET-1010/26, mensal e sem envio. O aviso e o Distribuir fecharam a soma; as outras notas do lote seguiram na fila.
+- **O Devolver olhava a linha, e o banco olha o envio:** com o envio dividido em mais de uma nota, a nota que faltava ainda oferecia o Devolver depois de a outra ter saído, e o banco recusava. O `page.tsx` agora só entrega em `envioIdPorChave` o envio que ainda pode ser devolvido, e a fila e o Faturar usam o mesmo mapa.
+
 ## Fica de fora
 
 - O recebido antes da NF de um envio **adicionado** como linha extra continua recusado pelo banco (limite da 292): esse envio se fatura começando por ele.
 - A PO do envio de um job adicionado com envio não entra na nota (fica no envio), como na 292.
+- A `rejeitar_envio_faturamento` recusa também quando o recebido antes da NF foi **cancelado** (não olha o status); a tela oferece o Devolver nesse caso. É da ADR 295.
 - O Devolver na linha do envio em lote devolve o envio do primeiro job da linha, como antes.

@@ -1832,8 +1832,8 @@ export function FaturamentoList({
                     {/* Decisão 345: um botão só, de três pontinhos — as informações do
                         envio (o que o (i) mostrava, tudo também no pop-up do
                         Faturar) e o Devolver envio (ADR 295), quando dá. O envio
-                        com recebido antes da NF não pode ser devolvido (o banco
-                        recusa), nem pela outra NF do mesmo envio. */}
+                        com nota já emitida ou recebido antes da NF, mesmo na outra
+                        nota dele, não vem no `envioIdPorChave` (o banco recusa). */}
                     {(() => {
                       const jobId = p.job_id ?? p.origem_id;
                       const envioId = envioIdPorChave[chaveInfoDoEnvio(jobId, p.mes_referencia)];
@@ -1843,14 +1843,7 @@ export function FaturamentoList({
                         p.envio_parcela_id != null &&
                         !p.saldo_do_novo_faturamento &&
                         linha.jaFaturado <= 0.004 &&
-                        !!envioId &&
-                        !todasAsLinhas.some(
-                          (o) =>
-                            o.p.origem_tipo === "job" &&
-                            (o.p.job_id ?? o.p.origem_id) === jobId &&
-                            (o.p.mes_referencia ?? null) === (p.mes_referencia ?? null) &&
-                            recebidoAntesDaLinha(o) > 0.004,
-                        );
+                        !!envioId;
                       return (
                         <Popover>
                           <PopoverTrigger asChild>
