@@ -251,7 +251,9 @@ export async function calcularSnapshotRescisao(
   // Saldo de salário desconta dias de férias já gozadas no mês. Larissa
   // demitida em 27/11 com férias 09/10–07/11 = 7 dias de nov em férias
   // → saldo = 27 - 7 = 20 dias efetivamente trabalhados.
-  const saldoDias = Math.max(0, dem.getDate() - diasFeriasNoMes);
+  // Cap em 30: CLT art. 64 usa base 30 avos, então mês cheio (mesmo 31 dias)
+  // paga salário integral, não 31/30.
+  const saldoDias = Math.max(0, Math.min(30, dem.getDate()) - diasFeriasNoMes);
   const avosDecimo = regras && !regras.decimoProp
     ? 0
     : calcularAvos13Rescisao(dataAdmissao, dataDemissao);
