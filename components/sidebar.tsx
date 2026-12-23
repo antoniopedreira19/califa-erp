@@ -34,7 +34,12 @@ type NavFilho = {
   exato?: boolean;
   /** Outras rotas da mesma tela (abas em rota própria). */
   prefixos?: string[];
+  /** Acende em qualquer rota do módulo que nenhum outro submódulo pegou
+   *  (o cadastro de cada freelancer, `/freelancers/<id>`). */
+  resto?: boolean;
   permissao?: Recurso;
+  /** Papéis que veem, quando a regra não está na matriz de permissões. */
+  papeis?: AppRole[];
 };
 
 type NavLink = {
@@ -157,6 +162,14 @@ const links: NavLink[] = [
     label: "Freelancers",
     icon: UserCheck,
     permissao: "sidebar.freelancers",
+    // As abas de /freelancers (_components/sub-nav.tsx), com a mesma regra.
+    filhos: [
+      { href: "/freelancers", label: "Dashboard", exato: true },
+      { href: "/freelancers/solicitacoes", label: "Solicitações" },
+      { href: "/freelancers/lista", label: "Freelancers", resto: true },
+      // Só os aprovadores, como no layout do módulo.
+      { href: "/freelancers/responsaveis", label: "Responsáveis", papeis: ["administrador", "rh", "financeiro"] },
+    ],
   },
   // Cadastros saiu da engrenagem e virou módulo (Tiago, 10/11/2026).
   // Clientes e fornecedores moram em rotas próprias, filhas do hub.
@@ -365,14 +378,20 @@ export function Sidebar({
             // Grupo com submódulos: aberto e com a barra larga, o destaque
             // cheio vai para o submódulo; o pai fica só sinalizado (ícone
             // vermelho, texto branco). Fechado ou recolhido, o pai acende.
-            const filhos = link.filhos?.filter((f) => !f.permissao || pode(role, f.permissao));
+            const filhos = link.filhos?.filter(
+              (f) =>
+                (!f.permissao || pode(role, f.permissao)) &&
+                (!f.papeis || f.papeis.includes(role)),
+            );
             const ehGrupo = !!filhos?.length;
             const grupoAberto = ehGrupo && (aberto ?? grupoDaRota) === link.href;
             const soSinalizado = isActive && ehGrupo && grupoAberto && expanded;
-            const filhoAtivo = filhos?.find((f) =>
-              f.exato
-                ? pathname === f.href
-                : dentroDe(f.href) || (f.prefixos?.some(dentroDe) ?? false),
+            const filhoAtivo = (
+              filhos?.find((f) =>
+                f.exato
+                  ? pathname === f.href
+                  : dentroDe(f.href) || (f.prefixos?.some(dentroDe) ?? false),
+              ) ?? (isActive ? filhos?.find((f) => f.resto) : undefined)
             )?.href;
 
             const activeBar = isActive && !soSinalizado && !link.disabled && (

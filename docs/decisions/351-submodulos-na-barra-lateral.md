@@ -1,7 +1,7 @@
 # 351 — Submódulos na barra lateral: Financeiro, Relatórios, People e Cadastros
 
 **Data:** 2026-12-23
-**Status:** aceita e implementada em 23/12/2026; D4 revista no mesmo dia (um grupo aberto por vez).
+**Status:** aceita e implementada em 23/12/2026; D4 revista e D8 (Freelancers) acrescentada no mesmo dia.
 **Quem decidiu:** Gustavo, pelo protótipo "Sidebar · submódulos" (23/12/2026): a forma do Financeiro, com "Fluxo de Caixa" em maiúscula, e o mesmo padrão em Relatórios, People e Cadastros.
 **Protótipo:** https://claude.ai/artifact/NSywdg4GgXpfGqGouCEKmx
 **Relaciona-se com:** a barra recolhida que abre ao passar o mouse e o Cadastros como item da barra (handoff de 10/11/2026).
@@ -21,6 +21,7 @@ Para chegar a uma tela de dentro de um módulo era preciso passar pelo hub dele 
 | D5 | Barra recolhida | Sem flyout: a barra já se abre inteira ao passar o mouse e mostra os submódulos ali. Recolhida, só o ícone do módulo acende. |
 | D6 | Permissões | Cada submódulo é filtrado pela mesma matriz do hub (`lib/permissoes.ts`). O Produtor vê Cadastros sem Clientes. Os outros grupos não mudam por papel hoje, porque todas as telas deles valem para os mesmos papéis do módulo. |
 | D7 | Rotas que não são um cartão | Desembolsos continua item próprio e não abre o Financeiro. As abas da DRE (`*-historico`) acendem DRE, a de notas por CNPJ acende Faturamento, e o Organograma acende Colaboradores. A tela do job no Financeiro (`/financeiro/jobs/…`) e a do projeto acendem só o módulo, porque vêm tanto da Abertura quanto do Resultado. |
+| D8 | Freelancers | Entra no mesmo padrão, com as abas de `/freelancers` como submódulos: **Dashboard** (o hub, com o nome da aba), Solicitações, Freelancers e Responsáveis. Responsáveis só para Admin, RH e Financeiro, como no layout do módulo. O cadastro de cada freelancer, o novo e os contratos acendem "Freelancers", como na aba. As abas continuam na página. A barra não mostra o número de solicitações pendentes. |
 
 ## Implementação
 
