@@ -198,18 +198,17 @@ function paraLinha(l: LinhaDoBanco, cancelaveis: Set<string>): LinhaDaMovimentac
   };
 }
 
-/** Para onde o botão do fim da linha leva. A avulsa (também a de
- *  recorrência) e o desembolso têm tela de edição; o resto abre o detalhe do
- *  título, o mesmo ⓘ do Extrato (chaves de `carregarDetalhesDoTitulo`). */
+/** O botão do fim da linha. No previsto, a avulsa (também a de
+ *  recorrência) abre direto a edição (o lápis) e o desembolso abre a tela
+ *  dele; o realizado (já baixado, não se edita) e o resto abrem o detalhe,
+ *  o mesmo ⓘ do Extrato (chaves de `carregarDetalhesDoTitulo`). Decisão 356. */
 function edicaoDaLinha(l: LinhaDoBanco): EdicaoDaLinha | null {
-  if (l.avulsa_id) return { tipo: "avulsa", id: l.avulsa_id };
-  if (l.desembolso_id) {
-    return { tipo: "desembolso", id: l.desembolso_id };
-  }
   const i = l.chave.indexOf(":");
   const origem = l.chave.slice(0, i);
   const id = l.chave.slice(i + 1);
   const recebimento = l.natureza === "entrada";
+  if (origem !== "lancamento" && l.avulsa_id) return { tipo: "avulsa", id: l.avulsa_id };
+  if (origem !== "lancamento" && l.desembolso_id) return { tipo: "desembolso", id: l.desembolso_id };
   switch (origem) {
     case "lancamento":
       return { tipo: "detalhe", chave: `lancamento|${id}`, recebimento };

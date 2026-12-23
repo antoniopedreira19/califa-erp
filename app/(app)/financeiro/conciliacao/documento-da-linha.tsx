@@ -1,22 +1,20 @@
 "use client";
 
 /**
- * O lápis da Movimentação abre o documento num pop-up por cima da tela, no
- * lugar de levar a outra página (decisão 356).
+ * O botão do documento na linha prevista da Movimentação, sem sair da tela
+ * (decisão 356).
  *
- * - Avulsa (também recorrência e folha): o mesmo desenho do título na aba
- *   Recorrências (`corpo-do-titulo.tsx`), com Editar, Baixar, Excluir e
- *   Cancelar baixa.
- * - Desembolso: a tela do pedido (`TelaDoDesembolso`), como na aba
- *   Desembolsos do Contas a Pagar.
+ * - Avulsa (também recorrência): o lápis abre DIRETO a edição, a mesma
+ *   gaveta do "Editar" do título (`ContaAvulsaDrawer`), sem tela no meio.
+ * - Desembolso: o Financeiro não edita o pedido; o botão abre a tela dele
+ *   (`TelaDoDesembolso`), como na aba Desembolsos do Contas a Pagar.
  *
- * Cada ação recarrega o documento no pop-up e a Movimentação ao fundo.
+ * A carga vem antes, no clique (`carregarDocumentoDaLinha`): o botão mostra
+ * que está carregando, e o que abre já abre pronto.
  */
 
 import * as React from "react";
-import { AlertTriangle, FileText, Loader2 } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { AcoesDoTitulo, CartoesDoTitulo, SeloDoTitulo } from "../contas-a-pagar/avulsa/[id]/corpo-do-titulo";
+import { ContaAvulsaDrawer } from "../contas-a-pagar/conta-avulsa-drawer";
 import { TelaDoDesembolso } from "../desembolsos/tela";
 import {
   abrirAvulsaDaLinha,
@@ -25,176 +23,78 @@ import {
   type DesembolsoDaLinha,
 } from "./actions-movimentacao";
 
-export type DocumentoAberto = { tipo: "avulsa" | "desembolso"; id: string; descricao: string };
+export type DocumentoAberto =
+  | { tipo: "avulsa"; carga: Extract<AvulsaDaLinha, { ok: true }> }
+  | { tipo: "desembolso"; carga: Extract<DesembolsoDaLinha, { ok: true }> };
 
-export function DocumentoDaLinhaDialog({
+/** Lê o documento e diz o que abrir, ou por que não abre. */
+export async function carregarDocumentoDaLinha(
+  tipo: "avulsa" | "desembolso",
+  id: string,
+): Promise<{ ok: true; aberto: DocumentoAberto } | { ok: false; erro: string }> {
+  try {
+    if (tipo === "desembolso") {
+      const r = await abrirDesembolsoDaLinha(id);
+      return r.ok ? { ok: true, aberto: { tipo, carga: r } } : r;
+    }
+    const r = await abrirAvulsaDaLinha(id);
+    if (!r.ok) return r;
+    const c = r.dados.conta;
+    // As mesmas travas do "Editar" do título (`AcoesDoTitulo`).
+    if (c.folha_id) {
+      return {
+        ok: false,
+        erro: "Título de folha não se edita aqui: a folha diria um valor e o título outro. Corrija devolvendo a linha para a aprovação.",
+      };
+    }
+    if (r.dados.parcial) {
+      return { ok: false, erro: "Este título já tem baixa parcial: baixe o restante ou cancele as baixas antes de editar." };
+    }
+    if (c.status !== "aprovada") return { ok: false, erro: "Este título já foi baixado: cancele a baixa antes de editar." };
+    return { ok: true, aberto: { tipo, carga: r } };
+  } catch {
+    return { ok: false, erro: "Não foi possível abrir o documento. Tente de novo." };
+  }
+}
+
+export function DocumentoDaLinha({
   aberto,
   onFechar,
-  onMudou,
 }: {
   aberto: DocumentoAberto | null;
+  /** Fechou (salvou ou desistiu): a Movimentação relê. */
   onFechar: () => void;
-  /** Uma ação mudou o documento: a Movimentação recarrega. */
-  onMudou: () => void;
 }) {
   if (!aberto) return null;
-  return aberto.tipo === "avulsa" ? (
-    <AvulsaNoPopup key={aberto.id} aberto={aberto} onFechar={onFechar} onMudou={onMudou} />
-  ) : (
-    <DesembolsoNoPopup key={aberto.id} aberto={aberto} onFechar={onFechar} onMudou={onMudou} />
-  );
-}
-
-function Carregando({ titulo, erro }: { titulo: string; erro: string | null }) {
-  return (
-    <>
-      <div className="border-b border-border px-6 py-4 pr-14">
-        <DialogTitle className="line-clamp-2 text-lg font-bold leading-tight">{titulo}</DialogTitle>
-        <DialogDescription className="sr-only">Documento do lançamento</DialogDescription>
-      </div>
-      <div className="flex min-h-[240px] items-center justify-center px-6 py-10 text-sm text-muted-foreground">
-        {erro ? (
-          <span className="inline-flex items-center gap-2 text-california-red">
-            <AlertTriangle className="h-4 w-4" /> {erro}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-2">
-            <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
-          </span>
-        )}
-      </div>
-    </>
-  );
-}
-
-function AvulsaNoPopup({
-  aberto,
-  onFechar,
-  onMudou,
-}: {
-  aberto: DocumentoAberto;
-  onFechar: () => void;
-  onMudou: () => void;
-}) {
-  const [carga, setCarga] = React.useState<AvulsaDaLinha | null>(null);
-  const [versao, setVersao] = React.useState(0);
-
-  React.useEffect(() => {
-    let vivo = true;
-    abrirAvulsaDaLinha(aberto.id)
-      .then((r) => vivo && setCarga(r))
-      .catch(() => vivo && setCarga({ ok: false, erro: "Não foi possível carregar o título. Tente de novo." }));
-    return () => {
-      vivo = false;
-    };
-  }, [aberto.id, versao]);
-
-  function mudou() {
-    setVersao((v) => v + 1);
-    onMudou();
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="flex max-h-[90vh] w-[1180px] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0"
-      >
-        {!carga || !carga.ok ? (
-          <Carregando titulo={aberto.descricao || "Título"} erro={carga && !carga.ok ? carga.erro : null} />
-        ) : (
-          <>
-            <div className="border-b border-border px-6 py-4 pr-14">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className="rounded-lg bg-california-red/10 p-2">
-                    <FileText className="h-5 w-5 text-california-red" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      {carga.dados.conta.codigo && (
-                        <span className="font-mono text-sm font-semibold text-california-red">{carga.dados.conta.codigo}</span>
-                      )}
-                      <SeloDoTitulo d={carga.dados} />
-                    </div>
-                    <DialogTitle
-                      className="mt-0.5 line-clamp-2 text-lg font-bold leading-tight"
-                      title={carga.dados.conta.descricao}
-                    >
-                      {carga.dados.conta.descricao}
-                    </DialogTitle>
-                    <DialogDescription className="sr-only">Título do lançamento</DialogDescription>
-                  </div>
-                </div>
-                <AcoesDoTitulo
-                  d={carga.dados}
-                  tenantId={carga.tenantId}
-                  listas={carga.listas}
-                  contas={carga.contas}
-                  podeDevolverFolha={carga.podeDevolverFolha}
-                  onMudou={mudou}
-                  onExcluido={() => {
-                    onMudou();
-                    onFechar();
-                  }}
-                />
-              </div>
-            </div>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
-              <CartoesDoTitulo d={carga.dados} />
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function DesembolsoNoPopup({
-  aberto,
-  onFechar,
-  onMudou,
-}: {
-  aberto: DocumentoAberto;
-  onFechar: () => void;
-  onMudou: () => void;
-}) {
-  const [carga, setCarga] = React.useState<DesembolsoDaLinha | null>(null);
-
-  React.useEffect(() => {
-    let vivo = true;
-    abrirDesembolsoDaLinha(aberto.id)
-      .then((r) => vivo && setCarga(r))
-      .catch(() => vivo && setCarga({ ok: false, erro: "Não foi possível carregar o desembolso. Tente de novo." }));
-    return () => {
-      vivo = false;
-    };
-  }, [aberto.id]);
-
-  if (carga?.ok) {
+  if (aberto.tipo === "desembolso") {
+    const c = aberto.carga;
     return (
       <TelaDoDesembolso
-        pedido={carga.pedido}
+        pedido={c.pedido}
         open
-        onOpenChange={(o) => {
-          if (!o) {
-            // A tela do desembolso grava pelas ações dela: a Movimentação
-            // relê ao fechar.
-            onMudou();
-            onFechar();
-          }
-        }}
+        onOpenChange={(o) => !o && onFechar()}
         financeiro
-        tomadores={carga.tomadores}
-        cartoes={carga.cartoes}
+        tomadores={c.tomadores}
+        cartoes={c.cartoes}
       />
     );
   }
+  const c = aberto.carga;
   return (
-    <Dialog open onOpenChange={(o) => !o && onFechar()}>
-      <DialogContent className="flex max-w-lg flex-col gap-0 overflow-hidden p-0">
-        <Carregando titulo={aberto.descricao || "Desembolso"} erro={carga && !carga.ok ? carga.erro : null} />
-      </DialogContent>
-    </Dialog>
+    <ContaAvulsaDrawer
+      mode="editar"
+      tenantId={c.tenantId}
+      conta={c.dados.conta}
+      empresas={c.listas.empresas}
+      tipos={c.listas.tipos}
+      subtipos={c.listas.subtipos}
+      fornecedores={c.listas.fornecedores}
+      clientes={c.listas.clientes}
+      regionais={c.dados.regionais}
+      rateioInicial={c.dados.rateio}
+      cartoes={c.listas.cartoes}
+      open
+      onOpenChange={(o) => !o && onFechar()}
+    />
   );
 }

@@ -16,7 +16,8 @@
 
 import * as React from "react";
 import { Loader2, Search } from "lucide-react";
-import { carregarBaseCompleta } from "./actions-base-completa";
+import { carregarParteDaBase } from "./actions-base-completa";
+import type { ParteDaBase } from "./dados-da-base";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/format";
 import { BarraDosFiltrosDeColuna, useFiltrosDeColuna, type ColunaFiltravel } from "@/components/ui/filtro-de-coluna";
@@ -26,7 +27,7 @@ import { celulaData, celulaTexto, celulaValor, passaNaColuna } from "@/lib/calcu
 import { BotaoDetalhes } from "@/components/financeiro/detalhes-do-titulo/botao-detalhes";
 import { ExportarXlsxDialog } from "@/components/financeiro/exportar-xlsx-dialog";
 import { PaginacaoDaLista, usePaginacao, type PorPagina } from "@/components/financeiro/paginacao-da-lista";
-import type { ExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
+import { EXTRAS_VAZIOS, type ExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
 import type { ConfigDaVisao, FiltrosDaVisao } from "@/lib/validations/visao-do-grid";
 import type { ContaBancaria, PlanoContaSubtipo, PlanoContaTipo } from "@/lib/types";
 import type { CartaoOption } from "@/components/financeiro/forma-pagamento-field";
@@ -117,19 +118,52 @@ interface Props {
  */
 export function BaseCompletaList(props: Props) {
   const [dados, setDados] = React.useState<{ titulos: TituloRow[]; extras: ExtrasDaPlanilha } | null>(null);
+  const [progresso, setProgresso] = React.useState<{ lidos: number; previsto: number | null }>({ lidos: 0, previsto: null });
   const [erro, setErro] = React.useState<string | null>(null);
   const [tentativa, setTentativa] = React.useState(0);
   const chave = props.empresaIds.join(",");
   React.useEffect(() => {
     let vivo = true;
     setErro(null);
-    carregarBaseCompleta(chave ? chave.split(",") : [])
-      .then((r) => {
-        if (!vivo) return;
-        if (r.ok) setDados({ titulos: r.titulos, extras: r.extras });
-        else setErro(r.message);
-      })
-      .catch(() => vivo && setErro("Não foi possível falar com o servidor. Confira a conexão e tente de novo."));
+    setDados(null);
+    setProgresso({ lidos: 0, previsto: null });
+    (async () => {
+      const empresas = chave ? chave.split(",") : [];
+      const titulos: TituloRow[] = [];
+      const extras: ExtrasDaPlanilha = { ...EXTRAS_VAZIOS };
+      let previsto: number | null = null;
+      let falhou: string | null = null;
+      const juntar = (r: { titulos: TituloRow[]; extras: ExtrasDaPlanilha }) => {
+        titulos.push(...r.titulos);
+        for (const k of Object.keys(extras) as Array<keyof ExtrasDaPlanilha>) {
+          (extras as unknown as Record<string, object>)[k] = { ...extras[k], ...r.extras[k] };
+        }
+        setProgresso({ lidos: titulos.length, previsto });
+      };
+      // Em partes: a base inteira passa do limite de resposta da Vercel. A
+      // primeira diz quais faltam, e elas vêm de 4 em 4.
+      const primeira = await carregarParteDaBase(empresas, { fonte: "outros", pagina: 0 });
+      if (!vivo) return;
+      if (!primeira.ok) {
+        setErro(primeira.message);
+        return;
+      }
+      previsto = primeira.previsto;
+      juntar(primeira);
+      const fila: ParteDaBase[] = [...primeira.partes];
+      const trabalhador = async () => {
+        for (let parte = fila.shift(); parte && vivo && !falhou; parte = fila.shift()) {
+          const r = await carregarParteDaBase(empresas, parte);
+          if (!vivo) return;
+          if (!r.ok) falhou = r.message;
+          else juntar(r);
+        }
+      };
+      await Promise.all(Array.from({ length: 4 }, trabalhador));
+      if (!vivo) return;
+      if (falhou) setErro(falhou);
+      else setDados({ titulos, extras });
+    })().catch(() => vivo && setErro("Não foi possível falar com o servidor. Confira a conexão e tente de novo."));
     return () => {
       vivo = false;
     };
@@ -146,9 +180,19 @@ export function BaseCompletaList(props: Props) {
     );
   }
   if (!dados) {
+    const { lidos, previsto } = progresso;
+    const pct = previsto ? Math.min(100, Math.round((lidos / previsto) * 100)) : 0;
     return (
-      <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-6 py-16 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando todos os lançamentos…
+      <div role="status" className="space-y-3 rounded-xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">
+        <p className="inline-flex items-center gap-2">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          {previsto
+            ? `Carregando ${lidos.toLocaleString("pt-BR")} de ${previsto.toLocaleString("pt-BR")} lançamentos…`
+            : "Carregando todos os lançamentos…"}
+        </p>
+        <div className="mx-auto h-1.5 w-64 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-california-red transition-[width]" style={{ width: `${pct}%` }} />
+        </div>
       </div>
     );
   }
