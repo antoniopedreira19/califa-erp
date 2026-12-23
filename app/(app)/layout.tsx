@@ -9,6 +9,8 @@ import { urlDaFotoDePerfil } from "@/lib/perfil/foto-de-perfil";
 import { RastroDeNavegacao } from "@/components/voltar/rastro-de-navegacao";
 import { AvisoDeVersaoNova } from "@/components/aviso-de-versao-nova";
 import { InjetarBoasVindas } from "./_boas-vindas/injetar-boas-vindas";
+import { BotaoSuporte } from "@/components/suporte/botao-suporte";
+import { roleLabel } from "@/lib/types";
 
 export default async function AppLayout({
   children,
@@ -93,6 +95,14 @@ export default async function AppLayout({
       {/* "O sistema foi atualizado": a aba aberta antes de um deploy fica
           na versão antiga até recarregar. */}
       <AvisoDeVersaoNova />
+      {/* Aba "Ajuda" na borda direita: abre um chamado de suporte com a
+          tela atual (decisão 352). O papel Colaborador, acima, não tem. */}
+      <BotaoSuporte
+        usuarioId={session.profile.id}
+        nome={session.profile.nome}
+        perfil={roleLabel(session.activeRole)}
+        ehSuporte={session.activeRole === "administrador"}
+      />
       {/* Wizard de boas-vindas: aparece pra quem tem vínculo ativo em
           colaboradores (exceto sócio) e ainda não completou o perfil. */}
       <Suspense fallback={null}>
