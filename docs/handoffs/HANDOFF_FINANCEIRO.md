@@ -10491,7 +10491,10 @@ A Movimentação da conta ganhou a baixa e o cancelamento na própria linha, sem
 ⚠️ **Movimentação: o lápis abre um pop-up e o selo diz só "Conciliado" (2026-12-23), decisão 356.** O lápis da avulsa e do desembolso não leva mais a outra tela: abre o documento num pop-up por cima da Movimentação (`documento-da-linha.tsx`), com o desenho do título da aba Recorrências ou a tela do desembolso. O "na mão" saiu do selo "Conciliado" (por ora toda conciliação é na mão); quem e quando ficam na dica do selo. A nota acima, que diz que o lápis "abre" a tela de edição, deixou de valer.
 
 ⚠️ **Movimentação: o lápis abre direto a edição (2026-12-23), decisão 356.** A nota acima, do lápis em pop-up, deixou de valer: o lápis da avulsa prevista abre direto a gaveta do "Editar" (`ContaAvulsaDrawer`), sem tela no meio. Título de folha e de baixa parcial avisam por que não se editam; a linha realizada mostra o ⓘ; o desembolso previsto tem o olho "Ver o desembolso".
+
 ⚠️ **A Base Completa em partes (2026-12-23), decisão 355.** Em uma resposta só, a base da Agência California
 (3.831 lançamentos, 7,6 MB) passava do limite de 4,5 MB da Vercel, e a página quebrava ao abrir a aba. Agora
 `dados-da-base.ts` lê em partes (avulsos de 500, PPs de 300, o resto numa só), e a tela pede de 4 em 4. A
 maior parte tem 1 MB. A ação `carregarBaseCompleta` virou `carregarParteDaBase`.
+
+⚠️ **People: filtro por competência e por valor (2026-12-23), decisão 357.** Na aba People de Contas a Pagar, Competência e Valor ganharam o funil no título da coluna (`useFiltrosDeColuna`, controlado, sem guardar no navegador): Competência em lista de meses, Valor em faixa de / até. A seta de ordem do Valor saiu (ordena pelo funil); a ordem do funil e a do Colaborador se desligam uma à outra.

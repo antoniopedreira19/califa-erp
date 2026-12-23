@@ -5,6 +5,13 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, ChevronDown, ChevronRight, Download, FileSpreadsheet, Loader2, Search, XCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
+  BarraDosFiltrosDeColuna,
+  useFiltrosDeColuna,
+  type ColunaFiltravel,
+  type Funil,
+} from "@/components/ui/filtro-de-coluna";
+import { celulaTexto, celulaValor } from "@/lib/calculos/filtro-de-coluna";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -25,7 +32,8 @@ import {
   type PorPagina,
 } from "@/components/financeiro/paginacao-da-lista";
 
-type OrdenacaoColuna = "nome" | "valor" | null;
+// Valor ordena pelo funil do título (Competência e Valor, abaixo).
+type OrdenacaoColuna = "nome" | null;
 type OrdenacaoDirecao = "asc" | "desc";
 
 // Sentinel usado no Select pra representar "sem filtro" — Radix Select nao
@@ -205,6 +213,31 @@ function formatBRL(v: number): string {
     currency: "BRL",
   }).format(v);
 }
+
+// Competência e Valor filtram e ordenam pelo título da coluna, como as
+// outras listas (Títulos a Pagar, Desembolsos, Recorrências). Competência
+// lista os meses na ordem do calendário; Valor filtra por faixa (de / até).
+const COLUNAS_DO_FUNIL: ColunaFiltravel<PeopleAprovarItem>[] = [
+  {
+    chave: "competencia",
+    rotulo: "Competência",
+    tipo: "texto",
+    celula: (i) =>
+      celulaTexto(
+        competenciaLabel(i.competencia_ano, i.competencia_mes),
+        (i.competencia_ano ?? 0) * 100 + (i.competencia_mes ?? 0),
+      ),
+  },
+  {
+    chave: "valor",
+    rotulo: "Valor",
+    tipo: "valor",
+    faixa: true,
+    alinhar: "right",
+    celula: (i) => celulaValor(i.valor != null ? Number(i.valor) : 0, moedaBRL),
+  },
+];
+const FUNIL_VAZIO: Funil = { filtros: {}, ordenacao: null };
 
 function competenciaLabel(ano: number | null, mes: number | null): string {
   if (!ano || !mes) return "—";
@@ -442,6 +475,7 @@ export function PeopleList({
   }>({ coluna: null, direcao: "asc" });
 
   function alternarOrdenacao(coluna: Exclude<OrdenacaoColuna, null>) {
+    setFunilEstado((a) => (a.ordenacao ? { ...a, ordenacao: null } : a));
     setOrdenacao((atual) => {
       if (atual.coluna !== coluna) return { coluna, direcao: "asc" };
       if (atual.direcao === "asc") return { coluna, direcao: "desc" };
@@ -462,7 +496,7 @@ export function PeopleList({
     if (!existe) setFiltroRegional("");
   }, [filtroRegional, regionaisFiltradas]);
 
-  const itemsFiltrados = React.useMemo(() => {
+  const itemsDoTopo = React.useMemo(() => {
     const buscaNormalizada = busca.trim().toLowerCase();
     const filtrados = items.filter((item) => {
       if (filtroTipo && item.escopo_tipo !== filtroTipo) return false;
@@ -510,11 +544,6 @@ export function PeopleList({
           const nb = colaboradores[b.colaborador_id]?.nome ?? "";
           return na.localeCompare(nb, "pt-BR") * fator;
         }
-        if (ordenacao.coluna === "valor") {
-          const va = a.valor != null ? Number(a.valor) : 0;
-          const vb = b.valor != null ? Number(b.valor) : 0;
-          return (va - vb) * fator;
-        }
         return 0;
       });
     }
@@ -532,6 +561,24 @@ export function PeopleList({
     colaboradores,
     ordenacao,
   ]);
+
+  // O funil dos títulos vem depois dos filtros de cima. Uma ordem só vale
+  // por vez: escolher a do funil desliga a do Colaborador, e vice-versa.
+  const [funilEstado, setFunilEstado] = React.useState<Funil>(FUNIL_VAZIO);
+  const funil = useFiltrosDeColuna(itemsDoTopo, COLUNAS_DO_FUNIL, {
+    controlado: {
+      funil: funilEstado,
+      mudar: (muda) =>
+        setFunilEstado((a) => {
+          const novo = muda(a);
+          if (novo.ordenacao && novo.ordenacao !== a.ordenacao) {
+            setOrdenacao({ coluna: null, direcao: "asc" });
+          }
+          return novo;
+        }),
+    },
+  });
+  const itemsFiltrados = funil.visiveis;
 
   const linhaRevisando = React.useMemo(() => {
     if (!revisandoId) return null;
@@ -581,6 +628,7 @@ export function PeopleList({
       filtroRegional,
       ordenacao,
       porPagina,
+      funil.emTexto,
     ]),
   );
 
@@ -1065,6 +1113,16 @@ export function PeopleList({
         </span>
       </div>
 
+      {funil.ativo && (
+        <BarraDosFiltrosDeColuna
+          visiveis={funil.visiveis.length}
+          total={funil.total}
+          singular="pagamento"
+          plural="pagamentos"
+          onLimpar={funil.limpar}
+        />
+      )}
+
       <div className="overflow-hidden rounded-xl border border-border">
         <table className="w-full text-sm">
           <thead className="border-b border-border bg-muted/40">
@@ -1089,7 +1147,7 @@ export function PeopleList({
                 Tipo
               </th>
               <th className="px-4 py-3 text-left font-medium text-muted-foreground w-28">
-                Competência
+                {funil.titulo("competencia")}
               </th>
               <th className="px-4 py-3 text-left font-medium text-muted-foreground">
                 <ColunaOrdenavel
@@ -1109,13 +1167,7 @@ export function PeopleList({
                 NF
               </th>
               <th className="px-4 py-3 text-right font-medium text-muted-foreground w-32">
-                <ColunaOrdenavel
-                  rotulo="Valor"
-                  coluna="valor"
-                  ordenacao={ordenacao}
-                  onClick={() => alternarOrdenacao("valor")}
-                  alinhamento="right"
-                />
+                {funil.titulo("valor")}
               </th>
               <th className="px-4 py-3 text-center font-medium text-muted-foreground w-24">
                 Ação
