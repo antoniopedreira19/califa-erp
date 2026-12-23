@@ -106,17 +106,31 @@ export async function atualizarCausaAvisoRescisao(input: {
   causa_afastamento: CausaAfastamento;
   tipo_aviso_previo: TipoAvisoPrevio;
   dias_aviso_previo: number;
+  /** Dias efetivamente cumpridos em PD + aviso trabalhado. Ignorado nas
+   *  outras combinações. */
+  dias_aviso_cumpridos?: number | null;
 }): Promise<Result> {
   const session = await requireSession();
   const gate = await checarPermissao(session, "rh.colaboradores.editar");
   if (!gate.ok) return gate;
 
   const regras = regrasPorCausa(input.causa_afastamento);
-  if (!regras.aviso && input.tipo_aviso_previo !== "nao_aplicavel") {
+  // Em PD (`avisoReavido`), aviso trabalhado/dispensado é válido: o
+  // colaborador deve dias ao empregador e pode cumpri-los. `indenizado`
+  // segue vetado (não existe empresa indenizar quem pediu demissão).
+  const avisoPermitidoNaCausa = regras.aviso || regras.avisoReavido;
+  if (!avisoPermitidoNaCausa && input.tipo_aviso_previo !== "nao_aplicavel") {
     return {
       ok: false,
       message:
         "Esta causa não comporta aviso prévio. Selecione 'Não aplicável'.",
+    };
+  }
+  if (regras.avisoReavido && input.tipo_aviso_previo === "indenizado") {
+    return {
+      ok: false,
+      message:
+        "Em pedido de demissão, o aviso prévio não é indenizado — o colaborador cumpre, é dispensado pelo empregador ou devolve os dias faltantes.",
     };
   }
   if (
@@ -126,6 +140,16 @@ export async function atualizarCausaAvisoRescisao(input: {
     return {
       ok: false,
       message: "Dias de aviso inválido (mínimo 1 para aviso indenizado).",
+    };
+  }
+  if (
+    regras.avisoReavido &&
+    input.tipo_aviso_previo === "trabalhado" &&
+    (!input.dias_aviso_previo || input.dias_aviso_previo < 1)
+  ) {
+    return {
+      ok: false,
+      message: "Dias de aviso devidos inválido (mínimo 1).",
     };
   }
 
@@ -153,10 +177,18 @@ export async function atualizarCausaAvisoRescisao(input: {
     return { ok: false, message: "Data de admissão não encontrada." };
   }
 
+  // `diasEfetivos` carrega os dias que o motor deve usar — seja como
+  // projeção do aviso indenizado, seja como "dias devidos" em PD +
+  // aviso trabalhado (base do cálculo de reavido).
   const diasEfetivos =
-    input.tipo_aviso_previo === "indenizado"
+    input.tipo_aviso_previo === "indenizado" ||
+    (regras.avisoReavido && input.tipo_aviso_previo === "trabalhado")
       ? input.dias_aviso_previo
       : 0;
+  const diasCumpridos =
+    regras.avisoReavido && input.tipo_aviso_previo === "trabalhado"
+      ? Math.max(0, Number(input.dias_aviso_cumpridos ?? 0))
+      : null;
 
   const snapshot = await calcularSnapshotRescisao(
     supabase,
@@ -168,6 +200,7 @@ export async function atualizarCausaAvisoRescisao(input: {
       causa: input.causa_afastamento,
       tipoAviso: input.tipo_aviso_previo,
       diasAviso: diasEfetivos,
+      diasCumpridos,
     },
   );
   if (!snapshot) {
@@ -215,6 +248,8 @@ export async function atualizarCausaAvisoRescisao(input: {
       causa_afastamento: input.causa_afastamento,
       tipo_aviso_previo: input.tipo_aviso_previo,
       dias_aviso_previo: diasEfetivos,
+      dias_aviso_cumpridos: diasCumpridos,
+      valor_aviso_reavido: snapshot.valor_aviso_reavido,
       total_bruto: snapshot.total_bruto,
       total_liquido: totalLiquido,
     },
@@ -258,7 +293,7 @@ export async function atualizarDescontosRescisao(input: {
   const supabase = createClient();
   const { data: resc, error: selErr } = await supabase
     .from("rescisoes")
-    .select("id, status, total_bruto, ajuste_valor")
+    .select("id, status, total_bruto, ajuste_valor, valor_aviso_reavido")
     .eq("id", input.rescisao_id)
     .eq("tenant_id", session.activeTenant.id)
     .maybeSingle();
@@ -270,12 +305,17 @@ export async function atualizarDescontosRescisao(input: {
     };
   }
 
+  // Aviso reavido é persistido como parte do snapshot da causa; o
+  // Financeiro edita só os 4 tributários, então preservamos o reavido
+  // no total_descontos.
+  const avisoReavido = Number(resc.valor_aviso_reavido ?? 0);
   const totalDescontos =
     Math.round(
       (input.desconto_adiantamento_13 +
         input.desconto_inss +
         input.desconto_inss_decimo +
-        input.desconto_irrf) *
+        input.desconto_irrf +
+        avisoReavido) *
         100,
     ) / 100;
   const totalLiquido = calcularTotalLiquido(
@@ -341,7 +381,7 @@ export async function recalcularRescisao(
   const { data: resc, error: selErr } = await supabase
     .from("rescisoes")
     .select(
-      "id, status, colaborador_id, data_rescisao, ajuste_valor, causa_afastamento, tipo_aviso_previo, dias_aviso_previo, colaborador:colaboradores!colaborador_id(data_admissao, tipo_contratacao)",
+      "id, status, colaborador_id, data_rescisao, ajuste_valor, causa_afastamento, tipo_aviso_previo, dias_aviso_previo, dias_aviso_cumpridos, colaborador:colaboradores!colaborador_id(data_admissao, tipo_contratacao)",
     )
     .eq("id", rescisaoId)
     .eq("tenant_id", session.activeTenant.id)
@@ -375,6 +415,7 @@ export async function recalcularRescisao(
       causa: (resc.causa_afastamento as CausaAfastamento | null) ?? null,
       tipoAviso: (resc.tipo_aviso_previo as TipoAvisoPrevio | null) ?? null,
       diasAviso: resc.dias_aviso_previo as number | null,
+      diasCumpridos: resc.dias_aviso_cumpridos as number | null,
     },
   );
 

@@ -17,6 +17,12 @@
  *   os avos de férias com essa data projetada. O delta vai pra
  *   `avos_ferias_aviso` / `valor_ferias_sobre_aviso` (verba 71 TRCT).
  *
+ * Aviso prévio reavido (migration 20261223970002):
+ * - Em pedido de demissão (`regras.avisoReavido`) + aviso trabalhado
+ *   parcialmente, o colaborador deve ao empregador os dias faltantes
+ *   do aviso legal. Fórmula: (dias_devidos − dias_cumpridos) × (sal/30).
+ *   Entra como desconto em `total_descontos` (TRCT rubrica 49).
+ *
  * Deduções (INSS/IRRF/adiantamento 13º): tabela padrão Receita (ver
  * `tabelas-fiscais.ts`). INSS saldo e INSS 13º são lançados separados
  * porque a base de incidência é diferente (TRCT 112.1 e 112.2). Aviso
@@ -44,6 +50,8 @@ export type RescisaoSnapshot = {
   valor_aviso_indenizado: number;
   avos_ferias_aviso: number;
   valor_ferias_sobre_aviso: number;
+  dias_aviso_cumpridos: number | null;
+  valor_aviso_reavido: number;
   desconto_adiantamento_13: number;
   desconto_inss: number;
   desconto_inss_decimo: number;
@@ -56,6 +64,9 @@ export type EntradasCausa = {
   causa: CausaAfastamento | null;
   tipoAviso: TipoAvisoPrevio | null;
   diasAviso: number | null;
+  /** Dias do aviso prévio efetivamente cumpridos pelo colaborador em PD
+   *  com aviso `trabalhado`. Quando < `diasAviso`, gera aviso reavido. */
+  diasCumpridos?: number | null;
 };
 
 function round2(n: number): number {
@@ -183,6 +194,28 @@ export async function calcularSnapshotRescisao(
     (entradas?.diasAviso ?? 0) > 0;
   const diasAviso = avisoIndenizado ? Number(entradas?.diasAviso ?? 0) : 0;
 
+  // Aviso reavido: colaborador em PD com aviso trabalhado parcialmente
+  // deve ao empregador os dias faltantes do aviso legal. Em `dispensado`
+  // o empregador abriu mão (sem desconto). `indenizado` não se aplica
+  // (empresa não indeniza colaborador que pediu demissão).
+  const avisoReavidoAtivo =
+    !!regras?.avisoReavido &&
+    entradas?.tipoAviso === "trabalhado" &&
+    (entradas?.diasAviso ?? 0) > 0;
+  const diasAvisoDevidos = avisoReavidoAtivo
+    ? Number(entradas?.diasAviso ?? 0)
+    : 0;
+  const diasAvisoCumpridosEntrada = Math.max(
+    0,
+    Number(entradas?.diasCumpridos ?? 0),
+  );
+  const diasAvisoCumpridosSnap = avisoReavidoAtivo
+    ? Math.min(diasAvisoDevidos, diasAvisoCumpridosEntrada)
+    : null;
+  const diasAvisoReavidos = avisoReavidoAtivo
+    ? Math.max(0, diasAvisoDevidos - (diasAvisoCumpridosSnap ?? 0))
+    : 0;
+
   // Avos originais (sem projeção).
   const { data: avosOriginalData } = await supabase.rpc(
     "fn_calcular_meses_rescisao",
@@ -240,6 +273,9 @@ export async function calcularSnapshotRescisao(
   const valorAvisoIndenizado = avisoIndenizado
     ? round2(((salario * (regras?.fatorAviso ?? 1)) / 30) * diasAviso)
     : 0;
+  const valorAvisoReavido = avisoReavidoAtivo
+    ? round2((salario / 30) * diasAvisoReavidos)
+    : 0;
 
   const totalBruto = round2(
     saldoValor +
@@ -291,7 +327,11 @@ export async function calcularSnapshotRescisao(
     descontoIrrf = calcularIrrf(baseIrrf);
   }
   const totalDescontos = round2(
-    descontoAdiantamento13 + descontoInss + descontoInssDecimo + descontoIrrf,
+    descontoAdiantamento13 +
+      descontoInss +
+      descontoInssDecimo +
+      descontoIrrf +
+      valorAvisoReavido,
   );
 
   return {
@@ -306,6 +346,8 @@ export async function calcularSnapshotRescisao(
     valor_aviso_indenizado: valorAvisoIndenizado,
     avos_ferias_aviso: avosFeriasAviso,
     valor_ferias_sobre_aviso: valorFeriasAviso,
+    dias_aviso_cumpridos: diasAvisoCumpridosSnap,
+    valor_aviso_reavido: valorAvisoReavido,
     desconto_adiantamento_13: descontoAdiantamento13,
     desconto_inss: descontoInss,
     desconto_inss_decimo: descontoInssDecimo,

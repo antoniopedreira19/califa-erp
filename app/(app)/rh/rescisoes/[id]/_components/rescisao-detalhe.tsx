@@ -63,6 +63,7 @@ export type Rescisao = {
   causa_afastamento: CausaAfastamento | null;
   tipo_aviso_previo: TipoAvisoPrevio | null;
   dias_aviso_previo: number | null;
+  dias_aviso_cumpridos: number | null;
   data_inicio_aviso_previo: string | null;
   salario_vigente: number | null;
   saldo_salario_dias: number | null;
@@ -75,6 +76,7 @@ export type Rescisao = {
   valor_aviso_indenizado: number | null;
   avos_ferias_aviso: number | null;
   valor_ferias_sobre_aviso: number | null;
+  valor_aviso_reavido: number | null;
   desconto_adiantamento_13: number | null;
   desconto_inss: number | null;
   desconto_inss_decimo: number | null;
@@ -144,6 +146,11 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const [diasAviso, setDiasAviso] = React.useState<string>(
     (rescisao.dias_aviso_previo ?? diasLegaisDefault).toString(),
   );
+  const [diasCumpridos, setDiasCumpridos] = React.useState<string>(
+    rescisao.dias_aviso_cumpridos != null
+      ? rescisao.dias_aviso_cumpridos.toString()
+      : "",
+  );
 
   // Ajuste manual (desconto)
   const [ajusteValor, setAjusteValor] = React.useState(
@@ -190,9 +197,15 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   const inssSaldoNum = toNum(inssSaldo);
   const inssDecimoNum = toNum(inssDecimo);
   const irrfNum = toNum(irrf);
+  const avisoReavidoPersistido = rescisao.valor_aviso_reavido ?? 0;
   const totalDescontosDigitado =
     Math.round(
-      (adiant13Num + inssSaldoNum + inssDecimoNum + irrfNum) * 100,
+      (adiant13Num +
+        inssSaldoNum +
+        inssDecimoNum +
+        irrfNum +
+        avisoReavidoPersistido) *
+        100,
     ) / 100;
 
   const podeEditar = rescisao.status === "rascunho";
@@ -211,8 +224,14 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
   // Regras da causa escolhida (não da salva) controlam a UI em tempo real.
   const causaEscolhida = (causa || null) as CausaAfastamento | null;
   const regrasEscolhidas = causaEscolhida ? regrasPorCausa(causaEscolhida) : null;
-  const avisoPermitido = !!regrasEscolhidas?.aviso;
-  const mostraDiasAviso = tipoAviso === "indenizado";
+  const avisoReavidoPermitido = !!regrasEscolhidas?.avisoReavido;
+  const avisoPermitido =
+    !!regrasEscolhidas?.aviso || avisoReavidoPermitido;
+  const mostraDiasAviso =
+    tipoAviso === "indenizado" ||
+    (avisoReavidoPermitido && tipoAviso === "trabalhado");
+  const mostraDiasCumpridos =
+    avisoReavidoPermitido && tipoAviso === "trabalhado";
 
   const ajusteNum = Number(ajusteValor.replace(",", ".") || "0");
   const liquidoCalc =
@@ -246,6 +265,13 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
       return;
     }
     const dias = Number(diasAviso) || 0;
+    const cumpridos = mostraDiasCumpridos
+      ? Math.max(0, Number(diasCumpridos) || 0)
+      : null;
+    if (mostraDiasCumpridos && cumpridos !== null && cumpridos > dias) {
+      setErro("Dias cumpridos não pode ser maior que dias devidos.");
+      return;
+    }
     setErro(null);
     startSalvarCausa(async () => {
       const r = await atualizarCausaAvisoRescisao({
@@ -253,6 +279,7 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
         causa_afastamento: causa as CausaAfastamento,
         tipo_aviso_previo: tipoAviso as TipoAvisoPrevio,
         dias_aviso_previo: dias,
+        dias_aviso_cumpridos: cumpridos,
       });
       if (!r.ok) {
         setErro(r.message);
@@ -355,6 +382,16 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
     rescisao.tipo_aviso_previo === "indenizado" &&
     (rescisao.valor_aviso_indenizado ?? 0) > 0;
   const temFeriasAviso = (rescisao.valor_ferias_sobre_aviso ?? 0) > 0;
+  const avisoReavidoAtivo = (rescisao.valor_aviso_reavido ?? 0) > 0;
+  const diasReavidos =
+    avisoReavidoAtivo &&
+    rescisao.dias_aviso_previo != null &&
+    rescisao.dias_aviso_cumpridos != null
+      ? Math.max(
+          0,
+          rescisao.dias_aviso_previo - rescisao.dias_aviso_cumpridos,
+        )
+      : 0;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -395,7 +432,18 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                   const nova = v as CausaAfastamento;
                   setCausa(nova);
                   const regras = regrasPorCausa(nova);
-                  if (!regras.aviso) {
+                  if (regras.avisoReavido) {
+                    // PD: default pra "trabalhado" se aviso não escolhido
+                    // ou veio de causa sem aviso. "indenizado" é inválido
+                    // aqui — forçamos sair dele.
+                    if (
+                      tipoAviso === "" ||
+                      tipoAviso === "nao_aplicavel" ||
+                      tipoAviso === "indenizado"
+                    ) {
+                      setTipoAviso("trabalhado");
+                    }
+                  } else if (!regras.aviso) {
                     setTipoAviso("nao_aplicavel");
                   } else if (
                     tipoAviso === "nao_aplicavel" ||
@@ -431,9 +479,13 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                   <SelectValue placeholder="Selecione o tipo..." />
                 </SelectTrigger>
                 <SelectContent>
-                  {TIPOS_AVISO.filter((t) =>
-                    avisoPermitido ? true : t === "nao_aplicavel",
-                  ).map((t) => (
+                  {TIPOS_AVISO.filter((t) => {
+                    if (!avisoPermitido) return t === "nao_aplicavel";
+                    // Em PD (avisoReavido), "indenizado" não existe —
+                    // a empresa não indeniza quem pediu demissão.
+                    if (avisoReavidoPermitido && t === "indenizado") return false;
+                    return true;
+                  }).map((t) => (
                     <SelectItem key={t} value={t}>
                       {tipoAvisoPrevioLabel(t)}
                     </SelectItem>
@@ -443,7 +495,9 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
             </div>
             <div className="md:col-span-1">
               <label className="block text-xs text-muted-foreground mb-1">
-                Dias de aviso
+                {avisoReavidoPermitido && tipoAviso === "trabalhado"
+                  ? "Dias devidos"
+                  : "Dias de aviso"}
               </label>
               <Input
                 type="number"
@@ -462,6 +516,30 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
               )}
             </div>
           </div>
+
+          {mostraDiasCumpridos && (
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="md:col-span-1 md:col-start-3">
+                <label className="block text-xs text-muted-foreground mb-1">
+                  Dias cumpridos
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  max={diasAviso || "90"}
+                  step="1"
+                  value={diasCumpridos}
+                  onChange={(e) => setDiasCumpridos(e.target.value)}
+                  disabled={!podeEditar || busy}
+                  placeholder="0"
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Dias que o colaborador cumpriu do aviso. Se &lt; devidos,
+                  entra como desconto (aviso reavido).
+                </p>
+              </div>
+            </div>
+          )}
 
           {podeEditar && (
             <div className="flex justify-end">
@@ -622,6 +700,13 @@ export function RescisaoDetalhe({ rescisao }: { rescisao: Rescisao }) {
                 </div>
                 <table className="w-full text-sm">
                   <tbody className="divide-y divide-border">
+                    {avisoReavidoAtivo && (
+                      <LinhaDeducaoLeitura
+                        rotulo="Aviso prévio reavido"
+                        dica={`${diasReavidos} dia${diasReavidos === 1 ? "" : "s"} não cumprido${diasReavidos === 1 ? "" : "s"} do aviso devido. Calculado automaticamente.`}
+                        valor={rescisao.valor_aviso_reavido ?? 0}
+                      />
+                    )}
                     <LinhaDeducaoEditavel
                       rotulo="Adiantamento 13º (1ª parcela)"
                       dica="50% do 13º proporcional, tipicamente pago em novembro."
@@ -1050,6 +1135,28 @@ function LinhaVerba({
       <td className="px-5 py-3 text-center text-muted-foreground">{qtd}</td>
       <td className="px-5 py-3 text-right font-medium tabular-nums">
         {brl.format(valor)}
+      </td>
+    </tr>
+  );
+}
+
+function LinhaDeducaoLeitura({
+  rotulo,
+  dica,
+  valor,
+}: {
+  rotulo: string;
+  dica?: string;
+  valor: number;
+}) {
+  return (
+    <tr>
+      <td className="px-5 py-3">
+        <p>{rotulo}</p>
+        {dica && <p className="text-xs text-muted-foreground mt-0.5">{dica}</p>}
+      </td>
+      <td className="px-5 py-3 text-right font-medium tabular-nums">
+        − {brl.format(valor)}
       </td>
     </tr>
   );

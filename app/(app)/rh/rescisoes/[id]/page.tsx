@@ -22,6 +22,7 @@ type RescisaoRow = {
   causa_afastamento: CausaAfastamento | null;
   tipo_aviso_previo: TipoAvisoPrevio | null;
   dias_aviso_previo: number | null;
+  dias_aviso_cumpridos: number | null;
   data_inicio_aviso_previo: string | null;
   salario_vigente: string | number | null;
   saldo_salario_dias: number | null;
@@ -34,6 +35,7 @@ type RescisaoRow = {
   valor_aviso_indenizado: string | number | null;
   avos_ferias_aviso: number | null;
   valor_ferias_sobre_aviso: string | number | null;
+  valor_aviso_reavido: string | number | null;
   desconto_adiantamento_13: string | number | null;
   desconto_inss: string | number | null;
   desconto_inss_decimo: string | number | null;
@@ -93,6 +95,7 @@ export default async function RescisaoPage({
       causa_afastamento,
       tipo_aviso_previo,
       dias_aviso_previo,
+      dias_aviso_cumpridos,
       data_inicio_aviso_previo,
       salario_vigente,
       saldo_salario_dias,
@@ -105,6 +108,7 @@ export default async function RescisaoPage({
       valor_aviso_indenizado,
       avos_ferias_aviso,
       valor_ferias_sobre_aviso,
+      valor_aviso_reavido,
       desconto_adiantamento_13,
       desconto_inss,
       desconto_inss_decimo,
@@ -164,6 +168,7 @@ export default async function RescisaoPage({
     causa_afastamento: rescRaw.causa_afastamento,
     tipo_aviso_previo: rescRaw.tipo_aviso_previo,
     dias_aviso_previo: rescRaw.dias_aviso_previo,
+    dias_aviso_cumpridos: rescRaw.dias_aviso_cumpridos,
     data_inicio_aviso_previo: rescRaw.data_inicio_aviso_previo,
     salario_vigente:
       rescRaw.salario_vigente == null ? null : Number(rescRaw.salario_vigente),
@@ -193,6 +198,10 @@ export default async function RescisaoPage({
       rescRaw.valor_ferias_sobre_aviso == null
         ? null
         : Number(rescRaw.valor_ferias_sobre_aviso),
+    valor_aviso_reavido:
+      rescRaw.valor_aviso_reavido == null
+        ? null
+        : Number(rescRaw.valor_aviso_reavido),
     desconto_adiantamento_13:
       rescRaw.desconto_adiantamento_13 == null
         ? null

@@ -6209,23 +6209,28 @@ export type RegrasCausa = {
   decimoProp: boolean;
   /** Multa FGTS devida (40% em SJ2/SJ3, 20% em acordo, 0 em PD/JC/FC). */
   fatorMulta: number;
+  /** Aviso prévio é devido pelo colaborador ao empregador. Em pedido
+   *  de demissão, se ele não cumpre os 30 dias legais, o empregador
+   *  desconta os dias faltantes na rescisão. Mutuamente exclusivo com
+   *  `aviso` (empregador paga vs colaborador deve). */
+  avisoReavido: boolean;
 };
 
 export function regrasPorCausa(causa: CausaAfastamento): RegrasCausa {
   switch (causa) {
     case "sem_justa_causa":
     case "rescisao_indireta":
-      return { aviso: true, fatorAviso: 1, feriasProp: true, decimoProp: true, fatorMulta: 0.4 };
+      return { aviso: true, fatorAviso: 1, feriasProp: true, decimoProp: true, fatorMulta: 0.4, avisoReavido: false };
     case "acordo_mutuo":
-      return { aviso: true, fatorAviso: 0.5, feriasProp: true, decimoProp: true, fatorMulta: 0.2 };
+      return { aviso: true, fatorAviso: 0.5, feriasProp: true, decimoProp: true, fatorMulta: 0.2, avisoReavido: false };
     case "pedido_demissao":
-      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0 };
+      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0, avisoReavido: true };
     case "fim_contrato_exp":
-      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0 };
+      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0, avisoReavido: false };
     case "morte":
-      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0 };
+      return { aviso: false, fatorAviso: 0, feriasProp: true, decimoProp: true, fatorMulta: 0, avisoReavido: false };
     case "justa_causa":
-      return { aviso: false, fatorAviso: 0, feriasProp: false, decimoProp: false, fatorMulta: 0 };
+      return { aviso: false, fatorAviso: 0, feriasProp: false, decimoProp: false, fatorMulta: 0, avisoReavido: false };
   }
 }
 
