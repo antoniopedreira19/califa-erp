@@ -93,7 +93,6 @@ function proximoDa(r: Recorrencia): { data: string; estado: Estado; titulo: Titu
 
 const COLUNAS: ColunaFiltravel<Recorrencia>[] = [
   { chave: "codigo", rotulo: "Código", tipo: "texto", celula: (r) => celulaTexto(r.codigo) },
-  { chave: "valor", rotulo: "Valor", tipo: "valor", faixa: true, alinhar: "right", celula: (r) => celulaValor(r.valor, brl) },
   { chave: "descricao", rotulo: "Descrição", tipo: "texto", celula: (r) => celulaTexto(r.descricao) },
   { chave: "fornecedor", rotulo: "Fornecedor", tipo: "texto", rotuloSemGrupo: "Sem fornecedor", celula: (r) => celulaTexto(r.fornecedor_nome) },
   {
@@ -103,6 +102,7 @@ const COLUNAS: ColunaFiltravel<Recorrencia>[] = [
     celula: (r) => ({ ...celulaTexto(`${r.empresa_nome} · ${r.rateio.length > 1 ? "TD" : regionalResumo(r)}`), grupo: r.empresa_nome }),
   },
   { chave: "plano", rotulo: "Plano de contas", tipo: "texto", celula: (r) => ({ ...celulaTexto(r.subtipo_nome), grupo: `${r.tipo_codigo} · ${r.tipo_nome}` }) },
+  { chave: "valor", rotulo: "Valor", tipo: "valor", faixa: true, alinhar: "right", celula: (r) => celulaValor(r.valor, brl) },
   { chave: "vencimento", rotulo: "Vencimento", tipo: "texto", celula: (r) => celulaTexto(vencimentoResumo(r)) },
   { chave: "proximo", rotulo: "Próximo título", tipo: "data", celula: (r) => celulaData(proximoDa(r)?.data ?? null) },
   {
@@ -133,7 +133,8 @@ const COLUNAS: ColunaFiltravel<Recorrencia>[] = [
 // se lê na dica. A Descrição (null) fica com o que sobra: 220 px nos 1.614 px
 // da caixa, e nunca menos que isso (a tabela rola antes); quebra em duas
 // linhas com o resto na dica.
-const LARGURAS: Array<number | null> = [100, 130, null, 140, 140, 200, 136, 166, 144, 120, 118];
+// O Valor vem depois do Plano de contas (pedido do Gustavo, 23/12/2026).
+const LARGURAS: Array<number | null> = [100, null, 140, 140, 200, 130, 136, 166, 144, 120, 118];
 const LARGURA_MINIMA_DA_DESCRICAO = 220;
 const LARGURA_DA_TABELA = LARGURAS.reduce<number>((s, w) => s + (w ?? LARGURA_MINIMA_DA_DESCRICAO), 0);
 const ESTADOS_DO_TITULO: Estado[] = ["aguardando", "a_pagar", "atrasado", "sem_extrato", "a_conciliar", "pago", "previsto"];
@@ -531,11 +532,11 @@ export function RecorrentesList(props: Props) {
             <thead>
               <tr className="border-b border-border bg-muted/30 text-left text-xs uppercase tracking-wider text-muted-foreground">
                 <th className="px-4 py-3 font-semibold">{colunas.titulo("codigo")}</th>
-                <th className="px-4 py-3 text-right font-semibold">{colunas.titulo("valor")}</th>
                 <th className="px-4 py-3 font-semibold">{colunas.titulo("descricao")}</th>
                 <th className="px-4 py-3 font-semibold">{colunas.titulo("fornecedor")}</th>
                 <th className="px-4 py-3 font-semibold">{colunas.titulo("empresa")}</th>
                 <th className="px-4 py-3 font-semibold">{colunas.titulo("plano")}</th>
+                <th className="px-4 py-3 text-right font-semibold">{colunas.titulo("valor")}</th>
                 <th className="px-4 py-3 font-semibold">{colunas.titulo("vencimento")}</th>
                 <th className="px-4 py-3 font-semibold">{colunas.titulo("proximo")}</th>
                 <th className="px-4 py-3 font-semibold">{colunas.titulo("documentos")}</th>
@@ -570,7 +571,6 @@ export function RecorrentesList(props: Props) {
                         className="cursor-pointer border-b border-border last:border-0 hover:bg-muted/30"
                       >
                         <td className="px-4 py-3 font-mono text-xs font-bold text-california-red">{r.codigo}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{brl(r.valor)}</td>
                         <td className="px-4 py-3">
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -595,6 +595,7 @@ export function RecorrentesList(props: Props) {
                           <TruncateTooltip text={r.subtipo_nome} />
                           <TruncateTooltip text={`${r.tipo_codigo} · ${r.tipo_nome}`} className="text-muted-foreground" />
                         </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums">{brl(r.valor)}</td>
                         <td className="px-4 py-3 text-xs">{vencimentoResumo(r)}</td>
                         <td className="px-4 py-3 text-xs">
                           {prox ? (
