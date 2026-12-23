@@ -7135,3 +7135,12 @@ realizado, no lugar de "Nenhuma PP em aberto" e "todas as PPs pagas". Corrige a 
 "job não encerra com PP em aberto" das notas anteriores: a aprovada com nota é a exceção. **Na Mídia Off o
 repasse continua só liberando pago** (273, mantida): a PP de linha com repasse em job `midia_off` trava
 aprovada, com ou sem nota, como "PP em aberto".
+
+⚠️ **A PP de job mensal aberta pelo Comitê (2026-12-23), decisão 353.** No job mensal, a planilha aberta
+pela caixa do Comitê abria no Total só com o primeiro mês, e a barra de decisão procurava o item da PP só
+na tabela daquele mês: a PP de item de outro mês aparecia com item "—", orçado R$ 0,00, e o "Abrir PP" não
+abria nada (devolvidas assim seis PPs em 21 e 22/12: ANI-1008/26, ANI-1011/26 e PAT-1001/26). Agora, aberta pelo Comitê sem
+`?mes=`, a planilha abre no mês do item (`mesDoComite` em `job-realizado-section.tsx`); a barra vai para uma
+tabela só (a do mês aberto; no Total, a do primeiro mês) e acha o item no job inteiro (prop `itensDoComite`
+em `job-item-realizado-table.tsx`); e o `hrefPlanilha` da página leva `&comite=…&embutido=1`, para a régua de
+meses não tirar a barra. Fora do Comitê nada muda.

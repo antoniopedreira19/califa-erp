@@ -9,6 +9,9 @@ import { urlDaFotoDePerfil } from "@/lib/perfil/foto-de-perfil";
 import { RastroDeNavegacao } from "@/components/voltar/rastro-de-navegacao";
 import { AvisoDeVersaoNova } from "@/components/aviso-de-versao-nova";
 import { InjetarBoasVindas } from "./_boas-vindas/injetar-boas-vindas";
+import { BotaoSuporte } from "@/components/suporte/botao-suporte";
+import { contarChamadosPendentesDoSuporte } from "@/lib/data/chamados";
+import { roleLabel } from "@/lib/types";
 
 export default async function AppLayout({
   children,
@@ -54,7 +57,10 @@ export default async function AppLayout({
   // Foto de perfil no avatar do rodapé (a mesma do cadastro de boas-vindas,
   // colaboradores.foto_path). Leitura curta pelo índice único de user_id,
   // em paralelo com a do Comitê.
-  const [doComite, fotoUrl] = await Promise.all([
+  // O número da aba "Ajuda" só existe para o administrador (decisão 352,
+  // D9): uma contagem de cabeçalho, em paralelo com as outras duas.
+  const ehSuporte = session.activeRole === "administrador";
+  const [doComite, fotoUrl, chamadosPendentes] = await Promise.all([
     session.activeRole === "administrador"
       ? true
       : session.activeRole !== "freelancer"
@@ -75,6 +81,9 @@ export default async function AppLayout({
           (data as { foto_path: string | null } | null)?.foto_path,
         ),
       ),
+    ehSuporte
+      ? contarChamadosPendentesDoSuporte(supabaseLayout, session.activeTenant.id)
+      : 0,
   ]);
 
   return (
@@ -93,6 +102,15 @@ export default async function AppLayout({
       {/* "O sistema foi atualizado": a aba aberta antes de um deploy fica
           na versão antiga até recarregar. */}
       <AvisoDeVersaoNova />
+      {/* Aba "Ajuda" na borda direita: abre um chamado de suporte com a
+          tela atual (decisão 352). O papel Colaborador, acima, não tem. */}
+      <BotaoSuporte
+        usuarioId={session.profile.id}
+        nome={session.profile.nome}
+        perfil={roleLabel(session.activeRole)}
+        ehSuporte={ehSuporte}
+        pendentes={chamadosPendentes}
+      />
       {/* Wizard de boas-vindas: aparece pra quem tem vínculo ativo em
           colaboradores (exceto sócio) e ainda não completou o perfil. */}
       <Suspense fallback={null}>

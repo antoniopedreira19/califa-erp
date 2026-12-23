@@ -705,6 +705,10 @@ export default async function JobDetailPage({
               fromParam === "jobs" || fromParam === "financeiro"
                 ? `&from=${fromParam}`
                 : ""
+            }${
+              // Decisão 353: aberta pelo Comitê, trocar de mês na régua não
+              // tira a barra de decisão.
+              emDecisao ? `&comite=${emDecisao.id}${embutido ? "&embutido=1" : ""}` : ""
             }`}
             grupos={grupos}
             itens={itens}
