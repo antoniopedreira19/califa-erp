@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { Dica } from "@/components/ui/dica";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BotaoDetalhes } from "@/components/financeiro/detalhes-do-titulo/botao-detalhes";
-import Link from "next/link";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import {
   Dialog,
@@ -33,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-movimentacao";
 import { BaixaDaLinhaDialogos, CancelarBaixaDaLinhaDialog, type BaixaAberta } from "./baixa-da-linha";
+import { DocumentoDaLinhaDialog, type DocumentoAberto } from "./documento-da-linha";
 import {
   OPCOES_POR_PAGINA,
   POR_PAGINA,
@@ -128,6 +128,8 @@ export function AbaMovimentacao({
   const [abrindoBaixa, setAbrindoBaixa] = React.useState<string | null>(null);
   const [baixa, setBaixa] = React.useState<BaixaAberta | null>(null);
   const [cancelando, setCancelando] = React.useState<LinhaDaMovimentacao | null>(null);
+  // O lápis: o documento num pop-up, sem sair da tela.
+  const [documento, setDocumento] = React.useState<DocumentoAberto | null>(null);
 
   /** "Baixar": lê o título no formato da lista real e abre a mesma baixa
    *  da aba Títulos, com esta conta escolhida. */
@@ -395,18 +397,19 @@ export function AbaMovimentacao({
                 >
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{formatDate(l.data)}</td>
                   <td className="px-3 py-2">
-                    <span className={cn("inline-flex rounded px-1.5 py-px text-[10px] font-bold uppercase tracking-wide ring-1 ring-inset", s.selo)}>
-                      {s.rotulo}
-                    </span>
+                    {/* Toda conciliação é feita na mão, por ora (decisão
+                        356): o selo diz só "Conciliado", e quem e quando
+                        ficam na dica. */}
+                    <Dica
+                      conteudo={l.conciliadoComo === "manual" && l.conciliadoPor ? `Conciliado por ${l.conciliadoPor}` : null}
+                      largura={240}
+                    >
+                      <span className={cn("inline-flex rounded px-1.5 py-px text-[10px] font-bold uppercase tracking-wide ring-1 ring-inset", s.selo)}>
+                        {s.rotulo}
+                      </span>
+                    </Dica>
                     {prevista && l.contaDoPrevisto === "financeiro" && (
                       <span className="mt-0.5 block text-[10.5px] text-muted-foreground">conta escolhida</span>
-                    )}
-                    {l.conciliadoComo === "manual" && (
-                      <Dica conteudo={l.conciliadoPor ? `Conciliado na mão por ${l.conciliadoPor}` : null} largura={240}>
-                        <span className="mt-0.5 block text-[10.5px] text-muted-foreground">
-                          na mão
-                        </span>
-                      </Dica>
                     )}
                   </td>
                   <td
@@ -502,17 +505,23 @@ export function AbaMovimentacao({
                           <TooltipContent>Trocar a conta prevista</TooltipContent>
                         </Tooltip>
                       )}
-                      {l.editar?.tipo === "link" && (
+                      {(l.editar?.tipo === "avulsa" || l.editar?.tipo === "desembolso") && (
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Link
-                              href={l.editar.href}
-                              prefetch={false}
+                            <button
+                              type="button"
                               aria-label="Editar o lançamento"
+                              onClick={() => {
+                                const e = l.editar;
+                                if (e?.tipo === "avulsa" || e?.tipo === "desembolso") {
+                                  setFeito(null);
+                                  setDocumento({ tipo: e.tipo, id: e.id, descricao: l.descricao });
+                                }
+                              }}
                               className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-california-red"
                             >
                               <Pencil className="h-3.5 w-3.5" />
-                            </Link>
+                            </button>
                           </TooltipTrigger>
                           <TooltipContent>Editar o lançamento</TooltipContent>
                         </Tooltip>
@@ -613,6 +622,7 @@ export function AbaMovimentacao({
 
       <BaixaDaLinhaDialogos aberta={baixa} contaId={contaId} onFechar={() => setBaixa(null)} onConcluido={concluido} />
       <CancelarBaixaDaLinhaDialog linha={cancelando} onFechar={() => setCancelando(null)} onConcluido={concluido} />
+      <DocumentoDaLinhaDialog aberto={documento} onFechar={() => setDocumento(null)} onMudou={() => router.refresh()} />
     </div>
   );
 }

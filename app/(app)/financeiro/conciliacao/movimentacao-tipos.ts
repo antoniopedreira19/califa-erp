@@ -8,7 +8,9 @@ export type FiltroDeSituacao = SituacaoDaLinha | "todas";
 export type FiltroDeTipo = "todos" | "entradas" | "saidas";
 
 export type EdicaoDaLinha =
-  | { tipo: "link"; href: string }
+  // O lápis: o documento abre num pop-up por cima da tela (decisão 356).
+  | { tipo: "avulsa"; id: string }
+  | { tipo: "desembolso"; id: string }
   | { tipo: "detalhe"; chave: string; recebimento: boolean };
 
 export interface LinhaDaMovimentacao {

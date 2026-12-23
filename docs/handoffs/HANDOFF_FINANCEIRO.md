@@ -10487,3 +10487,5 @@ A Movimentação da conta ganhou a baixa e o cancelamento na própria linha, sem
 **Mudanças:** `actions-movimentacao.ts` (`lerBaixaDaLinha`, `cancelarBaixaDaLinha`), `movimentacao-dados.ts` e `movimentacao-tipos.ts` (o campo `cancelavel`), `movimentacao.tsx` (os botões; coluna de ação de 84 para 140 px). Sem migration.
 
 **Atenção ao desempenho:** o "Baixar" lê pela função da aba Títulos (`carregarTitulosDaConciliacao`), a leitura pesada dela, só no clique. No Sandbox abre em cerca de 1 s; na produção deve ser mais lento. Ler só o título pedido mexe no arquivo da aba Títulos, da frente do Tiago: fica para combinar.
+
+⚠️ **Movimentação: o lápis abre um pop-up e o selo diz só "Conciliado" (2026-12-23), decisão 356.** O lápis da avulsa e do desembolso não leva mais a outra tela: abre o documento num pop-up por cima da Movimentação (`documento-da-linha.tsx`), com o desenho do título da aba Recorrências ou a tela do desembolso. O "na mão" saiu do selo "Conciliado" (por ora toda conciliação é na mão); quem e quando ficam na dica do selo. A nota acima, que diz que o lápis "abre" a tela de edição, deixou de valer.
