@@ -186,14 +186,15 @@ const ITEM_W_EXPANDED = SIDEBAR_W_EXPANDED - 24; // 24 = nav px-3 * 2
 
 const TRANSITION_MS = 300;
 
-const CHAVE_GRUPOS = "califa.sidebar.grupos";
-function guardar(a: Record<string, boolean>) {
+// O grupo aberto (href do módulo; "" = nenhum). Um só por vez.
+const CHAVE_GRUPO = "califa.sidebar.grupo";
+function guardar(href: string) {
   try {
-    localStorage.setItem(CHAVE_GRUPOS, JSON.stringify(a));
+    localStorage.setItem(CHAVE_GRUPO, href);
   } catch {
     /* sem armazenamento: o estado vale só nesta página */
   }
-  return a;
+  return href;
 }
 
 export function Sidebar({
@@ -218,18 +219,20 @@ export function Sidebar({
 
   const expanded = hovered || mobileOpen;
 
-  // Grupo aberto/fechado, por módulo, guardado no navegador. Começa aberto
-  // quando a rota está dentro do grupo; entrar no grupo de novo o reabre.
-  const [abertos, setAbertos] = React.useState<Record<string, boolean>>({});
+  // Um grupo aberto por vez, guardado no navegador: abrir um fecha o
+  // outro. A rota dentro de um módulo abre o grupo dele; `null` = ainda
+  // não leu o navegador (vale a rota).
+  const [aberto, setAberto] = React.useState<string | null>(null);
   React.useEffect(() => {
     try {
-      setAbertos(JSON.parse(localStorage.getItem(CHAVE_GRUPOS) ?? "{}"));
+      localStorage.removeItem("califa.sidebar.grupos"); // formato antigo, vários grupos
+      setAberto(localStorage.getItem(CHAVE_GRUPO) ?? "");
     } catch {
       /* armazenamento indisponível: segue só pela rota */
     }
   }, []);
   const dentroDe = (href: string) => pathname === href || pathname.startsWith(href + "/");
-  const alternar = (href: string, aberto: boolean) => setAbertos((a) => guardar({ ...a, [href]: !aberto }));
+  const alternar = (href: string, estaAberto: boolean) => setAberto(guardar(estaAberto ? "" : href));
 
   const visibleLinks = links.filter((l) => {
     if (l.soDoComite) return doComite;
@@ -249,7 +252,7 @@ export function Sidebar({
     (dentroDe(link.href) || (link.activePathPrefixes?.some(dentroDe) ?? false));
   const grupoDaRota = visibleLinks.find((l) => l.filhos && itemAtivo(l))?.href;
   React.useEffect(() => {
-    if (grupoDaRota) setAbertos((a) => (a[grupoDaRota] === true ? a : guardar({ ...a, [grupoDaRota]: true })));
+    if (grupoDaRota) setAberto(guardar(grupoDaRota));
   }, [grupoDaRota]);
 
   // Engrenagem no footer: abre direto as Configurações (/admin), só de
@@ -364,7 +367,7 @@ export function Sidebar({
             // vermelho, texto branco). Fechado ou recolhido, o pai acende.
             const filhos = link.filhos?.filter((f) => !f.permissao || pode(role, f.permissao));
             const ehGrupo = !!filhos?.length;
-            const grupoAberto = ehGrupo && (abertos[link.href] ?? grupoDaRota === link.href);
+            const grupoAberto = ehGrupo && (aberto ?? grupoDaRota) === link.href;
             const soSinalizado = isActive && ehGrupo && grupoAberto && expanded;
             const filhoAtivo = filhos?.find((f) =>
               f.exato

@@ -1,7 +1,7 @@
 # 351 — Submódulos na barra lateral: Financeiro, Relatórios, People e Cadastros
 
 **Data:** 2026-12-23
-**Status:** aceita e implementada em 23/12/2026.
+**Status:** aceita e implementada em 23/12/2026; D4 revista no mesmo dia (um grupo aberto por vez).
 **Quem decidiu:** Gustavo, pelo protótipo "Sidebar · submódulos" (23/12/2026): a forma do Financeiro, com "Fluxo de Caixa" em maiúscula, e o mesmo padrão em Relatórios, People e Cadastros.
 **Protótipo:** https://claude.ai/artifact/NSywdg4GgXpfGqGouCEKmx
 **Relaciona-se com:** a barra recolhida que abre ao passar o mouse e o Cadastros como item da barra (handoff de 10/11/2026).
@@ -17,7 +17,7 @@ Para chegar a uma tela de dentro de um módulo era preciso passar pelo hub dele 
 | D1 | Quais módulos | Os que têm hub com cartões: **Financeiro, Relatórios, People e Cadastros**. Os submódulos são os cartões do hub, na mesma ordem e com o mesmo nome, mais uma **"Visão geral"** no topo, que leva ao hub. O hub continua sendo a entrada do módulo. |
 | D2 | Abrir e fechar | Clicar no nome do módulo leva ao hub e abre o grupo. A seta à direita só abre e fecha, sem sair da tela. A altura anima. |
 | D3 | Destaque | Grupo aberto: o submódulo ativo ganha fundo e um traço vermelho na linha guia, e o módulo fica só sinalizado (ícone vermelho, texto branco). Grupo fechado ou barra recolhida: o módulo acende inteiro, como antes. |
-| D4 | Estado guardado | Aberto/fechado por módulo, no navegador (`califa.sidebar.grupos`). Estar numa rota do módulo abre o grupo, mesmo depois de a pessoa tê-lo fechado. Vários grupos podem ficar abertos ao mesmo tempo. |
+| D4 | Estado guardado | **Um grupo aberto por vez:** abrir um módulo fecha o que estava aberto. O grupo aberto fica guardado no navegador (`califa.sidebar.grupo`). Entrar numa rota de um módulo abre o grupo dele e fecha os outros; numa tela sem grupo (Home, Jobs), fica aberto o último. |
 | D5 | Barra recolhida | Sem flyout: a barra já se abre inteira ao passar o mouse e mostra os submódulos ali. Recolhida, só o ícone do módulo acende. |
 | D6 | Permissões | Cada submódulo é filtrado pela mesma matriz do hub (`lib/permissoes.ts`). O Produtor vê Cadastros sem Clientes. Os outros grupos não mudam por papel hoje, porque todas as telas deles valem para os mesmos papéis do módulo. |
 | D7 | Rotas que não são um cartão | Desembolsos continua item próprio e não abre o Financeiro. As abas da DRE (`*-historico`) acendem DRE, a de notas por CNPJ acende Faturamento, e o Organograma acende Colaboradores. A tela do job no Financeiro (`/financeiro/jobs/…`) e a do projeto acendem só o módulo, porque vêm tanto da Abertura quanto do Resultado. |

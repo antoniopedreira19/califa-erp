@@ -17,7 +17,8 @@ Quem trabalha no Financeiro ou no RH vai direto de uma tela do módulo a outra p
 
 - **Cartão novo num hub também entra em `filhos`,** no `components/sidebar.tsx`, com a mesma permissão da página. Se não entrar, a tela não aparece na barra, e nada avisa.
 - **Aba em rota própria** (como as `*-historico` dos Relatórios) vai em `prefixos` do cartão a que pertence. Se não for, a barra fica sem nenhum submódulo aceso nela.
-- O estado aberto/fechado fica no `localStorage` (`califa.sidebar.grupos`). Reabrir a página numa rota do módulo reabre o grupo dela.
+- Só um grupo fica aberto por vez. Ele fica guardado no `localStorage` (`califa.sidebar.grupo`, o href do módulo; vazio = nenhum). Entrar numa rota de um módulo abre o grupo dele e fecha os outros.
+- ⚠️ **Um grupo aberto por vez (2026-12-23).** A primeira versão deixava vários grupos abertos, guardados em `califa.sidebar.grupos`, e a barra ficava longa para quem passava pelos quatro módulos. A chave antiga é apagada na primeira carga.
 
 ## O que fica pra próxima sessão
 
