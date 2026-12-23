@@ -39,7 +39,11 @@ export default async function EditarFornecedorPage({
         <div className="mt-3 flex items-center gap-3">
           <h1 className="text-3xl font-bold tracking-tight">{fornecedor.nome}</h1>
           <Badge variant="outline">
-            {fornecedor.tipo_pessoa === "fisica" ? "PF" : "PJ"}
+            {fornecedor.tipo_pessoa === "fisica"
+              ? "PF"
+              : fornecedor.tipo_pessoa === "juridica"
+                ? "PJ"
+                : "EX"}
           </Badge>
           {fornecedor.status === "ativo" ? (
             <Badge variant="soft">Ativo</Badge>

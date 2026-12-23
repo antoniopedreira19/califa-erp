@@ -101,15 +101,20 @@ function montarFornecedorSchema(exigirPagamento: boolean, exigirContato = true) 
   return z
   .object({
     // === campos existentes ===
-    tipo_pessoa: z.enum(["fisica", "juridica"]),
+    tipo_pessoa: z.enum(["fisica", "juridica", "estrangeira"]),
     nome: z.string().trim().min(2, "Informe o nome (mín. 2 caracteres).").max(200),
     razao_social: z.preprocess(nullIfEmpty, z.string().trim().max(200).nullable().optional()),
-    // Os três obrigatórios desde 09/09/2026 — o tamanho e o dígito
-    // verificador do documento continuam sendo conferidos no superRefine,
-    // contra o tipo de pessoa.
+    // Documento: obrigatório para fisica/juridica, opcional para estrangeira
+    // (Tax ID / VAT / EIN etc. em formato livre). O preprocess só trima — a
+    // normalização para onlyDigits (PF/PJ) acontece no transform do fim para
+    // não zerar documentos estrangeiros com letras.
     cpf_cnpj: z.preprocess(
-      (v) => (typeof v === "string" ? onlyDigits(v) : v),
-      z.string().min(1, "Documento obrigatório."),
+      (v) => {
+        if (typeof v !== "string") return v;
+        const trimmed = v.trim();
+        return trimmed.length === 0 ? null : trimmed;
+      },
+      z.string().max(50).nullable().optional(),
     ),
     email: exigirContato ? emailObrigatorio : emailOpcional,
     telefone: exigirContato ? telefoneObrigatorio : telefoneOpcional,
@@ -248,15 +253,27 @@ function montarFornecedorSchema(exigirPagamento: boolean, exigirContato = true) 
       }
     }
 
-    // --- Documento do fornecedor (CPF/CNPJ) ---
-    if (data.cpf_cnpj) {
-      if (data.tipo_pessoa === "fisica") {
-        if (data.cpf_cnpj.length !== 11 || !isValidCpf(data.cpf_cnpj)) {
-          ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: "CPF inválido." });
-        }
+    // --- Documento do fornecedor ---
+    // PF: CPF obrigatório, 11 dígitos com DV. PJ: CNPJ obrigatório, 14 dígitos
+    // com DV. Estrangeira: documento opcional em formato livre (Tax ID / VAT /
+    // EIN etc.), até 50 caracteres.
+    if (data.tipo_pessoa === "estrangeira") {
+      if (data.cpf_cnpj && data.cpf_cnpj.length > 50) {
+        ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: "Documento até 50 caracteres." });
+      }
+    } else {
+      if (!data.cpf_cnpj) {
+        ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: "Documento obrigatório." });
       } else {
-        if (data.cpf_cnpj.length !== 14 || !isValidCnpj(data.cpf_cnpj)) {
-          ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: "CNPJ inválido." });
+        const digitos = onlyDigits(data.cpf_cnpj);
+        if (data.tipo_pessoa === "fisica") {
+          if (digitos.length !== 11 || !isValidCpf(digitos)) {
+            ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: "CPF inválido." });
+          }
+        } else {
+          if (digitos.length !== 14 || !isValidCnpj(digitos)) {
+            ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: "CNPJ inválido." });
+          }
         }
       }
     }
@@ -342,8 +359,16 @@ function montarFornecedorSchema(exigirPagamento: boolean, exigirContato = true) 
     // Decisão 161: sem conta nem PIX, os dois blocos vão vazios — a CHECK
     // `fornecedores_sem_dados_pagamento_vazio` repete a regra no banco.
     const semDados = data.sem_dados_pagamento === true;
+    // Normaliza o documento: PF/PJ guardam só os dígitos (bate com a CHECK do
+    // banco); estrangeira guarda o texto como veio (Tax ID / VAT / EIN).
+    const cpfCnpjNormalizado = data.cpf_cnpj
+      ? data.tipo_pessoa === "estrangeira"
+        ? data.cpf_cnpj
+        : onlyDigits(data.cpf_cnpj)
+      : null;
     return {
       ...data,
+      cpf_cnpj: cpfCnpjNormalizado,
       ...(semDados
         ? {
             banco_codigo: null,

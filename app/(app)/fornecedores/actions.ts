@@ -282,11 +282,15 @@ async function inserirFornecedor(
       parsed.data.cpf_cnpj,
     );
     if (existente) {
+      const rotulo =
+        parsed.data.tipo_pessoa === "fisica"
+          ? "CPF"
+          : parsed.data.tipo_pessoa === "juridica"
+            ? "CNPJ"
+            : "documento";
       return {
         ok: false,
-        message: `Já existe um fornecedor com este ${
-          parsed.data.tipo_pessoa === "fisica" ? "CPF" : "CNPJ"
-        }: ${existente.razao_social ?? existente.nome}.`,
+        message: `Já existe um fornecedor com este ${rotulo}: ${existente.razao_social ?? existente.nome}.`,
         fieldErrors: { cpf_cnpj: ["Documento já cadastrado."] },
         duplicado: existente,
       };

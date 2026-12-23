@@ -56,10 +56,25 @@ export const COLUNAS_DA_PLANILHA_DE_FORNECEDORES: readonly Coluna[] = [
   {
     cabecalho: "Tipo",
     largura: 15,
-    valor: (f) => (f.tipo_pessoa === "fisica" ? "Pessoa física" : "Pessoa jurídica"),
+    valor: (f) =>
+      f.tipo_pessoa === "fisica"
+        ? "Pessoa física"
+        : f.tipo_pessoa === "juridica"
+          ? "Pessoa jurídica"
+          : "Estrangeira",
   },
-  // Na pessoa física o documento é o CPF: o título diz os dois.
-  { cabecalho: "CNPJ / CPF", largura: 20, valor: (f) => (f.cpf_cnpj ? formatDocumento(f.cpf_cnpj) : null) },
+  // Na pessoa física o documento é o CPF, na estrangeira é texto livre
+  // (Tax ID / VAT / EIN): o título diz os três casos.
+  {
+    cabecalho: "CNPJ / CPF / Documento",
+    largura: 24,
+    valor: (f) =>
+      f.cpf_cnpj
+        ? f.tipo_pessoa === "estrangeira"
+          ? f.cpf_cnpj
+          : formatDocumento(f.cpf_cnpj)
+        : null,
+  },
   { cabecalho: "Status", largura: 9, valor: (f) => (f.status === "ativo" ? "Ativo" : "Inativo") },
   {
     cabecalho: "Regime tributário",
@@ -80,7 +95,7 @@ export const COLUNAS_DA_PLANILHA_DE_FORNECEDORES: readonly Coluna[] = [
   {
     cabecalho: "Declaração do Simples recebida",
     largura: 14,
-    valor: (f) => (f.tipo_pessoa === "fisica" ? null : simOuNao(f.declaracao_simples_recebida)),
+    valor: (f) => (f.tipo_pessoa === "juridica" ? simOuNao(f.declaracao_simples_recebida) : null),
   },
   { cabecalho: "E-mail", largura: 30, valor: (f) => f.email },
   { cabecalho: "Telefone", largura: 17, valor: (f) => (f.telefone ? formatTelefone(f.telefone) : null) },

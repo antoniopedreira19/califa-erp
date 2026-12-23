@@ -138,13 +138,19 @@ export function NovoFornecedorDialog({
               onde se lê antes de começar a preencher. */}
           <div className="flex-none">
             <div className="inline-flex gap-[3px] rounded-[10px] border border-border bg-muted/40 p-[3px]">
-              {(["juridica", "fisica"] as const).map((tp) => (
+              {(["juridica", "fisica", "estrangeira"] as const).map((tp) => (
                 <button
                   type="button"
                   key={tp}
                   onClick={() => setTipoPessoa(tp)}
                   aria-pressed={tipoPessoa === tp}
-                  title={tp === "juridica" ? "Pessoa Jurídica" : "Pessoa Física"}
+                  title={
+                    tp === "juridica"
+                      ? "Pessoa Jurídica"
+                      : tp === "fisica"
+                        ? "Pessoa Física"
+                        : "Estrangeira (sem CNPJ brasileiro)"
+                  }
                   className={cn(
                     "rounded-lg px-3.5 py-[7px] text-[12.5px] font-bold tracking-wide transition-colors",
                     tipoPessoa === tp
@@ -152,7 +158,7 @@ export function NovoFornecedorDialog({
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {tp === "juridica" ? "PJ" : "PF"}
+                  {tp === "juridica" ? "PJ" : tp === "fisica" ? "PF" : "EX"}
                 </button>
               ))}
             </div>

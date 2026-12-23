@@ -70,16 +70,28 @@ function colunasDosFornecedores(
       chave: "tipo",
       rotulo: "Tipo",
       tipo: "texto",
-      celula: (f) => celulaTexto(f.tipo_pessoa === "fisica" ? "PF" : "PJ"),
+      celula: (f) =>
+        celulaTexto(
+          f.tipo_pessoa === "fisica"
+            ? "PF"
+            : f.tipo_pessoa === "juridica"
+              ? "PJ"
+              : "EX",
+        ),
     },
     {
       chave: "documento",
       rotulo: "CNPJ",
       tipo: "texto",
-      celula: (f) =>
-        f.cpf_cnpj
-          ? { ...celulaTexto(formatDocumento(f.cpf_cnpj)), busca: `${formatDocumento(f.cpf_cnpj)} ${f.cpf_cnpj}` }
-          : celulaTexto(null),
+      celula: (f) => {
+        if (!f.cpf_cnpj) return celulaTexto(null);
+        // Estrangeira grava texto livre (Tax ID / VAT / EIN): mostra como veio.
+        const texto =
+          f.tipo_pessoa === "estrangeira"
+            ? f.cpf_cnpj
+            : formatDocumento(f.cpf_cnpj);
+        return { ...celulaTexto(texto), busca: `${texto} ${f.cpf_cnpj}` };
+      },
     },
     {
       chave: "regime",
@@ -467,11 +479,19 @@ export function FornecedoresList({
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline">
-                    {f.tipo_pessoa === "fisica" ? "PF" : "PJ"}
+                    {f.tipo_pessoa === "fisica"
+                      ? "PF"
+                      : f.tipo_pessoa === "juridica"
+                        ? "PJ"
+                        : "EX"}
                   </Badge>
                 </TableCell>
                 <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
-                  {f.cpf_cnpj ? formatDocumento(f.cpf_cnpj) : "—"}
+                  {f.cpf_cnpj
+                    ? f.tipo_pessoa === "estrangeira"
+                      ? f.cpf_cnpj
+                      : formatDocumento(f.cpf_cnpj)
+                    : "—"}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs text-foreground">
                   {f.regime_tributario ? ROTULO_DO_REGIME[f.regime_tributario] : (

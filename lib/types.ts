@@ -112,7 +112,12 @@ export function roleLabel(role: AppRole): string {
 
 // ---------- Task 002: clientes e fornecedores ----------
 
-export type TipoPessoa = "fisica" | "juridica";
+export type TipoPessoa = "fisica" | "juridica" | "estrangeira";
+
+/** Rotulo curto do tipo de pessoa pra badges nas listas. */
+export function tipoPessoaLabel(tp: TipoPessoa): string {
+  return tp === "fisica" ? "PF" : tp === "juridica" ? "PJ" : "EX";
+}
 export type CadastroStatus = "ativo" | "inativo";
 
 // ---------- Task fornecedor-dados-completos: endereço, banco, PIX ----------

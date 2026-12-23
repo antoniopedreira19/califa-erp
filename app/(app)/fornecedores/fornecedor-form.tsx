@@ -844,9 +844,10 @@ export function FornecedorForm({
     return () => clearTimeout(t);
   }, [pixTipo, pixChave, fornecedor?.id]);
 
-  /** Trocar PJ ↔ PF em criação: limpa a chave PIX pra não arrastar máscara
-   *  do tipo antigo (CNPJ selecionado à mão e depois alterna para PF). Edição
-   *  não entra aqui: a prop `tipoPessoa` fica travada quando `isEdit`. */
+  /** Trocar PJ ↔ PF ↔ Estrangeira em criação: limpa a chave PIX pra não
+   *  arrastar máscara do tipo antigo (CNPJ selecionado à mão e depois alterna
+   *  para PF). Limpa também o aviso de duplicado — o documento muda de forma.
+   *  Edição não entra aqui: a prop `tipoPessoa` fica travada quando `isEdit`. */
   const tipoPessoaAnterior = React.useRef(tipoPessoa);
   React.useEffect(() => {
     if (tipoPessoaAnterior.current === tipoPessoa) return;
@@ -855,9 +856,13 @@ export function FornecedorForm({
     setPixTipo("");
     setPixChave("");
     setPixWarning(null);
+    setDuplicado(null);
+    setCnpjError(null);
+    setCnpjWarning(null);
   }, [tipoPessoa, isEdit]);
 
-  // Valor inicial do documento (zera quando o tipo de pessoa muda)
+  // Valor inicial do documento (zera quando o tipo de pessoa muda).
+  // Estrangeira mostra o texto como está gravado (sem onlyDigits).
   const initialDoc =
     fornecedor?.cpf_cnpj && fornecedor.tipo_pessoa === tipoPessoa
       ? fornecedor.cpf_cnpj
@@ -881,9 +886,15 @@ export function FornecedorForm({
   // O que falta — a conta do rodapé
   // -------------------------------------------------------------------------
   const ehPj = tipoPessoa === "juridica";
+  const ehEstrangeira = tipoPessoa === "estrangeira";
   const digitosDoc = onlyDigits(campos.cpf_cnpj ?? "");
-  const docOk = digitosDoc.length === (ehPj ? 14 : 11);
-  const docComeçado = digitosDoc.length > 0;
+  // Documento estrangeiro é texto livre e opcional: sempre considera OK.
+  const docOk = ehEstrangeira
+    ? true
+    : digitosDoc.length === (ehPj ? 14 : 11);
+  const docComeçado = ehEstrangeira
+    ? Boolean((campos.cpf_cnpj ?? "").trim())
+    : digitosDoc.length > 0;
   const nomeOk = (campos.nome ?? "").trim().length >= 2;
   const emailOk = EMAIL_RE.test((campos.email ?? "").trim());
   const digitosTel = onlyDigits(campos.telefone ?? "");
@@ -899,8 +910,9 @@ export function FornecedorForm({
 
   const pendencias: string[] = [];
   if (!nomeOk) pendencias.push(ehPj ? "nome fantasia" : "nome");
+  // Documento: PF exige CPF válido, PJ exige CNPJ válido, estrangeira não cobra.
   if (!docOk) pendencias.push(ehPj ? "CNPJ" : "CPF");
-  // Decisão 166: regime e CNAE na pessoa jurídica.
+  // Decisão 166: regime e CNAE na pessoa jurídica. Estrangeira não entra.
   if (ehPj && !regime) pendencias.push("regime tributário");
   if (ehPj && !cnae) pendencias.push("CNAE");
   if (!emailOk) pendencias.push("e-mail");
@@ -1052,7 +1064,12 @@ export function FornecedorForm({
         formData.set(campo, "");
       }
     }
-    formData.set("cpf_cnpj", onlyDigits(formData.get("cpf_cnpj")?.toString() ?? ""));
+    // Estrangeira é texto livre; PF/PJ vão em dígitos para o banco aceitar.
+    const docBruto = formData.get("cpf_cnpj")?.toString() ?? "";
+    formData.set(
+      "cpf_cnpj",
+      ehEstrangeira ? docBruto.trim() : onlyDigits(docBruto),
+    );
     formData.set("telefone", onlyDigits(formData.get("telefone")?.toString() ?? ""));
     formData.set("cep", onlyDigits(formData.get("cep")?.toString() ?? ""));
     // Módulo fiscal: o regime vai com o resto do cadastro; pessoa física não
@@ -1173,7 +1190,7 @@ export function FornecedorForm({
       >
         <span className="text-[12.5px] font-semibold">Tipo de pessoa</span>
         <div className="inline-flex gap-[3px] rounded-[10px] border border-border bg-white p-[3px]">
-          {(["juridica", "fisica"] as const).map((tp) => (
+          {(["juridica", "fisica", "estrangeira"] as const).map((tp) => (
             <button
               type="button"
               key={tp}
@@ -1185,7 +1202,11 @@ export function FornecedorForm({
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {tp === "juridica" ? "Pessoa Jurídica" : "Pessoa Física"}
+              {tp === "juridica"
+                ? "Pessoa Jurídica"
+                : tp === "fisica"
+                  ? "Pessoa Física"
+                  : "Estrangeira"}
             </button>
           ))}
         </div>
@@ -1242,45 +1263,60 @@ export function FornecedorForm({
               </Campo>
 
               <Campo
-                label={ehPj ? "CNPJ" : "CPF"}
+                label={ehPj ? "CNPJ" : ehEstrangeira ? "Documento" : "CPF"}
                 name="cpf_cnpj"
-                required
+                required={!ehEstrangeira}
                 hint={
                   duplicado && !isEdit
                     ? "já cadastrado"
                     : ehPj
                       ? "buscamos na Receita ao sair do campo"
-                      : "identifica o fornecedor"
+                      : ehEstrangeira
+                        ? "Tax ID / VAT / EIN — opcional"
+                        : "identifica o fornecedor"
                 }
                 errors={fieldErrors}
                 className="col-span-12 sm:col-span-5"
               >
                 <div className="relative">
-                  <MaskedInput
-                    key={tipoPessoa}
-                    mask={ehPj ? "cnpj" : "cpf"}
-                    name="cpf_cnpj"
-                    defaultValue={initialDoc}
-                    ref={cpfCnpjRef}
-                    onBlur={handleDocumentoBlur}
-                    // Corrigir o documento tem de apagar o aviso na hora: com
-                    // o botão travado pelo duplicado, esperar o blur deixaria
-                    // quem está digitando sem saída aparente.
-                    onInput={limparAvisoDoDocumento}
-                    className={cn(
-                      duplicado &&
-                        !isEdit &&
-                        "border-amber-300 ring-[3px] ring-amber-500/10",
-                    )}
-                  />
+                  {ehEstrangeira ? (
+                    <Input
+                      key={tipoPessoa}
+                      name="cpf_cnpj"
+                      defaultValue={initialDoc}
+                      ref={cpfCnpjRef}
+                      maxLength={50}
+                      placeholder="Ex.: EU372954821"
+                      onInput={limparAvisoDoDocumento}
+                    />
+                  ) : (
+                    <MaskedInput
+                      key={tipoPessoa}
+                      mask={ehPj ? "cnpj" : "cpf"}
+                      name="cpf_cnpj"
+                      defaultValue={initialDoc}
+                      ref={cpfCnpjRef}
+                      onBlur={handleDocumentoBlur}
+                      // Corrigir o documento tem de apagar o aviso na hora: com
+                      // o botão travado pelo duplicado, esperar o blur deixaria
+                      // quem está digitando sem saída aparente.
+                      onInput={limparAvisoDoDocumento}
+                      className={cn(
+                        duplicado &&
+                          !isEdit &&
+                          "border-amber-300 ring-[3px] ring-amber-500/10",
+                      )}
+                    />
+                  )}
                   {cnpjLoading && (
                     <span className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin rounded-full border-2 border-california-red/30 border-t-california-red" />
                   )}
                 </div>
                 {avisoDuplicado}
                 {/* O tamanho errado se avisa na hora; o dígito
-                    verificador quem confere é o servidor. */}
-                {docComeçado && !docOk && !duplicado && (
+                    verificador quem confere é o servidor. Estrangeira é
+                    texto livre, sem regra de formato. */}
+                {!ehEstrangeira && docComeçado && !docOk && !duplicado && (
                   <p className="text-[11.5px] text-california-red">
                     {ehPj
                       ? "CNPJ deve ter 14 dígitos."
