@@ -222,6 +222,10 @@ interface Props {
   /** A planilha aberta pela caixa do Comitê, por quem decide: a barra de
    *  decisão embaixo e a PP do pedido em consulta. Nulo fora dela. */
   emDecisaoPP: (PedidoEmDecisao & { embutido: boolean }) | null;
+  /** Decisão 353: no mensal cada mês é uma tabela, e o item da PP em
+   *  decisão pode estar em outro mês. A barra do Comitê procura nesta lista
+   *  (o job inteiro); sem ela, só nos grupos desta tabela. */
+  itensDoComite?: ItemPlanilhaJob[];
   /** Corrige a NF da PP em avaliação sem aprovar (`jobs.corrigir_nf_pp`,
    *  revisão da decisão 152): o botão no painel do item. */
   papelCorrigeNf: boolean;
@@ -799,6 +803,7 @@ export function JobItemRealizadoTable({
   papelEnviaPP,
   comiteDaPP,
   emDecisaoPP,
+  itensDoComite,
   papelCorrigeNf,
   podeCadastrarFornecedor = false,
   podeEditarFornecedor = false,
@@ -1041,7 +1046,8 @@ export function JobItemRealizadoTable({
   // ---- Comitê de Aprovações (decisão 223): a PP em decisão ----
   const [consultaDoComite, setConsultaDoComite] = React.useState(false);
   const itemDoComite = emDecisaoPP
-    ? (todosOsItens.find((i) => realizadosMap.get(i.id)?.id === emDecisaoPP.itemRealizadoId) ?? null)
+    ? ((itensDoComite ?? todosOsItens).find((i) => realizadosMap.get(i.id)?.id === emDecisaoPP.itemRealizadoId) ??
+      null)
     : null;
   const aEmitirDoComite = emDecisaoPP
     ? ([...aEmitirPorItemId.values()].flat().find((a) => a.id === emDecisaoPP.ppAEmitirId) ?? null)

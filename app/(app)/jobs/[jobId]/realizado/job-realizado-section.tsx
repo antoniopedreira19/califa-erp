@@ -1820,7 +1820,22 @@ function PlanilhaDoJob({
   ]);
   // No pop-up (`mesNoLugar`) o mês mora aqui, não na URL: abre no Trimestre.
   const [mesNoPopUp, setMesNoPopUp] = React.useState("trimestre");
-  const mesDaTela = mesNoLugar ? mesNoPopUp : mesPedido;
+  // Decisão 353: aberta pelo Comitê sem `?mes=`, a planilha abre no mês do
+  // item da PP em decisão — no Total só o primeiro mês vem aberto, e o item
+  // de dezembro ficava fora da tela.
+  const mesDoComite = React.useMemo(() => {
+    if (!mensal || !emDecisaoPP?.itemRealizadoId) return undefined;
+    const grupo = gruposDaPlanilha.find((g) =>
+      g.itens.some((i) => realizadosMap.get(i.id)?.id === emDecisaoPP.itemRealizadoId),
+    );
+    const mesId = grupo ? errata.grupos.find((g) => g.id === grupo.id)?.mes_id : null;
+    return meses.find((m) => m.id === mesId)?.mes.slice(0, 7);
+  }, [mensal, emDecisaoPP, gruposDaPlanilha, realizadosMap, errata.grupos, meses]);
+  const mesDaTela = mesNoLugar ? mesNoPopUp : (mesPedido ?? mesDoComite);
+  const itensDoJobParaComite = React.useMemo(
+    () => (emDecisaoPP ? gruposDaPlanilha.flatMap((g) => g.itens) : undefined),
+    [emDecisaoPP, gruposDaPlanilha],
+  );
   const dadosDosMeses = React.useMemo(() => {
     if (!mensal) return [];
     const mesDoGrupo = new Map(errata.grupos.map((g) => [g.id, g.mes_id]));
@@ -2134,7 +2149,13 @@ function PlanilhaDoJob({
           podeGerarPP={podeGerarPP}
           papelEnviaPP={papelEnviaPP}
           comiteDaPP={comiteDaPP}
-          emDecisaoPP={emDecisaoPP}
+          // Decisão 353: no mensal, a barra do Comitê vai para UMA tabela (a
+          // do mês aberto; no Total, a do primeiro mês) e acha o item no
+          // job inteiro, não só nos grupos deste recorte.
+          emDecisaoPP={
+            !mensal || mesSelecionado || mesId === dadosDosMeses[0]?.mes.id ? emDecisaoPP : null
+          }
+          itensDoComite={itensDoJobParaComite}
           papelCorrigeNf={papelCorrigeNf}
           podeCadastrarFornecedor={podeCadastrarFornecedor}
           podeEditarFornecedor={podeEditarFornecedor}
