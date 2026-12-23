@@ -253,6 +253,59 @@ os dois, conciliou com R$ 400,00 de desconto; a PP-00576 (R$ 800,00 × R$ 1.000,
 pago a mais e o motivo na linha conciliou, com R$ 200,00 a recuperar. O extrato foi retirado
 e tudo voltou ao estado de antes.
 
+## Entrega 4: o arredondamento com dois ou mais títulos na linha (23/12)
+
+Pedido do Tiago em 22/12/2026, sem protótipo: "que o processo funcione exatamente igual a
+como acontece com a aproximação normal". O caso: a linha do banco de 09/12, de −R$ 6.117,93,
+paga dois títulos de R$ 3.058,97 (soma R$ 6.117,94): R$ 0,01 de diferença. Outro igual: dois
+avulsos de R$ 8.625,28 (R$ 17.250,56) contra o débito de R$ 17.250,50. O arredondamento só
+aceitava um título, e a linha não fechava.
+
+**A regra, a mesma do título único:**
+
+- o limite de R$ 2,00 é do **total da linha** (banco − soma dos títulos), não de cada título;
+- vale no pagamento (PP, avulso, recorrência) e no recebimento (NF, recebimento avulso), para
+  mais e para menos, com os títulos da **mesma origem** (a trava "uma origem por lote" da baixa
+  em lote continua valendo, e a tela só oferece o ajuste quando a origem é uma só);
+- a diferença inteira entra em **um** título: o de **maior valor em aberto** e, no empate, o
+  **último** da linha. Os outros baixam pelo valor cheio. A soma das baixas fecha com a linha
+  no centavo (`conciliar_linha` confere);
+- a linha chega com "✓ Arredondamento" escolhido quando a diferença cabe, e sai num clique em
+  "Conciliar". O "Desfazer" é o de sempre: cancela todas as baixas da linha.
+
+**Código.** `repartirArredondamento` (`lib/financeiro/diferenca-na-baixa.ts`, com teste) decide
+o título e o valor de cada baixa. `arredondarEConciliar` aceita `itens` com um ou mais títulos:
+a menos, o título escolhido baixa com a diferença já tirada; a mais, todos baixam cheios e o
+banco soma a diferença na baixa do escolhido. `ajustesPossiveis` e a ação da linha
+(`dia-a-dia-tabela.tsx`) deixam de exigir um título só; os textos ganharam o plural ("a soma dos
+N títulos", "na baixa do título de maior valor").
+
+**Banco.** Migration `20261223100001_arredondamento_em_varios_titulos.sql`: a função nova
+`arredondar_baixas_e_conciliar(p_linha_id, p_lancamento_ids uuid[], p_ajuste_lancamento_id)`.
+Confere que todas as baixas são da conta, livres, no sentido da linha e de título que aceita o
+ajuste; grava o arredondamento numa só, pela `_registrar_diferenca_na_baixa` de sempre (as
+mesmas travas e a mesma auditoria `financeiro.diferenca_na_baixa`), e liga a linha a todas. A
+`arredondar_baixa_e_conciliar` (um título) continua no banco, sem uso pelo código novo.
+
+**Conferido no Sandbox** (Conta Teste 253, extrato `teste-arred-varios-titulos.ofx`, 5 linhas de
+11/11, pela tela):
+
+| Linha do banco | Títulos | Resultado |
+|---|---|---|
+| −R$ 49,97 | AV-00036 (R$ 20,00) + AV-00037 (R$ 30,00) | baixas de R$ 20,00 e R$ 29,97; ajuste 0,03 na AV-00037 |
+| −R$ 2.600,45 | PP-00576 (R$ 800,00) + PP-00956 (R$ 1.800,00) | baixas de R$ 800,00 e R$ 1.800,45; ajuste −0,45 na PP-00956 |
+| −R$ 3.299,94 | AV-00009 + AV-00023 (R$ 1.650,00 cada, recorrência) | empate: ajuste 0,06 no último (AV-00023, baixa de R$ 1.649,94) |
+| +R$ 1.500,30 | duas NFs a receber (R$ 500,00 + R$ 1.000,00) | baixas de R$ 500,00 e R$ 1.000,30; ajuste −0,30 na de R$ 1.000,00 |
+| −R$ 312,40 | AV-00010 (R$ 312,47), um título | igual ao de antes: baixa de R$ 312,40, ajuste 0,07 |
+
+Em todas, a soma dos lançamentos é o valor da linha e só uma baixa leva `ajuste_valor`. O
+"Desfazer" da linha das duas PPs cancelou as 2 baixas e as PPs voltaram a aprovadas; a retirada
+do extrato desfez as outras quatro. O Sandbox voltou ao estado de antes.
+
+**Limites.** A linha que mistura baixa já lançada com título em aberto não leva arredondamento
+(como antes). Na verba e na folha nada mudou. O "Juntos fecham a conta" continua sugerindo só a
+combinação que fecha exata: a com centavos de diferença a pessoa monta na linha.
+
 ## Em aberto
 
 - A baixa pelo histórico (decisão 261) não aceita desconto nem arredondamento. Com a 270, a

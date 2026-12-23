@@ -912,7 +912,11 @@ function ajustesPossiveis(c: Pick<Comp, "itens" | "falta" | "r" | "creditos" | "
   const titulosComDiferenca = titulos.length === 1 && c.r.mov.valor < 0 && ["pp", "avulso", "recorrencia", "folha"].includes(String(t0.t.origem));
   // Decisão 307, entrega 2: no recebimento também (NF a receber e recebimento avulso), só o arredondamento.
   const recebimentoComDiferenca = titulos.length === 1 && c.r.mov.valor > 0 && !c.ar && ["nf", "recebimento_avulso"].includes(String(t0.t.origem));
-  const arred: Ajuste[] = (titulosComDiferenca || recebimentoComDiferenca) && cabeNoArredondamento(c.falta) ? ["arredondamento"] : [];
+  // Entrega 4 (23/12/2026): também com dois ou mais títulos da mesma origem na linha; o limite é do total.
+  const origens = new Set(titulos.map((x) => (x.k === "titulo" ? String(x.t.origem) : "")));
+  const variosComDiferenca =
+    titulos.length > 1 && origens.size === 1 && (c.r.mov.valor < 0 ? ["pp", "avulso", "recorrencia"] : ["nf", "recebimento_avulso"]).includes(String(t0.t.origem));
+  const arred: Ajuste[] = (titulosComDiferenca || recebimentoComDiferenca || variosComDiferenca) && cabeNoArredondamento(c.falta) ? ["arredondamento"] : [];
   const valor: Ajuste[] = titulos.length === 1 && c.r.mov.valor < 0 && ["avulso", "recorrencia"].includes(String(t0.t.origem)) ? ["valor"] : [];
   // Decisão 290: o pagamento a maior por erro, ao lado dos juros e multa.
   if (bancoMaior) return [...arred, ...(titulos.length === 1 && c.r.mov.valor < 0 ? (["juros", "amais", ...valor] as Ajuste[]) : valor)];
@@ -1508,8 +1512,8 @@ function TabelaDeComposicoesSemMemo({
       if (titulos.length !== 1 || baixas.length || !motivoPronto("amais", m)) return null;
       return { nome: "registrarPagoAMaisPelaLinha", args: [{ linhaId: r.mov.id, itens: finais, motivo: m!.texto.trim(), previsao: m!.previsao || null }], tipo: "amais" };
     }
-    // Decisão 307: o arredondamento sai num clique; o desconto e a parcial de um título pedem o motivo (Completar).
-    if (c.ajuste === "arredondamento") return titulos.length === 1 && !baixas.length ? { nome: "arredondarEConciliar", args: [{ linhaId: r.mov.id, itens: finais }], tipo: "arredondamento" } : null;
+    // Decisão 307: o arredondamento sai num clique, com um ou mais títulos (entrega 4); o desconto e a parcial de um título pedem o motivo (Completar).
+    if (c.ajuste === "arredondamento") return !baixas.length ? { nome: "arredondarEConciliar", args: [{ linhaId: r.mov.id, itens: finais }], tipo: "arredondamento" } : null;
     // Entrega 3: o desconto e a parcial de um título, com o motivo escrito na linha.
     if (c.ajuste === "desconto" || (c.ajuste === "parcial" && r.mov.valor < 0 && titulos.length === 1 && !baixas.length && pedeMotivoDaParcial(titulos[0]))) {
       const m = motivos[r.mov.id];
@@ -2282,6 +2286,10 @@ function textoDoAjuste(a: Ajuste, c: Comp): string {
   if (a === "parcial" && c.ar) return `O fornecedor devolveu só uma parte do que recebeu a mais. Entram ${moeda(parteDoUltimo(c))} e continuam a recuperar ${dif}.`;
   if (a === "retencao")
     return `O banco pagou ${dif} a menos porque o imposto foi retido na fonte. A baixa abre com a retenção já preenchida, para conferir os impostos antes de gravar.`;
+  if (a === "arredondamento" && n > 1 && c.r.mov.valor > 0)
+    return `O cliente pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que a soma dos ${n} títulos, por arredondamento. Os títulos ficam recebidos com ${banco}, o valor do banco, e a diferença fica registrada na baixa do título de maior valor. A receita do job passa a ser o valor recebido; a NF e o imposto não mudam. Sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
+  if (a === "arredondamento" && n > 1)
+    return `O banco pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que a soma dos ${n} títulos, por arredondamento. Os títulos ficam quitados com ${banco}, o valor do banco, e a diferença fica registrada na baixa do título de maior valor, no custo dele (o Realizado do job passa a ser o valor pago). Sem juros, sem valor a recuperar e sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
   if (a === "arredondamento" && c.r.mov.valor > 0)
     return `O cliente pagou ${dif} ${Math.abs(c.r.mov.valor) > Math.abs(c.soma) ? "a mais" : "a menos"} que o título, por arredondamento. O título fica recebido com ${banco}, o valor do banco, e a diferença fica registrada na baixa. A receita do job passa a ser o valor recebido; a NF e o imposto não mudam. Sem motivo para escrever: até R$ 2,00, para mais ou para menos.`;
   if (a === "arredondamento")
@@ -2306,6 +2314,7 @@ function textoCurtoDoAjuste(a: Ajuste, c: Comp): string {
   if (a === "abater") return `O fornecedor descontou ${dif} do que recebeu a mais.`;
   if (a === "parcial" && c.ar) return `Devolveu só uma parte: ${dif} continuam a recuperar.`;
   if (a === "retencao") return `Imposto retido na fonte: ${dif}.`;
+  if (a === "arredondamento" && c.itens.length > 1) return `Arredondamento de ${dif}: ${c.r.mov.valor > 0 ? "recebidos" : "quitados"} com o valor do banco, num clique.`;
   if (a === "arredondamento" && c.r.mov.valor > 0) return `Arredondamento de ${dif}: recebido com o valor do banco, num clique.`;
   if (a === "arredondamento") return `Arredondamento de ${dif}: quitado com o valor do banco, num clique.`;
   if (a === "desconto" && ehVerbaDaComp(c)) return `Quitada com ${moeda(Math.abs(c.r.mov.valor))}: a prestação é sobre esse valor, com o motivo.`;

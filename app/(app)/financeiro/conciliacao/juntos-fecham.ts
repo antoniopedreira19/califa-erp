@@ -8,8 +8,8 @@
  * Limites, para a busca ficar instantânea e não sugerir o improvável: até 12
  * lançamentos por fornecedor (os mais perto da data do banco), combinações de
  * 2 a 5, ± 15 dias de cada um e até 5 dias de distância média. A soma fecha
- * com o banco no centavo: com vários lançamentos não há ajuste que feche a
- * sobra (o arredondamento da 307 é de um título só). A planilha fica de fora
+ * com o banco no centavo: a sugestão é só da combinação exata (o arredondamento
+ * da 307 com vários títulos, entrega 4, a pessoa monta na linha). A planilha fica de fora
  * (ela já tem a sua ligação mista, decisão 281). As 2 melhores: a mais perto
  * da data, depois a com menos lançamentos.
  *

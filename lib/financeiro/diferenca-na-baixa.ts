@@ -59,6 +59,34 @@ export function cabeNoArredondamento(diferenca: number): boolean {
   return c > 0 && c <= cents(LIMITE_DO_ARREDONDAMENTO);
 }
 
+/**
+ * Decisão 307, entrega 4: a linha do banco que paga (ou recebe) DOIS OU MAIS
+ * títulos com diferença de centavos. O limite é o mesmo, no TOTAL da linha
+ * (não por título). A diferença inteira entra num título só: o de maior
+ * valor em aberto e, no empate, o último. Os outros baixam pelo valor cheio.
+ *
+ * `diferenca` é banco − soma dos títulos (positivo: o banco movimentou mais).
+ * `aBaixar` é o valor da baixa de cada título, na ordem recebida: a menos, o
+ * título do arredondamento baixa com a diferença já tirada; a mais, todos
+ * baixam cheios e o banco soma a diferença na baixa do escolhido. Nulo: não
+ * cabe no arredondamento (zero, acima do limite, ou maior que o título).
+ */
+export function repartirArredondamento(
+  abertos: readonly number[],
+  banco: number,
+): { indice: number; diferenca: number; aBaixar: number[] } | null {
+  if (!abertos.length || abertos.some((a) => !(cents(a) > 0))) return null;
+  const diferenca = (cents(Math.abs(banco)) - abertos.reduce((t, a) => t + cents(a), 0)) / 100;
+  if (!cabeNoArredondamento(diferenca)) return null;
+  let indice = 0;
+  abertos.forEach((a, k) => {
+    if (cents(a) >= cents(abertos[indice])) indice = k;
+  });
+  const aBaixar = abertos.map((a, k) => (k === indice && diferenca < 0 ? r2(a + diferenca) : r2(a)));
+  if (!(cents(aBaixar[indice]) > 0)) return null;
+  return { indice, diferenca, aBaixar };
+}
+
 /** Uma linha de `pago_das_pps`: o que foi pago por uma PP. */
 export interface PagoDaPPLinha {
   pedido_compra_id: string;
