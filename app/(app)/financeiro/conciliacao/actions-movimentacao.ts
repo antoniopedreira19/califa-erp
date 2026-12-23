@@ -15,9 +15,8 @@ import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { cancelarBaixa } from "../actions-baixa-registrada";
-import { pode } from "@/lib/permissoes";
 import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
-import type { ContaBancaria, PlanoContaSubtipo, PlanoContaTipo } from "@/lib/types";
+import type { PlanoContaSubtipo, PlanoContaTipo } from "@/lib/types";
 import type { CartaoOption } from "@/components/financeiro/forma-pagamento-field";
 import { carregarTitulo, type DadosDoTitulo } from "../contas-a-pagar/avulsa/[id]/carregar-titulo";
 import type { ListasDoTitulo } from "../contas-a-pagar/avulsa/[id]/corpo-do-titulo";
@@ -201,17 +200,14 @@ export type AvulsaDaLinha =
   | {
       ok: true;
       dados: DadosDoTitulo;
-      contas: ContaBancaria[];
-      podeDevolverFolha: boolean;
       listas: ListasDoTitulo;
       tenantId: string;
     }
   | { ok: false; erro: string };
 
 /**
- * O título avulso (também o de recorrência e o de folha) para o pop-up do
- * lápis: a mesma carga e as mesmas listas da página `/avulsa/[id]`, que o
- * pop-up mostra com o mesmo desenho (`corpo-do-titulo.tsx`).
+ * O título avulso (também o de recorrência) para o lápis, que abre direto a
+ * edição: a mesma carga e as mesmas listas da página `/avulsa/[id]`.
  */
 export async function abrirAvulsaDaLinha(id: string): Promise<AvulsaDaLinha> {
   if (!UUID.safeParse(id).success) return { ok: false, erro: "Título inválido." };
@@ -221,9 +217,8 @@ export async function abrirAvulsaDaLinha(id: string): Promise<AvulsaDaLinha> {
   }
   const supabase = createClient();
   const tenantId = session.activeTenant.id;
-  const [dados, contasRes, empresasRes, tiposRes, subtiposRes, fornecedoresRes, clientesRes, cartoesRes] = await Promise.all([
+  const [dados, empresasRes, tiposRes, subtiposRes, fornecedoresRes, clientesRes, cartoesRes] = await Promise.all([
     carregarTitulo(supabase, tenantId, id),
-    supabase.from("contas_bancarias").select("*").eq("tenant_id", tenantId).eq("ativo", true).neq("tipo", "cartao_credito"),
     supabase.from("empresas").select("id, razao_social, nome_fantasia").eq("tenant_id", tenantId).eq("ativo", true),
     supabase.from("plano_contas_tipos").select("*").eq("tenant_id", tenantId).eq("ativo", true).order("codigo"),
     supabase.from("plano_contas_subtipos").select("*").eq("tenant_id", tenantId).eq("ativo", true).order("codigo"),
@@ -266,8 +261,6 @@ export async function abrirAvulsaDaLinha(id: string): Promise<AvulsaDaLinha> {
   return {
     ok: true,
     dados,
-    contas: (contasRes.data ?? []) as ContaBancaria[],
-    podeDevolverFolha: pode(session.activeRole, "rh.folhas.aprovar_financeiro"),
     listas,
     tenantId,
   };

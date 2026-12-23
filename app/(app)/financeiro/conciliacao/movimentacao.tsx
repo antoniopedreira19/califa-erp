@@ -14,7 +14,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeftRight, CheckCheck, ChevronLeft, ChevronRight, Loader2, Pencil, Search, Undo2, X } from "lucide-react";
+import { ArrowLeftRight, CheckCheck, ChevronLeft, ChevronRight, Eye, Loader2, Pencil, Search, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dica } from "@/components/ui/dica";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -32,7 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-movimentacao";
 import { BaixaDaLinhaDialogos, CancelarBaixaDaLinhaDialog, type BaixaAberta } from "./baixa-da-linha";
-import { DocumentoDaLinhaDialog, type DocumentoAberto } from "./documento-da-linha";
+import { carregarDocumentoDaLinha, DocumentoDaLinha, type DocumentoAberto } from "./documento-da-linha";
 import {
   OPCOES_POR_PAGINA,
   POR_PAGINA,
@@ -128,8 +128,21 @@ export function AbaMovimentacao({
   const [abrindoBaixa, setAbrindoBaixa] = React.useState<string | null>(null);
   const [baixa, setBaixa] = React.useState<BaixaAberta | null>(null);
   const [cancelando, setCancelando] = React.useState<LinhaDaMovimentacao | null>(null);
-  // O lápis: o documento num pop-up, sem sair da tela.
+  // O lápis: a edição direto, sem sair da tela (decisão 356).
   const [documento, setDocumento] = React.useState<DocumentoAberto | null>(null);
+  const [abrindoDocumento, setAbrindoDocumento] = React.useState<string | null>(null);
+
+  async function abrirDocumento(l: LinhaDaMovimentacao) {
+    const e = l.editar;
+    if (abrindoDocumento || (e?.tipo !== "avulsa" && e?.tipo !== "desembolso")) return;
+    setAbrindoDocumento(l.chave);
+    setAviso(null);
+    setFeito(null);
+    const r = await carregarDocumentoDaLinha(e.tipo, e.id);
+    setAbrindoDocumento(null);
+    if (!r.ok) return setAviso(r.erro);
+    setDocumento(r.aberto);
+  }
 
   /** "Baixar": lê o título no formato da lista real e abre a mesma baixa
    *  da aba Títulos, com esta conta escolhida. */
@@ -510,20 +523,21 @@ export function AbaMovimentacao({
                           <TooltipTrigger asChild>
                             <button
                               type="button"
-                              aria-label="Editar o lançamento"
-                              onClick={() => {
-                                const e = l.editar;
-                                if (e?.tipo === "avulsa" || e?.tipo === "desembolso") {
-                                  setFeito(null);
-                                  setDocumento({ tipo: e.tipo, id: e.id, descricao: l.descricao });
-                                }
-                              }}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-california-red"
+                              aria-label={l.editar.tipo === "avulsa" ? "Editar o lançamento" : "Ver o desembolso"}
+                              disabled={abrindoDocumento !== null}
+                              onClick={() => abrirDocumento(l)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-california-red disabled:opacity-60"
                             >
-                              <Pencil className="h-3.5 w-3.5" />
+                              {abrindoDocumento === l.chave ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : l.editar.tipo === "avulsa" ? (
+                                <Pencil className="h-3.5 w-3.5" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" />
+                              )}
                             </button>
                           </TooltipTrigger>
-                          <TooltipContent>Editar o lançamento</TooltipContent>
+                          <TooltipContent>{l.editar.tipo === "avulsa" ? "Editar o lançamento" : "Ver o desembolso"}</TooltipContent>
                         </Tooltip>
                       )}
                       {l.editar?.tipo === "detalhe" && (
@@ -622,7 +636,13 @@ export function AbaMovimentacao({
 
       <BaixaDaLinhaDialogos aberta={baixa} contaId={contaId} onFechar={() => setBaixa(null)} onConcluido={concluido} />
       <CancelarBaixaDaLinhaDialog linha={cancelando} onFechar={() => setCancelando(null)} onConcluido={concluido} />
-      <DocumentoDaLinhaDialog aberto={documento} onFechar={() => setDocumento(null)} onMudou={() => router.refresh()} />
+      <DocumentoDaLinha
+        aberto={documento}
+        onFechar={() => {
+          setDocumento(null);
+          router.refresh();
+        }}
+      />
     </div>
   );
 }
