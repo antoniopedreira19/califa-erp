@@ -351,6 +351,8 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 346 | [A nota com vários jobs na fila do financeiro, e devolver escolhendo os jobs](346-nota-com-varios-jobs-na-fila.md) | 2026-12-22 |
 | 347 | [A foto do colaborador é servida pronta, sem Storage Image Transformations](347-foto-do-colaborador-sem-storage-image-transformations.md) | 2026-12-22 |
 | 348 | [Desfazer a baixa em lote, em Títulos a Pagar e em Títulos a Receber](348-desfazer-baixa-em-lote.md) | 2026-12-22 |
+| 350 | [Ocultar os valores em R$ na Home e na Central Financeira](350-ocultar-valores-na-home-e-na-central.md) | 2026-12-23 |
+| 351 | [Submódulos na barra lateral: Financeiro, Relatórios, People e Cadastros](351-submodulos-na-barra-lateral.md) | 2026-12-23 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

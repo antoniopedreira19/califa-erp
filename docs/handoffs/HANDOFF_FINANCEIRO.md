@@ -10440,3 +10440,30 @@ baixa (o título pago em partes perde todas), avisa quantas linhas do banco volt
 Conciliação e pede um motivo só. A baixa num período fechado fica de fora; cartão, fatura,
 transferência e rendimento seguem pelo olho. Cada baixa passa pelo `cancelarBaixa` de sempre
 (`actions-desfazer-baixa-em-lote.ts`). O lote é só de baixados ou só de em aberto. Sem migration.
+
+## ⚠️ Nota de 2026-12-23 — arredondamento com dois ou mais títulos na linha (decisão 307, entrega 4)
+
+A linha do banco que paga (ou recebe) vários títulos com diferença de centavos passa a
+conciliar pelo "✓ Arredondamento", como a de um título. O limite de R$ 2,00 é do total da
+linha; a diferença inteira entra no título de **maior valor** (no empate, o **último**) e os
+outros baixam cheios. Mesma origem em todos (a trava do lote), pagamento e recebimento, a mais
+e a menos, mesmo "Desfazer".
+
+**Arquivos:** `lib/financeiro/diferenca-na-baixa.ts` (`repartirArredondamento`, com teste),
+`actions-dia-a-dia.ts` (`arredondarEConciliar` aceita N itens) e `dia-a-dia-tabela.tsx`.
+**Migration:** `20261223100001_arredondamento_em_varios_titulos.sql`
+(`arredondar_baixas_e_conciliar`, função nova; a de um título fica no banco).
+
+**Conferido no Sandbox** (Conta Teste 253, 11/11, extrato retirado no fim): dois avulsos a
+menos, duas PPs a mais, dois aluguéis iguais (empate), duas NFs a receber a mais e um título só.
+Detalhe na decisão 307.
+
+⚠️ A nota de 22/12 acima diz que "o arredondamento da 307 é de um título só": deixou de valer.
+O "Juntos fecham a conta" segue sugerindo só a soma exata.
+
+⚠️ **Ocultar os valores (2026-12-23), decisão 350.** A Home do Financeiro e do administrador e a
+Central Financeira ganharam o botão "Mostrar valores" / "Ocultar valores". Os valores em R$ começam
+ocultos quando o sistema é aberto; a escolha vale para as três telas na mesma aba. Valor novo em R$
+nessas telas passa por `<Valor texto={...} />` (`components/valores-ocultos.tsx`).
+
+⚠️ **Resumo da Central: Receber em cima, Pagar embaixo (2026-12-23).** Os dois quadros do dia trocaram de lugar, a pedido do Gustavo (decisão 315). Nada mais mudou.

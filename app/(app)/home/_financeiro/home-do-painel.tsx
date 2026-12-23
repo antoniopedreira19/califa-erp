@@ -2,24 +2,28 @@ import { Suspense } from "react";
 import type { SessionContext } from "@/lib/types";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { carregarAvisosDaOperacao, carregarPainelFinanceiro } from "./carregar";
+import { BotaoValoresOcultos, ProvedorValoresOcultos } from "@/components/valores-ocultos";
 import { Atalhos, PainelFinanceiro, TopoDoPainel } from "./painel";
 
 /** A Home do Financeiro e do administrador (decisão 320). O painel chega por
- *  streaming: o cabeçalho não espera as leituras. */
+ *  streaming: o cabeçalho não espera as leituras. Os valores em R$ começam
+ *  ocultos, com o olho no cabeçalho (decisão 350). */
 export function HomeDoPainel({ session, comOperacao }: { session: SessionContext; comOperacao: boolean }) {
   return (
-    <div className="space-y-7">
-      <TopoDoPainel nome={session.profile.nome} hoje={hojeEmSaoPauloIso()} />
-      <Suspense fallback={<div className="h-[820px] animate-pulse rounded-2xl bg-muted/50" />}>
-        <Painel
-          tenantId={session.activeTenant.id}
-          comOperacao={comOperacao}
-          // O painel soma todas as empresas. Com o seletor do cabeçalho
-          // filtrando, o link pede todas, para a lista somar o mesmo.
-          empresas={session.activeEmpresas.length > 0 ? session.empresasVisiveis.map((e) => e.id) : []}
-        />
-      </Suspense>
-    </div>
+    <ProvedorValoresOcultos>
+      <div className="space-y-7">
+        <TopoDoPainel nome={session.profile.nome} hoje={hojeEmSaoPauloIso()} acoes={<BotaoValoresOcultos />} />
+        <Suspense fallback={<div className="h-[820px] animate-pulse rounded-2xl bg-muted/50" />}>
+          <Painel
+            tenantId={session.activeTenant.id}
+            comOperacao={comOperacao}
+            // O painel soma todas as empresas. Com o seletor do cabeçalho
+            // filtrando, o link pede todas, para a lista somar o mesmo.
+            empresas={session.activeEmpresas.length > 0 ? session.empresasVisiveis.map((e) => e.id) : []}
+          />
+        </Suspense>
+      </div>
+    </ProvedorValoresOcultos>
   );
 }
 

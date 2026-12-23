@@ -1,4 +1,4 @@
-/** O painel da Home do Financeiro e do administrador (decisão 320): pendências, caixa, operação,
+/** O painel da Home do Financeiro e do administrador (decisões 320 e 350): pendências, caixa, operação,
  *  próximos dias e atalhos. Cada card leva à lista que ele conta. */
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -12,6 +12,7 @@ import { linkDoRecorte } from "@/lib/financeiro/resumo";
 import { diaMes } from "../../financeiro/_resumo/formato";
 import type { AvisosDaOperacao, DadosDoPainel } from "./carregar";
 import { ProximosDias } from "./proximos-dias";
+import { Valor } from "@/components/valores-ocultos";
 
 const n = (v: number, um: string, varios: string) => `${v.toLocaleString("pt-BR")} ${v === 1 ? um : varios}`;
 
@@ -48,13 +49,13 @@ export function PainelFinanceiro({
         ))}
       >
         <div className={cn("grid gap-4 md:grid-cols-2", operacao ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
-          <Pendencia tom="vermelho" icone={AlertTriangle} titulo="Contas a pagar vencidas" contagem={pagar.quantidadeEmAtraso} detalhe={`${curto(pagar.emAtraso)} em atraso`} zerado="Nada vencido" acao="Ver títulos" href={linkDoRecorte("pagar", { vence: "atrasados" }, empresas)} />
-          <Pendencia tom="ambar" icone={AlertTriangle} titulo="Contas a receber vencidas" contagem={receber.quantidadeEmAtraso} detalhe={`${curto(receber.emAtraso)} a cobrar`} zerado="Nada vencido" acao="Cobrar" href={linkDoRecorte("receber", { vence: "atrasados" })} />
+          <Pendencia tom="vermelho" icone={AlertTriangle} titulo="Contas a pagar vencidas" contagem={pagar.quantidadeEmAtraso} detalhe={<><Valor texto={curto(pagar.emAtraso)} /> em atraso</>} zerado="Nada vencido" acao="Ver títulos" href={linkDoRecorte("pagar", { vence: "atrasados" }, empresas)} />
+          <Pendencia tom="ambar" icone={AlertTriangle} titulo="Contas a receber vencidas" contagem={receber.quantidadeEmAtraso} detalhe={<><Valor texto={curto(receber.emAtraso)} /> a cobrar</>} zerado="Nada vencido" acao="Cobrar" href={linkDoRecorte("receber", { vence: "atrasados" })} />
           <Pendencia tom="azul" icone={FileClock} titulo="PPs em avaliação" contagem={d.pps.quantidade} detalhe={`${d.pps.emLote} podem ir em lote · ${n(d.pps.urgentes, "urgente", "urgentes")}`} zerado="Nenhuma PP na fila" acao="Aprovar" href="/financeiro/contas-a-pagar?tab=pps" />
           <Pendencia tom="azul" icone={Briefcase} titulo="Jobs aguardando abertura" contagem={d.abertura.jobs + d.abertura.saves} detalhe={d.abertura.saves > 0 ? `${jobsParaAbrir} · ${n(d.abertura.saves, "save", "saves")} a aprovar` : jobsParaAbrir} zerado="Nenhum job na fila" acao="Abrir" href="/financeiro/abertura-de-job" />
           {operacao && (
             <>
-              <Pendencia tom="azul" icone={Send} titulo="Jobs pendentes de envio para faturamento" contagem={operacao.jobsSemEnvio.quantidade} detalhe={`${curto(operacao.jobsSemEnvio.valor)} de faturamento previsto`} zerado="Todos enviados" acao="Ver jobs" href="/jobs?filtro=faturamento_pendente" />
+              <Pendencia tom="azul" icone={Send} titulo="Jobs pendentes de envio para faturamento" contagem={operacao.jobsSemEnvio.quantidade} detalhe={<><Valor texto={curto(operacao.jobsSemEnvio.valor)} /> de faturamento previsto</>} zerado="Todos enviados" acao="Ver jobs" href="/jobs?filtro=faturamento_pendente" />
               <Pendencia tom="ambar" icone={Clock} titulo="Orçamentos parados" contagem={operacao.orcamentosParados} detalhe="Sem movimentação há mais de 15 dias" zerado="Nenhum parado" acao="Ver orçamentos" href="/orcamentos?filtro=parados" />
             </>
           )}
@@ -63,10 +64,10 @@ export function PainelFinanceiro({
 
       <Secao titulo="Caixa e conciliação">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          <Numero icone={Landmark} titulo="Saldo em bancos" valor={brl(saldo)} href="/financeiro/fluxo-caixa" detalhe={`Corrente ${curto(d.resumo.saldoCorrente)} · Aplicado ${curto(d.resumo.saldoAplicado)}`} />
-          <Numero icone={TrendingUp} titulo={`Saldo previsto em ${diaMes(ultimo.data)}`} valor={brl(ultimo.saldo)} href="/financeiro" detalhe="Sem contar recebimentos em atraso" negativo={ultimo.saldo < 0} />
-          <Numero icone={Banknote} titulo="Previsto a pagar no mês" valor={brl(mes.pagar.total)} href="/financeiro/contas-a-pagar?tab=titulos" detalhe={mes.pagar.emAtraso > 0 ? `${curto(mes.pagar.emAtraso)} já em atraso` : "Nada em atraso"} />
-          <Numero icone={BadgeDollarSign} titulo="Previsto a receber no mês" valor={brl(mes.receber.total)} href="/financeiro/contas-a-receber?aba=titulos" detalhe={mes.receber.emAtraso > 0 ? `${curto(mes.receber.emAtraso)} já em atraso` : "Nada em atraso"} />
+          <Numero icone={Landmark} titulo="Saldo em bancos" valor={<Valor texto={brl(saldo)} />} href="/financeiro/fluxo-caixa" detalhe={<>Corrente <Valor texto={curto(d.resumo.saldoCorrente)} /> · Aplicado <Valor texto={curto(d.resumo.saldoAplicado)} /></>} />
+          <Numero icone={TrendingUp} titulo={`Saldo previsto em ${diaMes(ultimo.data)}`} valor={<Valor texto={brl(ultimo.saldo)} />} href="/financeiro" detalhe="Sem contar recebimentos em atraso" negativo={ultimo.saldo < 0} />
+          <Numero icone={Banknote} titulo="Previsto a pagar no mês" valor={<Valor texto={brl(mes.pagar.total)} />} href="/financeiro/contas-a-pagar?tab=titulos" detalhe={mes.pagar.emAtraso > 0 ? <><Valor texto={curto(mes.pagar.emAtraso)} /> já em atraso</> : "Nada em atraso"} />
+          <Numero icone={BadgeDollarSign} titulo="Previsto a receber no mês" valor={<Valor texto={brl(mes.receber.total)} />} href="/financeiro/contas-a-receber?aba=titulos" detalhe={mes.receber.emAtraso > 0 ? <><Valor texto={curto(mes.receber.emAtraso)} /> já em atraso</> : "Nada em atraso"} />
           <Numero icone={ListChecks} titulo="Extrato a conciliar" valor={d.extrato.pendentes === 0 ? "Tudo conciliado" : n(d.extrato.pendentes, "linha", "linhas")} href="/financeiro/conciliacao" detalhe={detalheDoExtrato(d.extrato)} />
         </div>
       </Secao>
@@ -94,17 +95,20 @@ function detalheDoExtrato(e: DadosDoPainel["extrato"]): string {
     .join(" · ");
 }
 
-export function TopoDoPainel({ nome, hoje }: { nome: string; hoje: string }) {
+export function TopoDoPainel({ nome, hoje, acoes }: { nome: string; hoje: string; acoes?: ReactNode }) {
   const data = new Date(`${hoje}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const frase = `${data.charAt(0).toUpperCase()}${data.slice(1)}`;
   const primeiro = nome.split(" ")[0];
   return (
     <header className="space-y-2">
       <div className="flex items-center gap-3">
+        <div className="flex flex-1 items-center gap-3">
         <div className="rounded-lg bg-california-red/10 p-2">
           <Home className="h-5 w-5 text-california-red" />
         </div>
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Olá, {primeiro}</h1>
+        </div>
+        {acoes}
       </div>
       <p className="w-fit text-sm text-muted-foreground">{frase}</p>
     </header>
@@ -135,7 +139,7 @@ function Pendencia({ tom, icone, titulo, contagem, detalhe, zerado, acao, href }
   icone: LucideIcon;
   titulo: string;
   contagem: number;
-  detalhe: string;
+  detalhe: ReactNode;
   zerado: string;
   acao: string;
   href: string;
@@ -168,8 +172,8 @@ function Pendencia({ tom, icone, titulo, contagem, detalhe, zerado, acao, href }
 function Numero({ icone: Icone, titulo, valor, detalhe, href, negativo }: {
   icone: LucideIcon;
   titulo: string;
-  valor: string;
-  detalhe: string;
+  valor: ReactNode;
+  detalhe: ReactNode;
   href: string;
   negativo?: boolean;
 }) {
@@ -204,7 +208,7 @@ function Faturamento({ dados: d }: { dados: DadosDoPainel }) {
               <span className="flex-1 text-foreground">
                 {b.nome} <span className="text-xs text-muted-foreground">· {b.info}</span>
               </span>
-              <span className="font-semibold tabular-nums text-foreground">{brl(b.valor)}</span>
+              <span className="font-semibold tabular-nums text-foreground"><Valor texto={brl(b.valor)} /></span>
             </span>
             <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
               <span className="block h-full rounded-full" style={{ width: `${(b.valor / maior) * 100}%`, background: b.cor }} />

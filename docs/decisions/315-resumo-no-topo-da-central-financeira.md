@@ -17,6 +17,8 @@ A Central (`/financeiro`) abre com o resumo do dia, acima dos cartões: o saldo 
 o gráfico dos próximos 10 dias, o que se paga e se recebe hoje e os maiores atrasos a
 receber. As setas, e o clique no gráfico, trocam o dia.
 
+Desde 23/12/2026, o quadro de Receber fica em cima e o de Pagar embaixo.
+
 ## As regras
 
 1. **O título a pagar vence pela data repactuada**, não pela original. Quem negociou um

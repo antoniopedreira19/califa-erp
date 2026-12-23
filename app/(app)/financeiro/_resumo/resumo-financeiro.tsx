@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { formatarBRLCompleto as brl } from "@/lib/rh/dashboard-formatos";
 import { linkDoRecorte, type QuadroDoDia, type ResumoDoFinanceiro } from "@/lib/financeiro/resumo";
 import { COR, diaMes } from "./formato";
+import { Valor } from "@/components/valores-ocultos";
 
 const GraficoDezDias = dynamic(() => import("./grafico-dez-dias"), {
   ssr: false,
@@ -92,11 +93,11 @@ export function ResumoFinanceiro({ resumo, empresas }: Props) {
             {ehHoje ? "Saldo em contas" : `Saldo previsto em ${diaMes(dia.data)}`}
           </p>
           <p className="mt-1 whitespace-nowrap text-[34px] font-bold leading-tight tabular-nums group-hover:underline">
-            {brl(ehHoje ? resumo.saldoCorrente + resumo.saldoAplicado : dia.saldo)}
+            <Valor texto={brl(ehHoje ? resumo.saldoCorrente + resumo.saldoAplicado : dia.saldo)} />
           </p>
           <p className="mt-1 text-xs tabular-nums text-white/90">
             {ehHoje
-              ? `Conta corrente ${brl(resumo.saldoCorrente)} · Aplicado ${brl(resumo.saldoAplicado)}`
+              ? <>Conta corrente <Valor texto={brl(resumo.saldoCorrente)} /> · Aplicado <Valor texto={brl(resumo.saldoAplicado)} /></>
               : "Sem contar os recebimentos em atraso"}
           </p>
         </Link>
@@ -128,8 +129,9 @@ export function ResumoFinanceiro({ resumo, empresas }: Props) {
       </div>
 
       <div className="col-span-12 grid gap-4 lg:col-span-8">
-        <Quadro lado="pagar" quadro={dia.pagar} dia={dia.data} ehHoje={ehHoje} empresas={empresas} />
+        {/* Receber em cima, Pagar embaixo (pedido do Gustavo, 23/12/2026). */}
         <Quadro lado="receber" quadro={dia.receber} dia={dia.data} ehHoje={ehHoje} empresas={empresas} />
+        <Quadro lado="pagar" quadro={dia.pagar} dia={dia.data} ehHoje={ehHoje} empresas={empresas} />
       </div>
       <MaioresAtrasos atrasos={resumo.atrasos} />
     </section>
@@ -178,7 +180,7 @@ function Quadro({
           prefetch={false}
           className="mt-2 block w-fit whitespace-nowrap text-[30px] font-bold leading-tight tabular-nums after:absolute after:inset-0 after:rounded-2xl hover:underline"
         >
-          {brl(quadro.total)}
+          <Valor texto={brl(quadro.total)} />
         </Link>
         {ehHoje &&
           (quadro.emAtraso > 0 ? (
@@ -187,7 +189,7 @@ function Quadro({
               prefetch={false}
               className="relative z-[1] mt-0.5 block w-fit text-xs tabular-nums text-white/90 hover:underline"
             >
-              sendo {brl(quadro.emAtraso)} em atraso
+              sendo <Valor texto={brl(quadro.emAtraso)} /> em atraso
             </Link>
           ) : (
             <p className="mt-0.5 text-xs text-white/90">Nada em atraso</p>
@@ -205,7 +207,7 @@ function Quadro({
                 className="relative z-[1] -mx-2 flex items-baseline gap-3 rounded-md px-2 py-1 transition-colors hover:bg-white/15"
               >
                 <TruncateTooltip text={g.nome} className="min-w-0 flex-1 truncate" />
-                <span className="shrink-0 font-semibold tabular-nums">{brl(g.valor)}</span>
+                <span className="shrink-0 font-semibold tabular-nums"><Valor texto={brl(g.valor)} /></span>
               </Link>
             </li>
           ))}
@@ -214,7 +216,7 @@ function Quadro({
               <span className="flex-1">
                 Mais {quadro.outros.quantidade} {quadro.outros.quantidade === 1 ? texto.um : texto.varios}
               </span>
-              <span className="tabular-nums">{brl(quadro.outros.valor)}</span>
+              <span className="tabular-nums"><Valor texto={brl(quadro.outros.valor)} /></span>
             </li>
           )}
         </ul>
@@ -267,7 +269,7 @@ function MaioresAtrasos({ atrasos }: { atrasos: ResumoDoFinanceiro["atrasos"] })
                 >
                   <div className="flex items-baseline gap-3">
                     <TruncateTooltip text={t.grupo} className="min-w-0 flex-1 truncate text-sm font-medium text-foreground" />
-                    <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">{brl(t.valor)}</span>
+                    <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground"><Valor texto={brl(t.valor)} /></span>
                   </div>
                   <TruncateTooltip text={t.referencia} className="truncate text-xs text-muted-foreground" />
                   <p className="text-xs text-muted-foreground">

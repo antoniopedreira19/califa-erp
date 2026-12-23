@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cabeNoArredondamento, nomeDaDiferenca, pagoDaPP, rotuloCurtoDoPago, textoDoAjusteDaPP, verbaPaga, type PagoDaPPLinha } from "./diferenca-na-baixa";
+import { cabeNoArredondamento, repartirArredondamento, nomeDaDiferenca, pagoDaPP, rotuloCurtoDoPago, textoDoAjusteDaPP, verbaPaga, type PagoDaPPLinha } from "./diferenca-na-baixa";
 
 const linha = (x: Partial<PagoDaPPLinha>): PagoDaPPLinha => ({
   pedido_compra_id: "pp",
@@ -102,4 +102,29 @@ test("decisão 308: os juros somam no Realizado, mas não na verba da prestaçã
   const x = pagoDaPP(linha({ valor: 1000, principal: 1000, juros: 30, eh_verba: true }));
   assert.equal(x.noRealizado, 1030);
   assert.equal(verbaPaga(1000, x), 1000);
+});
+
+test("arredondamento em vários títulos: a diferença inteira entra no de maior valor, e no empate, no último", () => {
+  // Dois títulos iguais (soma 6.117,94) contra o banco de 6.117,93: R$ 0,01 a menos, no último.
+  assert.deepEqual(repartirArredondamento([3058.97, 3058.97], -6117.93), { indice: 1, diferenca: -0.01, aBaixar: [3058.97, 3058.96] });
+  // Dois avulsos de 8.625,28 contra 17.250,50: R$ 0,06 a menos.
+  assert.deepEqual(repartirArredondamento([8625.28, 8625.28], 17250.5), { indice: 1, diferenca: -0.06, aBaixar: [8625.28, 8625.22] });
+  // A mais: todos baixam cheios; o banco soma a diferença na baixa do escolhido.
+  assert.deepEqual(repartirArredondamento([100, 250.5, 30], 381.3), { indice: 1, diferenca: 0.8, aBaixar: [100, 250.5, 30] });
+  // Um título só: igual ao de sempre.
+  assert.deepEqual(repartirArredondamento([800], 799.69), { indice: 0, diferenca: -0.31, aBaixar: [799.69] });
+  assert.deepEqual(repartirArredondamento([1800], 1800.8), { indice: 0, diferenca: 0.8, aBaixar: [1800] });
+});
+
+test("arredondamento em vários títulos: o limite de R$ 2,00 é do total da linha, e a soma fecha com o banco", () => {
+  assert.equal(repartirArredondamento([500, 500], 1002.01), null);
+  assert.equal(repartirArredondamento([500, 500], 997.99), null);
+  assert.equal(repartirArredondamento([500, 500], 1000), null);
+  assert.equal(repartirArredondamento([], 10), null);
+  const r = repartirArredondamento([500, 500, 0.1], 998.1);
+  assert.equal(r?.indice, 1);
+  assert.equal(Math.round(r!.aBaixar.reduce((t, v) => t + v, 0) * 100), 99810);
+  // O título não pode sumir no arredondamento.
+  assert.equal(repartirArredondamento([1.5], 0), null);
+  assert.equal(repartirArredondamento([1.5, 1.5], 1.5), null);
 });
