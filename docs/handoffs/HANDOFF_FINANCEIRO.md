@@ -10460,3 +10460,8 @@ Detalhe na decisão 307.
 
 ⚠️ A nota de 22/12 acima diz que "o arredondamento da 307 é de um título só": deixou de valer.
 O "Juntos fecham a conta" segue sugerindo só a soma exata.
+
+⚠️ **Ocultar os valores (2026-12-23), decisão 350.** A Home do Financeiro e do administrador e a
+Central Financeira ganharam o botão "Mostrar valores" / "Ocultar valores". Os valores em R$ começam
+ocultos quando o sistema é aberto; a escolha vale para as três telas na mesma aba. Valor novo em R$
+nessas telas passa por `<Valor texto={...} />` (`components/valores-ocultos.tsx`).

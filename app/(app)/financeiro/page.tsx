@@ -9,6 +9,7 @@ import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { carregarPendenciasFiscais, detalheFiscal } from "./pendencias-fiscais";
 import { carregarResumo } from "./_resumo/carregar";
 import { ResumoFinanceiro } from "./_resumo/resumo-financeiro";
+import { BotaoValoresOcultos, ProvedorValoresOcultos } from "@/components/valores-ocultos";
 
 export const dynamic = "force-dynamic";
 
@@ -47,13 +48,16 @@ export default async function CentralFinanceiraPage() {
   const aFaturarCount = aFaturarRes.count ?? 0;
   const inadimplentesCount = inadimplentesRes.count ?? 0;
 
+  // Os valores em R$ começam ocultos, com o olho no cabeçalho (decisão 350).
   return (
+    <ProvedorValoresOcultos>
     <div className="space-y-8">
       <PageHeader
         eyebrow="FINANCEIRO"
         title="Central Financeira"
         description="Ponto central pra decisões financeiras. Mais cards (DRE, conciliação, aprovações) chegam nas próximas fases."
         icon={Landmark}
+        topActions={<BotaoValoresOcultos />}
       />
 
       {/* Decisão 315: o Resumo, por streaming, para não segurar os cartões. */}
@@ -136,6 +140,7 @@ export default async function CentralFinanceiraPage() {
         {/* Cards futuros: DRE, aprovações de pagamentos */}
       </div>
     </div>
+    </ProvedorValoresOcultos>
   );
 }
 

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { formatarBRLCompleto as brl } from "@/lib/rh/dashboard-formatos";
 import { linkDoRecorte, type ResumoDoFinanceiro } from "@/lib/financeiro/resumo";
 import { diaMes } from "../../financeiro/_resumo/formato";
+import { Valor } from "@/components/valores-ocultos";
 
 export function ProximosDias({ resumo, empresas }: { resumo: Pick<ResumoDoFinanceiro, "hoje" | "dias">; empresas: string[] }) {
   const [lado, setLado] = React.useState<"pagar" | "receber">("pagar");
@@ -65,8 +66,8 @@ export function ProximosDias({ resumo, empresas }: { resumo: Pick<ResumoDoFinanc
                   <td className="py-2.5 pr-5 text-right tabular-nums text-muted-foreground">{q.quantidade}</td>
                   <td className="py-2.5 pr-4 text-muted-foreground">{q.grupos[0] ? <TruncateTooltip text={q.grupos[0].nome} className="truncate" /> : "—"}</td>
                   <td className="py-2.5 text-right">
-                    <span className="block font-semibold tabular-nums text-foreground">{brl(q.total)}</span>
-                    {ehHoje && q.emAtraso > 0 && <span className="block text-xs tabular-nums text-[#B3323C]">{brl(q.emAtraso)} em atraso</span>}
+                    <span className="block font-semibold tabular-nums text-foreground"><Valor texto={brl(q.total)} /></span>
+                    {ehHoje && q.emAtraso > 0 && <span className="block text-xs tabular-nums text-[#B3323C]"><Valor texto={brl(q.emAtraso)} /> em atraso</span>}
                   </td>
                 </tr>
               );
