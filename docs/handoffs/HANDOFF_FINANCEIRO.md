@@ -10498,3 +10498,14 @@ A Movimentação da conta ganhou a baixa e o cancelamento na própria linha, sem
 maior parte tem 1 MB. A ação `carregarBaseCompleta` virou `carregarParteDaBase`.
 
 ⚠️ **People: filtro por competência e por valor (2026-12-23), decisão 357.** Na aba People de Contas a Pagar, Competência e Valor ganharam o funil no título da coluna (`useFiltrosDeColuna`, controlado, sem guardar no navegador): Competência em lista de meses, Valor em faixa de / até. A seta de ordem do Valor saiu (ordena pelo funil); a ordem do funil e a do Colaborador se desligam uma à outra.
+
+## ⚠️ Nota de 2026-12-23 — Conferência da conta sem extrato (decisão 358)
+
+Na Movimentação da conta corrente, a faixa do topo passou a ser a **conferência**: o saldo do banco informado num dia (com comprovante), o saldo do sistema no mesmo dia, a diferença e quanto falta conciliar, com **"Informar saldo do banco"** e **"Fechar até dd/mm"**. As outras abas seguem com a faixa do extrato.
+
+- **Sem ajuste automático** na conta corrente: a diferença fica registrada e só impede o fechamento. A conta de aplicação segue com o ajuste de até 2% (decisão 336).
+- **O saldo se informa a qualquer momento**, mesmo com lançamento a conciliar e com extrato importado.
+- **Fecha** até o dia mais recente em que o saldo bate ao centavo e nada está a conciliar; as linhas do extrato pendentes não impedem. O registro e o "Reabrir" são os do fechamento de sempre (decisão 205).
+
+**Arquivos novos:** `conferencia-da-conta.tsx`, `conferencia-dados.ts` (com teste) e `actions-conferencia.ts` em `app/(app)/financeiro/conciliacao/`. **Mudança:** `page.tsx` (a faixa na aba Movimentação).
+**Migrations:** `20261223990001_conferencia_da_conta_sem_extrato.sql` (`informar_saldo_da_conta`, `conferencia_da_conta`, `fechar_conciliacao_pelo_saldo`, `_a_conciliar_ate`) e `20261223990002_conferencia_dia_que_fecha.sql`. Nenhuma função existente mudou.

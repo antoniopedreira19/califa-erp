@@ -36,6 +36,8 @@ import { carregarFechamentoDaConciliacao } from "./fechamento-dados";
 import { FaixaDoFechamento } from "./fechamento";
 import { carregarSaldoInformado, carregarSaldosDoBanco } from "./saldos-dados";
 import { AbaMovimentacao } from "./movimentacao";
+import { FaixaDaConferencia } from "./conferencia-da-conta";
+import { carregarConferencia } from "./conferencia-dados";
 import { carregarMovimentacao, lerFiltrosDaMovimentacao } from "./movimentacao-dados";
 import { FaixaDosSaldos } from "./saldos-da-conta";
 import { carregarHistoricoDoExtrato } from "./historico-dados";
@@ -141,7 +143,7 @@ export default async function ConciliacaoPage({
   const dataDe = searchParams.de ?? `${hojeBr.slice(0, 8)}01`;
   const dataAte = searchParams.ate ?? fimDoMes(hojeBr);
 
-  const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio, saldosDoBanco, movimentacao] = await Promise.all([
+  const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio, saldosDoBanco, movimentacao, conferencia] = await Promise.all([
     supabase
       .from("contas_bancarias")
       .select("*")
@@ -214,6 +216,8 @@ export default async function ConciliacaoPage({
           filtros: filtrosDaMovimentacao,
         })
       : Promise.resolve(null),
+    // A conferência sem extrato (decisão 358): a faixa da Movimentação.
+    aba === "movimentacao" && contaId ? carregarConferencia(supabase, contaId) : Promise.resolve(null),
   ]);
 
   // O período escolhido tem dias antes de a conta começar, e a conta começou
@@ -392,7 +396,17 @@ export default async function ConciliacaoPage({
       />
 
       {/* Decisão 290: o saldo do banco e o conciliado, iguais nas três abas. */}
-      {contaId && <FaixaDosSaldos s={saldosDoBanco.get(contaId) ?? null} conta={contaAberta ?? null} informado={saldoInformado} />}
+      {/* Decisão 358: na Movimentação da conta corrente, a conferência pelo
+          saldo informado no lugar da faixa do extrato importado. */}
+      {contaId && aba === "movimentacao" && contaAberta && contaAberta.tipo !== "investimento" && (contaAberta.tipo as string) !== "cartao_credito" ? (
+        <FaixaDaConferencia
+          conta={{ id: contaAberta.id, nome: contaAberta.nome, banco: contaAberta.banco }}
+          tenantId={session.activeTenant.id}
+          conferencia={conferencia}
+        />
+      ) : (
+        contaId && <FaixaDosSaldos s={saldosDoBanco.get(contaId) ?? null} conta={contaAberta ?? null} informado={saldoInformado} />
+      )}
 
       {/* Decisão 262: na Conciliação automática, o fechamento fica na linha dos meses. */}
       {contaId && aba !== "banco" && (
