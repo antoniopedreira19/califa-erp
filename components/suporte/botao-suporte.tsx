@@ -47,6 +47,7 @@ export function BotaoSuporte({
   nome,
   perfil,
   ehSuporte,
+  pendentes,
 }: {
   usuarioId: string;
   nome: string;
@@ -54,7 +55,15 @@ export function BotaoSuporte({
   perfil: string;
   /** Administrador: o atalho leva à fila, não a "Meus chamados". */
   ehSuporte: boolean;
+  /**
+   * Chamados que pedem ação do suporte (decisão 352, D9). Só o
+   * administrador recebe um número; para os outros papéis, 0.
+   */
+  pendentes: number;
 }) {
+  const comContador = ehSuporte && pendentes > 0;
+  const numero = pendentes > 99 ? "99+" : String(pendentes);
+  const dicaContador = `${pendentes} ${pendentes === 1 ? "chamado pede ação" : "chamados pedem ação"}`;
   const rota = usePathname() ?? "";
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -107,7 +116,8 @@ export function BotaoSuporte({
     });
     setEnviando(false);
     setAberto({ id: r.id, numero: r.numero, falhas });
-    if (rota.startsWith("/suporte")) router.refresh();
+    // Na fila, a lista; para o administrador, também o número da aba.
+    if (ehSuporte || rota.startsWith("/suporte")) router.refresh();
   }
 
   const faltaCategoria = tentou && !categoria;
@@ -118,12 +128,17 @@ export function BotaoSuporte({
       <button
         type="button"
         onClick={abrir}
-        aria-label="Ajuda / Suporte"
-        title="Ajuda / Suporte"
+        aria-label={comContador ? `Ajuda / Suporte: ${dicaContador}` : "Ajuda / Suporte"}
+        title={comContador ? dicaContador : "Ajuda / Suporte"}
         className="fixed right-0 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-lg border border-r-0 border-border bg-white px-1.5 py-3 text-muted-foreground shadow-soft transition-colors hover:bg-california-red hover:text-white"
       >
         <LifeBuoy className="h-4 w-4" />
         <span className="text-[11px] font-semibold">Ajuda</span>
+        {comContador && (
+          <span className="absolute -left-2 -top-2 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-california-red px-1 text-[10.5px] font-bold leading-none text-white ring-2 ring-white">
+            {numero}
+          </span>
+        )}
       </button>
 
       <Dialog open={open} onOpenChange={(v) => !enviando && setOpen(v)}>
@@ -169,6 +184,14 @@ export function BotaoSuporte({
                   >
                     <ListChecks className="h-3.5 w-3.5" />
                     {ehSuporte ? "Fila de suporte" : "Meus chamados"}
+                    {comContador && (
+                      <span
+                        title={dicaContador}
+                        className="ml-0.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-california-red px-1 text-[10.5px] font-bold leading-none text-white"
+                      >
+                        {numero}
+                      </span>
+                    )}
                   </Link>
                 </div>
               </DialogHeader>

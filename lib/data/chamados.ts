@@ -81,6 +81,29 @@ export async function listarChamados(
   return ((data ?? []) as unknown as LinhaChamado[]).map(paraChamado);
 }
 
+/**
+ * O número da aba "Ajuda" do Administrador (decisão 352, D9): chamados em
+ * "Aberto" e os em "Em atendimento" cuja última mensagem é do usuário. Sai
+ * do número quando algum administrador muda o status ou responde. Contagem
+ * só de cabeçalho, pelo índice (tenant_id, status, updated_at).
+ */
+export async function contarChamadosPendentesDoSuporte(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<number> {
+  const { count, error } = await supabase
+    .from("chamados")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .or("status.eq.aberto,and(status.eq.em_atendimento,ultima_resposta_do_suporte.eq.false)");
+  if (error) {
+    // O contador é um aviso: falhar não pode derrubar o layout.
+    console.error("[suporte.contador]", error.message);
+    return 0;
+  }
+  return count ?? 0;
+}
+
 interface LinhaAnexo {
   id: string;
   mensagem_id: string | null;
