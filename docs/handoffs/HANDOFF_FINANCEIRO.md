@@ -10467,3 +10467,23 @@ ocultos quando o sistema é aberto; a escolha vale para as três telas na mesma 
 nessas telas passa por `<Valor texto={...} />` (`components/valores-ocultos.tsx`).
 
 ⚠️ **Resumo da Central: Receber em cima, Pagar embaixo (2026-12-23).** Os dois quadros do dia trocaram de lugar, a pedido do Gustavo (decisão 315). Nada mais mudou.
+
+⚠️ **A Base Completa em Contas a Pagar (2026-12-23), decisão 355.** Aba nova depois de Cartão: todos os
+lançamentos a pagar, de todos os status e de todo o histórico, uma linha por parcela, só para consultar e
+exportar. Entram as PPs e os desembolsos em avaliação, rejeitados e cancelados (`montarPedidosForaDoTitulo`);
+fica de fora só a PP ainda no job. A aba busca os dados só quando é aberta (`actions-base-completa.ts`): a
+página não ficou mais pesada. As visões da 328 viraram por tela (`TELA_TITULOS`, `TELA_BASE` em
+`visao/modelo.ts`), e as da Base ficam em `visoes_grid` com `tela = base_completa` (migration
+`20261223980001`). `PlanilhaDeTitulos` ganhou `somenteLeitura` e `visao.soConsulta`; sem eles, nada muda.
+
+## ⚠️ Nota de 2026-12-23 — "Baixar" e "Cancelar a baixa" na Movimentação (decisão 356)
+
+A Movimentação da conta ganhou a baixa e o cancelamento na própria linha, sem sair da tela:
+
+- **"Baixar"** no previsto e no atrasado: abre a mesma baixa da aba Títulos (a pagar, a receber ou transferência), com a conta da tela já escolhida. A linha vira "A conciliar" na data do pagamento.
+- **"Cancelar a baixa" (↶)** no "a conciliar": pede o motivo e usa o `cancelarBaixa` de sempre; o título volta a Previsto ou Atrasado. Só aparece onde as outras telas já cancelam (título a receber, avulsa, PP, desembolso, devolução de verba, fatura, transferência). O conciliado (na mão ou pelo extrato) se desfaz antes.
+
+**Arquivos novos:** `baixa-da-linha.tsx` e `cancelamento-da-linha.ts` (com teste) em `app/(app)/financeiro/conciliacao/`.
+**Mudanças:** `actions-movimentacao.ts` (`lerBaixaDaLinha`, `cancelarBaixaDaLinha`), `movimentacao-dados.ts` e `movimentacao-tipos.ts` (o campo `cancelavel`), `movimentacao.tsx` (os botões; coluna de ação de 84 para 140 px). Sem migration.
+
+**Atenção ao desempenho:** o "Baixar" lê pela função da aba Títulos (`carregarTitulosDaConciliacao`), a leitura pesada dela, só no clique. No Sandbox abre em cerca de 1 s; na produção deve ser mais lento. Ler só o título pedido mexe no arquivo da aba Títulos, da frente do Tiago: fica para combinar.

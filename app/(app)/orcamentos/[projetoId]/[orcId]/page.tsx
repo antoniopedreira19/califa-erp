@@ -782,7 +782,7 @@ export default async function OrcamentoDetailPage({
       : Promise.resolve(null),
     // O pedido em decisão no Comitê, quando a página abre pela caixa dele.
     versaoAtiva && pedidoDoComiteId
-      ? carregarPedidoEmDecisao(supabase, session.activeTenant.id, pedidoDoComiteId, versaoAtiva.id)
+      ? carregarPedidoEmDecisao(supabase, session.activeTenant.id, pedidoDoComiteId, versaoAtiva.id, session.profile.id)
       : Promise.resolve(null),
     // Decisão 226: a planilha do job, no lugar da versão aprovada.
     mostraOJob && job && versaoAtiva
@@ -2009,6 +2009,8 @@ function VersaoSelecionada({
           ppAberta={false}
           onAbrirMenu={null}
           onAbrirPP={null}
+          dupla={null}
+          eu={null}
           resumo={
             <>
               Comitê · aprovando <strong className="text-foreground">v{versao.numero_versao}</strong> · {grupos.length}{" "}

@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { bloqueioGeracaoPPPeloComite } from "@/lib/calculos/limites-orcamento";
-import { carregarRegrasDoComite, ppAguardandoComite, valorAprovadoNoComite } from "@/lib/data/comite";
+import { carregarRegrasDoComiteDoJob, ppAguardandoComite, valorAprovadoNoComite } from "@/lib/data/comite";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
@@ -1868,7 +1868,7 @@ async function finalizarPedidoCompraImpl(
   // não ficar mais cara. O gatilho `pp_confere_orcado_na_geracao` confere
   // de novo.
   const [regrasDoComite, valorAprovado] = await Promise.all([
-    carregarRegrasDoComite(supabase, session.activeTenant.id),
+    carregarRegrasDoComiteDoJob(supabase, session.activeTenant.id, item.job_id),
     valorAprovadoNoComite(supabase, session.activeTenant.id, pp_id),
   ]);
   const bloqueioOrcado = bloqueioGeracaoPPPeloComite({
@@ -4464,7 +4464,7 @@ export async function solicitarAprovacaoDaPP(aEmitirId: string, motivo: string):
   const { item } = gate;
   const valor = Number(linha.valor);
   const [regrasDoComite, valorAprovado] = await Promise.all([
-    carregarRegrasDoComite(supabase, tenantId),
+    carregarRegrasDoComiteDoJob(supabase, tenantId, item.job_id),
     valorAprovadoNoComite(supabase, tenantId, aEmitirId),
   ]);
   const precisa = bloqueioGeracaoPPPeloComite({
@@ -5478,7 +5478,7 @@ async function editarPPGeradaImpl(
   // Comitê (ou o realizado acima do orçado sem aprovação) volta ao Comitê.
   // A PP gerada não vai ao Comitê: o pedido nasce da PP a emitir.
   const [regrasDoComite, valorAprovado] = await Promise.all([
-    carregarRegrasDoComite(supabase, tenantId),
+    carregarRegrasDoComiteDoJob(supabase, tenantId, item.job_id),
     valorAprovadoNoComite(supabase, tenantId, ppId),
   ]);
   const bloqueioOrcado = bloqueioGeracaoPPPeloComite({

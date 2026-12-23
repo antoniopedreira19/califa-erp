@@ -1,7 +1,7 @@
 /** As visões salvas de quem está na tela (decisão 328). Módulo do servidor. */
 
 import type { createClient } from "@/lib/supabase/server";
-import { VISAO_INICIAL, VISOES_DO_SISTEMA, lerConfig, type Visao } from "./modelo";
+import { lerConfig, type TelaDeVisoes, type Visao } from "./modelo";
 
 export interface VisoesSalvas {
   /** Só as da pessoa; as do sistema moram no código. */
@@ -18,6 +18,7 @@ export async function carregarVisoes(
   supabase: ReturnType<typeof createClient>,
   tenantId: string,
   userId: string,
+  tela: TelaDeVisoes,
 ): Promise<VisoesSalvas> {
   const lidoEm = Date.now();
   const [visoes, padrao] = await Promise.all([
@@ -26,14 +27,14 @@ export async function carregarVisoes(
       .select("id, nome, config")
       .eq("tenant_id", tenantId)
       .eq("user_id", userId)
-      .eq("tela", "contas_a_pagar")
+      .eq("tela", tela.id)
       .order("nome"),
     supabase
       .from("visoes_grid_padrao")
       .select("visao_id, visao_sistema")
       .eq("tenant_id", tenantId)
       .eq("user_id", userId)
-      .eq("tela", "contas_a_pagar")
+      .eq("tela", tela.id)
       .maybeSingle(),
   ]);
   // Sem as visões salvas a lista abre igual, com as do sistema.
@@ -49,6 +50,6 @@ export async function carregarVisoes(
     return [{ id: v.id, nome: v.nome, sistema: false, config }];
   });
   const escolhida = padrao.data?.visao_id ?? padrao.data?.visao_sistema ?? null;
-  const existe = [...VISOES_DO_SISTEMA, ...minhas].some((v) => v.id === escolhida);
-  return { minhas, padraoId: existe ? (escolhida as string) : VISAO_INICIAL, donoId: userId, lidoEm };
+  const existe = [...tela.visoes, ...minhas].some((v) => v.id === escolhida);
+  return { minhas, padraoId: existe ? (escolhida as string) : tela.inicial, donoId: userId, lidoEm };
 }

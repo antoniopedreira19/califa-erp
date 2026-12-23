@@ -7,15 +7,18 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Info, Plus, Trash2 } from "lucide-react";
+import { Combobox } from "@/components/ui/combobox";
+import { MultiSelect } from "@/components/ui/multi-select";
+import type { RegraDaDupla } from "@/lib/comite-dupla";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn, initials } from "@/lib/utils";
 import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import { REGRAS_PADRAO_DO_COMITE, type RegrasDoComite } from "@/lib/calculos/limites-orcamento";
 import { roleLabel, type AppRole } from "@/lib/types";
-import { removerMembroDoComite, salvarRegrasDoComite } from "./actions";
+import { removerMembroDoComite, salvarDuplaDoComite, salvarRegrasDoComite } from "./actions";
 import { DialogEditarEscopo } from "./_componentes/dialog-editar-escopo";
 import { DialogAdicionarMembro } from "./_componentes/dialog-adicionar-membro";
-import type { MembroDoComite, UsuarioParaComite } from "./tipos";
+import type { DuplaNasConfiguracoes, MembroDoComite, UsuarioParaComite } from "./tipos";
 
 function Chave({ ligada, onChange, rotulo }: { ligada: boolean; onChange: (v: boolean) => void; rotulo: string }) {
   return (
@@ -122,9 +125,11 @@ interface Rascunho {
   adminDireto: boolean;
   excecaoLigada: boolean;
   membros: string[];
+  /** Decisão 354: a regra das duas aprovações nos Pagamentos Atrasados. */
+  dupla: RegraDaDupla;
 }
 
-function rascunhoDe(r: RegrasDoComite, membros: string[]): Rascunho {
+function rascunhoDe(r: RegrasDoComite, membros: string[], dupla: RegraDaDupla): Rascunho {
   return {
     resultadoLigado: r.resultadoLigado,
     resultadoMinimo: numeroParaTexto(r.resultadoMinimo),
@@ -137,6 +142,7 @@ function rascunhoDe(r: RegrasDoComite, membros: string[]): Rascunho {
     adminDireto: r.adminDireto,
     excecaoLigada: r.excecaoLigada,
     membros: [...membros].sort(),
+    dupla: { ...dupla, outrosIds: [...dupla.outrosIds] },
   };
 }
 
@@ -155,15 +161,20 @@ export function Configuracoes({
   usuarios,
   ultimaAlteracao,
   souAdministrador,
+  dupla,
 }: {
   regras: RegrasDoComite;
   membros: MembroDoComite[];
   usuarios: UsuarioParaComite[];
   ultimaAlteracao: { por: string | null; em: string } | null;
   souAdministrador: boolean;
+  dupla: DuplaNasConfiguracoes;
 }) {
   const router = useRouter();
-  const salvo = React.useMemo(() => rascunhoDe(regras, membros.map((m) => m.userId)), [regras, membros]);
+  const salvo = React.useMemo(
+    () => rascunhoDe(regras, membros.map((m) => m.userId), dupla.regra),
+    [regras, membros, dupla.regra],
+  );
   const [c, setC] = React.useState<Rascunho>(salvo);
   React.useEffect(() => setC(salvo), [salvo]);
   const [erro, setErro] = React.useState<string | null>(null);
@@ -199,9 +210,24 @@ export function Configuracoes({
       excecaoLigada: c.excecaoLigada,
     };
     const saem = salvo.membros.filter((id) => !c.membros.includes(id));
+    const duplaMudou = JSON.stringify(c.dupla) !== JSON.stringify(salvo.dupla);
+    if (duplaMudou && c.dupla.ligada) {
+      if (!c.dupla.projetoFinanceiroId) return setErro("Escolha o projeto unificado dos Pagamentos Atrasados.");
+      if (!c.dupla.obrigatorioId) return setErro("Escolha quem aprova obrigatoriamente nos Pagamentos Atrasados.");
+      if (c.dupla.outrosIds.length === 0) return setErro("Escolha ao menos um membro para a segunda aprovação.");
+    }
+    // Quem sai de Aprovações não pode continuar aprovando os Pagamentos Atrasados.
+    const naDupla = [c.dupla.obrigatorioId, ...c.dupla.outrosIds];
+    if (c.dupla.ligada && saem.some((id) => naDupla.includes(id))) {
+      return setErro("Tire a pessoa da regra dos Pagamentos Atrasados antes de tirá-la de Aprovações.");
+    }
     startTransition(async () => {
       const res = await salvarRegrasDoComite(r);
       if (!res.ok) return setErro(res.message);
+      if (duplaMudou) {
+        const d = await salvarDuplaDoComite(c.dupla);
+        if (!d.ok) return setErro(d.message);
+      }
       for (const id of saem) {
         const m = await removerMembroDoComite(id);
         if (!m.ok) return setErro(m.message);
@@ -303,12 +329,74 @@ export function Configuracoes({
         </Regra>
       </section>
 
+      {/* Decisão 354: duas aprovações nas PPs dos jobs de Pagamentos Atrasados. */}
+      <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
+        <header className="border-b border-border px-5 py-3.5">
+          <h2 className="text-base font-bold">Pagamentos Atrasados</h2>
+          <p className="text-[12.5px] text-muted-foreground">Os jobs do projeto unificado escolhido: um por BU e por trimestre.</p>
+        </header>
+        <Regra
+          titulo="Duas aprovações em cada PP"
+          descricao="Toda PP desses jobs vem para cá, inclusive a da linha vermelha. Aprova quem está abaixo, em qualquer ordem; ninguém aprova sozinho, nem o administrador."
+          ligada={c.dupla.ligada}
+          onLigar={(v) => set("dupla", { ...c.dupla, ligada: v })}
+        >
+          <div className="grid max-w-4xl grid-cols-3 gap-4">
+            <div>
+              <span className="mb-1.5 block text-[12.5px] font-semibold">Projeto unificado</span>
+              <Combobox
+                items={dupla.projetos.map((p) => ({ value: p.id, label: p.nome, descricao: p.codigo }))}
+                value={c.dupla.projetoFinanceiroId ?? ""}
+                onChange={(v) => set("dupla", { ...c.dupla, projetoFinanceiroId: v || null })}
+                placeholder="Escolha o projeto"
+                buscaPlaceholder="Buscar projeto..."
+                ariaLabel="Projeto unificado"
+              />
+            </div>
+            <div>
+              <span className="mb-1.5 block text-[12.5px] font-semibold">Aprovação obrigatória de</span>
+              <Combobox
+                items={listaDeMembros.map((m) => ({ value: m.id, label: m.nome }))}
+                value={c.dupla.obrigatorioId ?? ""}
+                onChange={(v) =>
+                  set("dupla", {
+                    ...c.dupla,
+                    obrigatorioId: v || null,
+                    outrosIds: c.dupla.outrosIds.filter((x) => x !== v),
+                  })
+                }
+                placeholder="Escolha um membro"
+                buscaPlaceholder="Buscar membro..."
+                ariaLabel="Aprovação obrigatória de"
+              />
+            </div>
+            <div>
+              <span className="mb-1.5 block text-[12.5px] font-semibold">E de mais um entre</span>
+              <MultiSelect
+                items={listaDeMembros
+                  .filter((m) => m.id !== c.dupla.obrigatorioId)
+                  .map((m) => ({ value: m.id, label: m.nome }))}
+                value={c.dupla.outrosIds}
+                onChange={(v) => set("dupla", { ...c.dupla, outrosIds: v })}
+                placeholder="Escolha os membros"
+                vazio="Nenhum outro membro em Aprovações."
+              />
+            </div>
+          </div>
+          {c.dupla.ligada && c.dupla.outrosIds.length === 0 && (
+            <p className="mt-2 text-[12px] font-medium text-california-red">
+              Escolha ao menos um membro para a segunda aprovação.
+            </p>
+          )}
+        </Regra>
+      </section>
+
       <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-5 py-3.5">
           <div>
             <h2 className="text-base font-bold">Membros · {listaDeMembros.length}</h2>
             <p className="text-[12.5px] text-muted-foreground">
-              Quem está aqui vê o módulo e decide. Basta um membro.
+              Quem está aqui vê o módulo e decide. Basta um membro{salvo.dupla.ligada ? ", fora os Pagamentos Atrasados" : ""}.
               {souAdministrador ? "" : " O administrador também decide."}
             </p>
           </div>
@@ -418,7 +506,7 @@ export function Configuracoes({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setC({ ...rascunhoDe(REGRAS_PADRAO_DO_COMITE, c.membros) })}
+            onClick={() => setC({ ...rascunhoDe(REGRAS_PADRAO_DO_COMITE, c.membros, c.dupla) })}
             disabled={salvando}
             className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground"
           >

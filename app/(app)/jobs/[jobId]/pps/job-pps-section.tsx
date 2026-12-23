@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComiteDaPP, PedidoDoComite } from "@/lib/data/comite";
+import { aprovacoesFeitas, faltaNaDupla, nomesDosOutros } from "@/lib/comite-dupla";
 import { cancelarEnvioAoComite } from "@/app/(app)/comite/actions";
 import { SolicitarAprovacaoDialog, linhasDoMotivoDaPP } from "@/app/(app)/comite/_componentes/motivo-do-caso";
 import * as React from "react";
@@ -431,6 +432,8 @@ function SeloDoComite({
   acimaDoAprovado: boolean;
   className?: string;
 }) {
+  // Decisão 354: a PP de Pagamentos Atrasados pede duas aprovações.
+  const dupla = pedido.dupla;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -451,7 +454,9 @@ function SeloDoComite({
               acimaDoAprovado ? "font-semibold text-california-red" : "text-muted-foreground",
             )}
           >
-            {pedido.status === "pendente"
+            {pedido.status === "pendente" && dupla
+              ? `${aprovacoesFeitas(dupla)} de 2 · falta ${faltaNaDupla(dupla, true).join(" e ")}`
+              : pedido.status === "pendente"
               ? `desde ${formatDiaBr(pedido.enviadoEm)}`
               : acimaDoAprovado
                 ? "acima do aprovado"
@@ -466,6 +471,12 @@ function SeloDoComite({
           Enviada por {pedido.enviadoPor} em {formatDataAsHoraBr(pedido.enviadoEm)}.
         </p>
         <p className="text-muted-foreground">Motivo: “{pedido.motivo}”</p>
+        {dupla && (
+          <p>
+            Duas aprovações: {dupla.obrigatorio.nome} e {nomesDosOutros(dupla)}.
+            {dupla.aprovacoes.map((a) => ` ${a.por} aprovou em ${formatDataAsHoraBr(a.em)}.`).join("")}
+          </p>
+        )}
         {pedido.decididoPor && (
           <p>
             {pedido.status === "devolvido" ? "Devolvida" : "Aprovada"} por {pedido.decididoPor} em{" "}

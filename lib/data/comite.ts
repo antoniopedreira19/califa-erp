@@ -10,6 +10,12 @@ import {
 } from "@/lib/calculos/limites-orcamento";
 import type { ComiteConfigRow, ComitePedidoStatus, EscopoComite } from "@/lib/types";
 import type { ProjetoDoEscopo } from "@/app/(app)/comite/tipos";
+import {
+  regrasDoComiteNaDupla,
+  REGRA_DA_DUPLA_VAZIA,
+  type DuplaDoPedido,
+  type RegraDaDupla,
+} from "@/lib/comite-dupla";
 
 type Supabase = ReturnType<typeof createClient>;
 
@@ -38,6 +44,24 @@ export async function carregarRegrasDoComite(supabase: Supabase, tenantId: strin
   return regrasDaLinha(data ?? null);
 }
 
+/**
+ * As regras que valem para as PPs de um job: as do tenant, ou, no job de
+ * Pagamentos Atrasados com a regra das duas aprovações (decisão 354), toda
+ * PP vai a Aprovações e ninguém aprova direto. Mesma conta do gatilho
+ * `pp_confere_orcado_na_geracao`.
+ */
+export async function carregarRegrasDoComiteDoJob(
+  supabase: Supabase,
+  tenantId: string,
+  jobId: string,
+): Promise<RegrasDoComite> {
+  const [regras, sob] = await Promise.all([
+    carregarRegrasDoComite(supabase, tenantId),
+    jobNaDupla(supabase, tenantId, jobId),
+  ]);
+  return sob ? regrasDoComiteNaDupla(regras) : regras;
+}
+
 /** Membro do Comitê (a barra lateral e o módulo). O administrador decide
  *  também, mas por ser administrador — ver `pode_decidir_no_comite`. */
 export async function souMembroDoComite(supabase: Supabase, tenantId: string, userId: string): Promise<boolean> {
@@ -59,6 +83,116 @@ export interface PedidoDoComite {
   decididoPor: string | null;
   decididoEm: string | null;
   comentario: string | null;
+  /** Decisão 354: o pedido de PP de job de Pagamentos Atrasados pede duas
+   *  aprovações. Null nos outros (e nas versões). */
+  dupla: DuplaDoPedido | null;
+}
+
+/* ---- Duas aprovações nos Pagamentos Atrasados (decisão 354) --------------- */
+
+/** A regra das duas aprovações, com os nomes de quem aprova. */
+export interface RegraDaDuplaComNomes extends RegraDaDupla {
+  nomes: Record<string, string>;
+}
+
+export async function carregarRegraDaDupla(supabase: Supabase, tenantId: string): Promise<RegraDaDuplaComNomes> {
+  const [configRes, outrosRes] = await Promise.all([
+    supabase
+      .from("comite_dupla_config")
+      .select("ligada, projeto_financeiro_id, obrigatorio_id, obrigatorio:profiles!comite_dupla_config_obrigatorio_id_fkey(nome)")
+      .eq("tenant_id", tenantId)
+      .maybeSingle<{
+        ligada: boolean;
+        projeto_financeiro_id: string | null;
+        obrigatorio_id: string | null;
+        obrigatorio: { nome: string } | null;
+      }>(),
+    supabase
+      .from("comite_dupla_outros")
+      .select("user_id, perfil:profiles!comite_dupla_outros_user_id_fkey(nome)")
+      .eq("tenant_id", tenantId)
+      .order("created_at")
+      .returns<Array<{ user_id: string; perfil: { nome: string } | null }>>(),
+  ]);
+  if (configRes.error) console.error("[comite.dupla.config]", configRes.error.message);
+  if (outrosRes.error) console.error("[comite.dupla.outros]", outrosRes.error.message);
+  const c = configRes.data;
+  if (!c) return { ...REGRA_DA_DUPLA_VAZIA, nomes: {} };
+  const outros = outrosRes.data ?? [];
+  const nomes: Record<string, string> = {};
+  if (c.obrigatorio_id) nomes[c.obrigatorio_id] = c.obrigatorio?.nome ?? "—";
+  for (const o of outros) nomes[o.user_id] = o.perfil?.nome ?? "—";
+  return {
+    ligada: c.ligada,
+    projetoFinanceiroId: c.projeto_financeiro_id,
+    obrigatorioId: c.obrigatorio_id,
+    outrosIds: outros.map((o) => o.user_id),
+    nomes,
+  };
+}
+
+/** As aprovações embutidas na leitura do pedido. */
+export const SELECT_APROVACOES_DA_DUPLA =
+  "aprovacoes:comite_pedidos_aprovacoes(aprovado_por, vaga, created_at, por:profiles!comite_pedidos_aprovacoes_aprovado_por_fkey(nome))";
+
+export interface AprovacaoComNome {
+  aprovado_por: string;
+  vaga: "obrigatoria" | "outra";
+  created_at: string;
+  por: { nome: string } | null;
+}
+
+/**
+ * Dos pedidos dados, os que pedem duas aprovações. Pergunta ao banco
+ * (`comite_pedidos_da_dupla`): o membro de Aprovações que não lê o job pela
+ * RLS (papel de produtor) também precisa saber.
+ */
+export async function pedidosNaDupla(supabase: Supabase, tenantId: string, pedidoIds: string[]): Promise<Set<string>> {
+  if (pedidoIds.length === 0) return new Set();
+  const { data, error } = await supabase.rpc("comite_pedidos_da_dupla", {
+    p_tenant_id: tenantId,
+    p_pedido_ids: pedidoIds,
+  });
+  if (error) console.error("[comite.dupla.pedidos]", error.message);
+  return new Set(((data ?? []) as Array<{ pedido_id: string }>).map((r) => r.pedido_id));
+}
+
+/** O job está sob a regra das duas aprovações (`comite_dupla_do_job`). */
+export async function jobNaDupla(supabase: Supabase, tenantId: string, jobId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("comite_dupla_do_job", { p_tenant_id: tenantId, p_job_id: jobId });
+  if (error) console.error("[comite.dupla.job]", error.message);
+  return Array.isArray(data) && data.length > 0;
+}
+
+/**
+ * A dupla do pedido. O pendente segue a regra viva (como o banco); o
+ * decidido mostra o que de fato aconteceu: com as duas aprovações, as
+ * duas, mesmo que a regra mude depois; decidido antes da regra (uma
+ * aprovação só, sem linhas em `comite_pedidos_aprovacoes`) ou devolvido,
+ * como sempre.
+ */
+export function duplaDoPedido(
+  regra: RegraDaDuplaComNomes,
+  sob: boolean,
+  aprovacoes: AprovacaoComNome[] | null | undefined,
+  status: ComitePedidoStatus,
+): DuplaDoPedido | null {
+  const dadas = [...(aprovacoes ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const mostra = status === "pendente" ? sob : status === "aprovado" && dadas.length >= 2;
+  if (!mostra) return null;
+  const pessoa = (id: string | null) => ({ id: id ?? "", nome: (id && regra.nomes[id]) || "—" });
+  const daVaga = (v: "obrigatoria" | "outra") => dadas.find((a) => a.vaga === v);
+  // Pendente: quem pode aprovar é o da regra. Aprovado: quem aprovou.
+  const viva = status === "pendente";
+  return {
+    obrigatorio: viva
+      ? pessoa(regra.obrigatorioId)
+      : { id: daVaga("obrigatoria")?.aprovado_por ?? "", nome: daVaga("obrigatoria")?.por?.nome ?? "—" },
+    outros: viva
+      ? regra.outrosIds.map((id) => pessoa(id))
+      : [{ id: daVaga("outra")?.aprovado_por ?? "", nome: daVaga("outra")?.por?.nome ?? "—" }],
+    aprovacoes: dadas.map((a) => ({ porId: a.aprovado_por, por: a.por?.nome ?? "—", em: a.created_at, vaga: a.vaga })),
+  };
 }
 
 export const SELECT_PEDIDO =
@@ -86,6 +220,7 @@ export function pedidoDaLinha(p: PedidoComNomes): PedidoDoComite {
     decididoPor: p.decidido?.nome ?? null,
     decididoEm: p.decidido_em,
     comentario: p.comentario,
+    dupla: null,
   };
 }
 
@@ -225,11 +360,11 @@ export async function carregarComiteDaPP(
   jobId: string,
   aprovaDiretoPeloPapel: boolean,
 ): Promise<ComiteDaPP> {
-  const [regras, pedidosRes, aEmitirRes] = await Promise.all([
+  const [regrasDoTenant, pedidosRes, aEmitirRes, regraDaDupla, sobADupla] = await Promise.all([
     carregarRegrasDoComite(supabase, tenantId),
     supabase
       .from("comite_pedidos")
-      .select(`${SELECT_PEDIDO}, pp_a_emitir_id, snapshot`)
+      .select(`${SELECT_PEDIDO}, pp_a_emitir_id, snapshot, ${SELECT_APROVACOES_DA_DUPLA}`)
       .eq("tenant_id", tenantId)
       .eq("tipo", "pp")
       .eq("job_id", jobId)
@@ -240,16 +375,20 @@ export async function carregarComiteDaPP(
       .select("id, refaz_pp_id")
       .eq("tenant_id", tenantId)
       .eq("job_id", jobId),
+    // Decisão 354: o job de Pagamentos Atrasados pede duas aprovações.
+    carregarRegraDaDupla(supabase, tenantId),
+    jobNaDupla(supabase, tenantId, jobId),
   ]);
   if (pedidosRes.error) console.error("[comite.pps_do_job]", pedidosRes.error.message);
+  const regras = sobADupla ? regrasDoComiteNaDupla(regrasDoTenant) : regrasDoTenant;
   const linhas = (pedidosRes.data ?? []) as unknown as Array<
-    PedidoComNomes & { pp_a_emitir_id: string; snapshot: { valor?: number } }
+    PedidoComNomes & { pp_a_emitir_id: string; snapshot: { valor?: number }; aprovacoes: AprovacaoComNome[] | null }
   >;
   const pedidos: Record<string, PedidoDoComite> = {};
   const aprovadoDireto = new Map<string, number>();
   for (const l of linhas) {
     // Em ordem de envio: o último sobrescreve.
-    pedidos[l.pp_a_emitir_id] = pedidoDaLinha(l);
+    pedidos[l.pp_a_emitir_id] = { ...pedidoDaLinha(l), dupla: duplaDoPedido(regraDaDupla, sobADupla, l.aprovacoes, l.status) };
     if (l.status === "aprovado") {
       const v = Number(l.snapshot?.valor ?? 0);
       aprovadoDireto.set(l.pp_a_emitir_id, Math.max(aprovadoDireto.get(l.pp_a_emitir_id) ?? 0, v));
@@ -271,6 +410,7 @@ export async function carregarComiteDaPP(
   }
   return {
     regras,
+    // Na dupla, `regras.adminDireto` já vem desligado.
     aprovaDireto: aprovaDiretoPeloPapel && regras.adminDireto,
     pedidos,
     valorAprovado,
@@ -326,6 +466,10 @@ export interface PedidoEmDecisao {
   comentario: string | null;
   itemRealizadoId: string | null;
   ppAEmitirId: string | null;
+  /** Decisão 354: a PP de Pagamentos Atrasados pede duas aprovações. */
+  dupla: DuplaDoPedido | null;
+  /** Quem abriu (`profiles.id`): na dupla, a barra diz se ainda pode decidir. */
+  eu: string;
 }
 
 /**
@@ -338,16 +482,21 @@ export async function carregarPedidoEmDecisao(
   tenantId: string,
   pedidoId: string,
   alvoId: string,
+  euId: string,
 ): Promise<PedidoEmDecisao | null> {
   if (!/^[0-9a-f-]{36}$/i.test(pedidoId)) return null;
-  const [podeRes, pedidoRes] = await Promise.all([
+  const [podeRes, pedidoRes, regraDaDupla, naDupla] = await Promise.all([
     supabase.rpc("pode_decidir_no_comite", { p_tenant_id: tenantId }),
     supabase
       .from("comite_pedidos")
-      .select(`${SELECT_PEDIDO}, tipo, versao_orcamento_id, job_id, item_realizado_id, pp_a_emitir_id`)
+      .select(
+        `${SELECT_PEDIDO}, tipo, versao_orcamento_id, job_id, item_realizado_id, pp_a_emitir_id, ${SELECT_APROVACOES_DA_DUPLA}`,
+      )
       .eq("id", pedidoId)
       .eq("tenant_id", tenantId)
       .maybeSingle(),
+    carregarRegraDaDupla(supabase, tenantId),
+    pedidosNaDupla(supabase, tenantId, [pedidoId]),
   ]);
   if (podeRes.data !== true || !pedidoRes.data) return null;
   const p = pedidoRes.data as unknown as PedidoComNomes & {
@@ -356,6 +505,7 @@ export async function carregarPedidoEmDecisao(
     job_id: string | null;
     item_realizado_id: string | null;
     pp_a_emitir_id: string | null;
+    aprovacoes: AprovacaoComNome[] | null;
   };
   const alvo = p.tipo === "versao" ? p.versao_orcamento_id : p.job_id;
   if (alvo !== alvoId) return null;
@@ -372,6 +522,8 @@ export async function carregarPedidoEmDecisao(
     comentario: base.comentario,
     itemRealizadoId: p.item_realizado_id,
     ppAEmitirId: p.pp_a_emitir_id,
+    dupla: p.tipo === "pp" ? duplaDoPedido(regraDaDupla, naDupla.has(p.id), p.aprovacoes, p.status) : null,
+    eu: euId,
   };
 }
 

@@ -136,7 +136,7 @@ export default async function JobDetailPage({
       session.activeRole === "administrador",
     ),
     searchParams?.comite
-      ? carregarPedidoEmDecisao(supabaseDoPedido, session.activeTenant.id, searchParams.comite, params.jobId)
+      ? carregarPedidoEmDecisao(supabaseDoPedido, session.activeTenant.id, searchParams.comite, params.jobId, session.profile.id)
       : Promise.resolve(null),
   ]);
   const embutido = searchParams?.embutido === "1";

@@ -18,7 +18,8 @@ const filtroDeData = z.object({ op: z.enum(OPERADORES_DO_FILTRO), de: data, ate:
 const DATA_VAZIA = { op: "entre" as const, de: "", ate: "" };
 
 const filtros = z.object({
-  status: z.enum(["a_pagar", "parcial", "aguardando_prestacao", "pago", "todos"]).default("a_pagar"),
+  /** "em_avaliacao" e "recusados" (rejeitados e cancelados) só existem na Base Completa (decisão 355). */
+  status: z.enum(["a_pagar", "parcial", "aguardando_prestacao", "pago", "todos", "em_avaliacao", "recusados"]).default("a_pagar"),
   origem: z
     .enum(["todas", "pp", "avulso", "folha", "recorrencia", "desembolso", "pp_devolucao_verba", "fatura_cartao"])
     .default("todas"),

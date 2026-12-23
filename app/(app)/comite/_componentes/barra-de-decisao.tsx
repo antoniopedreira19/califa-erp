@@ -7,7 +7,16 @@
 // PP" dá lugar a Devolver e Aprovar (vermelho, como os botões da PP).
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, FileText, Gavel, ListTree, Undo2 } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Circle, FileText, Gavel, ListTree, Undo2, UsersRound } from "lucide-react";
+import {
+  aprovacaoDosOutros,
+  aprovacaoObrigatoria,
+  faltaNaDupla,
+  nomesDosOutros,
+  podeAprovarNaDupla,
+  podeDevolverNaDupla,
+  type DuplaDoPedido,
+} from "@/lib/comite-dupla";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -34,7 +43,10 @@ function ConfirmarDecisao({
   linhas,
   onCancelar,
   onConfirmar,
+  dupla,
 }: {
+  /** Decisão 354: a PP de Pagamentos Atrasados, que pede duas aprovações. */
+  dupla: DuplaDoPedido | null;
   tipo: "versao" | "pp";
   versaoLabel: string | null;
   acao: Acao | null;
@@ -59,7 +71,14 @@ function ConfirmarDecisao({
     : versao
       ? "Devolver ao GP?"
       : "Devolver a quem enviou?";
-  const descricao = aprovar
+  const falta = dupla ? faltaNaDupla(dupla) : [];
+  const descricao = aprovar && dupla && dupla.aprovacoes.length === 0
+    ? `É a primeira das duas aprovações. A PP fica aguardando ${falta.length === 2 ? "a outra" : falta[0]} antes de liberar para gerar.`
+    : aprovar && dupla
+      ? "É a segunda aprovação. A PP fica liberada para a produção gerar; depois segue o envio ao financeiro, como as outras."
+      : !aprovar && dupla && dupla.aprovacoes.length > 0
+        ? `A PP volta a quem enviou, salva, com o seu comentário. A aprovação de ${dupla.aprovacoes[0].por} deixa de valer: o reenvio pede as duas de novo.`
+        : aprovar
     ? versao
       ? "A versão fica aprovada. O GP segue com o envio do job para a abertura."
       : "A PP fica liberada para a produção gerar; depois segue o envio ao financeiro, como as outras."
@@ -138,7 +157,13 @@ export function BarraDeDecisaoDoComite({
   ppAberta,
   onAbrirMenu,
   onAbrirPP,
+  dupla,
+  eu,
 }: {
+  /** Decisão 354: a PP de Pagamentos Atrasados pede duas aprovações. Null nos outros. */
+  dupla: DuplaDoPedido | null;
+  /** Quem está vendo (`profiles.id`): na dupla, diz se ainda pode decidir. */
+  eu: string | null;
   pedido: PedidoNaBarra;
   /** A primeira linha: o que está em decisão. */
   resumo: React.ReactNode;
@@ -158,6 +183,9 @@ export function BarraDeDecisaoDoComite({
   const [acao, setAcao] = React.useState<Acao | null>(null);
   const versao = pedido.tipo === "versao";
   const pendente = pedido.situacao === "pendente";
+  const podeAprovar = !dupla || podeAprovarNaDupla(dupla, eu);
+  const podeDevolver = !dupla || podeDevolverNaDupla(dupla, eu);
+  const jaAprovei = !!dupla && !!eu && dupla.aprovacoes.some((a) => a.porId === eu);
 
   async function decidir(comentario: string): Promise<string | null> {
     const res =
@@ -190,7 +218,9 @@ export function BarraDeDecisaoDoComite({
               <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
               Veio para Aprovações porque {motivoDaRegra}.
             </span>
-          ) : (
+          ) : null}
+          {dupla && <LinhaDaDupla dupla={dupla} />}
+          {pendente ? null : (
             <span className="truncate text-xs text-muted-foreground">
               <strong
                 className={
@@ -230,16 +260,25 @@ export function BarraDeDecisaoDoComite({
               Abrir PP
             </button>
           )}
-          {pendente && (versao || ppAberta) && (
+          {pendente && (versao || ppAberta) && dupla && !podeAprovar && (
+            <span className="max-w-[300px] text-right text-[12px] font-medium text-muted-foreground">
+              {jaAprovei
+                ? `Você já aprovou. Falta ${faltaNaDupla(dupla).join(" e ")}.`
+                : `Esta PP precisa de ${dupla.obrigatorio.nome} e de ${nomesDosOutros(dupla)}.`}
+            </span>
+          )}
+          {pendente && (versao || ppAberta) && podeAprovar && (
             <>
-              <button
-                type="button"
-                onClick={() => setAcao("devolver")}
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2 text-[13px] font-semibold text-foreground transition-colors hover:border-california-red/40 hover:text-california-red"
-              >
-                <Undo2 className="h-4 w-4" />
-                {versao ? "Devolver ao GP" : "Devolver"}
-              </button>
+              {podeDevolver && (
+                <button
+                  type="button"
+                  onClick={() => setAcao("devolver")}
+                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-4 py-2 text-[13px] font-semibold text-foreground transition-colors hover:border-california-red/40 hover:text-california-red"
+                >
+                  <Undo2 className="h-4 w-4" />
+                  {versao ? "Devolver ao GP" : "Devolver"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setAcao("aprovar")}
@@ -262,8 +301,38 @@ export function BarraDeDecisaoDoComite({
         linhas={linhas}
         onCancelar={() => setAcao(null)}
         onConfirmar={decidir}
+        dupla={dupla}
       />
     </>
+  );
+}
+
+/** Decisão 354: "Duas aprovações", com quem aprovou (✓) e quem falta (○). */
+function LinhaDaDupla({ dupla }: { dupla: DuplaDoPedido }) {
+  const vagas = [
+    { feita: aprovacaoObrigatoria(dupla), nome: dupla.obrigatorio.nome },
+    { feita: aprovacaoDosOutros(dupla), nome: nomesDosOutros(dupla) },
+  ];
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+      <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+        <UsersRound className="h-3.5 w-3.5 text-california-red" />
+        Duas aprovações
+      </span>
+      {vagas.map((v, i) =>
+        v.feita ? (
+          <span key={i} className="inline-flex items-center gap-1 text-emerald-700">
+            <Check className="h-3.5 w-3.5" />
+            {v.feita.por} · {formatDataAsHoraBr(v.feita.em)}
+          </span>
+        ) : (
+          <span key={i} className="inline-flex items-center gap-1 text-muted-foreground">
+            <Circle className="h-3.5 w-3.5" />
+            falta {v.nome}
+          </span>
+        ),
+      )}
+    </span>
   );
 }
 

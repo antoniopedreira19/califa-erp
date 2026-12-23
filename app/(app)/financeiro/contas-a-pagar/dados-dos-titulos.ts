@@ -190,7 +190,7 @@ export const ORIGENS_DO_ESTORNO_A_PAGAR = [
 /** `desembolsos` aprovados ou pagos, com as parcelas. */
 export const SELECT_DESEMBOLSO_DO_TITULO = `
         id, codigo, descricao, status,
-        empresa_id, forma_pagamento, cartao_credito_id, created_at, aprovada_em,
+        empresa_id, forma_pagamento, cartao_credito_id, created_at, aprovada_em, enviado_em,
         criado_por_profile:profiles!criado_por(nome), aprovada_por_profile:profiles!aprovada_por(nome),
         fornecedor:fornecedores(nome, razao_social),
         parcelas:desembolsos_parcelas(
@@ -777,6 +777,11 @@ export function montarTitulosAPagar(e: {
           aprovado_por: pp.aprovada_por_nome,
           observacoes: pp.especificacoes?.trim() || null,
           juros: jurosDe(baixasDaParcela.get(par.id)),
+          situacao: null,
+          enviado_em: dia(pp.enviada_financeiro_em),
+          encerrado_em: null,
+          encerrado_por: null,
+          motivo: null,
         },
       });
     }
@@ -908,6 +913,11 @@ export function montarTitulosAPagar(e: {
         aprovado_por: a.aprovada_por_profile?.nome ?? null,
         observacoes: null,
         juros: jurosDe(baixasDaAvulsa.get(a.id)),
+        situacao: null,
+        enviado_em: null,
+        encerrado_em: null,
+        encerrado_por: null,
+        motivo: null,
       },
     });
   }
@@ -962,6 +972,7 @@ export function montarTitulosAPagar(e: {
     cartao_credito_id: string | null;
     created_at: string;
     aprovada_em: string | null;
+    enviado_em: string | null;
     criado_por_profile: { nome: string } | null;
     aprovada_por_profile: { nome: string } | null;
     fornecedor: { nome: string | null; razao_social: string | null } | null;
@@ -1056,6 +1067,11 @@ export function montarTitulosAPagar(e: {
           aprovado_por: des.aprovada_por_profile?.nome ?? null,
           observacoes: null,
           juros: jurosDe(baixasDoDesembolso.get(par.id)),
+          situacao: null,
+          enviado_em: dia(des.enviado_em),
+          encerrado_em: null,
+          encerrado_por: null,
+          motivo: null,
         },
       });
     }
@@ -1166,6 +1182,11 @@ export function montarTitulosAPagar(e: {
         aprovado_por: null,
         observacoes: null,
         juros: 0,
+        situacao: null,
+        enviado_em: null,
+        encerrado_em: null,
+        encerrado_por: null,
+        motivo: null,
       },
     });
   }
@@ -1273,6 +1294,11 @@ export function montarTitulosAPagar(e: {
         aprovado_por: null,
         observacoes: null,
         juros: 0,
+        situacao: null,
+        enviado_em: null,
+        encerrado_em: null,
+        encerrado_por: null,
+        motivo: null,
       },
     });
   }
@@ -1286,4 +1312,96 @@ export function montarTitulosAPagar(e: {
   }
 
   return titulos;
+}
+
+// ---------------------------------------------------------------------------
+// A Base Completa (decisão 355): os pedidos que ainda não viraram título ou
+// que saíram dele
+// ---------------------------------------------------------------------------
+
+/** O desembolso fora do título: o `SELECT_DESEMBOLSO_DO_TITULO` com a rejeição
+ *  e o cancelamento. */
+export const SELECT_DESEMBOLSO_FORA_DO_TITULO = `${SELECT_DESEMBOLSO_DO_TITULO},
+        rejeitada_em, motivo_rejeicao, cancelada_em, motivo_cancelamento,
+        rejeitada_por_profile:profiles!rejeitada_por(nome), cancelada_por_profile:profiles!cancelada_por(nome)`;
+
+type Fora = "em_avaliacao" | "rejeitado" | "cancelado";
+const FORA: Record<string, Fora> = { em_avaliacao: "em_avaliacao", rejeitada: "rejeitado", cancelada: "cancelado" };
+
+/**
+ * A PP em avaliação, rejeitada ou cancelada e o desembolso nos mesmos pés,
+ * como linhas da Base: uma por parcela, montadas pela mesma regra do título
+ * (`montarTitulosAPagar`) e com a situação, o envio e o motivo. Nunca têm
+ * baixa. A PP ainda no job (`gerada`) não chega aqui.
+ */
+export function montarPedidosForaDoTitulo(e: {
+  pps: PPRow[];
+  /** `desembolsos` em avaliação, rejeitados e cancelados, com
+   *  `SELECT_DESEMBOLSO_FORA_DO_TITULO`. */
+  desembolsos: unknown[] | null;
+  tipos: Pick<PlanoContaTipo, "id" | "codigo">[] | null;
+  subtipos: SubtipoDoPlano[] | null;
+}): TituloRow[] {
+  const dia = (quando: string | null | undefined) => (quando ? diaIsoBr(quando) : null);
+  type DesembolsoFora = {
+    id: string;
+    status: string;
+    rejeitada_em: string | null;
+    motivo_rejeicao: string | null;
+    cancelada_em: string | null;
+    motivo_cancelamento: string | null;
+    rejeitada_por_profile: { nome: string } | null;
+    cancelada_por_profile: { nome: string } | null;
+    parcelas: Array<{ id: string }>;
+  };
+  const pps = e.pps.filter((p) => p.status in FORA);
+  const desembolsos = ((e.desembolsos ?? []) as DesembolsoFora[]).filter((d) => d.status in FORA);
+  const ppDaParcela = new Map(pps.flatMap((p) => p.parcelas.map((par) => [par.id, p] as const)));
+  const desDaParcela = new Map(desembolsos.flatMap((d) => d.parcelas.map((par) => [par.id, d] as const)));
+
+  // A mesma montagem do título: a PP passa por aprovada só para entrar.
+  const linhas = montarTitulosAPagar({
+    pps: pps.map((p) => ({ ...p, status: "aprovada" as const })),
+    avulsas: null,
+    baixas: null,
+    estornos: null,
+    desembolsos,
+    devolucoes: null,
+    faturas: null,
+    remessasItens: null,
+    tipos: e.tipos,
+    subtipos: e.subtipos,
+    juros: null,
+  });
+  for (const t of linhas) {
+    const pp = t.origem === "pp" ? ppDaParcela.get(t.id) : undefined;
+    const des = t.origem === "desembolso" ? desDaParcela.get(t.id) : undefined;
+    const situacao = FORA[(pp ?? des)!.status];
+    t.visao.situacao = situacao;
+    if (pp) {
+      t.visao.encerrado_em = dia(situacao === "rejeitado" ? pp.rejeitada_em : situacao === "cancelado" ? pp.cancelada_em : null);
+      t.visao.encerrado_por = situacao === "rejeitado" ? pp.rejeitada_por_nome : situacao === "cancelado" ? pp.cancelada_por_nome : null;
+      // A PP cancelada depois de rejeitada quase nunca tem motivo próprio: o da
+      // rejeição é o que explica (visto no Sandbox, 23/12/2026).
+      const rejeicao = pp.motivo_rejeicao?.trim() || null;
+      t.visao.motivo =
+        situacao === "rejeitado"
+          ? rejeicao
+          : situacao === "cancelado"
+            ? pp.motivo_cancelamento?.trim() || (rejeicao ? `Rejeitada antes: ${rejeicao}` : null)
+            : null;
+      // A urgência e o aprovador só valem para o que foi aprovado.
+      t.urgente = situacao === "em_avaliacao" && t.urgente;
+      t.visao.aprovado_em = null;
+      t.visao.aprovado_por = null;
+    } else if (des) {
+      t.visao.encerrado_em = dia(situacao === "rejeitado" ? des.rejeitada_em : situacao === "cancelado" ? des.cancelada_em : null);
+      t.visao.encerrado_por =
+        (situacao === "rejeitado" ? des.rejeitada_por_profile : situacao === "cancelado" ? des.cancelada_por_profile : null)?.nome ?? null;
+      t.visao.motivo = (situacao === "rejeitado" ? des.motivo_rejeicao : situacao === "cancelado" ? des.motivo_cancelamento : null)?.trim() || null;
+      t.visao.aprovado_em = null;
+      t.visao.aprovado_por = null;
+    }
+  }
+  return linhas;
 }

@@ -3292,6 +3292,9 @@ export function JobItemRealizadoTable({
                 pedido={emDecisaoPP}
                 versaoLabel={null}
                 embutido={emDecisaoPP.embutido}
+                // Decisão 354: a PP de Pagamentos Atrasados pede duas aprovações.
+                dupla={emDecisaoPP.dupla}
+                eu={emDecisaoPP.eu}
                 ppAberta={consultaDoComite}
                 onAbrirMenu={
                   emDecisaoPP.itemRealizadoId

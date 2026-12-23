@@ -688,6 +688,9 @@ export type AuditAction =
   | "comite.membro_removido"
   // Decisão 306: escopo por projetos do membro do Comitê (11/12/2026).
   | "comite.membro.escopo_alterado"
+  // Decisão 354: duas aprovações nos Pagamentos Atrasados (23/12/2026).
+  | "comite.pedido_aprovado_parcial"
+  | "comite.dupla_alterada"
   // Bônus de pessoal (17/12/2026).
   | "rh.bonus.folha.criada"
   // Linhas da folha de bônus — criação, edição e remoção (task 6, 18/12/2026).

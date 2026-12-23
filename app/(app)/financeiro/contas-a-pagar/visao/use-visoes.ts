@@ -16,23 +16,22 @@ import * as React from "react";
 import type { ConfigDaVisao } from "@/lib/validations/visao-do-grid";
 import { abrirVisaoPorPadrao, criarVisao, excluirVisao, renomearVisao, salvarVisao } from "../actions-visoes";
 import type { VisoesSalvas } from "./carregar";
-import { VISAO_INICIAL, VISOES_DO_SISTEMA, arrumarConfig, lerConfig, mesmaConfig, type Visao } from "./modelo";
+import { arrumarConfig, lerConfig, mesmaConfig, type TelaDeVisoes, type Visao } from "./modelo";
 
-const GUARDADO = "visoes:contas-a-pagar";
 const SEM_CONEXAO = "Não foi possível falar com o servidor. Confira a conexão e tente de novo.";
 
 /** O Next guarda a página por alguns segundos: sair e voltar logo depois de
  *  salvar traria as visões de antes. */
-let gravado: VisoesSalvas | null = null;
+const gravado: Partial<Record<TelaDeVisoes["id"], VisoesSalvas>> = {};
 
 /** O `useLayoutEffect` só existe no navegador: no servidor ele avisa. */
 const useEfeitoAntesDaPintura = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
 
 type Sessao = Record<string, ConfigDaVisao>;
 
-function lerSessao(donoId: string): { ativaId: string | null; sessao: Sessao } | null {
+function lerSessao(chave: string, donoId: string): { ativaId: string | null; sessao: Sessao } | null {
   try {
-    const g = JSON.parse(window.sessionStorage.getItem(GUARDADO) ?? "null");
+    const g = JSON.parse(window.sessionStorage.getItem(chave) ?? "null");
     if (!g || g.donoId !== donoId) return null;
     const sessao: Sessao = {};
     for (const [id, bruto] of Object.entries(g.sessao ?? {})) {
@@ -61,17 +60,20 @@ async function chamar<R extends { ok: true } | { ok: false; message: string }>(
  * `semGuardado`: chegando por um número do Resumo da Central (decisão 315), a
  * lista abre em "Em aberto", sem filtro nenhum — tem de somar o número clicado.
  */
-export function useVisoes(doServidor: VisoesSalvas, semGuardado: boolean) {
-  const [base, setBase] = React.useState<VisoesSalvas>(() =>
-    gravado && gravado.donoId === doServidor.donoId && gravado.lidoEm > doServidor.lidoEm ? gravado : doServidor,
-  );
-  const [ativaId, setAtivaId] = React.useState(semGuardado ? VISAO_INICIAL : base.padraoId);
+export function useVisoes(tela: TelaDeVisoes, doServidor: VisoesSalvas, semGuardado: boolean) {
+  /** Cada tela guarda a sua sessão. */
+  const GUARDADO = tela.id === "contas_a_pagar" ? "visoes:contas-a-pagar" : `visoes:${tela.id}`;
+  const [base, setBase] = React.useState<VisoesSalvas>(() => {
+    const g = gravado[tela.id];
+    return g && g.donoId === doServidor.donoId && g.lidoEm > doServidor.lidoEm ? g : doServidor;
+  });
+  const [ativaId, setAtivaId] = React.useState(semGuardado ? tela.inicial : base.padraoId);
   const [sessao, setSessao] = React.useState<Sessao>({});
   const [lido, setLido] = React.useState(false);
 
   // Depois do primeiro desenho: o servidor não conhece a aba do navegador.
   useEfeitoAntesDaPintura(() => {
-    const g = semGuardado ? null : lerSessao(doServidor.donoId);
+    const g = semGuardado ? null : lerSessao(GUARDADO, doServidor.donoId);
     if (g) {
       setSessao(g.sessao);
       if (g.ativaId) setAtivaId(g.ativaId);
@@ -87,16 +89,17 @@ export function useVisoes(doServidor: VisoesSalvas, semGuardado: boolean) {
     } catch {
       // Sem armazenamento, a mudança só não volta depois.
     }
-  }, [lido, doServidor.donoId, ativaId, sessao]);
+  }, [lido, GUARDADO, doServidor.donoId, ativaId, sessao]);
 
-  const visoes = React.useMemo(() => [...VISOES_DO_SISTEMA, ...base.minhas], [base.minhas]);
+  const visoes = React.useMemo(() => [...tela.visoes, ...base.minhas], [tela.visoes, base.minhas]);
   const ativa = visoes.find((v) => v.id === ativaId) ?? visoes[0];
   const config = sessao[ativa.id] ?? ativa.config;
 
   const gravar = (muda: (b: VisoesSalvas) => VisoesSalvas) =>
     setBase((b) => {
-      gravado = { ...muda(b), lidoEm: Date.now() };
-      return gravado;
+      const g = { ...muda(b), lidoEm: Date.now() };
+      gravado[tela.id] = g;
+      return g;
     });
   const esquecer = (id: string) =>
     setSessao((s) => {
@@ -110,6 +113,7 @@ export function useVisoes(doServidor: VisoesSalvas, semGuardado: boolean) {
     }));
 
   return {
+    tela,
     visoes,
     ativa,
     config,
@@ -131,7 +135,7 @@ export function useVisoes(doServidor: VisoesSalvas, semGuardado: boolean) {
     async salvar(c: ConfigDaVisao): Promise<string | null> {
       const { id } = ativa;
       const nova = arrumarConfig(c);
-      const r = await chamar(salvarVisao(id, nova));
+      const r = await chamar(salvarVisao(tela.id, id, nova));
       if (!r.ok) return r.message;
       minha(id, (v) => ({ ...v, config: nova }));
       esquecer(id);
@@ -142,7 +146,7 @@ export function useVisoes(doServidor: VisoesSalvas, semGuardado: boolean) {
     async criar(nome: string, c: ConfigDaVisao, daAtiva: boolean): Promise<string | null> {
       const origem = ativa.id;
       const nova = arrumarConfig(c);
-      const r = await chamar(criarVisao(nome, nova));
+      const r = await chamar(criarVisao(tela.id, nome, nova));
       if (!r.ok) return r.message;
       gravar((b) => ({
         ...b,
@@ -156,27 +160,27 @@ export function useVisoes(doServidor: VisoesSalvas, semGuardado: boolean) {
     },
     async renomear(nome: string): Promise<string | null> {
       const { id } = ativa;
-      const r = await chamar(renomearVisao(id, nome));
+      const r = await chamar(renomearVisao(tela.id, id, nome));
       if (!r.ok) return r.message;
       minha(id, (v) => ({ ...v, nome: nome.trim() }));
       return null;
     },
     async excluir(): Promise<string | null> {
       const { id } = ativa;
-      const r = await chamar(excluirVisao(id));
+      const r = await chamar(excluirVisao(tela.id, id));
       if (!r.ok) return r.message;
       gravar((b) => ({
         ...b,
         minhas: b.minhas.filter((v) => v.id !== id),
-        padraoId: b.padraoId === id ? VISAO_INICIAL : b.padraoId,
+        padraoId: b.padraoId === id ? tela.inicial : b.padraoId,
       }));
       esquecer(id);
-      setAtivaId(VISAO_INICIAL);
+      setAtivaId(tela.inicial);
       return null;
     },
     async abrirPorPadrao(): Promise<string | null> {
       const { id } = ativa;
-      const r = await chamar(abrirVisaoPorPadrao(id));
+      const r = await chamar(abrirVisaoPorPadrao(tela.id, id));
       if (!r.ok) return r.message;
       gravar((b) => ({ ...b, padraoId: id }));
       return null;

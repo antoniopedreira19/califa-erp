@@ -14,7 +14,7 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Pencil, Search, X } from "lucide-react";
+import { ArrowLeftRight, CheckCheck, ChevronLeft, ChevronRight, Loader2, Pencil, Search, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dica } from "@/components/ui/dica";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -31,7 +31,8 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
-import { conciliarNaMao, trocarContaPrevista } from "./actions-movimentacao";
+import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-movimentacao";
+import { BaixaDaLinhaDialogos, CancelarBaixaDaLinhaDialog, type BaixaAberta } from "./baixa-da-linha";
 import {
   OPCOES_POR_PAGINA,
   POR_PAGINA,
@@ -59,7 +60,8 @@ const GRADE: Array<[string, number | null]> = [
   ["tri", 58],
   ["empresa", 130],
   ["reg", 64],
-  ["acao", 84],
+  // "Baixar" no previsto, ⇄ e ⓘ: os três cabem (proposta B5).
+  ["acao", 140],
 ];
 
 const SITUACAO: Record<SituacaoDaLinha, { rotulo: string; filtro: string; selo: string; linha: string }> = {
@@ -121,6 +123,32 @@ export function AbaMovimentacao({
   const [trocando, setTrocando] = React.useState<LinhaDaMovimentacao | null>(null);
   const [marcando, setMarcando] = React.useState<string | null>(null);
   const [aviso, setAviso] = React.useState<string | null>(null);
+  // A baixa e o cancelamento na própria linha (propostas B5 e B8).
+  const [feito, setFeito] = React.useState<string | null>(null);
+  const [abrindoBaixa, setAbrindoBaixa] = React.useState<string | null>(null);
+  const [baixa, setBaixa] = React.useState<BaixaAberta | null>(null);
+  const [cancelando, setCancelando] = React.useState<LinhaDaMovimentacao | null>(null);
+
+  /** "Baixar": lê o título no formato da lista real e abre a mesma baixa
+   *  da aba Títulos, com esta conta escolhida. */
+  async function abrirBaixa(l: LinhaDaMovimentacao) {
+    if (abrindoBaixa) return;
+    setAbrindoBaixa(l.chave);
+    setAviso(null);
+    setFeito(null);
+    const r = await lerBaixaDaLinha(l.chave);
+    setAbrindoBaixa(null);
+    if (!r.ok) return setAviso(r.erro);
+    setBaixa(r);
+  }
+
+  function concluido(mensagem: string) {
+    setBaixa(null);
+    setCancelando(null);
+    setAviso(null);
+    setFeito(mensagem);
+    router.refresh();
+  }
 
   // Duplo clique no lançamento realizado: concilia na mão, ou desfaz a
   // conciliação feita na mão. A ligada ao extrato se desfaz na Conciliação
@@ -279,6 +307,15 @@ export function AbaMovimentacao({
         </div>
       )}
 
+      {feito && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900" role="status">
+          {feito}
+          <button type="button" aria-label="Fechar o aviso" onClick={() => setFeito(null)} className="text-emerald-700 hover:text-emerald-900">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       <div
         className={cn(
           "relative overflow-x-auto rounded-xl border border-border bg-card transition-opacity",
@@ -286,7 +323,7 @@ export function AbaMovimentacao({
         )}
         aria-busy={isPending || undefined}
       >
-        <table className="w-full min-w-[1528px] table-fixed text-sm">
+        <table className="w-full min-w-[1584px] table-fixed text-sm">
           <colgroup>
             {GRADE.map(([k, w]) => (
               <col key={k} style={w ? { width: w } : undefined} />
@@ -411,6 +448,45 @@ export function AbaMovimentacao({
                   <td className="px-2 py-1.5">
                     {/* O duplo clique da linha não vale nos botões. */}
                     <div className="flex items-center justify-end gap-1" onDoubleClick={(e) => e.stopPropagation()}>
+                      {l.cancelavel && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Cancelar a baixa"
+                              onClick={() => {
+                                setFeito(null);
+                                setCancelando(l);
+                              }}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-california-red"
+                            >
+                              <Undo2 className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Cancelar a baixa: o título volta a aberto</TooltipContent>
+                        </Tooltip>
+                      )}
+                      {prevista && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Dar baixa nesta conta"
+                              disabled={abrindoBaixa !== null}
+                              onClick={() => abrirBaixa(l)}
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-1.5 text-[11px] font-semibold text-foreground hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-60"
+                            >
+                              {abrindoBaixa === l.chave ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <CheckCheck className="h-3.5 w-3.5" />
+                              )}
+                              Baixar
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Dar baixa: o dinheiro sai ou entra nesta conta</TooltipContent>
+                        </Tooltip>
+                      )}
                       {prevista && (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -534,6 +610,9 @@ export function AbaMovimentacao({
           router.refresh();
         }}
       />
+
+      <BaixaDaLinhaDialogos aberta={baixa} contaId={contaId} onFechar={() => setBaixa(null)} onConcluido={concluido} />
+      <CancelarBaixaDaLinhaDialog linha={cancelando} onFechar={() => setCancelando(null)} onConcluido={concluido} />
     </div>
   );
 }

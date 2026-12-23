@@ -7144,3 +7144,16 @@ abria nada (devolvidas assim seis PPs em 21 e 22/12: ANI-1008/26, ANI-1011/26 e 
 tabela só (a do mês aberto; no Total, a do primeiro mês) e acha o item no job inteiro (prop `itensDoComite`
 em `job-item-realizado-table.tsx`); e o `hrefPlanilha` da página leva `&comite=…&embutido=1`, para a régua de
 meses não tirar a barra. Fora do Comitê nada muda.
+
+⚠️ **Duas aprovações nas PPs dos Pagamentos Atrasados (2026-12-23), decisão 354.** Nos jobs de pagamentos
+do projeto unificado escolhido em Aprovações › Configurações (seção "Pagamentos Atrasados"; em produção, o
+F-0131/26), cada PP precisa de duas aprovações, em qualquer ordem: a do aprovador obrigatório e a de mais um
+entre os outros. Corrige, só nesses jobs, o "basta um" da nota de 2026-10-27: ninguém aprova sozinho, nem o
+administrador, e toda PP com valor vai a Aprovações (a linha vermelha, a tolerância e o "administrador aprova
+direto" não valem). A régua mora no banco: `comite_dupla_do_job` (por job), `comite_pedidos_da_dupla` (por
+pedido, sem depender da RLS de `jobs` de quem lê), `aprovar_pedido_do_comite_na_dupla` (grava a vaga e, com
+as duas, aprova) e o gatilho `trg_comite_pedidos_zz_dupla`; o `pp_confere_orcado_na_geracao` ganhou o ramo do
+job da regra. No código, `carregarRegrasDoComiteDoJob` substitui `carregarRegrasDoComite` nas três checagens
+de `actions-pp.ts`, e `carregarComiteDaPP` já devolve as regras do job. A caixa mostra "Aguardando · 1 de 2"
+com as vagas; a barra, a linha "Duas aprovações" e esconde Aprovar e Devolver de quem não pode; a aba PPs,
+"1 de 2 · falta …". O pedido decidido antes da regra continua aparecendo como sempre.

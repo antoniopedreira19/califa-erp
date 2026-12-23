@@ -22,6 +22,12 @@ import {
   periodoValendo,
   testar,
   totaisDosTitulos,
+  TELAS,
+  TELA_BASE,
+  TELA_TITULOS,
+  casaNaBase,
+  situacaoNaBase,
+  totaisDaBase,
 } from "./modelo";
 
 const HOJE = "2026-12-17";
@@ -147,4 +153,50 @@ test("a ordem das chaves do jsonb não conta como mudança; a das colunas conta"
 test("as visões do sistema passam pelo mesmo formato das salvas", () => {
   for (const v of VISOES_DO_SISTEMA) assert.ok(mesmaConfig(lerConfig(v.config)!, v.config), v.nome);
   assert.equal(new Set(CAMPOS.map((c) => c.chave)).size, CAMPOS.length);
+});
+
+// ---------------------------------------------------------------------------
+// A Base Completa (decisão 355)
+// ---------------------------------------------------------------------------
+
+const naBase = (p: Partial<TituloRow> & { situacao?: "em_avaliacao" | "rejeitado" | "cancelado" | null }) =>
+  titulo({ ...p, visao: { situacao: p.situacao ?? null } as TituloRow["visao"] });
+
+test("a situação na Base: o pedido fora do título manda; o título diz pelo status", () => {
+  assert.deepEqual(
+    [
+      naBase({ situacao: "em_avaliacao" }),
+      naBase({ situacao: "rejeitado" }),
+      naBase({ valor: 100 }),
+      naBase({ valor: 100, baixado: 40 }),
+      naBase({ valor: 100, status: "pago" }),
+      naBase({ valor: 100, status: "pago", forma_pagamento: "cartao_credito" }),
+    ].map(situacaoNaBase),
+    ["em_avaliacao", "rejeitado", "a_pagar", "parcial", "pago", "no_cartao"],
+  );
+});
+
+test("os botões de Situação da Base", () => {
+  const t = [naBase({ situacao: "em_avaliacao" }), naBase({ situacao: "cancelado" }), naBase({ valor: 1, baixado: 0.5 }), naBase({ status: "pago" })];
+  const conta = (s: Parameters<typeof casaNaBase>[1]) => t.filter((x) => casaNaBase(x, s)).length;
+  assert.deepEqual(["todos", "em_avaliacao", "a_pagar", "pago", "recusados"].map((s) => conta(s as never)), [4, 1, 1, 1, 1]);
+});
+
+test("os totais da Base: cada lançamento numa caixa só, e as caixas somam o total", () => {
+  const r = totaisDaBase([
+    naBase({ valor: 1000, baixado: 300 }),
+    naBase({ valor: 500, status: "pago" }),
+    naBase({ valor: 200, situacao: "em_avaliacao" }),
+    naBase({ valor: 50, situacao: "rejeitado" }),
+    naBase({ valor: 999, status: "pago", forma_pagamento: "cartao_credito" }),
+  ]);
+  assert.deepEqual(r, { total: 1750, pago: 800, aPagar: 700, emAvaliacao: 200, recusado: 50 });
+  assert.equal(r.pago + r.aPagar + r.emAvaliacao + r.recusado, r.total);
+});
+
+test("cada tela tem as suas visões, e os campos só da Base não aparecem em Títulos a Pagar", () => {
+  assert.ok(TELA_TITULOS.campos.every((c) => !c.soNaBase));
+  assert.ok(TELA_BASE.campos.some((c) => c.chave === "situacao") && !TELA_BASE.campos.some((c) => c.chave === "status"));
+  assert.ok(TELA_BASE.visoes.some((v) => v.id === TELA_BASE.inicial));
+  for (const tela of TELAS) for (const v of tela.visoes) assert.ok(mesmaConfig(lerConfig(v.config)!, v.config), v.nome);
 });
