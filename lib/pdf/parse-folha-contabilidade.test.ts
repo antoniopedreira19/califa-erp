@@ -14,6 +14,11 @@ const fixtureNomeQuebrado = readFileSync(
   "utf8",
 );
 
+const fixtureCodigoColado = readFileSync(
+  join(__dirname, "__fixtures__", "folha-codigo-colado.txt"),
+  "utf8",
+);
+
 test("extrai header: CNPJ e competência", () => {
   const r = parseFolhaContabilidadeTexto(fixture);
   assert.equal(r.cnpj_emissor, "19437976000154");
@@ -162,6 +167,26 @@ test("rede de segurança: fixture sem perdas devolve lista vazia de CPFs não pa
 
 test("rede de segurança: fixture nome-quebrado também não perde CPFs", () => {
   const r = parseFolhaContabilidadeTexto(fixtureNomeQuebrado);
+  assert.deepEqual(r.cpfs_nao_parseados, []);
+});
+
+// Regressão: PDF 12/2026 de uma empresa secundária (código de colaborador
+// de 1 dígito, sem padding) cola o código no nome porque pdf-parse colapsa
+// o espaçamento curto da coluna. Ex: "190.000.001-004COLABORADOR EXEMPLO 01".
+// O regex antigo exigia espaço entre código e nome e descartava a linha
+// inteira — importação devolvia "Nenhuma linha extraída do PDF."
+// Ver conversa de 2026-12-23.
+
+test("extrai colaborador cujo código cola no nome (regressão PDF 12/2026)", () => {
+  const r = parseFolhaContabilidadeTexto(fixtureCodigoColado);
+  assert.equal(r.linhas.length, 1);
+  const unico = r.linhas[0];
+  assert.equal(unico.cpf, "19000000100");
+  assert.equal(unico.codigo_contabilidade, "4");
+  assert.equal(unico.nome, "COLABORADOR EXEMPLO 01");
+  assert.equal(unico.valor, 136619);
+  assert.equal(unico.data_pagamento, "2027-01-05");
+  assert.equal(unico.secao, "empregados");
   assert.deepEqual(r.cpfs_nao_parseados, []);
 });
 

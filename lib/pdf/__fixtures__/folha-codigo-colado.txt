@@ -1,0 +1,27 @@
+
+
+RELAÇÃO GERAL DOS LÍQUIDOS
+Código ValorCPFNome do empregado
+Empresa:
+EMPRESA EXEMPLO LTDA
+CNPJ:00.000.000/0001-00
+Cálculo:Folha Mensal
+Competência:
+12/2026
+Página:
+Emissão:
+Horas:
+1 / 1
+23/12/2026
+16:32:05
+Data de pagamento
+Empregados
+190.000.001-004COLABORADOR EXEMPLO 01
+05/01/2027
+1.366,19
+Contribuintes: 0Empregados: 1Estagiários: 01.366,19
+Total da Empresa:
+(um mil trezentos e sessenta e seis reais e dezenove centavos)
+23/12/2026
+Responsável:
+SAO PAULO,

@@ -79,9 +79,15 @@ const RE_CNPJ = /CNPJ[\s:]*([\d./-]+)/i;
 const RE_COMPETENCIA = /Compet[eê]ncia[\s:]*(\d{2})\/(\d{4})/i;
 
 // Linha de colaborador: CPF (xxx.xxx.xxx-xx) + código (dígitos sem separador)
-// + espaço + nome. Ex: "190.000.001-0001 COLABORADOR EXEMPLO 01"
+// + nome. Ex:
+//   "190.000.001-0001 COLABORADOR EXEMPLO 01" (código zero-padded com 4 dígitos)
+//   "190.000.001-004COLABORADOR EXEMPLO 01" (código 1 dígito, cola no nome)
+// O espaço entre código e nome é opcional porque pdf-parse colapsa o
+// espaçamento quando o código não ocupa toda a largura da coluna. Exigimos
+// que o nome comece com não-dígito pra delimitar onde termina o código e
+// evitar que `\d+` (greedy) consuma algum dígito do nome.
 const RE_LINHA_CPF_CODIGO_NOME =
-  /^(\d{3}\.\d{3}\.\d{3}-\d{2})(\d+)\s+(.+?)\s*$/;
+  /^(\d{3}\.\d{3}\.\d{3}-\d{2})(\d+)\s*(\D.+?)\s*$/;
 const RE_DATA = /^(\d{2}\/\d{2}\/\d{4})$/;
 const RE_VALOR = /^([\d.]+,\d{2})$/;
 
