@@ -23,9 +23,23 @@ import {
   UserCheck,
   Gavel,
   FolderKanban,
+  ChevronDown,
 } from "lucide-react";
 
+/** Submódulo de um item da barra: um cartão do hub do módulo. */
+type NavFilho = {
+  href: string;
+  label: string;
+  /** Só acende na rota exata (a "Visão geral", que é a do pai). */
+  exato?: boolean;
+  /** Outras rotas da mesma tela (abas em rota própria). */
+  prefixos?: string[];
+  permissao?: Recurso;
+};
+
 type NavLink = {
+  /** Submódulos: o item vira grupo, com seta para abrir e fechar. */
+  filhos?: NavFilho[];
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -76,18 +90,67 @@ const links: NavLink[] = [
     label: "Financeiro",
     icon: Landmark,
     permissao: "sidebar.financeiro",
+    // Os mesmos cartões da Central Financeira, na mesma ordem.
+    filhos: [
+      { href: "/financeiro", label: "Visão geral", exato: true },
+      { href: "/financeiro/abertura-de-job", label: "Abertura de Job", permissao: "jobs.abrir_financeiro" },
+      { href: "/financeiro/resultado-de-job", label: "Resultado de Job" },
+      { href: "/financeiro/contas-a-pagar", label: "Contas a Pagar", permissao: "financeiro.contas_pagar" },
+      { href: "/financeiro/contas-a-receber", label: "Contas a Receber", permissao: "financeiro.contas_receber" },
+      { href: "/financeiro/fiscal", label: "Fiscal" },
+      { href: "/financeiro/notas-fiscais", label: "Notas Fiscais" },
+      { href: "/financeiro/fluxo-caixa", label: "Fluxo de Caixa", permissao: "financeiro.fluxo_caixa" },
+      { href: "/financeiro/conciliacao", label: "Conciliação Bancária", permissao: "financeiro.conciliacao" },
+      { href: "/financeiro/mutuos", label: "Mútuos entre empresas" },
+      { href: "/financeiro/cadastros", label: "Cadastros do Financeiro" },
+    ],
   },
   {
     href: "/relatorios",
     label: "Relatórios",
     icon: BarChart3,
     permissao: "sidebar.relatorios",
+    // Os cartões de /relatorios. As abas da DRE e do Faturamento moram em
+    // rotas próprias e acendem o cartão a que pertencem.
+    filhos: [
+      { href: "/relatorios", label: "Visão geral", exato: true },
+      {
+        href: "/relatorios/consolidada-historico",
+        label: "DRE",
+        prefixos: [
+          "/relatorios/consolidada-regional-historico",
+          "/relatorios/dre-historico",
+          "/relatorios/regional-historico",
+          "/relatorios/imposto-historico",
+          "/relatorios/servicos-historico",
+          "/relatorios/sga-historico",
+          "/relatorios/projetos-historico",
+        ],
+      },
+      { href: "/relatorios/faturamento", label: "Faturamento", prefixos: ["/relatorios/faturamento-historico"] },
+      { href: "/relatorios/rentabilidade", label: "Rentabilidade", prefixos: ["/relatorios/rentabilidade-historico"] },
+      { href: "/relatorios/previsto-realizado", label: "Previsto x Realizado" },
+    ],
   },
   {
     href: "/rh",
     label: "People",
     icon: Users,
     permissao: "sidebar.rh",
+    // Os cartões de /rh, na mesma ordem. O organograma abre a partir de
+    // Colaboradores.
+    filhos: [
+      { href: "/rh", label: "Visão geral", exato: true },
+      { href: "/rh/dashboard", label: "Dashboard" },
+      { href: "/rh/contratacoes", label: "Contratações", permissao: "rh.contratacoes.ver" },
+      { href: "/rh/colaboradores", label: "Colaboradores", prefixos: ["/rh/organograma"], permissao: "rh.colaboradores.ver" },
+      { href: "/rh/folhas", label: "Folhas de pagamento", permissao: "rh.folhas.ver" },
+      { href: "/rh/ferias", label: "Férias" },
+      { href: "/rh/beneficios", label: "Benefícios" },
+      { href: "/rh/decimo-terceiro", label: "13º Salário", permissao: "rh.decimo_terceiro.ver" },
+      { href: "/rh/bonus", label: "Bônus", permissao: "rh.bonus.ver" },
+      { href: "/rh/rescisoes", label: "Rescisões" },
+    ],
   },
   {
     href: "/freelancers",
@@ -103,6 +166,13 @@ const links: NavLink[] = [
     icon: FolderKanban,
     activePathPrefixes: ["/clientes", "/fornecedores"],
     permissao: "sidebar.cadastros",
+    // Os cartões de /cadastros. O Produtor não vê Clientes.
+    filhos: [
+      { href: "/cadastros", label: "Visão geral", exato: true },
+      { href: "/clientes", label: "Clientes", permissao: "cadastros.clientes.ver" },
+      { href: "/fornecedores", label: "Fornecedores", permissao: "cadastros.fornecedores.ver" },
+      { href: "/cadastros/veiculos", label: "Veículos", permissao: "cadastros.fornecedores.ver" },
+    ],
   },
 ];
 
@@ -115,6 +185,16 @@ const ITEM_W_COLLAPSED = 44; // w-11
 const ITEM_W_EXPANDED = SIDEBAR_W_EXPANDED - 24; // 24 = nav px-3 * 2
 
 const TRANSITION_MS = 300;
+
+const CHAVE_GRUPOS = "califa.sidebar.grupos";
+function guardar(a: Record<string, boolean>) {
+  try {
+    localStorage.setItem(CHAVE_GRUPOS, JSON.stringify(a));
+  } catch {
+    /* sem armazenamento: o estado vale só nesta página */
+  }
+  return a;
+}
 
 export function Sidebar({
   role,
@@ -138,10 +218,39 @@ export function Sidebar({
 
   const expanded = hovered || mobileOpen;
 
+  // Grupo aberto/fechado, por módulo, guardado no navegador. Começa aberto
+  // quando a rota está dentro do grupo; entrar no grupo de novo o reabre.
+  const [abertos, setAbertos] = React.useState<Record<string, boolean>>({});
+  React.useEffect(() => {
+    try {
+      setAbertos(JSON.parse(localStorage.getItem(CHAVE_GRUPOS) ?? "{}"));
+    } catch {
+      /* armazenamento indisponível: segue só pela rota */
+    }
+  }, []);
+  const dentroDe = (href: string) => pathname === href || pathname.startsWith(href + "/");
+  const alternar = (href: string, aberto: boolean) => setAbertos((a) => guardar({ ...a, [href]: !aberto }));
+
   const visibleLinks = links.filter((l) => {
     if (l.soDoComite) return doComite;
     return !l.permissao || pode(role, l.permissao);
   });
+
+  // Um link "pai" só acende por prefixo se nenhum item mais específico da
+  // barra também estiver ativo — evita "Financeiro" e "Desembolsos" acesos
+  // ao mesmo tempo em /financeiro/desembolsos.
+  const itemAtivo = (link: NavLink) =>
+    !visibleLinks.some(
+      (other) =>
+        other.href !== link.href &&
+        other.href.startsWith(link.href + "/") &&
+        dentroDe(other.href),
+    ) &&
+    (dentroDe(link.href) || (link.activePathPrefixes?.some(dentroDe) ?? false));
+  const grupoDaRota = visibleLinks.find((l) => l.filhos && itemAtivo(l))?.href;
+  React.useEffect(() => {
+    if (grupoDaRota) setAbertos((a) => (a[grupoDaRota] === true ? a : guardar({ ...a, [grupoDaRota]: true })));
+  }, [grupoDaRota]);
 
   // Engrenagem no footer: abre direto as Configurações (/admin), só de
   // administrador. Cadastros, que dividia o hub com ela, virou item da
@@ -243,29 +352,27 @@ export function Sidebar({
           </p>
           {visibleLinks.map((link) => {
             const Icon = link.icon;
-            // Um link "pai" só acende por prefixo se nenhum filho mais especifico
-            // do sidebar tambem estiver ativo — evita "Financeiro" e "Desembolsos"
-            // acesos ao mesmo tempo em /financeiro/desembolsos.
-            const hasMoreSpecific = visibleLinks.some(
-              (other) =>
-                other.href !== link.href &&
-                other.href.startsWith(link.href + "/") &&
-                (pathname === other.href || pathname.startsWith(other.href + "/")),
-            );
-            const isActive =
-              !hasMoreSpecific &&
-              (pathname === link.href ||
-                pathname.startsWith(link.href + "/") ||
-                (link.activePathPrefixes?.some(
-                  (p) => pathname === p || pathname.startsWith(p + "/"),
-                ) ?? false));
+            const isActive = itemAtivo(link);
             const tooltipTitle = !expanded
               ? link.label + (link.disabled ? " (em breve)" : "")
               : link.disabled
                 ? link.disabledReason
                 : undefined;
 
-            const activeBar = isActive && !link.disabled && (
+            // Grupo com submódulos: aberto e com a barra larga, o destaque
+            // cheio vai para o submódulo; o pai fica só sinalizado (ícone
+            // vermelho, texto branco). Fechado ou recolhido, o pai acende.
+            const filhos = link.filhos?.filter((f) => !f.permissao || pode(role, f.permissao));
+            const ehGrupo = !!filhos?.length;
+            const grupoAberto = ehGrupo && (abertos[link.href] ?? grupoDaRota === link.href);
+            const soSinalizado = isActive && ehGrupo && grupoAberto && expanded;
+            const filhoAtivo = filhos?.find((f) =>
+              f.exato
+                ? pathname === f.href
+                : dentroDe(f.href) || (f.prefixos?.some(dentroDe) ?? false),
+            )?.href;
+
+            const activeBar = isActive && !soSinalizado && !link.disabled && (
               <span className="absolute inset-y-0 left-0 w-1 bg-california-red" />
             );
 
@@ -281,7 +388,9 @@ export function Sidebar({
                   "relative flex items-center h-11 rounded-lg overflow-hidden text-sm font-medium shrink-0",
                   link.disabled
                     ? "text-white/30 cursor-not-allowed"
-                    : isActive
+                    : soSinalizado
+                      ? "text-white group-hover:bg-white/5"
+                      : isActive
                       ? "bg-[#3E3E3E] text-white"
                       : "text-white/60 group-hover:text-white group-hover:bg-white/5",
                 )}
@@ -312,9 +421,88 @@ export function Sidebar({
                   {link.disabled && (
                     <Lock className="h-3 w-3 text-white/30 shrink-0" />
                   )}
+                  {/* Espaço da seta, que fica fora do link (botão próprio). */}
+                  {ehGrupo && <span className="w-6 shrink-0" />}
                 </div>
               </div>
             );
+
+            if (ehGrupo) {
+              return (
+                <div key={link.href}>
+                  <div className="relative flex justify-center">
+                    <Link
+                      href={link.href}
+                      prefetch={false}
+                      onClick={() => {
+                        setMobileOpen(false);
+                        if (!grupoAberto) alternar(link.href, false);
+                      }}
+                      title={tooltipTitle}
+                      className="group flex justify-center"
+                    >
+                      {bg}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => alternar(link.href, grupoAberto)}
+                      aria-expanded={grupoAberto}
+                      aria-label={grupoAberto ? `Recolher ${link.label}` : `Abrir ${link.label}`}
+                      title={grupoAberto ? "Recolher" : "Abrir"}
+                      style={transitionStyle}
+                      className={cn(
+                        "absolute right-2 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-md text-white/50 hover:bg-white/10 hover:text-white",
+                        expanded ? "opacity-100" : "opacity-0 pointer-events-none",
+                      )}
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "h-4 w-4 transition-transform duration-200",
+                          grupoAberto ? "rotate-0" : "-rotate-90",
+                        )}
+                      />
+                    </button>
+                  </div>
+                  {/* Submódulos: altura anima de 0 ao conteúdo (grid 0fr → 1fr). */}
+                  <div
+                    style={{ transition: `grid-template-rows ${TRANSITION_MS}ms cubic-bezier(0.4, 0, 0.2, 1), opacity ${TRANSITION_MS}ms` }}
+                    className={cn(
+                      "grid",
+                      grupoAberto && expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                    )}
+                    aria-hidden={!(grupoAberto && expanded)}
+                  >
+                    <div className="overflow-hidden">
+                      <ul className="relative ml-[22px] mr-1 mt-1 mb-2 space-y-0.5 border-l border-white/10">
+                        {filhos!.map((f) => {
+                          const ativo = f.href === filhoAtivo;
+                          return (
+                            <li key={f.href} className="relative">
+                              {ativo && <span className="absolute -left-px inset-y-1 w-0.5 rounded-full bg-california-red" />}
+                              <Link
+                                href={f.href}
+                                prefetch={false}
+                                tabIndex={grupoAberto && expanded ? undefined : -1}
+                                onClick={() => setMobileOpen(false)}
+                                aria-current={ativo ? "page" : undefined}
+                                className={cn(
+                                  "ml-2 flex h-8 items-center rounded-md px-2.5 text-[13px] leading-tight transition-colors",
+                                  ativo
+                                    ? "bg-[#3E3E3E] font-medium text-white"
+                                    : "text-white/55 hover:bg-white/5 hover:text-white",
+                                )}
+                              >
+                                <span className="truncate whitespace-nowrap">{f.label}</span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
 
             if (link.disabled) {
               return (

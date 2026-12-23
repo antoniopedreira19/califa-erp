@@ -1,0 +1,24 @@
+# Submódulos na barra lateral (2026-12-23)
+
+> Antes, a barra lateral levava só ao hub de cada módulo. Agora Financeiro, Relatórios, People e Cadastros abrem na própria barra com as telas de dentro, e a barra mostra em qual delas a pessoa está.
+
+## O que muda pro negócio
+
+Quem trabalha no Financeiro ou no RH vai direto de uma tela do módulo a outra pela barra, sem voltar ao hub. A regra está na [decisão 351](../decisions/351-submodulos-na-barra-lateral.md).
+
+## Estado atual
+
+- **Financeiro:** 11 submódulos (Visão geral e os 10 cartões da Central). Admin e Financeiro.
+- **Relatórios:** Visão geral, DRE, Faturamento, Rentabilidade e Previsto x Realizado. Admin e Financeiro.
+- **People:** Visão geral e os 9 cartões de /rh. Admin, RH e Financeiro.
+- **Cadastros:** Visão geral, Clientes, Fornecedores e Veículos. O Produtor não vê Clientes.
+
+## Decisões que vão importar amanhã
+
+- **Cartão novo num hub também entra em `filhos`,** no `components/sidebar.tsx`, com a mesma permissão da página. Se não entrar, a tela não aparece na barra, e nada avisa.
+- **Aba em rota própria** (como as `*-historico` dos Relatórios) vai em `prefixos` do cartão a que pertence. Se não for, a barra fica sem nenhum submódulo aceso nela.
+- O estado aberto/fechado fica no `localStorage` (`califa.sidebar.grupos`). Reabrir a página numa rota do módulo reabre o grupo dela.
+
+## O que fica pra próxima sessão
+
+- Freelancers tem abas em `/freelancers` (layout próprio) e ficou de fora do pedido. Entra no mesmo padrão se o RH quiser.
