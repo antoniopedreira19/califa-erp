@@ -15,6 +15,15 @@ import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { cancelarBaixa } from "../actions-baixa-registrada";
+import { pode } from "@/lib/permissoes";
+import { todasAsLinhas } from "@/lib/supabase/todas-as-linhas";
+import type { ContaBancaria, PlanoContaSubtipo, PlanoContaTipo } from "@/lib/types";
+import type { CartaoOption } from "@/components/financeiro/forma-pagamento-field";
+import { carregarTitulo, type DadosDoTitulo } from "../contas-a-pagar/avulsa/[id]/carregar-titulo";
+import type { ListasDoTitulo } from "../contas-a-pagar/avulsa/[id]/corpo-do-titulo";
+import { carregarPedidosDeDesembolso, carregarTomadores } from "../desembolsos/dados";
+import type { PedidoDeDesembolso } from "../desembolsos/tipos";
+import type { TomadorDaNf } from "@/app/(app)/jobs/[jobId]/realizado/anexos-da-pp";
 import { MOTIVO_SO_PELA_FATURA, soPelaFatura } from "./alvos-da-baixa";
 import { carregarTitulosDaConciliacao, type DadosDaAbaTitulos } from "./titulos-dados";
 import type { TituloRow as TituloAPagar } from "../contas-a-pagar/titulos-pagar-list";
@@ -182,4 +191,113 @@ export async function cancelarBaixaDaLinha(entrada: {
   const r = await cancelarBaixa({ tipo: alvo.tipo, id: alvo.id, motivo: entrada.motivo });
   if (!r.ok) return { ok: false, erro: r.message };
   return { ok: true, valor: Number(l.valor), juros: r.juros ?? 0 };
+}
+
+// ---------------------------------------------------------------------
+// O documento da linha num pop-up, no lugar de outra tela (decisão 356)
+// ---------------------------------------------------------------------
+
+export type AvulsaDaLinha =
+  | {
+      ok: true;
+      dados: DadosDoTitulo;
+      contas: ContaBancaria[];
+      podeDevolverFolha: boolean;
+      listas: ListasDoTitulo;
+      tenantId: string;
+    }
+  | { ok: false; erro: string };
+
+/**
+ * O título avulso (também o de recorrência e o de folha) para o pop-up do
+ * lápis: a mesma carga e as mesmas listas da página `/avulsa/[id]`, que o
+ * pop-up mostra com o mesmo desenho (`corpo-do-titulo.tsx`).
+ */
+export async function abrirAvulsaDaLinha(id: string): Promise<AvulsaDaLinha> {
+  if (!UUID.safeParse(id).success) return { ok: false, erro: "Título inválido." };
+  const session = await requireSession();
+  if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
+    return { ok: false, erro: "Você não tem permissão para ver títulos a pagar." };
+  }
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  const [dados, contasRes, empresasRes, tiposRes, subtiposRes, fornecedoresRes, clientesRes, cartoesRes] = await Promise.all([
+    carregarTitulo(supabase, tenantId, id),
+    supabase.from("contas_bancarias").select("*").eq("tenant_id", tenantId).eq("ativo", true).neq("tipo", "cartao_credito"),
+    supabase.from("empresas").select("id, razao_social, nome_fantasia").eq("tenant_id", tenantId).eq("ativo", true),
+    supabase.from("plano_contas_tipos").select("*").eq("tenant_id", tenantId).eq("ativo", true).order("codigo"),
+    supabase.from("plano_contas_subtipos").select("*").eq("tenant_id", tenantId).eq("ativo", true).order("codigo"),
+    // Decisão 255: sem o corte de 1.000 linhas do PostgREST.
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("fornecedores")
+        .select("id, nome, razao_social, cpf_cnpj")
+        .eq("tenant_id", tenantId)
+        .eq("status", "ativo")
+        .order("nome")
+        .order("id")
+        .range(de, ate),
+    ),
+    supabase.from("clientes").select("id, nome_fantasia, razao_social").eq("tenant_id", tenantId).eq("status", "ativo").order("nome_fantasia"),
+    supabase
+      .from("cartoes_credito")
+      .select("id, nome, banco, bandeira, ultimos_4_digitos, dia_vencimento_fatura, dia_fechamento_fatura")
+      .eq("tenant_id", tenantId)
+      .eq("ativo", true)
+      .order("nome"),
+  ]);
+  if (!dados) return { ok: false, erro: "Título não encontrado (pode ter sido excluído)." };
+  type Nome = { id: string; razao_social: string | null; nome_fantasia?: string | null; nome?: string };
+  const listas: ListasDoTitulo = {
+    empresas: ((empresasRes.data ?? []) as Nome[]).map((e) => ({ id: e.id, nome: (e.razao_social ?? e.nome_fantasia) as string })),
+    tipos: (tiposRes.data ?? []) as PlanoContaTipo[],
+    subtipos: (subtiposRes.data ?? []) as PlanoContaSubtipo[],
+    fornecedores: ((fornecedoresRes.data ?? []) as Array<Nome & { cpf_cnpj: string | null }>).map((f) => ({
+      id: f.id,
+      nome: (f.razao_social ?? f.nome) as string,
+      cpf_cnpj: f.cpf_cnpj,
+    })),
+    clientes: ((clientesRes.data ?? []) as Nome[]).map((c) => ({ id: c.id, nome: (c.razao_social ?? c.nome_fantasia) as string })),
+    cartoes: ((cartoesRes.data ?? []) as Array<CartaoOption & { dia_fechamento_fatura: number | null }>).map((c) => ({
+      ...c,
+      dia_fechamento_fatura: c.dia_fechamento_fatura ?? null,
+    })),
+  };
+  return {
+    ok: true,
+    dados,
+    contas: (contasRes.data ?? []) as ContaBancaria[],
+    podeDevolverFolha: pode(session.activeRole, "rh.folhas.aprovar_financeiro"),
+    listas,
+    tenantId,
+  };
+}
+
+export type DesembolsoDaLinha =
+  | { ok: true; pedido: PedidoDeDesembolso; tomadores: TomadorDaNf[]; cartoes: CartaoOption[] }
+  | { ok: false; erro: string };
+
+/** O pedido de desembolso para a tela dele (`TelaDoDesembolso`), aberta por
+ *  cima da Movimentação, como na aba Desembolsos do Contas a Pagar. */
+export async function abrirDesembolsoDaLinha(id: string): Promise<DesembolsoDaLinha> {
+  if (!UUID.safeParse(id).success) return { ok: false, erro: "Desembolso inválido." };
+  const session = await requireSession();
+  if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
+    return { ok: false, erro: "Você não tem permissão para ver desembolsos." };
+  }
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  const [pedidos, tomadores, cartoesRes] = await Promise.all([
+    carregarPedidosDeDesembolso(supabase, tenantId),
+    carregarTomadores(supabase, tenantId),
+    supabase
+      .from("cartoes_credito")
+      .select("id, nome, banco, bandeira, ultimos_4_digitos, dia_vencimento_fatura, dia_fechamento_fatura")
+      .eq("tenant_id", tenantId)
+      .eq("ativo", true)
+      .order("nome"),
+  ]);
+  const pedido = pedidos.find((p) => p.id === id);
+  if (!pedido) return { ok: false, erro: "Desembolso não encontrado (pode ter sido excluído)." };
+  return { ok: true, pedido, tomadores, cartoes: (cartoesRes.data ?? []) as CartaoOption[] };
 }

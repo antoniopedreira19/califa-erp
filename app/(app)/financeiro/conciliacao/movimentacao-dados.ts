@@ -202,9 +202,9 @@ function paraLinha(l: LinhaDoBanco, cancelaveis: Set<string>): LinhaDaMovimentac
  *  recorrência) e o desembolso têm tela de edição; o resto abre o detalhe do
  *  título, o mesmo ⓘ do Extrato (chaves de `carregarDetalhesDoTitulo`). */
 function edicaoDaLinha(l: LinhaDoBanco): EdicaoDaLinha | null {
-  if (l.avulsa_id) return { tipo: "link", href: `/financeiro/contas-a-pagar/avulsa/${l.avulsa_id}` };
+  if (l.avulsa_id) return { tipo: "avulsa", id: l.avulsa_id };
   if (l.desembolso_id) {
-    return { tipo: "link", href: `/financeiro/contas-a-pagar?tab=desembolsos&abrir=${l.desembolso_id}` };
+    return { tipo: "desembolso", id: l.desembolso_id };
   }
   const i = l.chave.indexOf(":");
   const origem = l.chave.slice(0, i);
