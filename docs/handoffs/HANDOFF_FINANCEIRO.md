@@ -10465,3 +10465,5 @@ O "Juntos fecham a conta" segue sugerindo só a soma exata.
 Central Financeira ganharam o botão "Mostrar valores" / "Ocultar valores". Os valores em R$ começam
 ocultos quando o sistema é aberto; a escolha vale para as três telas na mesma aba. Valor novo em R$
 nessas telas passa por `<Valor texto={...} />` (`components/valores-ocultos.tsx`).
+
+⚠️ **Resumo da Central: Receber em cima, Pagar embaixo (2026-12-23).** Os dois quadros do dia trocaram de lugar, a pedido do Gustavo (decisão 315). Nada mais mudou.

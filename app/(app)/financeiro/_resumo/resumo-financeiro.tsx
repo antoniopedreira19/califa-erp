@@ -129,8 +129,9 @@ export function ResumoFinanceiro({ resumo, empresas }: Props) {
       </div>
 
       <div className="col-span-12 grid gap-4 lg:col-span-8">
-        <Quadro lado="pagar" quadro={dia.pagar} dia={dia.data} ehHoje={ehHoje} empresas={empresas} />
+        {/* Receber em cima, Pagar embaixo (pedido do Gustavo, 23/12/2026). */}
         <Quadro lado="receber" quadro={dia.receber} dia={dia.data} ehHoje={ehHoje} empresas={empresas} />
+        <Quadro lado="pagar" quadro={dia.pagar} dia={dia.data} ehHoje={ehHoje} empresas={empresas} />
       </div>
       <MaioresAtrasos atrasos={resumo.atrasos} />
     </section>
