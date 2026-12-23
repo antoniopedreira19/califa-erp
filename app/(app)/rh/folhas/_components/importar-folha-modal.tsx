@@ -146,8 +146,10 @@ export function ImportarFolhaModal(props: ImportarFolhaModalProps) {
           <DialogDescription>
             Selecione o PDF &ldquo;Relação Geral dos Líquidos&rdquo; entregue
             pela contabilidade para a competência{" "}
-            {String(props.mes).padStart(2, "0")}/{props.ano}. O match é por CPF;
-            linhas já aprovadas no financeiro não são sobrescritas.
+            {String(props.mes).padStart(2, "0")}/{props.ano}. Você pode importar
+            mais de um PDF na mesma competência — linhas já existentes não são
+            apagadas. O match é por CPF: linhas em rascunho são atualizadas,
+            linhas já enviadas ou aprovadas no financeiro ficam intactas.
           </DialogDescription>
         </DialogHeader>
 
@@ -252,6 +254,15 @@ function PreviewTabela(props: { preview: ResumoImportacao }) {
     .reduce((acc, l) => acc + l.valor, 0);
   const linhasEncontradas = p.linhas_criadas + p.linhas_atualizadas;
   const linhasIgnoradas = p.linhas_ignoradas;
+  const temIgnoradaPorJaPromovida = p.preview.some(
+    (l) => l.acao === "ignorar" && l.motivo_ignorar?.startsWith("linha já"),
+  );
+  const subIgnorar =
+    linhasIgnoradas === 0
+      ? "—"
+      : temIgnoradaPorJaPromovida
+        ? "já enviadas ou sem match"
+        : "sem match com cadastro";
 
   return (
     <div className="space-y-3">
@@ -272,8 +283,8 @@ function PreviewTabela(props: { preview: ResumoImportacao }) {
         <ResumoBox
           cor={linhasIgnoradas > 0 ? "amber" : "slate"}
           rotulo="A ignorar"
-          valor={`${linhasIgnoradas} sem match`}
-          sub={linhasIgnoradas > 0 ? "não cadastrados" : "—"}
+          valor={`${linhasIgnoradas} linha${linhasIgnoradas === 1 ? "" : "s"}`}
+          sub={subIgnorar}
         />
       </div>
 
@@ -348,17 +359,30 @@ function StatusBadge(props: {
   motivo?: string;
 }) {
   if (props.acao === "ignorar") {
+    const jaPromovida = props.motivo?.startsWith("linha já");
+    const label = jaPromovida ? "Já enviada" : "Não encontrado";
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+      <span
+        className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800"
+        title={props.motivo}
+      >
         <AlertTriangle className="h-3 w-3" />
-        Não encontrado
+        {label}
+      </span>
+    );
+  }
+  if (props.acao === "atualizar") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs text-sky-800">
+        <CheckCircle2 className="h-3 w-3" />
+        Atualizar rascunho
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800">
       <CheckCircle2 className="h-3 w-3" />
-      Encontrado
+      Criar
     </span>
   );
 }
