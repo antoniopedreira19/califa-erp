@@ -7,6 +7,7 @@ import {
   oQueEstaSendoPago,
   retencoesDaNota,
   retencoesParaGravar,
+  subtipoCodigoParaContratacao,
   totalRetido,
   type EscolhaDaRetencao,
 } from "./retencao-da-folha";
@@ -71,6 +72,18 @@ test("data e rótulo da linha", () => {
   assert.equal(dataDePagamentoDaFolha(2026, 11, "2026-11-30"), "2026-11-30");
   assert.equal(oQueEstaSendoPago("decimo_terceiro_1a_parcela", 2026, 11), "13° salário · 1ª parcela de 2026");
   assert.equal(oQueEstaSendoPago("salario", 2026, 11), "Folha mensal · novembro/2026");
+  assert.equal(oQueEstaSendoPago("bonus", 2026, 12), "Bônus · dezembro/2026");
+});
+
+test("subtipoCodigoParaContratacao: bônus força 003 (Bonificação) acima de origem/tipo", () => {
+  assert.equal(subtipoCodigoParaContratacao("pj", "california", "bonus"), "003");
+  assert.equal(subtipoCodigoParaContratacao("clt", "contabilidade", "bonus"), "003");
+  assert.equal(subtipoCodigoParaContratacao("socio", "contabilidade", "bonus"), "003");
+});
+
+test("subtipoCodigoParaContratacao: 13º continua vencendo bônus (mesma prioridade, mas 13º vem antes se ambos aparecessem)", () => {
+  assert.equal(subtipoCodigoParaContratacao("pj", "california", "decimo_terceiro_1a_parcela"), "004");
+  assert.equal(subtipoCodigoParaContratacao("pj", "california", "salario"), "015");
 });
 
 // ---------------------------------------------------------------------------
@@ -235,6 +248,37 @@ test("descricaoDoTituloDeFolha multi-empresa com nome_fantasia null omite sufixo
       rateio_tem_multiplas_empresas: true, nome_fantasia_empresa: null,
     }),
     "Salário 11/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha Bônus PJ (regressão: antes caía em switch sem case e retornava undefined, quebrando a aprovação com descricao NOT NULL)", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "bonus",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+    }),
+    "Bônus 11/2026 · PJ · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha Bônus CLT", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "bonus",
+      colaborador_tipo_contratacao: "clt", origem: "contabilidade",
+    }),
+    "Bônus 11/2026 · CLT · Luis Felipe",
+  );
+});
+
+test("descricaoDoTituloDeFolha Bônus com rateio multi-empresa sufixa nome fantasia", () => {
+  assert.equal(
+    descricaoDoTituloDeFolha({
+      ...base, tipo: "bonus",
+      colaborador_tipo_contratacao: "pj", origem: "california",
+      rateio_tem_multiplas_empresas: true, nome_fantasia_empresa: "California",
+    }),
+    "Bônus 11/2026 · PJ · Luis Felipe · California",
   );
 });
 

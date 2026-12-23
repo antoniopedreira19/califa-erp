@@ -33,7 +33,8 @@ export function dataDePagamentoDaFolha(ano: number, mes: number, dataPrevista: s
  *
  *  Prioridade: se tipoFolha é 13º (1ª ou 2ª parcela ou adiantamento), vai
  *  sempre pra 05.004 "13° Salário", independente de tipo_contratacao ou
- *  origem.
+ *  origem. Se é bônus, vai pra 05.003 "Bonificação" (migration
+ *  20261217100009), mesmo padrão: o tipo da folha domina o plano de contas.
  *
  *  Fluxo mensal: linhas de origem='california' (fluxo PJ gerado pela
  *  California) vão para 05.015 Serviços de Terceiros (PJ) — pj, mei e a
@@ -49,6 +50,9 @@ export function subtipoCodigoParaContratacao(tipo: TipoContratacao, origem: Folh
     tipoFolha === "decimo_terceiro_adiantamento"
   ) {
     return "004"; // 13° Salário
+  }
+  if (tipoFolha === "bonus") {
+    return "003"; // Bonificação
   }
 
   if (origem === "california") {
@@ -211,7 +215,8 @@ export type FolhaTipoParaDescricao =
   | "rescisao"
   | "decimo_terceiro_1a_parcela"
   | "decimo_terceiro_2a_parcela"
-  | "decimo_terceiro_adiantamento";
+  | "decimo_terceiro_adiantamento"
+  | "bonus";
 
 export interface DadosDaDescricaoDaFolha {
   tipo: FolhaTipoParaDescricao;
@@ -313,6 +318,9 @@ export function descricaoDoTituloDeFolha(d: DadosDaDescricaoDaFolha): string {
         ? `Rescisão · ${dataDDMMYYYY(d.data_rescisao)} · ${vinculo} · ${nome}`
         : `Rescisão · ${comp} · ${vinculo} · ${nome}`;
       break;
+    case "bonus":
+      base = `Bônus ${comp} · ${vinculo} · ${nome}`;
+      break;
   }
 
   if (d.rateio_tem_multiplas_empresas && d.nome_fantasia_empresa) {
@@ -336,6 +344,8 @@ export function oQueEstaSendoPago(tipo: string, ano: number, mes: number, ferias
       return feriasTipo === "abono" ? `Abono de férias · ${comp}` : `Férias · ${comp}`;
     case "rescisao":
       return `Rescisão · ${comp}`;
+    case "bonus":
+      return `Bônus · ${comp}`;
     default:
       return `Folha mensal · ${comp}`;
   }
