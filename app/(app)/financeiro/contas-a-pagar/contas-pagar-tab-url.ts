@@ -11,9 +11,11 @@ export type TabKey =
   | "titulos"
   | "cartao"
   | "recorrentes"
-  | "folhas";
+  | "folhas"
+  /** A Base Completa (decisão 355). */
+  | "base";
 
-const TABS: TabKey[] = ["pps", "desembolsos", "titulos", "cartao", "recorrentes", "folhas"];
+const TABS: TabKey[] = ["pps", "desembolsos", "titulos", "cartao", "recorrentes", "folhas", "base"];
 
 /** `?tab=` da URL vira aba; qualquer outra coisa vira `undefined`. */
 export function lerTab(valor: string | undefined): TabKey | undefined {

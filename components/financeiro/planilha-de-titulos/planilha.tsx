@@ -96,12 +96,20 @@ type ChaveDoTitulo = Exclude<ChaveDaColuna, "sel" | "saldo" | "acao">;
 
 /** As colunas escolhidas pela pessoa, na ordem dela (decisão 328). */
 export interface ColunasDaVisao<L> {
+  /** Sem a coluna de marcar e com a Ação só do ⓘ (a Base Completa, que só consulta). */
+  soConsulta?: boolean;
   colunas: Array<{
     chave: string;
     /** Em px; na Descrição, o mínimo. */
     largura: number;
     /** `null` na coluna que a planilha já desenha; nas outras, o texto. */
-    texto: { de: (l: L) => string; direita: boolean; mono: boolean } | null;
+    texto: {
+      de: (l: L) => string;
+      direita: boolean;
+      mono: boolean;
+      /** A cor do selo, quando a célula é um selo (a Situação da Base Completa). */
+      selo?: (l: L) => string;
+    } | null;
   }>;
 }
 
@@ -124,7 +132,7 @@ function Celulas<L>({
   });
   return (
     <>
-      {prontas.get("sel")}
+      {!visao.soConsulta && prontas.get("sel")}
       {visao.colunas.map((c) => (
         <React.Fragment key={c.chave}>{prontas.get(c.chave) ?? extra(c)}</React.Fragment>
       ))}
@@ -141,6 +149,9 @@ export interface PropsDaPlanilha<L extends LinhaDaPlanilha> {
   /** As colunas da visão, só em Contas a Pagar. Com ela a planilha não tem
    *  linha de total: a tela mostra os dela. */
   visao?: ColunasDaVisao<L>;
+  /** Só consulta (a Base Completa, decisão 355): sem caixa, sem Baixar, sem
+   *  lápis e sem Reverter; a Ação mostra só o ⓘ. */
+  somenteLeitura?: boolean;
   /** Já filtradas e na ordem; com `saldo` quando a tela mostra o saldo
    *  previsto (calculado antes do filtro). */
   linhas: Array<L & { saldo?: number }>;
@@ -274,12 +285,12 @@ export function PlanilhaDeTitulos<L extends LinhaDaPlanilha>(p: PropsDaPlanilha<
   });
   const grade: Array<[string, number | null]> = p.visao
     ? [
-        ["sel", 36],
+        ...(p.visao.soConsulta ? [] : ([["sel", 36]] as Array<[string, number | null]>)),
         ...p.visao.colunas.map((c): [string, number | null] => [c.chave, c.chave === "descricao" ? null : c.largura]),
-        ["acao", 120],
+        ["acao", p.visao.soConsulta ? 56 : 120],
       ]
     : gradeCompleta;
-  const larguraMinima = p.visao ? 36 + 120 + p.visao.colunas.reduce((s, c) => s + c.largura, 0) : undefined;
+  const larguraMinima = p.visao ? (p.visao.soConsulta ? 56 : 156) + p.visao.colunas.reduce((s, c) => s + c.largura, 0) : undefined;
   const chaves = grade.map(([k]) => k as ChaveDaColuna);
   const caixa = React.useRef<HTMLDivElement>(null);
   const [mais, setMais] = React.useState(false);
@@ -630,7 +641,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
   const situacao = cancelado ? ({ tipo: "em_dia" } as const) : situacaoDaData(l, p.hoje);
   // O texto do vencimento começa depois do lápis.
   const recuo = l.editaData;
-  const reverter = !l.pagoEm && !cancelado ? (p.aoReverter?.(l) ?? null) : null;
+  const reverter = !l.pagoEm && !cancelado && !p.somenteLeitura ? (p.aoReverter?.(l) ?? null) : null;
   const atrasado = situacao.tipo === "vencido" || situacao.tipo === "depois_do_vencimento";
   const recebe = l.entra || (l.transferencia !== null && l.transferencia.destinoContaId === p.contaId);
   const { texto: textoReg, dica: dicaReg, rateado, criterio: criterioReg } = textoDaRegional(l.rateio, l.rateioPelaReceita);
@@ -755,15 +766,21 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
                 texto === "—" && "text-muted-foreground",
               )}
             >
+              {c.texto?.selo ? (
+                <span className={cn("inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", c.texto.selo(l))}>
+                  {texto}
+                </span>
+              ) : (
               <TextoCortado className="block truncate" texto={texto}>
                 {texto}
               </TextoCortado>
+              )}
             </td>
           );
         }}
       >
       <td key="sel" className={cn("py-2 pl-3 pr-1 text-center", sinal && "shadow-[inset_3px_0_0_0_#10b981]")}>
-        {(!l.pagoEm || p.caixaNosPagos) && !cancelado && p.caixa(l)}
+        {(!l.pagoEm || p.caixaNosPagos) && !cancelado && !p.somenteLeitura && p.caixa(l)}
       </td>
       {p.colunaVencimento && <CelulaDoVencimento key="vencimento" l={l} situacao={situacao} />}
       {p.colunaVencimento && (
@@ -772,7 +789,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
           data={l.pagoEm ?? l.dataPrevista}
           depoisDoVencimento={situacao.tipo === "depois_do_vencimento"}
           recebe={recebe}
-          aoEditar={l.editaData && !l.pagoEm && !cancelado ? () => p.onEditarData(l) : null}
+          aoEditar={l.editaData && !l.pagoEm && !cancelado && !p.somenteLeitura ? () => p.onEditarData(l) : null}
           aoReverter={reverter}
         />
       )}
@@ -961,7 +978,7 @@ function LinhaDaTabela<L extends LinhaDaPlanilha>({
       )}
       <td key="acao" className={cn("py-2 pl-1.5 pr-2", comVisao && cn(ACAO_FIXA, "bg-card"))}>
         <span className="flex items-center justify-start gap-2">
-          {cancelado ? null : l.pagoEm ? (
+          {cancelado || p.somenteLeitura ? null : l.pagoEm ? (
             <button
               type="button"
               title="Ver as baixas registradas — estornar ou cancelar, se preciso"

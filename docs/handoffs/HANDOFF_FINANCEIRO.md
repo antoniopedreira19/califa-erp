@@ -10467,3 +10467,11 @@ ocultos quando o sistema é aberto; a escolha vale para as três telas na mesma 
 nessas telas passa por `<Valor texto={...} />` (`components/valores-ocultos.tsx`).
 
 ⚠️ **Resumo da Central: Receber em cima, Pagar embaixo (2026-12-23).** Os dois quadros do dia trocaram de lugar, a pedido do Gustavo (decisão 315). Nada mais mudou.
+
+⚠️ **A Base Completa em Contas a Pagar (2026-12-23), decisão 355.** Aba nova depois de Cartão: todos os
+lançamentos a pagar, de todos os status e de todo o histórico, uma linha por parcela, só para consultar e
+exportar. Entram as PPs e os desembolsos em avaliação, rejeitados e cancelados (`montarPedidosForaDoTitulo`);
+fica de fora só a PP ainda no job. A aba busca os dados só quando é aberta (`actions-base-completa.ts`): a
+página não ficou mais pesada. As visões da 328 viraram por tela (`TELA_TITULOS`, `TELA_BASE` em
+`visao/modelo.ts`), e as da Base ficam em `visoes_grid` com `tela = base_completa` (migration
+`20261223980001`). `PlanilhaDeTitulos` ganhou `somenteLeitura` e `visao.soConsulta`; sem eles, nada muda.

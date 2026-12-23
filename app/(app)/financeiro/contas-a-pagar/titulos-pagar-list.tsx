@@ -118,7 +118,7 @@ import { useVisoes } from "./visao/use-visoes";
 import { BarraDaVisao, type PedidoDeNome } from "./visao/barra";
 import { PainelDaVisao, type AbaDoPainel } from "./visao/painel";
 import { RodapeDeTotais, TitulosEmCards } from "./visao/rodape-e-cards";
-import { CONFIG_PADRAO, campo, comStatus, filtrosEmTexto, mostrar, passaNosFiltros, tituloDe } from "./visao/modelo";
+import { CONFIG_PADRAO, TELA_TITULOS, campo, comStatus, filtrosEmTexto, mostrar, passaNosFiltros, tituloDe } from "./visao/modelo";
 import {
   PaginacaoDaLista,
   usePaginacao,
@@ -306,6 +306,14 @@ export interface TituloRow {
     observacoes: string | null;
     /** Juros e multa das baixas (lançamento próprio, decisão 290). */
     juros: number;
+    /** Só na Base Completa (decisão 355): o pedido que ainda não virou título
+     *  ou que saiu dele. `null` no título de verdade, que diz a situação pelo
+     *  status. */
+    situacao: "em_avaliacao" | "rejeitado" | "cancelado" | null;
+    enviado_em: string | null;
+    encerrado_em: string | null;
+    encerrado_por: string | null;
+    motivo: string | null;
   };
 }
 
@@ -373,7 +381,7 @@ const CHIP_ORIGEM: Array<{ key: "todas" | OrigemTitulo; label: string }> = [
 /** "aguardando_prestacao": título de verba paga cuja prestação depende da
  *  produção — sem prestação ou reprovada (decisão 081, 4a). "parcial": com
  *  baixa e ainda faltando (decisão 125); ele também está em "A pagar". */
-type StatusFiltro = "a_pagar" | "parcial" | "aguardando_prestacao" | "pago" | "todos";
+type StatusFiltro = FiltrosDaVisao["status"];
 
 /** O estorno de verba é despesa negativa nas telas (decisão 081, 8a): no
  *  banco segue positivo, aqui abate as somas. */
@@ -523,6 +531,9 @@ const ROTULO_DO_STATUS_FILTRO: Record<StatusFiltro, string> = {
   aguardando_prestacao: "Aguardando prestação",
   pago: "Pagos",
   todos: "Todos",
+  // Só a Base Completa usa (decisão 355); aqui não há botão para eles.
+  em_avaliacao: "Em avaliação",
+  recusados: "Rejeitados e cancelados",
 };
 
 function dataCurta(iso: string): string {
@@ -594,7 +605,7 @@ export function TitulosPagarList({
   // A visão aberta (decisão 328) guarda o status, a origem, os filtros, o
   // funil dos títulos, as colunas, os títulos por página e o modo. Chegando
   // pelo Resumo, abre limpa: a lista tem de somar o número clicado.
-  const v = useVisoes(visoesSalvas, recorteInicial !== null);
+  const v = useVisoes(TELA_TITULOS, visoesSalvas, recorteInicial !== null);
   const { config } = v;
   const filtros = config.filtros;
   const mudarFiltros = (muda: (f: FiltrosDaVisao) => FiltrosDaVisao) => v.mudar((c) => ({ ...c, filtros: muda(c.filtros) }));
@@ -1189,6 +1200,7 @@ export function TitulosPagarList({
         aviso={setToast}
       />
       <PainelDaVisao
+        tela={TELA_TITULOS}
         aba={painel}
         onAba={setPainel}
         onFechar={() => setPainel(null)}

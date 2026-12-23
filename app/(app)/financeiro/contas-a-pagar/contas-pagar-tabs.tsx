@@ -50,6 +50,9 @@ interface Props {
   /** Quantas faturas de cartão passaram do dia de fechamento sem serem
    *  fechadas — vira badge (093 §13). */
   titulosCartaoCount: number;
+  /** A Base Completa: todos os lançamentos a pagar, de todos os status, só
+   *  para consulta (decisão 355). Sem contagem: não é pendência. */
+  base: React.ReactNode;
   /**
    * A aba pedida na URL (`?tab=cartao`). A aba Cartão navega por
    * `?cartao=&competencia=` (decisão 093, entrega 2), e cada ida ao
@@ -73,12 +76,17 @@ export function ContasPagarTabs({
   folhasPendentesCount,
   titulosCartao,
   titulosCartaoCount,
+  base,
   tabInicial,
 }: Props) {
   // Abre em "Títulos a Pagar": é a aba central de saída de dinheiro, e o
   // que o financeiro faz todo dia é dar baixa, não avaliar PP. A URL
   // manda quando diz qual aba quer.
   const [tab, setTabState] = React.useState<TabKey>(tabInicial ?? "titulos");
+  // A Base Completa só monta (e só busca os dados) quando é aberta pela
+  // primeira vez (decisão 355); depois fica montada, como as outras.
+  const [baseAberta, setBaseAberta] = React.useState(tab === "base");
+  if (tab === "base" && !baseAberta) setBaseAberta(true);
   // O seletor de empresas do cabeçalho mostra quantas PPs cada empresa tem
   // só com a aba PPs à vista: as abas ficam montadas, só escondidas.
   useInformarListaVisivel(tab === "pps");
@@ -165,6 +173,16 @@ export function ContasPagarTabs({
         >
           Cartão
         </TabButton>
+        <TabButton active={tab === "base"} onClick={() => setTab("base")}>
+          Base Completa
+        </TabButton>
+      </div>
+      <div
+        role="tabpanel"
+        aria-hidden={tab !== "base"}
+        className={cn(tab === "base" ? "" : "hidden")}
+      >
+        {baseAberta && base}
       </div>
 
       <div

@@ -356,6 +356,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 352 | [Suporte / Chamados internos](352-suporte-chamados-internos.md) | 2026-12-23 |
 | 353 | [PP de job mensal aberta pelo Comitê: o mês do item e a barra sempre inteira](353-comite-pp-de-job-mensal.md) | 2026-12-23 |
 | 354 | [Duas aprovações nas PPs dos jobs de Pagamentos Atrasados](354-duas-aprovacoes-nos-pagamentos-atrasados.md) | 2026-12-23 |
+| 355 | [A Base Completa em Contas a Pagar](355-base-completa-em-contas-a-pagar.md) | 2026-12-23 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

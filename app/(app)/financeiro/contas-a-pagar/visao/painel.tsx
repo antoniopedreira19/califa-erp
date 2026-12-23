@@ -26,9 +26,9 @@ import type {
   OperadorDoFiltro as Operador,
 } from "@/lib/validations/visao-do-grid";
 import {
-  CAMPOS, COLUNAS_PADRAO, DATA_VAZIA, OPERADORES, PERIODOS, ROTULO_OPERADOR, TIPOS_DE_CAMPO, campo, comPeriodo, dataAtiva,
+  DATA_VAZIA, OPERADORES, PERIODOS, ROTULO_OPERADOR, TIPOS_DE_CAMPO, campo, comPeriodo, dataAtiva,
   filtrosEmTexto, normalizar, periodoValendo, rotuloDoTipo, semValor,
-  type Campo, type TipoDoCampo, type Visao,
+  type Campo, type TelaDeVisoes, type TipoDoCampo, type Visao,
 } from "./modelo";
 
 export type AbaDoPainel = "colunas" | "filtros";
@@ -119,7 +119,9 @@ function Selecionadas({ chaves, visiveis, podeArrastar, onOrdem, onDesligar }: {
   );
 }
 
-function AbaColunas({ config, mudar }: { config: Config; mudar: (p: Partial<Config>) => void }) {
+function AbaColunas({ tela, config, mudar }: { tela: TelaDeVisoes; config: Config; mudar: (p: Partial<Config>) => void }) {
+  const CAMPOS = tela.campos;
+  const COLUNAS_PADRAO = tela.padrao.colunas;
   const [busca, setBusca] = React.useState("");
   const q = normalizar(busca.trim());
   const casa = (c: Campo) => !q || normalizar(c.rotulo).includes(q);
@@ -247,7 +249,8 @@ function FiltroData({ rotulo, nome, f, onChange }: { rotulo: string; nome: strin
   );
 }
 
-function AbaFiltros({ f, linhas, hoje, mudar }: { f: Filtros; linhas: Linha[]; hoje: string; mudar: (f: Filtros) => void }) {
+function AbaFiltros({ tela, f, linhas, hoje, mudar }: { tela: TelaDeVisoes; f: Filtros; linhas: Linha[]; hoje: string; mudar: (f: Filtros) => void }) {
+  const CAMPOS = tela.campos;
   const opcoes = React.useCallback(
     (chave: string) =>
       [...new Set(linhas.map((l) => campo(chave).ler(l, hoje)).filter((v): v is string => typeof v === "string" && v !== ""))]
@@ -257,7 +260,7 @@ function AbaFiltros({ f, linhas, hoje, mudar }: { f: Filtros; linhas: Linha[]; h
   const fixas = React.useMemo(() => ({ fornecedor: opcoes("contraparte"), cliente: opcoes("cliente"), projeto: opcoes("projeto") }), [opcoes]);
   const campos = React.useMemo(
     () => TIPOS_DE_CAMPO.flatMap(({ tipo, rotulo }) => CAMPOS.filter((c) => c.tipo === tipo).map((c) => ({ value: c.chave, label: c.rotulo, grupo: rotulo }))),
-    [],
+    [CAMPOS],
   );
   const periodo = periodoValendo(f)?.chave ?? null;
   const condicao = (id: string, p: Partial<CondicaoDaVisao>) => mudar({ ...f, condicoes: f.condicoes.map((c) => (c.id === id ? { ...c, ...p } : c)) });
@@ -326,6 +329,7 @@ function AbaFiltros({ f, linhas, hoje, mudar }: { f: Filtros; linhas: Linha[]; h
 }
 
 interface PropsDoPainel {
+  tela: TelaDeVisoes;
   aba: AbaDoPainel | null; onAba: (a: AbaDoPainel) => void; onFechar: () => void; visao: Visao; config: Config; linhas: Linha[]; hoje: string;
   onAplicar: (c: Config) => void; onSalvar: (c: Config) => void;
 }
@@ -343,7 +347,7 @@ export function PainelDaVisao(p: PropsDoPainel) {
   );
 }
 
-function Conteudo({ aba, onAba, onFechar, visao, config, linhas, hoje, onAplicar, onSalvar }: PropsDoPainel & { aba: AbaDoPainel }) {
+function Conteudo({ tela, aba, onAba, onFechar, visao, config, linhas, hoje, onAplicar, onSalvar }: PropsDoPainel & { aba: AbaDoPainel }) {
   // O que se mexe aqui só vale depois de Aplicar.
   const [c, setC] = React.useState(config);
   const mudar = (p: Partial<Config>) => setC((x) => ({ ...x, ...p }));
@@ -364,8 +368,8 @@ function Conteudo({ aba, onAba, onFechar, visao, config, linhas, hoje, onAplicar
         </TabsList>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-        <TabsContent value="colunas" className="mt-0"><AbaColunas config={c} mudar={mudar} /></TabsContent>
-        <TabsContent value="filtros" className="mt-0"><AbaFiltros f={c.filtros} linhas={linhas} hoje={hoje} mudar={(filtros) => mudar({ filtros })} /></TabsContent>
+        <TabsContent value="colunas" className="mt-0"><AbaColunas tela={tela} config={c} mudar={mudar} /></TabsContent>
+        <TabsContent value="filtros" className="mt-0"><AbaFiltros tela={tela} f={c.filtros} linhas={linhas} hoje={hoje} mudar={(filtros) => mudar({ filtros })} /></TabsContent>
       </div>
       <footer className="flex items-center gap-2 border-t border-border bg-card px-6 py-4">
         <button type="button" onClick={onFechar} className="mr-auto rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">Cancelar</button>

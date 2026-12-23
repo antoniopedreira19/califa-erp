@@ -15,6 +15,8 @@ import { ContasPagarTabs } from "./contas-pagar-tabs";
 import { lerTab } from "./contas-pagar-tab-url";
 import { TitulosPagarList } from "./titulos-pagar-list";
 import { carregarVisoes } from "./visao/carregar";
+import { TELA_BASE, TELA_TITULOS } from "./visao/modelo";
+import { BaseCompletaList } from "./base-completa-list";
 import { montarDadosDaRemessa } from "./titulos-da-remessa";
 import { carregarExtrasDaPlanilha } from "@/lib/data/planilha-de-titulos";
 import { carregarFaturasNaBaixa } from "@/lib/data/faturas-na-baixa";
@@ -177,6 +179,7 @@ export default async function PedidosCompraFinanceiroPage({
     jurosRes,
     visoesSalvas,
     historicoFaturasRes,
+    visoesDaBase,
   ] = await Promise.all([
     // Página a página (15/11/2026): o PostgREST corta em 1.000 linhas sem
     // aviso, e com 1.045 PPs enviadas as 45 mais antigas sumiam da lista —
@@ -491,10 +494,13 @@ export default async function PedidosCompraFinanceiroPage({
         .range(de, ate),
     ),
     // As visões salvas de quem está na tela (decisão 328).
-    carregarVisoes(supabase, session.activeTenant.id, session.profile.id),
+    carregarVisoes(supabase, session.activeTenant.id, session.profile.id, TELA_TITULOS),
     // As faturas da planilha de cartões, só os totais por mês (decisão 334):
     // umas 230 linhas somadas no banco. Os lançamentos vêm pela rota.
     supabase.rpc("historico_cartoes_faturas", { p_tenant_id: session.activeTenant.id }),
+    // As visões da Base Completa (decisão 355): os lançamentos dela só vêm
+    // quando a aba abre (`carregarBaseCompleta`).
+    carregarVisoes(supabase, session.activeTenant.id, session.profile.id, TELA_BASE),
   ]);
 
   if (error) console.error("[financeiro.pp.list]", error.message);
@@ -1166,6 +1172,27 @@ export default async function PedidosCompraFinanceiroPage({
             />
           }
           titulosCartaoCount={titulosCartaoCount}
+          base={
+            <BaseCompletaList
+              empresaIds={empresaFiltroIds}
+              hoje={hojeISO}
+              nomesDasEmpresas={Object.fromEntries(
+                ((empresasRes.data ?? []) as Array<{ id: string; razao_social: string | null; nome_fantasia: string | null }>).map(
+                  (e) => [e.id, e.nome_fantasia ?? e.razao_social ?? "—"],
+                ),
+              )}
+              tipos={tiposRes.data ?? []}
+              subtipos={subtiposRes.data ?? []}
+              contas={contasRes.data ?? []}
+              cartoes={cartoesList}
+              visoesSalvas={visoesDaBase}
+              empresasDoFiltro={
+                empresasDeFora.length === 0 || activeEmpresasEfetivas.length === 0
+                  ? "Todas as empresas"
+                  : activeEmpresasEfetivas.map((e) => e.nome_fantasia ?? e.razao_social).join(", ")
+              }
+            />
+          }
           tabInicial={lerTab(searchParams?.tab)}
         />
       </ChatPPsProvider>

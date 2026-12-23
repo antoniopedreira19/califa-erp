@@ -63,6 +63,10 @@ export interface Campo {
   /** Coluna que a planilha já desenha (`PlanilhaDeTitulos`). As outras são
    *  texto, com o `mostrar` daqui. */
   daPlanilha: boolean;
+  /** Só a Base Completa oferece (decisão 355): em Títulos a Pagar viria sempre vazio. */
+  soNaBase: boolean;
+  /** A cor do selo, quando a célula é um selo (a Situação). */
+  selo?: (l: Linha) => string;
   ler: (l: Linha, hoje: string) => string | number | null;
 }
 
@@ -107,7 +111,7 @@ export function totaisDosTitulos(titulos: TituloRow[]): { total: number; pago: n
   return { total: soma(valorDoTitulo), pago: soma(pagoDoTitulo), aberto: soma(abertoDoTitulo) };
 }
 
-type Def = Omit<Campo, "fixo" | "daPlanilha"> & { fixo?: true; daPlanilha?: true };
+type Def = Omit<Campo, "fixo" | "daPlanilha" | "soNaBase"> & { fixo?: true; daPlanilha?: true; soNaBase?: true };
 
 const DEFINICOES: Def[] = [
   // Data
@@ -174,9 +178,95 @@ const DEFINICOES: Def[] = [
   { chave: "solicitante", rotulo: "Solicitante", tipo: "outros", largura: 156, ler: (l) => tituloDe(l).visao.solicitante },
   { chave: "aprovado_por", rotulo: "Aprovado por", tipo: "outros", largura: 156, ler: (l) => tituloDe(l).visao.aprovado_por },
   { chave: "urgente", rotulo: "Urgente", tipo: "outros", largura: 84, ler: (l) => (tituloDe(l).urgente ? "Sim" : "Não") },
+  // Só na Base Completa (decisão 355): o que acontece antes e fora do título.
+  {
+    chave: "situacao", rotulo: "Situação", tipo: "outros", largura: 118, soNaBase: true,
+    ler: (l) => ROTULO_DA_SITUACAO[situacaoNaBase(tituloDe(l))],
+    selo: (l) => TOM_DA_SITUACAO[situacaoNaBase(tituloDe(l))],
+  },
+  { chave: "enviado_em", rotulo: "Envio ao financeiro", tipo: "data", largura: 118, soNaBase: true, ler: (l) => tituloDe(l).visao.enviado_em },
+  { chave: "encerrado_em", rotulo: "Data da rejeição ou cancelamento", tipo: "data", largura: 136, soNaBase: true, ler: (l) => tituloDe(l).visao.encerrado_em },
+  { chave: "encerrado_por", rotulo: "Rejeitado ou cancelado por", tipo: "outros", largura: 156, soNaBase: true, ler: (l) => tituloDe(l).visao.encerrado_por },
+  { chave: "motivo", rotulo: "Motivo da rejeição ou cancelamento", tipo: "texto", largura: 220, soNaBase: true, ler: (l) => tituloDe(l).visao.motivo },
 ];
 
-export const CAMPOS: Campo[] = DEFINICOES.map((d) => ({ ...d, fixo: !!d.fixo, daPlanilha: !!d.daPlanilha }));
+export const CAMPOS: Campo[] = DEFINICOES.map((d) => ({ ...d, fixo: !!d.fixo, daPlanilha: !!d.daPlanilha, soNaBase: !!d.soNaBase }));
+
+// ---------------------------------------------------------------------------
+// A situação na Base Completa (decisão 355)
+// ---------------------------------------------------------------------------
+
+/** Onde o lançamento está: antes do título (em avaliação), fora dele
+ *  (rejeitado, cancelado) ou no título (a pagar, parcial, pago, no cartão). */
+export type SituacaoNaBase = "em_avaliacao" | "a_pagar" | "parcial" | "pago" | "no_cartao" | "rejeitado" | "cancelado";
+
+export const ROTULO_DA_SITUACAO: Record<SituacaoNaBase, string> = {
+  em_avaliacao: "Em avaliação",
+  a_pagar: "A pagar",
+  parcial: "Parcial",
+  pago: "Pago",
+  no_cartao: "No cartão",
+  rejeitado: "Rejeitado",
+  cancelado: "Cancelado",
+};
+
+const TOM_DA_SITUACAO: Record<SituacaoNaBase, string> = {
+  em_avaliacao: "border-sky-200 bg-sky-50 text-sky-700",
+  a_pagar: "border-amber-200 bg-[#fffbeb] text-[#92400e]",
+  parcial: "border-sky-200 bg-sky-50 text-sky-700",
+  pago: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  no_cartao: "border-violet-200 bg-violet-50 text-violet-700",
+  rejeitado: "border-red-200 bg-red-50 text-[#b3323c]",
+  cancelado: "border-border bg-muted text-muted-foreground",
+};
+
+export function situacaoNaBase(t: TituloRow): SituacaoNaBase {
+  if (t.visao.situacao) return t.visao.situacao;
+  if (t.status === "pago") return t.forma_pagamento === "cartao_credito" ? "no_cartao" : "pago";
+  if (t.forma_pagamento === "cartao_credito") return "no_cartao";
+  return t.baixado > 0.004 ? "parcial" : "a_pagar";
+}
+
+/** O botão de Situação da Base. */
+export function casaNaBase(t: TituloRow, status: FiltrosDaVisao["status"]): boolean {
+  const s = situacaoNaBase(t);
+  switch (status) {
+    case "todos":
+      return true;
+    case "em_avaliacao":
+      return s === "em_avaliacao";
+    case "a_pagar":
+      return s === "a_pagar" || s === "parcial";
+    case "parcial":
+      return s === "parcial";
+    case "pago":
+      return s === "pago" || s === "no_cartao";
+    case "recusados":
+      return s === "rejeitado" || s === "cancelado";
+    default:
+      return false;
+  }
+}
+
+/** Os totais da Base: cada linha cai numa caixa só, e as caixas somam o total.
+ *  O item pago no cartão fica fora pelo mesmo motivo do rodapé de Títulos a
+ *  Pagar: quem sai da conta é a fatura, que também está na lista. */
+export function totaisDaBase(titulos: TituloRow[]) {
+  const r = { total: 0, pago: 0, aPagar: 0, emAvaliacao: 0, recusado: 0 };
+  for (const t of titulos) {
+    if (t.forma_pagamento === "cartao_credito") continue;
+    const s = situacaoNaBase(t);
+    const v = valorDoTitulo(t);
+    r.total += v;
+    if (s === "em_avaliacao") r.emAvaliacao += v;
+    else if (s === "rejeitado" || s === "cancelado") r.recusado += v;
+    else {
+      r.pago += pagoDoTitulo(t);
+      r.aPagar += abertoDoTitulo(t);
+    }
+  }
+  return { total: r2(r.total), pago: r2(r.pago), aPagar: r2(r.aPagar), emAvaliacao: r2(r.emAvaliacao), recusado: r2(r.recusado) };
+}
 
 const POR_CHAVE = new Map(CAMPOS.map((c) => [c.chave, c]));
 /** As chaves que saem da tela já passaram por `normalizarConfig`. */
@@ -431,7 +521,7 @@ const doSistema = (id: string, nome: string, periodo: string | null): Visao => (
 });
 
 export const VISAO_INICIAL = "em_aberto";
-export const VISOES_DO_SISTEMA: Visao[] = [
+const VISOES_DE_TITULOS: Visao[] = [
   doSistema(VISAO_INICIAL, "Em aberto", null),
   doSistema("atrasados", "Atrasados", "atrasados"),
   doSistema("vencendo_hoje", "Vencendo hoje", "hoje"),
@@ -439,6 +529,61 @@ export const VISOES_DO_SISTEMA: Visao[] = [
   doSistema("vencendo_30", "Vencendo em 30 dias", "30"),
   doSistema("pagos_7", "Pagos em 7 dias", "pagos7"),
 ];
+
+
+/** As colunas que a Base Completa abre. */
+const COLUNAS_DA_BASE = [
+  "documento", "situacao", "vencimento", "data", "debito", "descricao", "contraparte", "job", "empresa", "origem",
+];
+const CONFIG_DA_BASE: ConfigDaVisao = {
+  ...CONFIG_PADRAO,
+  colunas: COLUNAS_DA_BASE,
+  filtros: { ...FILTROS_PADRAO, status: "todos" },
+};
+const naBase = (id: string, nome: string, status: FiltrosDaVisao["status"]): Visao => ({
+  id,
+  nome,
+  sistema: true,
+  config: { ...CONFIG_DA_BASE, filtros: { ...CONFIG_DA_BASE.filtros, status } },
+});
+
+/** Uma tela com visões (decisão 328): o que muda de uma para outra. */
+export interface TelaDeVisoes {
+  /** O valor de `visoes_grid.tela`. */
+  id: "contas_a_pagar" | "base_completa";
+  campos: Campo[];
+  padrao: ConfigDaVisao;
+  visoes: Visao[];
+  inicial: string;
+}
+
+export const TELA_TITULOS: TelaDeVisoes = {
+  id: "contas_a_pagar",
+  campos: CAMPOS.filter((c) => !c.soNaBase),
+  padrao: CONFIG_PADRAO,
+  visoes: VISOES_DE_TITULOS,
+  inicial: VISAO_INICIAL,
+};
+
+/** A Base Completa (decisão 355): tudo, de todos os status; o Status da
+ *  planilha dá lugar à Situação, que também diz o que veio antes do título. */
+export const TELA_BASE: TelaDeVisoes = {
+  id: "base_completa",
+  campos: CAMPOS.filter((c) => c.chave !== "status"),
+  padrao: CONFIG_DA_BASE,
+  visoes: [
+    naBase("base_tudo", "Tudo", "todos"),
+    naBase("base_em_avaliacao", "Em avaliação", "em_avaliacao"),
+    naBase("base_a_pagar", "A pagar", "a_pagar"),
+    naBase("base_pagos", "Pagos", "pago"),
+    naBase("base_recusados", "Rejeitados e cancelados", "recusados"),
+  ],
+  inicial: "base_tudo",
+};
+
+export const TELAS: TelaDeVisoes[] = [TELA_TITULOS, TELA_BASE];
+/** As visões do sistema de Títulos a Pagar (antes da Base, era a única tela). */
+export const VISOES_DO_SISTEMA = VISOES_DE_TITULOS;
 
 /**
  * Deixa a configuração coerente: só campos que existem, sem repetir, com o

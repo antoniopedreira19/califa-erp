@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { ConfigDaVisao } from "@/lib/validations/visao-do-grid";
-import { CONFIG_PADRAO, filtrosEmTexto, normalizar, type Visao } from "./modelo";
+import { filtrosEmTexto, normalizar, type Visao } from "./modelo";
 import type { AbaDoPainel } from "./painel";
 import type { Visoes } from "./use-visoes";
 
@@ -257,7 +257,7 @@ function NomeDaVisao({
       pedido.acao === "renomear"
         ? await v.renomear(limpo)
         : pedido.acao === "nova"
-          ? await v.criar(limpo, CONFIG_PADRAO, false)
+          ? await v.criar(limpo, v.tela.padrao, false)
           : await v.criar(limpo, pedido.config ?? v.config, true);
     setPendente(false);
     if (falha) {
