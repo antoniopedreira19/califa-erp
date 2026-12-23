@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { siglaDaRegional, trimestreDe } from "@/lib/financeiro/planilha-de-titulos";
+import { cancelamentoDoLancamento, SELECT_DO_CANCELAMENTO, type LancamentoParaCancelar } from "./cancelamento-da-linha";
 import {
   OPCOES_POR_PAGINA,
   POR_PAGINA,
@@ -122,8 +123,9 @@ export async function carregarMovimentacao(
   }
 
   const r = data as Resposta;
+  const cancelaveis = await baixasCancelaveis(supabase, r.linhas);
   return {
-    linhas: r.linhas.map(paraLinha),
+    linhas: r.linhas.map((l) => paraLinha(l, cancelaveis)),
     resumo: {
       saldoAnterior: Number(r.saldo_anterior),
       atrasadosAntes: Number(r.atrasados_antes),
@@ -140,7 +142,31 @@ export async function carregarMovimentacao(
   };
 }
 
-function paraLinha(l: LinhaDoBanco): LinhaDaMovimentacao {
+/**
+ * Os lançamentos "a conciliar" da página cuja baixa se cancela na própria
+ * linha (proposta B8): a origem decide (`cancelamentoDoLancamento`). Uma
+ * leitura só, pelas chaves da página (até 100), depois da função da aba.
+ */
+async function baixasCancelaveis(supabase: SupabaseClient, linhas: LinhaDoBanco[]): Promise<Set<string>> {
+  const ids = linhas
+    .filter((l) => l.situacao === "a_conciliar" && !l.estornada && l.chave.startsWith("lancamento:"))
+    .map((l) => l.chave.slice("lancamento:".length));
+  if (ids.length === 0) return new Set();
+  const { data, error } = await supabase.from("lancamentos_financeiros").select(SELECT_DO_CANCELAMENTO).in("id", ids);
+  if (error) {
+    // Sem a leitura, a linha fica sem o botão: o cancelamento continua nas
+    // telas de cada documento.
+    console.error("[conciliacao.movimentacao.cancelaveis]", error.message);
+    return new Set();
+  }
+  return new Set(
+    ((data ?? []) as Array<LancamentoParaCancelar & { extrato_linha_id: string | null }>)
+      .filter((l) => !l.extrato_linha_id && cancelamentoDoLancamento(l) !== null)
+      .map((l) => `lancamento:${l.id}`),
+  );
+}
+
+function paraLinha(l: LinhaDoBanco, cancelaveis: Set<string>): LinhaDaMovimentacao {
   const valor = Number(l.valor);
   const subtipo = l.subtipo_nome ?? "";
   const tipo = l.tipo_nome ?? "";
@@ -168,6 +194,7 @@ function paraLinha(l: LinhaDoBanco): LinhaDaMovimentacao {
     conciliadoComo: l.conciliado_como,
     conciliadoPor: l.conciliado_por,
     estornada: l.estornada,
+    cancelavel: cancelaveis.has(l.chave),
   };
 }
 

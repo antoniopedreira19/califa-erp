@@ -45,6 +45,9 @@ export interface LinhaDaMovimentacao {
   conciliadoPor: string | null;
   /** A baixa foi estornada (o Extrato risca a linha). */
   estornada: boolean;
+  /** Só no "a conciliar": a baixa se cancela na própria linha (proposta
+   *  B8). Falso no resto, e na baixa que só se cancela pela tela dela. */
+  cancelavel: boolean;
 }
 
 export interface ResumoDaMovimentacao {
