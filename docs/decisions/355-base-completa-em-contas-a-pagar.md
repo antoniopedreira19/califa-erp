@@ -32,13 +32,20 @@ cartão, na aba Cartão.
 9. **Totais em cinco caixas**, que somam o Total: Pago, A pagar, Em avaliação e Rejeitado ou cancelado. O
    item pago no cartão aparece na lista e fica fora dos totais: quem sai da conta é a fatura.
 10. **Exportar XLSX** leva todas as colunas da Base, mesmo as que a visão esconde.
-11. **A aba só busca os dados quando é aberta pela primeira vez** (`carregarBaseCompleta`). A página não
-    pesa mais para quem usa só Títulos a Pagar. Na produção, ~3.900 linhas, ~8 MB (menos de 1 MB
-    comprimido), uma vez por visita.
+11. **A aba só busca os dados quando é aberta pela primeira vez, e em partes** (`carregarParteDaBase`). A
+    página não pesa mais para quem usa só Títulos a Pagar. A primeira parte traz desembolsos, estornos de
+    verba e faturas e diz quais faltam; os avulsos vêm de 500 em 500 e as PPs de 300 em 300, de 4 em 4
+    partes ao mesmo tempo, com "Carregando X de Y lançamentos…" na tela.
+
+⚠️ **Correção de 23/12/2026: a Base em partes.** Na primeira versão a base vinha numa resposta só. Com os
+3.831 lançamentos da Agência California ela tinha 7,6 MB, acima do limite de 4,5 MB da Vercel, e a página
+quebrava ("Algo quebrou ao carregar esta página"). No Sandbox, com 90 lançamentos, não aparecia. Agora são
+13 partes, a maior com 1 MB; conferido com os dados reais (só leitura): 3.831 linhas, nenhuma repetida.
 
 ## Como ficou no código
 
-- `base-completa-list.tsx` (a aba), `actions-base-completa.ts` (a leitura), `_exportar-base-completa-xlsx.ts`.
+- `base-completa-list.tsx` (a aba), `actions-base-completa.ts` (a ação) e `dados-da-base.ts` (a leitura em
+  partes), `_exportar-base-completa-xlsx.ts`.
 - `montarPedidosForaDoTitulo` (`dados-dos-titulos.ts`): o pedido fora do título passa pela mesma montagem
   do título e ganha `visao.situacao`, o envio e o motivo.
 - `visao/modelo.ts`: `TelaDeVisoes` (`TELA_TITULOS`, `TELA_BASE`) com os campos, o padrão e as visões de
