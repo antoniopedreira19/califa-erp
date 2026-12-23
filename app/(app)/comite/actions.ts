@@ -15,6 +15,7 @@ import type { RegrasDoComite } from "@/lib/calculos/limites-orcamento";
 import { carregarEscopoDoMembro, carregarProjetosParaEscopo } from "@/lib/data/comite";
 import type { ProjetoDoEscopo } from "@/app/(app)/comite/tipos";
 import type { EscopoComite } from "@/lib/types";
+import type { RegraDaDupla } from "@/lib/comite-dupla";
 
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -54,6 +55,28 @@ async function carregarPedido(supabase: Supabase, tenantId: string, pedidoId: st
     .eq("tenant_id", tenantId)
     .maybeSingle<PedidoAlvo>();
   return data;
+}
+
+/** Decisão 354: o pedido de PP de job sob a regra das duas aprovações. */
+async function pedidoNaDupla(supabase: Supabase, tenantId: string, p: PedidoAlvo): Promise<boolean> {
+  if (p.tipo !== "pp" || !p.job_id) return false;
+  const { data, error } = await supabase.rpc("comite_dupla_do_job", { p_tenant_id: tenantId, p_job_id: p.job_id });
+  if (error) console.error("[comite.dupla.job]", error.message);
+  return Array.isArray(data) && data.length > 0;
+}
+
+/** As recusas das funções e gatilhos do Comitê já vêm em português para a
+ *  tela; o resto (erro técnico) vira a mensagem padrão. */
+function mensagemDoBanco(mensagem: string, padrao: string): string {
+  const conhecidas = [
+    "Esta PP é decidida só pelos aprovadores dos Pagamentos Atrasados.",
+    "Esta PP precisa de duas aprovações: a obrigatória e mais uma.",
+    "Você já aprovou esta PP.",
+    "Esta aprovação já foi dada. Recarregue a página.",
+    "Este pedido já foi decidido ou cancelado. Recarregue a página.",
+    "Só um membro do Comitê de Aprovações decide este pedido.",
+  ];
+  return conhecidas.find((m) => mensagem.includes(m)) ?? padrao;
 }
 
 /** As telas de quem enviou, para mostrarem a decisão. */
@@ -148,6 +171,30 @@ export async function aprovarPedidoDoComite(pedidoId: string, comentario = ""): 
   if (!aEmitir || aEmitir.excluida_em) {
     return { ok: false, message: "A PP a emitir foi excluída. Recarregue a página." };
   }
+
+  // Decisão 354: a PP de Pagamentos Atrasados pede duas aprovações. O banco
+  // confere a vaga de quem aprova e só aprova o pedido com as duas.
+  if (await pedidoNaDupla(supabase, tenantId, pedido)) {
+    const { data: resultado, error: erroDupla } = await supabase.rpc("aprovar_pedido_do_comite_na_dupla", {
+      p_pedido_id: pedidoId,
+      p_comentario: texto,
+    });
+    if (erroDupla) {
+      console.error("[comite.aprovar.dupla]", erroDupla.message);
+      if (erroDupla.code === "42501") await negar(session, "comite.aprovar", pedidoId);
+      return { ok: false, message: mensagemDoBanco(erroDupla.message, "Não foi possível registrar a aprovação.") };
+    }
+    await logAuditEvent({
+      acao: resultado === "aprovado" ? "comite.pedido_aprovado" : "comite.pedido_aprovado_parcial",
+      tenantId,
+      entidadeTipo: "comite_pedido",
+      entidadeId: pedidoId,
+      metadata: { tipo: "pp", pp_a_emitir_id: pedido.pp_a_emitir_id, job_id: pedido.job_id, duas_aprovacoes: true },
+    });
+    await revalidarOrigem(supabase, pedido);
+    return { ok: true };
+  }
+
   const { error } = await supabase
     .from("comite_pedidos")
     .update({ status: "aprovado", comentario: texto })
@@ -194,7 +241,9 @@ export async function devolverPedidoDoComite(pedidoId: string, comentario: strin
     .eq("status", "pendente");
   if (error) {
     console.error("[comite.devolver]", error.message);
-    return { ok: false, message: "Não foi possível devolver o pedido." };
+    // Decisão 354: a guarda das duas aprovações diz por que recusou.
+    if (error.code === "42501") await negar(session, "comite.devolver", pedidoId);
+    return { ok: false, message: mensagemDoBanco(error.message, "Não foi possível devolver o pedido.") };
   }
   await logAuditEvent({
     acao: "comite.pedido_devolvido",
@@ -257,6 +306,51 @@ export async function salvarRegrasDoComite(regras: RegrasDoComite): Promise<Resu
     entidadeTipo: "comite_config",
     entidadeId: tenantId,
     metadata: { ...regras },
+  });
+  revalidatePath("/comite");
+  return { ok: true };
+}
+
+/**
+ * Decisão 354: a regra das duas aprovações nos Pagamentos Atrasados. O banco
+ * (`salvar_dupla_do_comite`) confere quem decide, os membros e as escolhas.
+ */
+export async function salvarDuplaDoComite(regra: RegraDaDupla): Promise<Result> {
+  const session = await requireSession();
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  if (!(await podeDecidir(supabase, tenantId))) {
+    await negar(session, "comite.dupla", null);
+    return { ok: false, message: "Só os membros de Aprovações alteram as regras." };
+  }
+  const { error } = await supabase.rpc("salvar_dupla_do_comite", {
+    p_tenant_id: tenantId,
+    p_ligada: regra.ligada,
+    p_projeto_financeiro_id: regra.projetoFinanceiroId,
+    p_obrigatorio_id: regra.obrigatorioId,
+    p_outros_ids: regra.outrosIds,
+  });
+  if (error) {
+    console.error("[comite.dupla.salvar]", error.message);
+    const conhecidas = [
+      "Escolha o projeto unificado dos Pagamentos Atrasados.",
+      "Escolha quem aprova obrigatoriamente.",
+      "Escolha ao menos um membro para a segunda aprovação.",
+      "O aprovador obrigatório não pode estar também entre os outros.",
+      "Quem aprova os Pagamentos Atrasados precisa ser membro de Aprovações.",
+      "Só um membro de Aprovações altera as regras.",
+    ];
+    return {
+      ok: false,
+      message: conhecidas.find((m) => error.message.includes(m)) ?? "Não foi possível salvar a regra dos Pagamentos Atrasados.",
+    };
+  }
+  await logAuditEvent({
+    acao: "comite.dupla_alterada",
+    tenantId,
+    entidadeTipo: "comite_config",
+    entidadeId: tenantId,
+    metadata: { ...regra },
   });
   revalidatePath("/comite");
   return { ok: true };

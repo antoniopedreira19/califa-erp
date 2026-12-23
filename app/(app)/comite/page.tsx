@@ -2,10 +2,19 @@ import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { listActiveMembers } from "@/lib/data/members";
-import { carregarRegrasDoComite, SELECT_PEDIDO, type PedidoComNomes } from "@/lib/data/comite";
+import {
+  carregarRegraDaDupla,
+  carregarRegrasDoComite,
+  duplaDoPedido,
+  pedidosNaDupla,
+  SELECT_APROVACOES_DA_DUPLA,
+  SELECT_PEDIDO,
+  type AprovacaoComNome,
+  type PedidoComNomes,
+} from "@/lib/data/comite";
 import { nomeDoCartaoCorporativo, type EscopoComite } from "@/lib/types";
 import { ModuloComite, type Aba } from "./modulo-comite";
-import type { CasoDoComite, MembroDoComite, UsuarioParaComite } from "./tipos";
+import type { CasoDoComite, DuplaNasConfiguracoes, MembroDoComite, UsuarioParaComite } from "./tipos";
 import { nomeDaLinhaDoJob } from "@/lib/calculos/midia-off";
 
 // Caixa de decisão: o que chega precisa aparecer na hora.
@@ -28,7 +37,8 @@ export default async function ComitePage({
   const abaPedida = Array.isArray(searchParams?.aba) ? searchParams?.aba[0] : searchParams?.aba;
   const aba: Aba = abaPedida === "pps" || abaPedida === "config" ? abaPedida : "jobs";
 
-  const [podeRes, regras, versoesRes, ppsRes, membrosRes, configRes, ativos] = await Promise.all([
+  const [podeRes, regras, versoesRes, ppsRes, membrosRes, configRes, ativos, regraDaDupla, projetosDePagamentosRes] =
+    await Promise.all([
     supabase.rpc("pode_decidir_no_comite", { p_tenant_id: tenantId }),
     carregarRegrasDoComite(supabase, tenantId),
     supabase
@@ -57,7 +67,9 @@ export default async function ComitePage({
           "linha:jobs_itens_realizado!comite_pedidos_item_realizado_id_fkey(orcado:jobs_itens_orcado!jobs_itens_realizado_job_item_orcado_id_fkey(item, praca, veiculo:fornecedores!fornecedor_id(nome))), " +
           "a_emitir:pedidos_compra_a_emitir!comite_pedidos_pp_a_emitir_id_fkey(servico, verba_producao, verba_titular_nome, cartao_corporativo, cartao_plataforma, " +
           "fornecedor:fornecedores!pedidos_compra_a_emitir_fornecedor_id_fkey(nome), " +
-          "responsavel:profiles!pedidos_compra_a_emitir_responsavel_verba_id_fkey(nome))",
+          "responsavel:profiles!pedidos_compra_a_emitir_responsavel_verba_id_fkey(nome)), " +
+          // Decisão 354: as aprovações dadas no pedido que pede duas.
+          SELECT_APROVACOES_DA_DUPLA,
       )
       .eq("tenant_id", tenantId)
       .eq("tipo", "pp")
@@ -76,6 +88,17 @@ export default async function ComitePage({
       .eq("tenant_id", tenantId)
       .maybeSingle<{ updated_at: string; atualizado: { nome: string } | null }>(),
     listActiveMembers(tenantId),
+    // Decisão 354: a regra das duas aprovações nos Pagamentos Atrasados.
+    carregarRegraDaDupla(supabase, tenantId),
+    // Os projetos unificados com jobs de pagamentos, para a regra (só em Configurações).
+    aba === "config"
+      ? supabase
+          .from("projetos")
+          .select("pf:projetos_financeiro!projetos_projeto_financeiro_de_pagamentos_id_fkey(id, codigo, nome)")
+          .eq("tenant_id", tenantId)
+          .eq("de_pagamentos", true)
+          .returns<Array<{ pf: { id: string; codigo: string; nome: string } | null }>>()
+      : Promise.resolve({ data: [] as Array<{ pf: { id: string; codigo: string; nome: string } | null }>, error: null }),
   ]);
   if (podeRes.data !== true) notFound();
   if (versoesRes.error) console.error("[comite.caixa.versoes]", versoesRes.error.message);
@@ -134,6 +157,14 @@ export default async function ComitePage({
     });
   }
 
+  // Decisão 354: quais PPs pedem duas aprovações. O banco responde, sem
+  // depender de quem lê enxergar o job pela RLS (membro com papel de produtor).
+  const naDupla = await pedidosNaDupla(
+    supabase,
+    tenantId,
+    ((ppsRes.data ?? []) as unknown as Array<{ id: string }>).map((p) => p.id),
+  );
+
   for (const p of (ppsRes.data ?? []) as unknown as Array<
     Base & {
       job_id: string;
@@ -158,6 +189,7 @@ export default async function ComitePage({
         fornecedor: { nome: string } | null;
         responsavel: { nome: string } | null;
       } | null;
+      aprovacoes: AprovacaoComNome[] | null;
     }
   >) {
     if (p.status === "cancelado") continue;
@@ -206,6 +238,7 @@ export default async function ComitePage({
       realizadoComAPP: num(p.snapshot.realizado) ?? 0,
       excesso: num(p.snapshot.excesso) ?? 0,
       linhaVermelha: p.snapshot.linha_vermelha === true,
+      dupla: duplaDoPedido(regraDaDupla, naDupla.has(p.id), p.aprovacoes, p.status),
     });
   }
 
@@ -226,6 +259,18 @@ export default async function ComitePage({
     }))
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const usuarios: UsuarioParaComite[] = ativos.map((u) => ({ id: u.id, nome: u.nome }));
+  if (projetosDePagamentosRes.error) console.error("[comite.dupla.projetos]", projetosDePagamentosRes.error.message);
+  const projetosDaDupla = new Map<string, { id: string; codigo: string; nome: string }>();
+  for (const p of projetosDePagamentosRes.data ?? []) if (p.pf) projetosDaDupla.set(p.pf.id, p.pf);
+  const dupla: DuplaNasConfiguracoes = {
+    regra: {
+      ligada: regraDaDupla.ligada,
+      projetoFinanceiroId: regraDaDupla.projetoFinanceiroId,
+      obrigatorioId: regraDaDupla.obrigatorioId,
+      outrosIds: regraDaDupla.outrosIds,
+    },
+    projetos: [...projetosDaDupla.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+  };
 
   return (
     <ModuloComite
@@ -240,6 +285,7 @@ export default async function ComitePage({
           : null
       }
       souAdministrador={session.activeRole === "administrador"}
+      dupla={dupla}
     />
   );
 }

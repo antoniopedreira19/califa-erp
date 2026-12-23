@@ -8,7 +8,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Gavel, Search, X } from "lucide-react";
+import { Check, Circle, Gavel, Search, X } from "lucide-react";
+import {
+  aprovacaoDosOutros,
+  aprovacaoObrigatoria,
+  aprovacoesFeitas,
+  primeiroNome,
+  type DuplaDoPedido,
+} from "@/lib/comite-dupla";
 import { Dialog, DialogTitle, FullscreenContent } from "@/components/ui/dialog";
 import {
   BarraDosFiltrosDeColuna,
@@ -28,6 +35,7 @@ import {
   type CasoDePP,
   type CasoDeVersao,
   type CasoDoComite,
+  type DuplaNasConfiguracoes,
   type MembroDoComite,
   type UsuarioParaComite,
 } from "./tipos";
@@ -52,7 +60,69 @@ function diasDesde(iso: string) {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
 }
 
+/** Decisão 354: as duas vagas numa linha, pelo primeiro nome — quem já
+ *  aprovou (✓) e quem falta (○). A dica tem os nomes inteiros e as datas. */
+function VagasDaDupla({ d }: { d: DuplaDoPedido }) {
+  const vagas = [
+    { feita: aprovacaoObrigatoria(d), falta: [d.obrigatorio] },
+    { feita: aprovacaoDosOutros(d), falta: d.outros },
+  ];
+  const dica = vagas
+    .map((v) =>
+      v.feita
+        ? `${v.feita.por} aprovou em ${formatDataHoraListaBr(v.feita.em)}`
+        : `Falta ${v.falta.map((p) => p.nome).join(" ou ")}`,
+    )
+    .join(". ");
+  return (
+    <span className="flex items-center gap-1.5 truncate text-[11px]" title={dica}>
+      {vagas.map((v, i) =>
+        v.feita ? (
+          // Quem já aprovou não encolhe; só o "falta …" corta (a dica tem tudo).
+          <span key={i} className="inline-flex flex-none items-center gap-0.5 text-emerald-700">
+            <Check className="h-3 w-3 flex-none" />
+            <span>{primeiroNome(v.feita.por)}</span>
+          </span>
+        ) : (
+          <span key={i} className="inline-flex min-w-0 items-center gap-0.5 text-muted-foreground">
+            <Circle className="h-2.5 w-2.5 flex-none" />
+            <span className="truncate">{v.falta.map((p) => primeiroNome(p.nome)).join(" ou ")}</span>
+          </span>
+        ),
+      )}
+    </span>
+  );
+}
+
+function SituacaoDaDupla({ caso, d }: { caso: CasoDePP; d: DuplaDoPedido }) {
+  if (caso.situacao === "devolvido") {
+    return (
+      <>
+        <span className="block text-[12.5px] font-semibold text-california-red">Devolvido</span>
+        <span className="block truncate text-[11px] text-muted-foreground" title={caso.comentario || undefined}>
+          {caso.decididoPor} · {formatDataHoraListaBr(caso.decididoEm).split(" · ")[0]}
+        </span>
+      </>
+    );
+  }
+  const atraso = caso.situacao === "pendente" && diasDesde(caso.enviadoEm) >= 2;
+  return (
+    <>
+      <span
+        className={cn(
+          "block text-[12.5px] font-semibold",
+          caso.situacao === "aprovado" ? "text-emerald-700" : atraso ? "text-amber-700" : "text-foreground",
+        )}
+      >
+        {caso.situacao === "aprovado" ? "Aprovado" : "Aguardando"} · {aprovacoesFeitas(d)} de 2
+      </span>
+      <VagasDaDupla d={d} />
+    </>
+  );
+}
+
 function SituacaoDoCaso({ caso }: { caso: CasoDoComite }) {
+  if (caso.tipo === "pp" && caso.dupla) return <SituacaoDaDupla caso={caso} d={caso.dupla} />;
   if (caso.situacao === "pendente") {
     const dias = diasDesde(caso.enviadoEm);
     const atraso = dias >= 2;
@@ -354,9 +424,10 @@ function CaixaPPs({ casos, onAbrir }: { casos: CasoDePP[]; onAbrir: (c: CasoDoCo
             <col className="w-[8%]" />
             <col className="w-[9%]" />
             <col className="w-[9%]" />
-            <col className="w-[13%]" />
+            {/* Decisão 354: a Situação cabe "Aguardando · 1 de 2" e as duas vagas. */}
+            <col className="w-[11%]" />
             <col className="w-[9%]" />
-            <col className="w-[8%]" />
+            <col className="w-[10%]" />
           </colgroup>
           <thead>
             <tr className={CABECA}>
@@ -511,6 +582,7 @@ export function ModuloComite({
   usuarios,
   ultimaAlteracao,
   souAdministrador,
+  dupla,
 }: {
   aba: Aba;
   casos: CasoDoComite[];
@@ -519,6 +591,8 @@ export function ModuloComite({
   usuarios: UsuarioParaComite[];
   ultimaAlteracao: { por: string | null; em: string } | null;
   souAdministrador: boolean;
+  /** Decisão 354: a regra das duas aprovações nos Pagamentos Atrasados. */
+  dupla: DuplaNasConfiguracoes;
 }) {
   const router = useRouter();
   const [aberto, setAberto] = React.useState<CasoDoComite | null>(null);
@@ -575,6 +649,7 @@ export function ModuloComite({
           usuarios={usuarios}
           ultimaAlteracao={ultimaAlteracao}
           souAdministrador={souAdministrador}
+          dupla={dupla}
         />
       ) : aba === "pps" ? (
         <CaixaPPs casos={pps} onAbrir={(c) => setAberto(c)} />

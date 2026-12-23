@@ -2,6 +2,14 @@
 // monta a partir de `comite_pedidos`. Os números vêm do retrato que o banco
 // gravou no envio e na decisão (`snapshot`).
 import type { EscopoComite } from "@/lib/types";
+import type { DuplaDoPedido, RegraDaDupla } from "@/lib/comite-dupla";
+
+/** Decisão 354: a regra das duas aprovações e o que Configurações oferece. */
+export interface DuplaNasConfiguracoes {
+  regra: RegraDaDupla;
+  /** Os projetos unificados que têm jobs de pagamentos. */
+  projetos: Array<{ id: string; codigo: string; nome: string }>;
+}
 
 /** Projeto listado no seletor de escopo do membro do Comitê (decisão 306). */
 export interface ProjetoDoEscopo {
@@ -42,6 +50,8 @@ export interface CasoDeVersao extends BaseDoCaso {
 
 export interface CasoDePP extends BaseDoCaso {
   tipo: "pp";
+  /** Decisão 354: o job de Pagamentos Atrasados pede duas aprovações. Null nos outros. */
+  dupla: DuplaDoPedido | null;
   jobCodigo: string;
   jobNome: string;
   item: string;

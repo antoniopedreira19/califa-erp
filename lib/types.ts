@@ -8064,6 +8064,35 @@ export interface ComitePedidoRow {
   comentario: string | null;
 }
 
+/** `public.comite_dupla_config` (decisão 354): a regra das duas aprovações
+ *  nos jobs de Pagamentos Atrasados. Uma linha por tenant. */
+export interface ComiteDuplaConfigRow {
+  tenant_id: string;
+  ligada: boolean;
+  projeto_financeiro_id: string | null;
+  obrigatorio_id: string | null;
+  atualizado_por: string | null;
+  updated_at: string;
+}
+
+/** `public.comite_dupla_outros` (decisão 354): basta um deles. */
+export interface ComiteDuplaOutroRow {
+  tenant_id: string;
+  user_id: string;
+}
+
+/** `public.comite_pedidos_aprovacoes` (decisão 354): cada aprovação dada
+ *  num pedido que pede duas, com a vaga que ocupou. */
+export interface ComitePedidoAprovacaoRow {
+  id: string;
+  tenant_id: string;
+  pedido_id: string;
+  aprovado_por: string;
+  vaga: "obrigatoria" | "outra";
+  comentario: string | null;
+  created_at: string;
+}
+
 // ---------------------------------------------------------------------------
 // Folha mensal: resumo dos dois cards (PJ/CLT)
 // ver docs/superpowers/specs/2026-11-26-folha-pj-clt-fluxos-independentes-design.md
