@@ -1,7 +1,7 @@
 # 361 — INSS retido de fornecedores: do registro à Apuração e ao pagamento
 
 **Data:** 2026-12-24
-**Status:** implementada no branch `claude/inss-retido-no-fiscal-dd4341` e conferida no Sandbox; **aguarda o OK do Tiago** às escolhas da seção 4 antes de ir ao `main`. A migration (aditiva) já está aplicada.
+**Status:** aceita e implementada em 24/12/2026. Conferida no Sandbox (seção 5). O Tiago viu as telas e as escolhas da seção 4 e respondeu "Publicar no main".
 **Quem pediu:** Tiago, em 24/12/2026: "incluir uma maneira de registrar as retenções, para que a gente possa fazer a apuração e o pagamento do INSS também", "no módulo fiscal e nos registros do nosso sistema".
 **Revê:** a [125](125-baixa-parcial-e-impostos-retidos.md) (D6 1a: "INSS? Não, por enquanto") e completa a [141](141-modulo-fiscal-entrega-2.md) §7 (INSS retido só como imposto avulso).
 
@@ -49,10 +49,10 @@ Como as outras retenções chegam ao Fiscal hoje:
 - O imposto avulso de INSS retido não repete a guia que a Apuração calcula (mesma trava dos outros, comparando pelo imposto).
 - A aprovação da PP mostra a guia do INSS em "Guias que geram"; a baixa mostra o INSS no bloco "No fiscal".
 
-## 4. Escolhas feitas, a confirmar com o Tiago
+## 4. Escolhas feitas (aceitas pelo Tiago em 24/12/2026)
 
 1. **Fonte do valor da guia.** Implementado: aprovação e, sem ela, a baixa (acima). Alternativas: (b) só o retido nas baixas, no mês da nota: a guia só aparece quando se paga, e nota paga depois do dia 20 nasce vencida; (c) pelo mês do pagamento, como o IRRF: mais simples, mas contra o art. 31.
-2. **Código 1162 e DCTFWeb.** O DARF da DCTFWeb costuma vir único (INSS da folha, INSS retido e, desde 2024, IRRF e CSRF). No sistema cada guia é um título; no banco é um débito só, que a conciliação liga a vários títulos. A contabilidade confirma o código na primeira guia.
+2. **Código 1162 e DCTFWeb.** O DARF da DCTFWeb costuma vir único (INSS da folha, INSS retido e, desde 2024, IRRF e CSRF). No sistema cada guia é um título; no banco é um débito só, que a conciliação liga a vários títulos. **Pendente:** a contabilidade confirma o código na primeira guia.
 3. **INSS retido pelo cliente** na nossa nota: fora desta entrega.
 4. **Aprovação da PP já preenchida pela leitura da nota:** não feita. A leitura ainda confunde o ISS devido com o ISS retido (levantamento de 05/12/2026); o financeiro preenche olhando a nota.
 5. **Sugestão de retenção na conciliação** (`RETENCOES_COMUNS`): não ganhou combinação com INSS.
