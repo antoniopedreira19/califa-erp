@@ -27,11 +27,16 @@ import {
 import { pedidosParaFinanceiroDoJob } from "@/lib/data/saves";
 import type { ParametrosGravadosDoJob } from "@/lib/data/parametros-do-job";
 import type { TipoCusto } from "@/lib/types";
+import {
+  linhasSemOsSaves,
+  type DivisaoDoSave,
+  type LinhaComSave,
+} from "@/lib/calculos/desfazer-errata-com-saves";
 
 const SELECT_LINHAS =
   "id, item, job_grupo_id, grupo_id, tipo_custo, total_orcado, valor_unitario_orcado, quantidade_orcada, dias_meses_orcado, " +
   "valor_unitario_planejado, quantidade_planejada, dias_meses_planejado, linha_vermelha, errata_origem_id, cancelada_errata_id, " +
-  "em_save, save_consumido, conta_midia, percentual_retido";
+  "em_save, save_consumido, conta_midia, percentual_retido, planejado_antes_save, save_divisao";
 
 interface LinhaLida {
   id: string;
@@ -53,6 +58,8 @@ interface LinhaLida {
   save_consumido: number;
   conta_midia: string | null;
   percentual_retido: number | null;
+  planejado_antes_save: LinhaComSave["planejado_antes_save"];
+  save_divisao: DivisaoDoSave | null;
 }
 
 export interface PreviaDoDesfazer {
@@ -66,6 +73,9 @@ export interface PreviaDoDesfazer {
   comPronta: EspelhosDoJob & { custo: number };
   /** A descrição da última errata: volta na pronta, para o GP ajustar. */
   descricao: string | null;
+  /** Os saves que aguardam e voltam com a errata (decisão 360): a função do
+   *  banco confere que são os mesmos. */
+  saves: string[];
 }
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -93,8 +103,14 @@ export async function lerPreviaDoDesfazer(
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
       .is("desfeita_em", null),
-    supabase.from("saves_aprovacoes").select("errata_id").eq("job_id", jobId).eq("tenant_id", tenantId).not("errata_id", "is", null),
-    supabase.from("jobs_itens_orcado").select(SELECT_LINHAS).eq("job_id", jobId).eq("tenant_id", tenantId).returns<LinhaLida[]>(),
+    supabase.from("saves_aprovacoes").select("id, errata_id").eq("job_id", jobId).eq("tenant_id", tenantId).not("errata_id", "is", null),
+    supabase
+      .from("jobs_itens_orcado")
+      .select(SELECT_LINHAS)
+      .eq("job_id", jobId)
+      .eq("tenant_id", tenantId)
+      .order("ordem", { ascending: true })
+      .returns<LinhaLida[]>(),
     supabase
       .from("jobs_grupos")
       .select("id, nome, mes_id, criado_na_errata_id, removido_em, removido_na_errata_id")
@@ -147,7 +163,6 @@ export async function lerPreviaDoDesfazer(
 
   // PP das linhas (para a vermelha, o nome da 252 e a prévia) e os meses
   // incluídos pelas erratas.
-  const linhasLidas = linhasRes.data ?? [];
   const [ppRes, mesesRes] = await Promise.all([
     supabase
       .from("jobs_itens_realizado")
@@ -170,14 +185,37 @@ export async function lerPreviaDoDesfazer(
     return { ok: false, message: "Não foi possível ler as PPs do job. Tente de novo." };
   }
   const pp = new Map<string, { tem: boolean; noFinanceiro: boolean; realizado: number }>();
+  const comPPQueVale = new Set<string>();
   for (const r of (ppRes.data ?? []) as any[]) {
     const atual = pp.get(r.job_item_orcado_id) ?? { tem: false, noFinanceiro: false, realizado: 0 };
     const pps = (r.pps ?? []) as Array<{ status: string; valor: number }>;
     atual.tem ||= pps.length > 0 || (r.a_emitir ?? []).length > 0 || (r.comite ?? []).length > 0 || (r.socio ?? []).length > 0;
+    if (pps.some((p) => p.status !== "cancelada")) comPPQueVale.add(r.job_item_orcado_id);
     atual.noFinanceiro ||= pps.some((p) => p.status !== "gerada" && p.status !== "cancelada");
     atual.realizado += pps.filter((p) => p.status !== "cancelada").reduce((t, p) => t + n(p.valor), 0);
     pp.set(r.job_item_orcado_id, atual);
   }
+
+  // Decisão 360: os saves do job aberto que aguardam voltam junto, antes da
+  // errata. O plano e os números saem das linhas já sem eles.
+  const voltam = pedidos.filter((p) => p.momento === "job_aberto");
+  const errataDoPedido = new Map((savesRes.data ?? []).map((s) => [s.id as string, s.errata_id as string]));
+  const criadaEm = new Map(((erratasRes.data ?? []) as any[]).map((e) => [e.id as string, e.created_at as string]));
+  const semSaves = linhasSemOsSaves({
+    linhas: linhasRes.data ?? [],
+    pedidos: voltam.map((p) => ({
+      id: p.id,
+      jobItemOrcadoId: p.jobItemOrcadoId,
+      tipo: p.tipo,
+      consumidoAntes: r2(p.origensAntes.reduce((t, o) => t + n(o.valor), 0)),
+      errataEm: criadaEm.get(errataDoPedido.get(p.id) ?? "") ?? null,
+    })),
+    erratas: erratas.map((e) => ({ created_at: e.created_at, linhas: e.itens.map((i) => i.job_item_orcado_id) })),
+    comPP: comPPQueVale,
+  });
+  if (!semSaves.ok) return semSaves;
+  const linhasLidas = semSaves.linhas;
+  const pedidosQueFicam = pedidos.filter((p) => p.momento !== "job_aberto");
 
   const linhas: LinhaParaDesfazer[] = linhasLidas.map((l) => ({
     id: l.id,
@@ -217,10 +255,10 @@ export async function lerPreviaDoDesfazer(
       percentual_retido: lida.percentual_retido === null ? null : n(lida.percentual_retido),
     };
   };
-  const baseHoje = montarBaseDosEspelhos(job, linhasLidas as any[], pedidos);
+  const baseHoje = montarBaseDosEspelhos(job, linhasLidas as any[], pedidosQueFicam);
   const totaisHoje = totaisDoFinanceiro(linhas.map(paraEspelho), baseHoje);
   const baseDepois = plano.parametros
-    ? montarBaseDosEspelhos({ ...job, parametros: plano.parametros as unknown as ParametrosGravadosDoJob }, linhasLidas as any[], pedidos)
+    ? montarBaseDosEspelhos({ ...job, parametros: plano.parametros as unknown as ParametrosGravadosDoJob }, linhasLidas as any[], pedidosQueFicam)
     : baseHoje;
   const totaisDepois = totaisDoFinanceiro(plano.linhasDepois.map(paraEspelho), baseDepois);
   const totaisDaPronta = totaisDoFinanceiro(plano.linhasDaPronta.map(paraEspelho), baseHoje);
@@ -236,6 +274,7 @@ export async function lerPreviaDoDesfazer(
       depois: { ...espelhosDe(totaisDepois), custo: r2(totaisDepois.subtotalGeral) },
       comPronta: { ...espelhosDe(totaisDaPronta), custo: r2(totaisDaPronta.subtotalGeral) },
       descricao: titulo?.trim().slice(0, 500) || null,
+      saves: voltam.map((p) => p.id),
     },
   };
 }

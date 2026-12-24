@@ -22,7 +22,12 @@ export async function devolucoesDoJob(
   supabase: SupabaseClient,
   tenantId: string,
   jobId: string,
-): Promise<{ todas: DevolucaoDaErrata[]; pendente: DevolucaoDaErrata | null }> {
+): Promise<{
+  todas: DevolucaoDaErrata[];
+  pendente: DevolucaoDaErrata | null;
+  /** Decisão 360: as linhas cujos saves voltaram com a devolução pendente. */
+  savesCancelados: string[];
+}> {
   const { data, error } = await supabase
     .from("jobs_erratas_devolucoes")
     .select(SELECT_DEVOLUCAO)
@@ -30,7 +35,7 @@ export async function devolucoesDoJob(
     .eq("tenant_id", tenantId)
     .returns<DevolucaoGravada[]>();
   if (error) console.error("[job.devolucoes]", error.message);
-  if (!data || data.length === 0) return { todas: [], pendente: null };
+  if (!data || data.length === 0) return { todas: [], pendente: null, savesCancelados: [] };
 
   const [jobRes, fotosRes, erratasRes, savesRes] = await Promise.all([
     supabase
@@ -53,11 +58,10 @@ export async function devolucoesDoJob(
       .returns<{ id: string; created_at: string; desfeita_em: string | null }[]>(),
     supabase
       .from("saves_aprovacoes")
-      .select("errata_id")
+      .select("errata_id, item_descricao, situacao, retirado_em")
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
-      .not("errata_id", "is", null)
-      .returns<{ errata_id: string }[]>(),
+      .returns<{ errata_id: string | null; item_descricao: string | null; situacao: string; retirado_em: string | null }[]>(),
   ]);
   for (const r of [jobRes, fotosRes, erratasRes, savesRes]) {
     if (r.error) console.error("[job.devolucoes.revisao]", r.error.message);
@@ -66,14 +70,24 @@ export async function devolucoesDoJob(
   const fotos = (fotosRes.data ?? []).map((f) => f.registrado_em);
   const todas = numerarDevolucoes(data, fotos);
 
+  // Decisão 360: a função do banco cancela os saves e devolve a errata na
+  // mesma transação, e o `now()` dos dois é o mesmo.
+  const comSaves = (d: DevolucaoDaErrata | null) => {
+    const pendente = d?.tiradaDoDestaqueEm ? null : d;
+    const voltaram = (savesRes.data ?? []).filter(
+      (s) => pendente !== null && s.situacao === "retirado" && s.retirado_em === pendente.em,
+    );
+    return { todas, pendente, savesCancelados: voltaram.map((s) => s.item_descricao ?? "linha sem nome") };
+  };
+
   // Decisão 338: a devolução que desfez as erratas fica pendente até a
   // Produção registrar a correção (uma errata nova), com o job fora da
   // revisão. Tirada do destaque, sai da faixa (o motivo segue no card).
   const queValem = (erratasRes.data ?? []).filter((e) => e.desfeita_em === null);
   const desfeita = devolucaoDesfeitaPendente(todas, queValem.map((e) => ({ em: e.created_at })));
-  if (desfeita) return { todas, pendente: desfeita.tiradaDoDestaqueEm ? null : desfeita };
+  if (desfeita) return comSaves(desfeita);
 
-  if (jobRes.data?.abertura_em_revisao !== true) return { todas, pendente: null };
+  if (jobRes.data?.abertura_em_revisao !== true) return comSaves(null);
 
   // A janela da revisão, como em `revisoesPendentes`: depois da última
   // foto da abertura ou, sem foto, da data de abertura.
@@ -81,10 +95,9 @@ export async function devolucoesDoJob(
     .filter((x): x is string => Boolean(x))
     .map((x) => new Date(x).getTime());
   const desde = marcos.length > 0 ? Math.max(...marcos) : null;
-  const deSave = new Set((savesRes.data ?? []).map((s) => s.errata_id));
+  const deSave = new Set((savesRes.data ?? []).flatMap((s) => s.errata_id ?? []));
   const erratas = queValem
     .filter((e) => desde === null || new Date(e.created_at).getTime() > desde)
     .map((e) => ({ errataId: e.id, em: e.created_at, deSave: deSave.has(e.id) }));
-  const pendente = devolucaoPendente(erratas, todas);
-  return { todas, pendente: pendente?.tiradaDoDestaqueEm ? null : pendente };
+  return comSaves(devolucaoPendente(erratas, todas));
 }

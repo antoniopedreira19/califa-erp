@@ -38,6 +38,7 @@ import type {
   TipoCusto,
 } from "@/lib/types";
 import { formatDataHoraBr } from "./formatos";
+import { sobreOJobDeHoje } from "./liberacao-unica";
 
 /** Os números antes → depois que o pedido guarda (`p_numeros`). */
 export interface NumerosDoPedido {
@@ -401,6 +402,14 @@ export interface AprovacaoDeSave {
   /** A errata de save que o pedido gerou (só `job_aberto`): a faixa não a
    *  repete na lista de erratas, porque a linha do save já é ela. */
   errataId: string | null;
+  /** Decisão 360: a errata de valores pendente é aprovada no mesmo registro,
+   *  e esta aprovação leva todos os saves que aguardam (menos os que a
+   *  revisão deixou de fora). */
+  comErrata: boolean;
+  /** Os tipos dos pedidos que se aprovam: com a errata podem ser os dois. */
+  tipos: SaveAprovacaoTipo[];
+  /** As erratas de save de todos os pedidos (`errataId` é a do primeiro). */
+  errataIds: string[];
   /** Os números gravados no pedido (antes → depois). */
   valorJobAntes: number | null;
   valorJobDepois: number | null;
@@ -469,48 +478,36 @@ export async function pedidosDoEnvioDeSave(
 }
 
 /**
- * Lê o pedido para a página do job. `null` sem `?aprovarSave=`;
- * `{ ok: false }` quando o id não é de um pedido deste job que ainda
- * aguarda — link velho, ou decidido por outra pessoa.
+ * Lê os pedidos que a visita aprova (`lerSavesDaVisita`). `null` quando ela
+ * não aprova save; `{ ok: false }` quando algum deles não é deste job ou já
+ * não aguarda — link velho, ou decidido por outra pessoa.
  */
 export async function carregarAprovacaoDeSave(
   supabase: SupabaseClient,
   tenantId: string,
   jobId: string,
-  pedidoId: string | undefined,
+  visita: { pedidoId: string | null; ids: string[]; juntos: readonly unknown[] },
 ): Promise<{ ok: true; aprovacao: AprovacaoDeSave } | { ok: false } | null> {
-  if (!pedidoId) return null;
-  const SELECT_DO_PEDIDO =
-    "id, job_id, job_item_orcado_id, situacao, tipo, momento, item_descricao, grupo_nome, mes_do_pedido, valor, origens, enviado_por, enviado_em, errata_id, lote_id, valor_job_antes, valor_job_depois, faturamento_previsto_antes, faturamento_previsto_depois";
-  const { data: p, error } = await supabase
+  if (!visita.pedidoId) return null;
+  const { data, error } = await supabase
     .from("saves_aprovacoes")
-    .select(SELECT_DO_PEDIDO)
-    .eq("id", pedidoId)
+    .select(
+      "id, job_id, job_item_orcado_id, situacao, tipo, momento, item_descricao, grupo_nome, mes_do_pedido, valor, origens, enviado_por, enviado_em, errata_id, lote_id, valor_job_antes, valor_job_depois, faturamento_previsto_antes, faturamento_previsto_depois",
+    )
+    .in("id", visita.ids)
     .eq("tenant_id", tenantId)
     .eq("job_id", jobId)
-    .maybeSingle<any>();
+    .eq("situacao", "aguardando")
+    .order("enviado_em", { ascending: true });
   if (error) console.error("[abertura-job.aprovacao-save]", error.message);
-  if (!p || p.situacao !== "aguardando") return { ok: false };
-
-  // Envio em lote (decisão 325): a aprovação é do envio inteiro — todos os
-  // pedidos dele que ainda aguardam.
-  let doEnvio: any[] = [p];
-  if (p.lote_id) {
-    const { data: lote, error: loteErr } = await supabase
-      .from("saves_aprovacoes")
-      .select(SELECT_DO_PEDIDO)
-      .eq("lote_id", p.lote_id)
-      .eq("tenant_id", tenantId)
-      .eq("job_id", jobId)
-      .eq("situacao", "aguardando")
-      .order("enviado_em", { ascending: true });
-    if (loteErr) {
-      console.error("[abertura-job.aprovacao-save.lote]", loteErr.message);
-      return { ok: false };
-    }
-    doEnvio = (lote ?? []) as any[];
-    if (doEnvio.length === 0) return { ok: false };
-  }
+  // No envio em lote (decisão 325) e junto da errata (decisão 360), todos.
+  const doEnvio = (data ?? []) as any[];
+  const p = doEnvio.find((x) => x.id === visita.pedidoId);
+  if (!p) return { ok: false };
+  const varios = doEnvio.length > 1 || Boolean(p.lote_id);
+  const momento: SaveAprovacaoMomento = doEnvio.some((x) => x.momento === "job_aberto")
+    ? "job_aberto"
+    : p.momento;
   const pedidoIds = doEnvio.map((x) => x.id as string);
 
   // As origens do envio, somadas por origem (no lote, várias linhas podem
@@ -535,7 +532,7 @@ export async function carregarAprovacaoDeSave(
       : Promise.resolve({ data: null, error: null }),
     // O código do job, ou o nome do save avulso (decisão 247).
     rotulosDasOrigens(supabase, origens),
-    espelhosDaAprovacao(supabase, tenantId, jobId, pedidoIds, p.momento),
+    espelhosDaAprovacao(supabase, tenantId, jobId, pedidoIds, momento),
     supabase
       .from("jobs")
       .select("valor_total, faturamento_previsto, faturamento_save_previsto")
@@ -562,6 +559,33 @@ export async function carregarAprovacaoDeSave(
     return r?.avulso ? `save “${r.codigo}”` : (r?.codigo ?? "—");
   };
 
+  // Cada envio gravou o próprio efeito, sem os outros: com mais de um, o
+  // depois é a soma deles (decisão 360).
+  const envios = new Map<string, any[]>();
+  for (const x of doEnvio as any[]) {
+    const chave = x.lote_id ?? x.id;
+    envios.set(chave, [...(envios.get(chave) ?? []), x]);
+  }
+  const depoisDosEnvios = (antes: string, depois: string): number | null => {
+    let total = numOuNulo((p as any)[antes]);
+    for (const linhas of envios.values()) {
+      const [de, para] = [numOuNulo(linhas[0][antes]), numOuNulo(linhas[linhas.length - 1][depois])];
+      if (total === null || de === null || para === null) return null;
+      total += para - de;
+    }
+    return total === null ? null : Math.round(total * 100) / 100;
+  };
+  const valorDoJob = sobreOJobDeHoje(
+    numOuNulo(p.valor_job_antes),
+    depoisDosEnvios("valor_job_antes", "valor_job_depois"),
+    numOuNulo(jobRes.data?.valor_total),
+  );
+  const faturamento = sobreOJobDeHoje(
+    numOuNulo(p.faturamento_previsto_antes),
+    depoisDosEnvios("faturamento_previsto_antes", "faturamento_previsto_depois"),
+    numOuNulo(jobRes.data?.faturamento_previsto),
+  );
+
   return {
     ok: true,
     aprovacao: {
@@ -569,7 +593,7 @@ export async function carregarAprovacaoDeSave(
       loteId: p.lote_id ?? null,
       pedidoIds,
       linhaIds: doEnvio.map((x) => x.job_item_orcado_id as string | null).filter((v): v is string => Boolean(v)),
-      linhasDoLote: p.lote_id
+      linhasDoLote: varios
         ? doEnvio.map((x) => ({
             grupoNome: grupoDoPedido(x.grupo_nome ?? null, x.mes_do_pedido ?? null),
             itemDescricao: x.item_descricao as string,
@@ -578,13 +602,13 @@ export async function carregarAprovacaoDeSave(
         : [],
       linhaId: p.job_item_orcado_id ?? null,
       tipo: p.tipo as SaveAprovacaoTipo,
-      momento: p.momento as SaveAprovacaoMomento,
+      momento,
       // No envio em lote, o resumo do envio; as linhas vão em `linhasDoLote`.
-      itemDescricao: p.lote_id
-        ? `Envio de save · ${doEnvio.length} ${doEnvio.length === 1 ? "linha" : "linhas"}`
+      itemDescricao: varios
+        ? `${visita.juntos.length === 0 ? "Envio de save" : doEnvio.length === 1 ? "Save junto da errata" : "Saves junto da errata"} · ${doEnvio.length} ${doEnvio.length === 1 ? "linha" : "linhas"}`
         : p.item_descricao,
       // No mensal, com o mês na frente (24/09/2026).
-      grupoNome: p.lote_id ? null : grupoDoPedido(p.grupo_nome ?? null, p.mes_do_pedido ?? null),
+      grupoNome: varios ? null : grupoDoPedido(p.grupo_nome ?? null, p.mes_do_pedido ?? null),
       valor: doEnvio.reduce((s, x) => s + Number(x.valor ?? 0), 0),
       origens: origens
         .map((o) => ({
@@ -596,10 +620,13 @@ export async function carregarAprovacaoDeSave(
       enviadoPorNome: pessoaRes.data?.nome ?? null,
       enviadoEmLabel: formatDataHoraBr(p.enviado_em),
       errataId: p.errata_id ?? null,
-      valorJobAntes: numOuNulo(p.valor_job_antes),
-      valorJobDepois: numOuNulo(p.valor_job_depois),
-      faturamentoPrevistoAntes: numOuNulo(p.faturamento_previsto_antes),
-      faturamentoPrevistoDepois: numOuNulo(p.faturamento_previsto_depois),
+      comErrata: visita.juntos.length > 0,
+      tipos: [...new Set(doEnvio.map((x) => x.tipo as SaveAprovacaoTipo))],
+      errataIds: [...new Set(doEnvio.map((x) => x.errata_id as string | null).filter((v): v is string => Boolean(v)))],
+      valorJobAntes: valorDoJob.antes,
+      valorJobDepois: valorDoJob.depois,
+      faturamentoPrevistoAntes: faturamento.antes,
+      faturamentoPrevistoDepois: faturamento.depois,
       depois: espelhos.totais ?? {
         valor_total: Number(jobRes.data?.valor_total ?? 0),
         faturamento_previsto: Number(jobRes.data?.faturamento_previsto ?? 0),

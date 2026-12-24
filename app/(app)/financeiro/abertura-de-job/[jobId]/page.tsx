@@ -410,6 +410,9 @@ export default async function AbrirJobNoFinanceiroPage({
             agoraLabel={formatDataHoraBr(agora)}
             // A aprovação de save é da página do job aberto (decisão 099).
             aprovacaoSave={null}
+            // Decisão 360: só a revisão de um job aberto junta errata e save.
+            savesJuntos={[]}
+            custoPrevistoSemSaves={custoPrevisto}
             jobsDaPlanilha={jobsDaPlanilha}
           />
         }

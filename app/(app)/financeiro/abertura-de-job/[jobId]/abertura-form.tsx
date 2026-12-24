@@ -70,6 +70,7 @@ import {
   rateioLabel,
   type JobCompetencia,
   type FotoDaAbertura,
+  type SaveAprovacaoTipo,
 } from "@/lib/types";
 import type { ServicoOption } from "@/lib/data/servicos";
 import type { PreviaDaTrocaDoInterno } from "@/lib/data/troca-do-interno";
@@ -130,6 +131,14 @@ import {
 } from "../actions";
 import { ReprovarDialog } from "../reprovar-dialog";
 import { DevolverErrataDialog } from "../devolver-errata-dialog";
+import {
+  linkDaEscolha,
+  nomeDaErrata,
+  nomeDosSaves,
+  savesDaRevisao,
+  voltamComAErrata,
+  type SaveJunto,
+} from "../liberacao-unica";
 import { useRevisaoPelaPlanilha } from "@/app/(app)/financeiro/jobs/[jobId]/revisao-pela-planilha";
 import { LinhasZeradasDialog, type LinhaZerada } from "./linhas-zeradas-dialog";
 import {
@@ -414,6 +423,12 @@ interface Props {
    * o resto — a fila, a leitura, a edição e a revisão de errata.
    */
   aprovacaoSave: AprovacaoDeSave | null;
+  /** Os saves que aguardam junto da errata em revisão (decisão 360),
+   *  marcados ou não. `[]` fora disso. */
+  savesJuntos: readonly SaveJunto[];
+  /** O custo previsto sem os saves que aguardam: é a base da alteração pela
+   *  planilha, que não aprova save. Sem saves juntos, o mesmo de cima. */
+  custoPrevistoSemSaves: number;
   /**
    * Decisão 276: os jobs da planilha com NF esperando. Na abertura, o campo
    * do nome sugere esses jobs enquanto se digita; abrir o job com o nome de
@@ -580,7 +595,9 @@ export function AberturaForm({
   fotos = [],
   revisao = null,
   linhasDaRevisao,
-  aprovacaoSave,
+  aprovacaoSave: aprovacaoDaPagina,
+  savesJuntos: savesDaPagina,
+  custoPrevistoSemSaves,
   jobsDaPlanilha,
   saves,
   opcoesDoRegistro,
@@ -607,6 +624,11 @@ export function AberturaForm({
     modo === "leitura" || modo === "revisao" ? (revisaoPelaPlanilha?.rascunho ?? null) : null;
   const pelaPlanilha = rascunhoDaPlanilha !== null;
   const numerosDaPlanilha = rascunhoDaPlanilha?.numeros ?? null;
+  // Decisão 360: com a errata em revisão, os saves que aguardam são aprovados
+  // no mesmo registro. A alteração pela planilha não aprova save: enquanto
+  // ela está aberta, os saves ficam de fora e continuam aguardando.
+  const savesJuntos = pelaPlanilha ? SEM_SAVES : savesDaPagina;
+  const aprovacaoSave = pelaPlanilha && savesDaPagina.length > 0 ? null : aprovacaoDaPagina;
   // A troca do Interno escolhida no "Editar registro" e ainda não salva
   // (decisão 240): o formulário passa a fechar com os números de depois
   // dela, como no rascunho da planilha.
@@ -625,7 +647,7 @@ export function AberturaForm({
   const custoPrevisto = depoisDaTroca
     ? depoisDaTroca.custoPrevisto
     : numerosDaPlanilha
-      ? emCentavos(custoPrevistoDoServidor + numerosDaPlanilha.deltaCustoPrevisto)
+      ? emCentavos(custoPrevistoSemSaves + numerosDaPlanilha.deltaCustoPrevisto)
       : custoPrevistoDoServidor;
   const faturamentoPorMes = depoisDaTroca
     ? depoisDaTroca.faturamentoPorMes
@@ -660,7 +682,17 @@ export function AberturaForm({
   const ultimaFoto = fotos.length > 0 ? fotos[fotos.length - 1] : null;
   // O botão que fecha a revisão. Na aprovação de save é ele que aprova
   // (decisão 099): só este registro aprova, e o texto diz isso.
-  const rotuloDoRegistro = aprovacaoSave
+  const juntos = savesJuntos.length > 0;
+  const marcados = juntos ? (aprovacaoSave?.tipos ?? []) : [];
+  const vaoJunto = nomeDosSaves(savesJuntos.filter((x) => marcados.includes(x.tipo)));
+  const deFora = savesJuntos.filter((x) => !marcados.includes(x.tipo));
+  const ficamDeFora = nomeDosSaves(deFora);
+  const errata = nomeDaErrata(revisao);
+  const rotuloDoRegistro = juntos
+    ? marcados.length > 0
+      ? `Aprovar ${errata.nome} e ${vaoJunto.nome}`
+      : `Aprovar só ${errata.comArtigo}`
+    : aprovacaoSave
     ? aprovacaoSave.tipo === "gera"
       ? "Aprovar save e registrar revisão"
       : "Aprovar consumo e registrar revisão"
@@ -841,7 +873,9 @@ export function AberturaForm({
   // a correção já está sendo feita aqui.
   const [devolverAberto, setDevolverAberto] = React.useState(false);
   const podeDevolver =
-    ehRevisao && !pelaPlanilha && !aprovacaoSave && revisao?.podeDevolver === true;
+    ehRevisao && !pelaPlanilha && (juntos || !aprovacaoSave) && revisao?.podeDevolver === true;
+  const voltamJunto = nomeDosSaves(voltamComAErrata(savesJuntos));
+  const algumVolta = voltamComAErrata(savesJuntos).length > 0;
   const [erro, setErro] = React.useState<string | null>(null);
   const [pending, startTransition] = React.useTransition();
 
@@ -1130,12 +1164,14 @@ export function AberturaForm({
     impostosIniciais,
     faturamentoPorMes,
   ]);
+  const savesMarcados = marcados.join();
   const doServidorAnterior = React.useRef({
     chave: chaveDoServidor,
     faturamento: faturamentoPrevisto,
     imposto: impostoPrevisto,
     custo: custoPrevisto,
     troca: previaInterno?.sentido ?? null,
+    saves: savesMarcados,
   });
   React.useEffect(() => {
     const antes = doServidorAnterior.current;
@@ -1146,11 +1182,18 @@ export function AberturaForm({
       imposto: impostoPrevisto,
       custo: custoPrevisto,
       troca: previaInterno?.sentido ?? null,
+      saves: savesMarcados,
     };
     // A troca do Interno (decisão 240) move também a curva de desembolso:
     // na entrada o desembolso passa a seguir o orçado. Fora da troca, a
     // curva continua parada (regra da 115).
-    if (!travado && antes.troca !== (previaInterno?.sentido ?? null) && antes.custo !== custoPrevisto) {
+    // Marcar ou desmarcar o save na revisão da errata (decisão 360) também.
+    const trocouOSave = antes.saves !== savesMarcados && !pelaPlanilha;
+    if (
+      !travado &&
+      (antes.troca !== (previaInterno?.sentido ?? null) || trocouOSave) &&
+      antes.custo !== custoPrevisto
+    ) {
       setCurva((atual) => (atual.length ? acompanharTotal(atual, custoPrevisto - antes.custo) : atual));
     }
     if (travado) {
@@ -1207,6 +1250,7 @@ export function AberturaForm({
   }, [
     chaveDoServidor,
     previaInterno,
+    savesMarcados,
     custoPrevisto,
     travado,
     pelaPlanilha,
@@ -1263,6 +1307,20 @@ export function AberturaForm({
   const deOutroCliente = (j: JobDaPlanilhaComNf) => Boolean(j.clienteId && job.cliente_id && j.clienteId !== job.cliente_id);
   const rotuloDasNfs = (j: JobDaPlanilhaComNf) => `${j.qtdNfs === 1 ? "1 NF" : `${j.qtdNfs} NFs`} · ${formatCurrency(j.valor)}`;
   const resumoSaves = resumirSaves(linhasDeSave);
+  // Na revisão da errata (decisão 360) a caixa troca os números do
+  // formulário: o valor do job, o custo e o faturamento por mês com e sem o
+  // save são contas do servidor. O endereço guarda a escolha, e o que já foi
+  // preenchido fica.
+  const [trocando, trocarSaves] = React.useTransition();
+  function marcarSave(tipo: SaveAprovacaoTipo, vai: boolean) {
+    const novos = vai ? [...marcados, tipo] : marcados.filter((t) => t !== tipo);
+    const q = new URLSearchParams(window.location.search);
+    const escolha = linkDaEscolha(savesJuntos.map((x) => x.tipo), novos);
+    q.set("aba", "abertura");
+    if (escolha) q.set("aprovarSave", escolha);
+    else q.delete("aprovarSave");
+    trocarSaves(() => router.replace(`/financeiro/jobs/${job.id}?${q.toString()}`, { scroll: false }));
+  }
   const [aprovaGera, setAprovaGera] = React.useState(false);
   const [aprovaConsumo, setAprovaConsumo] = React.useState(false);
   const faltaGera =
@@ -1982,7 +2040,8 @@ export function AberturaForm({
       const res = await editarRegistroDaAbertura(
         job.id,
         montarPayload(),
-        aprovacaoSave?.pedidoId ?? null,
+        // Com a errata (decisão 360), a lista de todos os saves marcados.
+        aprovacaoSave ? (juntos ? aprovacaoSave.pedidoIds : aprovacaoSave.pedidoId) : null,
       );
 
       if (!res.ok) {
@@ -2267,6 +2326,7 @@ export function AberturaForm({
           foto={ultimaFoto}
           revisao={revisao}
           aprovacaoSave={aprovacaoSave}
+          savesJuntos={savesJuntos}
           alteracaoDaPlanilha={
             rascunhoDaPlanilha
               ? {
@@ -4179,12 +4239,13 @@ export function AberturaForm({
               cada pedido. */}
           {saves && linhasDeSave.length > 0 && (
             <SavesDesteJob
-              saves={saves}
-              aAprovar={modo === "abertura"}
-              aprovaGera={aprovaGera}
-              aprovaConsumo={aprovaConsumo}
-              onAprovaGera={setAprovaGera}
-              onAprovaConsumo={setAprovaConsumo}
+              saves={juntos ? savesDaRevisao(saves) : saves}
+              aAprovar={modo === "abertura" || juntos}
+              naRevisao={juntos ? { devolver: `Devolver ${errata.nome} e ${voltamJunto.nome}`, trocando, varias: errata.varias } : null}
+              aprovaGera={juntos ? marcados.includes("gera") : aprovaGera}
+              aprovaConsumo={juntos ? marcados.includes("consome") : aprovaConsumo}
+              onAprovaGera={juntos ? (v) => marcarSave("gera", v) : setAprovaGera}
+              onAprovaConsumo={juntos ? (v) => marcarSave("consome", v) : setAprovaConsumo}
             />
           )}
         </div>
@@ -4535,13 +4596,17 @@ export function AberturaForm({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-4 py-2.5 text-[13.5px] font-semibold text-california-red transition-colors hover:border-california-red hover:bg-california-red/5 disabled:opacity-50"
                   >
                     <CornerUpLeft className="h-4 w-4" />
-                    {(revisao?.erratas.length ?? 0) > 1 ? "Devolver erratas" : "Devolver errata"}
+                    {algumVolta
+                      ? `Devolver ${errata.nome} e ${voltamJunto.nome}`
+                      : (revisao?.erratas.length ?? 0) > 1
+                        ? "Devolver erratas"
+                        : "Devolver errata"}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => (zeradas.length > 0 ? setZeradasAberto(true) : registrarRevisao())}
-                  disabled={!podeAbrir || pending}
+                  disabled={!podeAbrir || pending || trocando}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-5 py-2.5 text-[13.5px] font-bold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Check className="h-4 w-4" />
@@ -4613,7 +4678,9 @@ export function AberturaForm({
                 : `Abrir ${job.codigo} no financeiro?`}
             </DialogTitle>
             <DialogDescription className="text-[13.5px] leading-relaxed">
-              {aprovacaoSave
+              {juntos
+                ? textoDaConfirmacaoConjunta(errata, vaoJunto, ficamDeFora, marcados.length > 0, deFora.length > 0)
+                : aprovacaoSave
                 ? `${aprovacaoSave.tipo === "gera" ? "O save" : "O consumo"} fica aprovado, as previsões de recebimento e de custo passam a valer como estão aqui e a revisão da abertura fecha. A data e o usuário da abertura não mudam.`
                 : ehRevisao
                 ? `As previsões de recebimento e de custo passam a valer como estão aqui, a revisão da errata fecha, e o envio de PPs e o faturamento voltam. A data e o usuário da abertura não mudam.${
@@ -4754,7 +4821,7 @@ export function AberturaForm({
                 ? ehRevisao
                   ? "Registrando..."
                   : "Abrindo..."
-                : aprovacaoSave
+                : aprovacaoSave || juntos
                   ? rotuloDoRegistro
                   : ehRevisao
                     ? "Sim, registrar revisão"
@@ -4809,6 +4876,7 @@ export function AberturaForm({
           jobId={job.id}
           jobCodigo={job.codigo}
           revisao={revisao}
+          saves={savesJuntos}
           gpNome={job.responsavel_nome}
           produtorNome={job.produtor_nome}
           redirecionarPara="/financeiro/abertura-de-job?aba=aguardando"
@@ -5285,6 +5353,27 @@ const DESCRICAO_DA_ORIGEM =
 const DESCRICAO_DO_CONSUMIDOR =
   "em leitura — a linha que consome o saldo deste job aparece com o ícone de save.";
 
+const SEM_SAVES: readonly SaveJunto[] = [];
+
+/** O que a confirmação diz quando a errata e o save se aprovam juntos, ou
+ *  quando um deles fica de fora (decisão 360). */
+function textoDaConfirmacaoConjunta(
+  errata: ReturnType<typeof nomeDaErrata>,
+  vao: ReturnType<typeof nomeDosSaves>,
+  ficam: ReturnType<typeof nomeDosSaves>,
+  algumVai: boolean,
+  algumFica: boolean,
+): string {
+  const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const fica = algumFica
+    ? ` ${maiuscula(ficam.comArtigo)} ${ficam.plural ? "continuam" : "continua"} aguardando, na faixa Saves da fila.`
+    : "";
+  const abre = algumVai
+    ? `${maiuscula(errata.comArtigo)} e ${vao.comArtigo} ficam aprovados juntos.`
+    : `Só ${errata.comArtigo} ${errata.varias ? "são aprovadas" : "é aprovada"}.`;
+  return `${abre}${fica} As previsões de recebimento e de custo passam a valer como estão aqui, e o envio de PPs e o faturamento voltam. A data e o usuário da abertura não mudam.`;
+}
+
 /**
  * "Saves deste job" (decisão 155, revista em 19/10/2026 a partir do
  * protótipo "Save na Abertura", opção B). No idioma das Previsões: blocos de
@@ -5304,14 +5393,20 @@ const DESCRICAO_DO_CONSUMIDOR =
 function SavesDesteJob({
   saves,
   aAprovar,
+  naRevisao,
   aprovaGera,
   aprovaConsumo,
   onAprovaGera,
   onAprovaConsumo,
 }: {
   saves: SavesDaAbertura;
-  /** Modo `abertura`: as caixas marcam. Nos outros, o bloco é leitura. */
+  /** Modo `abertura` e revisão com errata: as caixas marcam. Nos outros, o
+   *  bloco é leitura. */
   aAprovar: boolean;
+  /** Os saves vieram com a errata em revisão (decisão 360): o nome do botão
+   *  de devolver, se a página está trocando os números e se são várias
+   *  erratas. */
+  naRevisao: { devolver: string; trocando: boolean; varias: boolean } | null;
   aprovaGera: boolean;
   aprovaConsumo: boolean;
   onAprovaGera: (v: boolean) => void;
@@ -5360,7 +5455,11 @@ function SavesDesteJob({
         <h2 className="text-[15px] font-semibold">Saves deste job</h2>
         <span className="text-xs text-muted-foreground">
           {aAprovar
-            ? "Confira as linhas e aprove cada tipo para abrir o job."
+            ? naRevisao
+              ? naRevisao.trocando
+                ? "Refazendo os números…"
+                : `Vieram com ${naRevisao.varias ? "as erratas e são aprovados junto com elas" : "a errata e são aprovados junto com ela"}. Desmarque para deixar de fora.`
+              : "Confira as linhas e aprove cada tipo para abrir o job."
             : saves.aprovados
               ? `Aprovados com a abertura · ${formatDataAsHoraBr(saves.aprovados.em)}${
                   saves.aprovados.porNome ? ` · ${saves.aprovados.porNome}` : ""
@@ -5385,7 +5484,7 @@ function SavesDesteJob({
               valor={formatCurrency(r.gera.credito)}
               apoio={
                 aAprovar
-                  ? `${linhasTexto(gera.length)} · crédito para ${clienteNome} quando o job abrir`
+                  ? `${linhasTexto(gera.length)} · crédito para ${clienteNome} ${naRevisao ? "ao aprovar" : "quando o job abrir"}`
                   : `${linhasTexto(gera.length)} · crédito de ${clienteNome}`
               }
             />
@@ -5401,15 +5500,25 @@ function SavesDesteJob({
             <BlocoDeResumo
               titulo={`Saldo de save de ${clienteNome}`}
               valor={
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="text-muted-foreground line-through">
-                    {formatCurrency(saves.saldoDoClienteAntes)}
+                naRevisao && !aprovaGera ? (
+                  formatCurrency(saves.saldoDoClienteAntes)
+                ) : (
+                  <span className="inline-flex flex-wrap items-center gap-x-1.5">
+                    <span className="text-muted-foreground line-through">
+                      {formatCurrency(saves.saldoDoClienteAntes)}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
+                    {formatCurrency(saldoDepois)}
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
-                  {formatCurrency(saldoDepois)}
-                </span>
+                )
               }
-              apoio="Hoje → depois de abrir este job"
+              apoio={
+                !naRevisao
+                  ? "Hoje → depois de abrir este job"
+                  : aprovaGera
+                    ? "Hoje → depois de aprovar"
+                    : "Hoje · o save fica de fora"
+              }
             />
           )}
           {gera.length > 0 && !aAprovar && (
@@ -5596,7 +5705,9 @@ function SavesDesteJob({
         {aAprovar && (
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <Info className="h-3.5 w-3.5 shrink-0" />
-            Se alguma linha não deveria ser save, não abra o job: use “Reprovar job”.
+            {naRevisao
+              ? `Se alguma linha não deveria ser save, desmarque ou use “${naRevisao.devolver}”.`
+              : "Se alguma linha não deveria ser save, não abra o job: use “Reprovar job”."}
           </p>
         )}
       </div>

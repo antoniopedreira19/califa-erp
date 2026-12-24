@@ -467,7 +467,7 @@ export function ErrataConfirmarDialog({
                 ))}
               </ul>
               <p className="border-t border-border px-3.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
-                O financeiro aprova o save à parte da errata. Os números abaixo ainda não contam com ele.
+                O financeiro confere a errata e o save juntos. Os números abaixo ainda não contam com o save.
               </p>
             </section>
           )}

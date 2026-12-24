@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import type {
   CategoriaModeloPlanilha,
+  SaveAprovacaoMomento,
   SaveAprovacaoSituacao,
   TipoCusto,
 } from "@/lib/types";
@@ -32,6 +33,9 @@ export interface LinhaDeSaveDaAbertura {
   /** O pedido de save da linha (momento `abertura` ou `reenvio`). Nulo
    *  antes de abrir, quando o pedido ainda não existe. */
   situacao: SaveAprovacaoSituacao | null;
+  /** O pedido que aguarda na linha, de qualquer momento: é o que a revisão
+   *  da errata aprova junto (decisão 360). `null` quando nada aguarda. */
+  aguardando: { pedidoId: string; momento: SaveAprovacaoMomento } | null;
 }
 
 /** Um job que consumiu o crédito deste — consumo aprovado (revisão da
@@ -110,10 +114,9 @@ export async function carregarSavesDaAbertura(
       .eq("job_id", jobId),
     supabase
       .from("saves_aprovacoes")
-      .select("job_item_orcado_id, situacao, decidido_em, decidido_por")
+      .select("id, momento, job_item_orcado_id, situacao, decidido_em, decidido_por")
       .eq("tenant_id", tenantId)
       .eq("job_id", jobId)
-      .in("momento", MOMENTOS_DA_ABERTURA)
       .in("situacao", ["aguardando", "aprovado", "recusado"]),
   ]);
 
@@ -143,7 +146,15 @@ export async function carregarSavesDaAbertura(
 
   // O pedido mais recente de cada linha (um aguardando ou aprovado por
   // linha é o que o banco garante; o recusado fica até o GP arquivar).
-  const pedidos = (pedidosRes.data ?? []) as any[];
+  // O selo e o "Aprovados com a abertura" são dos pedidos da abertura; os do
+  // job aberto só dizem o que aguarda.
+  const todosOsPedidos = (pedidosRes.data ?? []) as any[];
+  const aguardandoPorLinha = new Map<string, NonNullable<LinhaDeSaveDaAbertura["aguardando"]>>();
+  for (const p of todosOsPedidos) {
+    if (p.situacao !== "aguardando" || !p.job_item_orcado_id) continue;
+    aguardandoPorLinha.set(p.job_item_orcado_id, { pedidoId: p.id, momento: p.momento });
+  }
+  const pedidos = todosOsPedidos.filter((p) => MOMENTOS_DA_ABERTURA.includes(p.momento));
   const situacaoPorLinha = new Map<string, SaveAprovacaoSituacao>();
   for (const p of pedidos) {
     if (!p.job_item_orcado_id) continue;
@@ -273,6 +284,7 @@ export async function carregarSavesDaAbertura(
       faturamentoDaLinha:
         l.tipo === "gera" ? faturamentoDaLinhaEmSave(l.valor, tipoCusto, versao, modelo) : null,
       situacao: situacaoPorLinha.get(l.id) ?? null,
+      aguardando: aguardandoPorLinha.get(l.id) ?? null,
     };
   });
 

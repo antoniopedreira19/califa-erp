@@ -1,6 +1,9 @@
 "use server";
 
 /**
+ * Decisão 360: os saves do job aberto que aguardam voltam junto com a
+ * errata, na mesma transação (`devolver_errata_e_saves`).
+ *
  * Devolver a errata à produção, com motivo (decisão 333). Quem confere o
  * papel, a errata pendente e a devolução repetida é a função do banco
  * (`devolver_errata_do_job`), numa transação, e é ela que audita. As
@@ -10,6 +13,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
+import { logAuditEvent } from "@/lib/auth/audit";
 import { checarPermissao } from "@/lib/permissoes-server";
 import { createClient } from "@/lib/supabase/server";
 import { lerPreviaDoDesfazer, prontaTemConteudo, resumoDaPronta } from "@/lib/data/desfazer-errata";
@@ -24,6 +28,29 @@ const schema = z.object({
     .max(500, "O motivo passa de 500 caracteres."),
 });
 
+/** A trilha dos saves que voltaram com a errata, um por pedido, como no
+ *  cancelamento pela Produção. */
+async function auditarSavesDevolvidos(tenantId: string, jobId: string, saves: string[]) {
+  await Promise.all(
+    saves.map((id) =>
+      logAuditEvent({
+        acao: "save.pedido.cancelado",
+        tenantId,
+        entidadeTipo: "job",
+        entidadeId: jobId,
+        metadata: { pedido_id: id, na: "devolucao_da_errata" },
+      }),
+    ),
+  );
+}
+
+function atualizarTelas(jobId: string) {
+  revalidatePath("/financeiro/abertura-de-job");
+  revalidatePath(`/financeiro/jobs/${jobId}`);
+  revalidatePath(`/jobs/${jobId}`);
+  revalidatePath("/jobs");
+}
+
 export async function devolverErrata(
   jobId: string,
   motivo: string,
@@ -37,10 +64,34 @@ export async function devolverErrata(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
 
-  const { error } = await createClient().rpc("devolver_errata_do_job", {
-    p_job_id: parsed.data.jobId,
-    p_motivo: parsed.data.motivo,
-  });
+  const supabase = createClient();
+  const { data: aguardando, error: savesErr } = await supabase
+    .from("saves_aprovacoes")
+    .select("id")
+    .eq("job_id", parsed.data.jobId)
+    .eq("tenant_id", session.activeTenant.id)
+    .eq("situacao", "aguardando")
+    .eq("momento", "job_aberto");
+  if (savesErr) {
+    console.error("[abertura-job.devolver-errata.saves]", savesErr.message);
+    return { ok: false, message: "Não foi possível ler os saves do job. Tente de novo." };
+  }
+  const saves = (aguardando ?? []).map((s) => s.id as string);
+
+  const { error } =
+    saves.length > 0
+      ? await supabase.rpc("devolver_errata_e_saves", {
+          p_job_id: parsed.data.jobId,
+          p_motivo: parsed.data.motivo,
+          p_pedidos: saves,
+          p_desfazer: false,
+          p_ultima_errata_id: null,
+          p_plano: null,
+        })
+      : await supabase.rpc("devolver_errata_do_job", {
+          p_job_id: parsed.data.jobId,
+          p_motivo: parsed.data.motivo,
+        });
   if (error) {
     console.error("[abertura-job.devolver-errata]", error.message);
     // P0001: as recusas da própria função, escritas para o usuário.
@@ -50,9 +101,8 @@ export async function devolverErrata(
     };
   }
 
-  revalidatePath("/financeiro/abertura-de-job");
-  revalidatePath(`/financeiro/jobs/${parsed.data.jobId}`);
-  revalidatePath(`/jobs/${parsed.data.jobId}`);
+  await auditarSavesDevolvidos(session.activeTenant.id, parsed.data.jobId, saves);
+  atualizarTelas(parsed.data.jobId);
   return { ok: true };
 }
 
@@ -132,7 +182,7 @@ export async function devolverErrataDesfazendo(
   const supabase = createClient();
   const r = await lerPreviaDoDesfazer(supabase, session.activeTenant.id, parsed.data.jobId);
   if (!r.ok) return r;
-  const { plano, depois, comPronta, descricao, ultimaErrataId } = r.previa;
+  const { plano, depois, comPronta, descricao, ultimaErrataId, saves } = r.previa;
 
   // A pronta que volta para a Produção: do job como fica ("antes") ao job
   // com as erratas de novo ("depois").
@@ -150,28 +200,33 @@ export async function devolverErrataDesfazendo(
       }
     : null;
 
-  const { error } = await supabase.rpc("desfazer_errata_do_job", {
+  const p_plano = {
+    apagar: plano.apagar,
+    vermelhas: plano.vermelhas,
+    restaurar: plano.restaurar.map((x) => x.id),
+    grupos_restaurar: plano.gruposRestaurar,
+    grupos_renomear: plano.gruposRenomear,
+    itens_renomear: plano.itensRenomear,
+    itens_mover: plano.itensMover,
+    grupos_remover: plano.gruposRemover,
+    meses_remover: plano.mesesRemover,
+    espelhos: {
+      valor_total: depois.valor_total,
+      faturamento_previsto: depois.faturamento_previsto,
+      faturamento_save_previsto: depois.faturamento_save_previsto,
+    },
+    pronta,
+  };
+  const doDesfazer = {
     p_job_id: parsed.data.jobId,
     p_motivo: parsed.data.motivo,
     p_ultima_errata_id: ultimaErrataId,
-    p_plano: {
-      apagar: plano.apagar,
-      vermelhas: plano.vermelhas,
-      restaurar: plano.restaurar.map((x) => x.id),
-      grupos_restaurar: plano.gruposRestaurar,
-      grupos_renomear: plano.gruposRenomear,
-      itens_renomear: plano.itensRenomear,
-      itens_mover: plano.itensMover,
-      grupos_remover: plano.gruposRemover,
-      meses_remover: plano.mesesRemover,
-      espelhos: {
-        valor_total: depois.valor_total,
-        faturamento_previsto: depois.faturamento_previsto,
-        faturamento_save_previsto: depois.faturamento_save_previsto,
-      },
-      pronta,
-    },
-  });
+    p_plano,
+  };
+  const { error } =
+    saves.length > 0
+      ? await supabase.rpc("devolver_errata_e_saves", { ...doDesfazer, p_pedidos: saves, p_desfazer: true })
+      : await supabase.rpc("desfazer_errata_do_job", doDesfazer);
   if (error) {
     console.error("[abertura-job.desfazer-errata]", error.message);
     return {
@@ -180,9 +235,8 @@ export async function devolverErrataDesfazendo(
     };
   }
 
-  revalidatePath("/financeiro/abertura-de-job");
-  revalidatePath(`/financeiro/jobs/${parsed.data.jobId}`);
-  revalidatePath(`/jobs/${parsed.data.jobId}`);
+  await auditarSavesDevolvidos(session.activeTenant.id, parsed.data.jobId, saves);
+  atualizarTelas(parsed.data.jobId);
   return { ok: true };
 }
 

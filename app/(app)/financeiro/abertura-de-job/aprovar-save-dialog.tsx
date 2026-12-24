@@ -306,7 +306,7 @@ export function AprovarSaveDialog({
           )}
         </div>
 
-        {/* Os números que o pedido gravou quando nasceu. O save mexe no
+        {/* O número do job hoje e como fica com o save. O save mexe no
             valor do job; o consumo, no faturamento previsto. Embaixo, o
             saldo de save: no `gera`, o do cliente antes → depois da
             aprovação; no `consome`, o que sobra em cada origem. */}

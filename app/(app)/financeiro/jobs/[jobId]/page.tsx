@@ -55,10 +55,11 @@ import { carregarSavesDaAbertura } from "../../abertura-de-job/saves-da-abertura
 import { fotosDaAbertura } from "../../abertura-de-job/fotos";
 import {
   carregarAprovacaoDeSave,
-  pedidosDoEnvioDeSave,
   custoPrevistoDoFinanceiro,
   resumoComoOFinanceiroVe,
 } from "../../abertura-de-job/aprovacao-save";
+import { lerSavesDaVisita } from "../../abertura-de-job/saves-da-visita";
+import { escolhaDoLink } from "../../abertura-de-job/liberacao-unica";
 import {
   competenciasGravadas,
   previsoesGravadas,
@@ -133,15 +134,11 @@ export default async function JobNoFinanceiroPage({
   // O dia de Brasília, como o da `vw_fluxo_caixa` (21/10/2026).
   const hoje = hojeEmSaoPauloIso();
 
-  // Envio de save em lote (decisão 325): a aprovação do link decide o
-  // envio inteiro, e as contas abaixo contam todos os pedidos dele. Uma
-  // leitura curta, e só com `?aprovarSave=`.
-  const envioDeSave = await pedidosDoEnvioDeSave(
-    supabase,
-    tenantId,
-    params.jobId,
-    searchParams?.aprovarSave,
-  );
+  // Os saves que esta visita aprova: o envio do link (decisões 099 e 325)
+  // ou, com errata pendente no mesmo job, todos os que aguardam (decisão
+  // 360). As contas abaixo contam todos eles. Uma leitura curta, e a da
+  // revisão só quando há save aguardando com o job em revisão.
+  const visita = await lerSavesDaVisita(supabase, tenantId, params.jobId, searchParams?.aprovarSave);
 
   // Todas independentes entre si — em paralelo, nunca em série
   // (`docs/PERFORMANCE.md`).
@@ -166,6 +163,7 @@ export default async function JobNoFinanceiroPage({
     cancelamento,
     equipeDePagamentos,
     calendarioFiscal,
+    custoSemSavesLido,
   ] = await Promise.all([
     carregarDetalheDoJob(session, params.jobId),
     carregarJobParaAbertura(tenantId, params.jobId),
@@ -201,7 +199,7 @@ export default async function JobNoFinanceiroPage({
       supabase,
       tenantId,
       params.jobId,
-      envioDeSave.ids,
+      visita.ids,
     ),
     // O pedido de save que esta visita aprova (decisão 099). `null` sem
     // `?aprovarSave=` — aí nada é lido.
@@ -209,7 +207,7 @@ export default async function JobNoFinanceiroPage({
       supabase,
       tenantId,
       params.jobId,
-      searchParams?.aprovarSave,
+      visita,
     ),
     // O custo previsto que o formulário mostra e a revisão valida, na
     // conta do financeiro (decisão 099): o pedido de save que ele ainda
@@ -220,7 +218,7 @@ export default async function JobNoFinanceiroPage({
       supabase,
       tenantId,
       params.jobId,
-      envioDeSave.ids.length > 0 ? envioDeSave.ids : null,
+      visita.ids.length > 0 ? visita.ids : null,
     ),
     // O imposto previsto (decisão 100) na mesma conta do financeiro
     // (decisão 099): a action relê este mesmo número ao salvar.
@@ -228,7 +226,7 @@ export default async function JobNoFinanceiroPage({
       supabase,
       tenantId,
       params.jobId,
-      envioDeSave.ids,
+      visita.ids,
     ),
     // O cabeçalho e o card de Erratas na conta do financeiro (decisão 099):
     // durante um pedido de save, os números oficiais até a aprovação.
@@ -244,6 +242,11 @@ export default async function JobNoFinanceiroPage({
     carregarEquipeDoJobDePagamentos(supabase, tenantId, params.jobId),
     // Decisão 318: os dias de vencimento do imposto previsto por tributo.
     carregarCalendarioFiscalDaAbertura(supabase, tenantId, hoje),
+    // Decisão 360: a alteração pela planilha não aprova os saves que vieram
+    // com a errata, e parte do custo sem eles.
+    visita.juntos.length > 0
+      ? custoPrevistoDoFinanceiro(supabase, tenantId, params.jobId, null)
+      : Promise.resolve(null),
   ]);
 
   if (!detalhe || !carregadoParaAbertura) notFound();
@@ -286,6 +289,10 @@ export default async function JobNoFinanceiroPage({
     aprovacaoLida?.ok && pode(session.activeRole, "jobs.abrir_financeiro")
       ? aprovacaoLida.aprovacao
       : null;
+  // O endereço que mantém a aprovação ao trocar de aba ou de mês. Junto da
+  // errata os saves já vêm: só a caixa desmarcada precisa ir junto.
+  const escolhaDosSaves = visita.juntos.length > 0 ? escolhaDoLink(searchParams?.aprovarSave) : (aprovacaoSave?.pedidoId ?? null);
+  const paramDosSaves = escolhaDosSaves ? `&aprovarSave=${escolhaDosSaves}` : "";
   const aprovacaoIndisponivel = aprovacaoLida !== null && aprovacaoSave === null;
   // A linha que a planilha destaca na aprovação (decisão 099). Sem linha
   // (removida depois do pedido) não há o que destacar nem faixa.
@@ -411,11 +418,13 @@ export default async function JobNoFinanceiroPage({
   // falha só tira o destaque.
   const [revisao, linhasAlteradas] = emRevisao
     ? await Promise.all([
-        revisaoPendenteDoJob(
-          params.jobId,
-          job.data_abertura_financeiro ?? null,
-          tenantId,
-        ),
+        // A visita já a leu quando há save aguardando (decisão 360).
+        visita.revisao ??
+          revisaoPendenteDoJob(
+            params.jobId,
+            job.data_abertura_financeiro ?? null,
+            tenantId,
+          ),
         linhasAlteradasNaRevisao(supabase, tenantId, {
           id: job.id,
           abertura_em_revisao: true,
@@ -640,6 +649,8 @@ export default async function JobNoFinanceiroPage({
             revisao={revisao}
             linhasDaRevisao={linhasDaRevisao}
             aprovacaoSave={aprovacaoSave}
+            savesJuntos={visita.juntos}
+            custoPrevistoSemSaves={custoSemSavesLido?.ok ? custoSemSavesLido.custo : custoPrevisto}
             categorias={(categoriasRes.data ?? []).filter(
               (c) =>
                 // Decisão 266: a categoria Pagamentos só aparece para o job
@@ -860,12 +871,14 @@ export default async function JobNoFinanceiroPage({
                         .join(" · ")}
                     </strong>{" "}
                     {linhasEmAprovacao.length > 1
-                      ? "— linhas destacadas abaixo. O envio se aprova ou recusa inteiro."
+                      ? aprovacaoSave.comErrata
+                        ? "— linhas destacadas abaixo."
+                        : "— linhas destacadas abaixo. O envio se aprova ou recusa inteiro."
                       : "— linha destacada abaixo."}
                   </span>
                 </span>
                 <Link
-                  href={`/financeiro/jobs/${job.id}?aba=abertura&aprovarSave=${aprovacaoSave.pedidoId}`}
+                  href={`/financeiro/jobs/${job.id}?aba=abertura${paramDosSaves}`}
                   prefetch={false}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
                 >
@@ -968,9 +981,7 @@ export default async function JobNoFinanceiroPage({
               mesPedido={searchParams?.mes}
               // Na aprovação, trocar de mês não tira a página da aprovação.
               hrefPlanilha={
-                aprovacaoSave
-                  ? `/financeiro/jobs/${job.id}?aba=planilha&aprovarSave=${aprovacaoSave.pedidoId}`
-                  : `/financeiro/jobs/${job.id}?aba=planilha`
+                `/financeiro/jobs/${job.id}?aba=planilha${paramDosSaves}`
               }
               grupos={detalhe.grupos}
               itens={detalhe.itens}

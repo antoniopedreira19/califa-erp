@@ -30,6 +30,13 @@ import {
 import { cn, formatCurrency } from "@/lib/utils";
 import type { FilaLinha, SaveFilaLinha } from "./fila-list";
 import { IconeSave, rotuloDoSave } from "./icone-save";
+import {
+  nomeDaErrata,
+  nomeDosSaves,
+  pedidosDaFila,
+  revisaoSemOsSaves,
+  voltamComAErrata,
+} from "./liberacao-unica";
 import { BlocoDaDevolucao } from "./devolucao-da-errata";
 import { LinhaDeEstrutura } from "@/app/(app)/jobs/[jobId]/realizado/errata-confirmar-dialog";
 import { resumoDaEstrutura } from "@/lib/calculos/organizacao-errata";
@@ -124,6 +131,8 @@ function Delta({
   );
 }
 
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 export function ResumoErrataDialog({
   job,
   saves,
@@ -142,13 +151,23 @@ export function ResumoErrataDialog({
   onOpenChange: (aberto: boolean) => void;
 }) {
   const r = job?.revisao ?? null;
-  const quantas = r?.erratas.length ?? 0;
-  const unica = quantas === 1 ? r!.erratas[0] : null;
+  // Decisão 360: com save aguardando, a conferência é uma só. As erratas dos
+  // saves não se repetem: a seção deles, embaixo, já os mostra.
+  const pedidos = pedidosDaFila(saves);
+  const juntos = r !== null && r.podeDevolver && pedidos.length > 0;
+  const daErrata = r && juntos ? revisaoSemOsSaves(r) : r;
+  const erratas = daErrata?.erratas ?? [];
+  const quantas = erratas.length;
+  const unica = quantas === 1 ? erratas[0] : null;
+  const save = nomeDosSaves(pedidos);
+  const errata = nomeDaErrata(r);
+  const voltam = juntos ? voltamComAErrata(pedidos) : [];
+  const botaoFinal = juntos ? `Aprovar ${errata.nome} e ${save.nome}` : "Registrar revisão de abertura";
 
   return (
     <Dialog open={job !== null && r !== null} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[88vh] max-w-[520px] overflow-y-auto">
-        {job && r && (
+        {job && r && daErrata && (
           <>
             <DialogHeader>
               <div className="flex items-start gap-3">
@@ -157,9 +176,11 @@ export function ResumoErrataDialog({
                 </div>
                 <div className="min-w-0">
                   <DialogTitle className="text-[19px]">
-                    {quantas > 1
-                      ? `Resumo das ${quantas} erratas`
-                      : "Resumo da errata"}
+                    {juntos
+                      ? `Resumo ${errata.varias ? "das erratas" : "da errata"} e d${save.comArtigo}`
+                      : quantas > 1
+                        ? `Resumo das ${quantas} erratas`
+                        : "Resumo da errata"}
                   </DialogTitle>
                   <DialogDescription className="pt-1.5 text-[13px] leading-relaxed">
                     <span className="font-mono font-semibold text-[#b3323c]">
@@ -169,7 +190,7 @@ export function ResumoErrataDialog({
                     {unica
                       ? ` · ${unica.autorNome ?? "—"} · ${dataHora(unica.em)}`
                       : quantas > 1
-                        ? ` · desde ${dataHora(r.erratas[0].em)}`
+                        ? ` · desde ${dataHora(erratas[0].em)}`
                         : ""}
                   </DialogDescription>
                 </div>
@@ -233,7 +254,7 @@ export function ResumoErrataDialog({
                     Linhas afetadas
                   </span>
                   <span className="text-[12.5px] font-semibold text-foreground">
-                    {r.soOrganizacao ? "nenhuma" : linhasAfetadas(r)}
+                    {r.soOrganizacao ? "nenhuma" : linhasAfetadas(daErrata)}
                   </span>
                 </div>
                 {r.organizacao.length > 0 && (
@@ -294,7 +315,7 @@ export function ResumoErrataDialog({
                     Erratas desta revisão · da mais antiga à mais recente
                   </p>
                   <ol className="divide-y divide-border">
-                    {r.erratas.map((e, i) => (
+                    {erratas.map((e, i) => (
                       <li key={e.errataId} className="px-3.5 py-2.5">
                         <p className="text-[12.5px] leading-relaxed text-foreground">
                           <span className="font-mono text-[11.5px] font-bold text-muted-foreground">
@@ -334,10 +355,9 @@ export function ResumoErrataDialog({
                 </div>
               )}
 
-              {/* Os saves que aguardam aprovação neste job (decisão 099).
-                  Não se aprovam por esta revisão: cada um tem a própria
-                  linha na faixa Saves, e aprová-lo é registrar de novo a
-                  revisão, com os números dele. */}
+              {/* Os saves que aguardam aprovação neste job (decisão 099):
+                  aprovados no mesmo registro (decisão 360). Com a errata
+                  devolvida, cada um segue na própria linha da faixa Saves. */}
               {saves.length > 0 && (
                 <div className="rounded-xl border border-border">
                   <p className="border-b border-border px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
@@ -372,8 +392,11 @@ export function ResumoErrataDialog({
                     ))}
                   </ul>
                   <p className="border-t border-border px-3.5 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
-                    Cada save se aprova pela faixa Saves da fila. Registrar esta
-                    revisão não aprova nenhum deles.
+                    {juntos
+                      ? save.plural
+                        ? `${maiuscula(save.comArtigo)} são aprovados junto com ${errata.comArtigo}, no mesmo registro da revisão. Para deixar algum de fora, desmarque na revisão.`
+                        : `${maiuscula(save.comArtigo)} é aprovado junto com ${errata.comArtigo}, no mesmo registro da revisão. Para deixar ${save.comArtigo} de fora, desmarque na revisão.`
+                      : "Cada save se aprova pela faixa Saves da fila. Registrar esta revisão não aprova nenhum deles."}
                   </p>
                 </div>
               )}
@@ -402,8 +425,8 @@ export function ResumoErrataDialog({
                 {quantas > 1
                   ? " sobre os números depois de todas as erratas acima"
                   : ""}
-                . O formulário já abre editável, e termina em &ldquo;Registrar
-                revisão de abertura&rdquo;. O job segue aberto; o faturamento
+                . O formulário já abre editável, e termina em
+                &ldquo;{botaoFinal}&rdquo;. O job segue aberto; o faturamento
                 fica bloqueado até a revisão ser registrada.
               </p>
               )}
@@ -423,7 +446,11 @@ export function ResumoErrataDialog({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3.5 py-2 text-xs font-semibold text-california-red transition-colors hover:border-california-red hover:bg-california-red/5"
                   >
                     <CornerUpLeft className="h-3.5 w-3.5" />
-                    {quantas > 1 ? "Devolver erratas" : "Devolver errata"}
+                    {voltam.length > 0
+                      ? `Devolver ${errata.nome} e ${nomeDosSaves(voltam).nome}`
+                      : quantas > 1
+                        ? "Devolver erratas"
+                        : "Devolver errata"}
                   </button>
                 )}
                 {/* O registro da abertura de um job JÁ ABERTO mora em
@@ -442,7 +469,7 @@ export function ResumoErrataDialog({
                   className="inline-flex items-center gap-2 rounded-lg bg-california-red px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-california-red-hover"
                 >
                   <FilePenLine className="h-3.5 w-3.5" />
-                  Revisar abertura
+                  {juntos ? `Revisar ${errata.nome} e ${save.nome}` : "Revisar abertura"}
                 </Link>
               </div>
             </div>

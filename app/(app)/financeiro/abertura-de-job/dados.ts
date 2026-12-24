@@ -1,3 +1,4 @@
+import { numerosDaRevisao, sobreOJobDeHoje } from "./liberacao-unica";
 import { createClient } from "@/lib/supabase/server";
 import { notasEmitidasDosJobs } from "@/lib/data/faturamento-por-job";
 import {
@@ -287,7 +288,7 @@ export interface SaveNaFila {
   enviadoPorNome: string | null;
   /** A errata de save que o pedido gerou (só `job_aberto`). */
   errataId: string | null;
-  /** Os números antes → depois gravados no pedido. Só exibição. */
+  /** O número do job hoje e como fica com este save. Só exibição. */
   valorJobAntes: number | null;
   valorJobDepois: number | null;
   faturamentoPrevistoAntes: number | null;
@@ -916,18 +917,13 @@ function resumirRevisao(
   devolucoes: DevolucaoDaErrata[],
 ): RevisaoDeErrata {
   const pendente = devolucaoPendente(erratas, devolucoes);
-  const primeira = erratas[0];
-  const ultima = erratas[erratas.length - 1];
   const soma = (
     campo: "linhasAlteradas" | "linhasNovas" | "linhasRemovidas" | "linhasCanceladas",
   ) => erratas.reduce((t, e) => t + e[campo], 0);
   return {
     erratas,
     soDeSave,
-    faturamentoAntes: primeira?.faturamentoAntes ?? null,
-    faturamentoDepois: ultima?.faturamentoDepois ?? null,
-    valorJobAntes: primeira ? primeira.valorJobAntes : null,
-    valorJobDepois: ultima ? ultima.valorJobDepois : null,
+    ...numerosDaRevisao(erratas),
     linhasAlteradas: soma("linhasAlteradas"),
     linhasNovas: soma("linhasNovas"),
     linhasRemovidas: soma("linhasRemovidas"),
@@ -1322,7 +1318,7 @@ export async function listarSavesNaFila(tenantId: string): Promise<SaveNaFila[]>
     supabase
       .from("jobs")
       .select(
-        "id, codigo, nome, produto, " +
+        "id, codigo, nome, produto, valor_total, faturamento_previsto, " +
           "cliente_id, cliente:clientes!jobs_cliente_id_fkey(nome_fantasia), projeto:projetos(codigo, nome), " +
           "empresa:empresas!jobs_empresa_id_fkey(nome_fantasia, razao_social), " +
           "responsavel:profiles!responsavel_id(nome), " +
@@ -1455,6 +1451,16 @@ export async function listarSavesNaFila(tenantId: string): Promise<SaveNaFila[]>
     // Sem o job (fora do escopo de quem consulta), a linha não teria o que
     // mostrar — e a policy do pedido já o esconderia.
     if (!j) continue;
+    const valorDoJob = sobreOJobDeHoje(
+      numOuNulo(p.valor_job_antes),
+      numOuNulo(p.valor_job_depois),
+      numOuNulo(j.valor_total),
+    );
+    const faturamento = sobreOJobDeHoje(
+      numOuNulo(p.faturamento_previsto_antes),
+      numOuNulo(p.faturamento_previsto_depois),
+      numOuNulo(j.faturamento_previsto),
+    );
     saida.push({
       id: p.id,
       jobId: p.job_id,
@@ -1504,10 +1510,10 @@ export async function listarSavesNaFila(tenantId: string): Promise<SaveNaFila[]>
       enviadoEm: p.enviado_em,
       enviadoPorNome: p.enviado_por ? (pessoas.get(p.enviado_por) ?? null) : null,
       errataId: p.errata_id ?? null,
-      valorJobAntes: numOuNulo(p.valor_job_antes),
-      valorJobDepois: numOuNulo(p.valor_job_depois),
-      faturamentoPrevistoAntes: numOuNulo(p.faturamento_previsto_antes),
-      faturamentoPrevistoDepois: numOuNulo(p.faturamento_previsto_depois),
+      valorJobAntes: valorDoJob.antes,
+      valorJobDepois: valorDoJob.depois,
+      faturamentoPrevistoAntes: faturamento.antes,
+      faturamentoPrevistoDepois: faturamento.depois,
       lote: p.lote_id ? { id: p.lote_id as string, linhas: [] } : null,
     });
   }

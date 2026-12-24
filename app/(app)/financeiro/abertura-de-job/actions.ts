@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireSession } from "@/lib/auth/session";
 import { logAuditEvent } from "@/lib/auth/audit";
@@ -42,6 +43,7 @@ import {
   jobJaFoiDevolvido,
   pedidosDoEnvioDeSave,
 } from "./aprovacao-save";
+import { nomeDosSaves } from "./liberacao-unica";
 import type { SaveAprovacaoMomento, SaveAprovacaoTipo } from "@/lib/types";
 import type { EspelhosDoJob } from "@/lib/data/espelhos-do-job";
 import { sentidoDaTroca, type SentidoDaTroca } from "@/lib/calculos/troca-do-interno";
@@ -1568,6 +1570,18 @@ export async function renomearProjetoFinanceiro(
   return { ok: true, nome: parsed.data };
 }
 
+interface PedidoAAprovar {
+  id: string;
+  situacao: string;
+  tipo: SaveAprovacaoTipo;
+  momento: SaveAprovacaoMomento;
+  errata_id: string | null;
+  item_descricao: string;
+  grupo_nome: string | null;
+  valor: number | string;
+  lote_id: string | null;
+}
+
 /**
  * Reescreve o registro da abertura de um job JÁ ABERTO ("Editar
  * registro", do protótipo).
@@ -1611,8 +1625,12 @@ export async function editarRegistroDaAbertura(
    * Aprovar É registrar a revisão da abertura — o formulário mostra e
    * valida os números de depois da aprovação, e só este registro aprova.
    * `null` na edição e na revisão de sempre.
+   *
+   * Uma lista (decisão 360): a errata de valores e os saves que vieram com
+   * ela, aprovados no mesmo registro. Pode trazer mais de um envio (gerar e
+   * consumir são dois).
    */
-  aprovarSaveId: string | null,
+  aprovarSave: string | string[] | null,
   /**
    * A alteração do financeiro que esta revisão acompanha (revisão das
    * decisões 115 e 224, 30/10/2026): o "Editar planilha" grava a alteração
@@ -1707,71 +1725,60 @@ export async function editarRegistroDaAbertura(
   // a previsão de recebimento é validada contra eles, e só com tudo
   // conferido a RPC aprova.
   let aprovacao: {
-    id: string;
-    /** Envio em lote (decisão 325): aprova-se o envio inteiro. */
-    loteId: string | null;
-    /** Todos os pedidos que a revisão aprova (um, fora do lote). */
+    /** Todos os pedidos que a revisão aprova: um, os do envio em lote
+     *  (decisão 325) ou todos os que vieram com a errata (decisão 360). */
     ids: string[];
-    tipo: SaveAprovacaoTipo;
-    momento: SaveAprovacaoMomento;
-    errataId: string | null;
-    itemDescricao: string;
-    grupoNome: string | null;
-    valor: number;
+    lotes: string[];
+    /** A errata de valores é aprovada no mesmo registro (decisão 360). */
+    comErrata: boolean;
+    pedidos: PedidoAAprovar[];
     /** Os espelhos que a RPC grava. `null` fora do `job_aberto`: o
      *  financeiro já contava a linha, e não há o que regravar. */
     totais: EspelhosDoJob | null;
   } | null = null;
-  if (aprovarSaveId) {
-    const { data: pedido, error: pedidoErr } = await supabase
-      .from("saves_aprovacoes")
-      .select("id, job_id, situacao, tipo, momento, errata_id, item_descricao, grupo_nome, valor, lote_id")
-      .eq("id", aprovarSaveId)
-      .eq("tenant_id", session.activeTenant.id)
-      .eq("job_id", jobId)
-      .maybeSingle<{
-        id: string;
-        job_id: string;
-        situacao: string;
-        tipo: SaveAprovacaoTipo;
-        momento: SaveAprovacaoMomento;
-        errata_id: string | null;
-        item_descricao: string;
-        grupo_nome: string | null;
-        valor: number | string;
-        lote_id: string | null;
-      }>();
-    if (pedidoErr) console.error("[abertura-job.aprovar-save.pedido]", pedidoErr.message);
-    if (!pedido) {
+  const pedidosDoLink = Array.isArray(aprovarSave) ? aprovarSave : aprovarSave ? [aprovarSave] : [];
+  if (pedidosDoLink.length > 0) {
+    if (!z.array(z.string().uuid()).max(500).safeParse(pedidosDoLink).success) {
       return { ok: false, message: "Pedido de save não encontrado neste job." };
     }
-    if (pedido.situacao !== "aguardando") {
+    // Envio em lote (decisão 325): todos os pedidos dele que aguardam.
+    const envios = await Promise.all(
+      [...new Set(pedidosDoLink)].map((id) => pedidosDoEnvioDeSave(supabase, session.activeTenant.id, jobId, id)),
+    );
+    const ids = [...new Set(envios.flatMap((e) => e.ids))];
+    const { data: lidos, error: pedidoErr } = await supabase
+      .from("saves_aprovacoes")
+      .select("id, situacao, tipo, momento, errata_id, item_descricao, grupo_nome, valor, lote_id")
+      .in("id", [...new Set([...ids, ...pedidosDoLink])])
+      .eq("tenant_id", session.activeTenant.id)
+      .eq("job_id", jobId)
+      .order("enviado_em", { ascending: true })
+      .returns<PedidoAAprovar[]>();
+    if (pedidoErr) console.error("[abertura-job.aprovar-save.pedido]", pedidoErr.message);
+    const pedidos = lidos ?? [];
+    if (pedidosDoLink.some((id) => !pedidos.some((p) => p.id === id))) {
+      return { ok: false, message: "Pedido de save não encontrado neste job." };
+    }
+    if (pedidos.some((p) => p.situacao !== "aguardando")) {
       return {
         ok: false,
         message:
           "Este pedido de save já foi decidido — outra pessoa pode ter aprovado ou recusado enquanto você revisava.",
       };
     }
-    // Envio em lote (decisão 325): todos os pedidos dele que aguardam.
-    const envio = await pedidosDoEnvioDeSave(supabase, session.activeTenant.id, jobId, pedido.id);
     const totais = await espelhosDaAprovacao(
       supabase,
       session.activeTenant.id,
       jobId,
-      envio.ids,
-      pedido.momento,
+      ids,
+      pedidos.some((p) => p.momento === "job_aberto") ? "job_aberto" : pedidos[0].momento,
     );
     if (!totais.ok) return { ok: false, message: totais.message };
     aprovacao = {
-      id: pedido.id,
-      loteId: envio.loteId,
-      ids: envio.ids,
-      tipo: pedido.tipo,
-      momento: pedido.momento,
-      errataId: pedido.errata_id ?? null,
-      itemDescricao: pedido.item_descricao,
-      grupoNome: pedido.grupo_nome ?? null,
-      valor: Number(pedido.valor ?? 0),
+      ids,
+      lotes: [...new Set(pedidos.map((p) => p.lote_id).filter((v): v is string => v !== null))],
+      comErrata: Array.isArray(aprovarSave),
+      pedidos,
       totais: totais.totais,
     };
   }
@@ -1783,7 +1790,8 @@ export async function editarRegistroDaAbertura(
   // passa pelo mesmo formulário).
   const eraRevisao = job.abertura_em_revisao === true || aprovacao !== null;
   const errataDaRevisao = eraRevisao
-    ? (aprovacao?.errataId ??
+    ? // Com a errata junto (decisão 360), a da foto é a última do job.
+      ((aprovacao?.comErrata ? null : aprovacao?.pedidos[0]?.errata_id) ??
       (job.abertura_revisao_errata_id as string | null) ??
       null)
     : null;
@@ -2114,23 +2122,14 @@ export async function editarRegistroDaAbertura(
   // `job_aberto`) e muda a situação — numa transação só. Se ela recusar,
   // nada deste registro foi gravado ainda.
   if (aprovacao) {
-    // Envio em lote (decisão 325): o envio inteiro, numa transação.
-    const { error: rpcErr } = aprovacao.loteId
-      ? await supabase.rpc("decidir_lote_save", {
-          p_lote_id: aprovacao.loteId,
-          p_decisao: "aprovar",
-          p_justificativa: null,
-          p_totais: aprovacao.totais,
-          p_revisao: "manter",
-        })
-      : await supabase.rpc("decidir_pedido_save", {
-          p_id: aprovacao.id,
-          p_decisao: "aprovar",
-          p_justificativa: null,
-          p_totais: aprovacao.totais,
-          // O registro logo abaixo é que encerra a revisão.
-          p_revisao: "manter",
-        });
+    // Todos os envios numa transação só: o lote inteiro (decisão 325) e, com
+    // a errata, os de gerar e os de consumir (decisão 360). A revisão fica
+    // como está: quem a encerra é o registro logo abaixo.
+    const { error: rpcErr } = await supabase.rpc("aprovar_saves_do_job", {
+      p_job_id: jobId,
+      p_pedidos: aprovacao.ids,
+      p_totais: aprovacao.totais,
+    });
     if (rpcErr) {
       console.error("[abertura-job.aprovar-save.rpc]", rpcErr.message);
       if (projetoNovo?.ok) {
@@ -2144,15 +2143,17 @@ export async function editarRegistroDaAbertura(
       entidadeTipo: "job",
       entidadeId: jobId,
       metadata: {
-        pedido_id: aprovacao.id,
-        lote_id: aprovacao.loteId,
+        pedido_id: aprovacao.pedidos[0].id,
+        lote_id: aprovacao.lotes[0] ?? null,
+        lotes: aprovacao.lotes,
         pedidos: aprovacao.ids,
-        tipo: aprovacao.tipo,
-        momento: aprovacao.momento,
-        item: aprovacao.itemDescricao,
-        grupo: aprovacao.grupoNome,
-        valor: aprovacao.valor,
-        errata_id: aprovacao.errataId,
+        tipo: aprovacao.pedidos[0].tipo,
+        momento: aprovacao.pedidos[0].momento,
+        item: aprovacao.pedidos.map((p) => p.item_descricao).join(" · "),
+        grupo: aprovacao.pedidos[0].grupo_nome,
+        valor: Math.round(aprovacao.pedidos.reduce((t, p) => t + Number(p.valor ?? 0), 0) * 100) / 100,
+        errata_id: aprovacao.pedidos[0].errata_id,
+        junto_da_errata: aprovacao.comErrata,
         totais: aprovacao.totais,
       },
     });
@@ -2178,8 +2179,9 @@ export async function editarRegistroDaAbertura(
   // Duas frases, e não um "mas" atrás do outro: o que deu certo vem
   // junto ("o save foi aprovado E o registro foi salvo"), e o "mas" fica
   // só para o que faltou (achado da revisão de 22/09/2026).
-  const aprovado = aprovacao
-    ? `${aprovacao.tipo === "gera" ? "O save" : "O consumo"} foi aprovado`
+  const oAprovado = aprovacao ? nomeDosSaves(aprovacao.pedidos) : null;
+  const aprovado = oAprovado
+    ? `${oAprovado.comArtigo.replace(/^o/, "O")} ${oAprovado.plural ? "foram aprovados" : "foi aprovado"}`
     : "";
   /** "O save foi aprovado e os dados do registro foram salvos, mas …" —
    *  sem a aprovação, só a segunda metade. */
@@ -2399,7 +2401,8 @@ export async function editarRegistroDaAbertura(
     metadata: {
       errata_id: errataDaRevisao,
       erratas_ids: erratasDaRevisao,
-      aprovou_save: aprovacao?.id ?? null,
+      aprovou_save: aprovacao?.ids[0] ?? null,
+      aprovou_saves: aprovacao?.ids ?? [],
       alteracao_do_financeiro_id: alteracaoDoFinanceiroId,
       troca_do_interno: troca?.sentido ?? null,
       de: {

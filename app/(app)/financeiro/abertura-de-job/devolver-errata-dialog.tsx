@@ -18,6 +18,13 @@ import {
 } from "./devolucao-actions";
 import { EscolhaDaDevolucao, type ModoDaDevolucao } from "./escolha-da-devolucao";
 import type { RevisaoDeErrata } from "./dados";
+import {
+  nomeDaErrata,
+  nomeDosSaves,
+  revisaoSemOsSaves,
+  voltamComAErrata,
+  type SaveJunto,
+} from "./liberacao-unica";
 import { cn } from "@/lib/utils";
 import { formatDataAsHoraBr } from "./formatos";
 
@@ -32,9 +39,25 @@ interface Props {
   gpNome: string | null;
   produtorNome: string | null;
   revisao: RevisaoDeErrata;
+  /** Os saves que aguardam no job (decisão 360): os do job aberto voltam
+   *  com a errata. `[]` quando não há. */
+  saves: readonly SaveJunto[];
   /** Para onde ir depois de devolver. Da fila, fica onde está. */
   redirecionarPara?: string;
   onDevolvida?: () => void;
+}
+
+/** O que acontece com o pedido e com a linha. */
+function textoDoQueVolta(voltam: readonly SaveJunto[]): string {
+  const varios = voltam.length > 1;
+  const pedido = varios ? "os pedidos são cancelados" : "o pedido é cancelado";
+  if (voltam.every((s) => s.tipo === "gera")) {
+    return `${pedido}, ${varios ? "as linhas deixam" : "a linha deixa"} de ser save e a Produção ${varios ? "os" : "o"} define de novo na correção.`;
+  }
+  if (voltam.every((s) => s.tipo === "consome")) {
+    return `${pedido}, ${varios ? "as linhas deixam" : "a linha deixa"} de usar o saldo e a Produção ${varios ? "os" : "o"} define de novo na correção.`;
+  }
+  return `${pedido}, as linhas voltam ao que eram antes dos saves e a Produção os define de novo na correção.`;
 }
 
 /**
@@ -49,10 +72,15 @@ export function DevolverErrataDialog({
   jobCodigo,
   gpNome,
   produtorNome,
-  revisao,
+  revisao: revisaoInteira,
+  saves,
   redirecionarPara,
   onDevolvida,
 }: Props) {
+  const voltam = voltamComAErrata(saves);
+  const save = nomeDosSaves(voltam);
+  // A errata do save não conta como errata: quem a representa é o save.
+  const revisao = voltam.length > 0 ? revisaoSemOsSaves(revisaoInteira) : revisaoInteira;
   const ultima = revisao.erratas[revisao.erratas.length - 1];
   const varias = revisao.erratas.length > 1;
   const router = useRouter();
@@ -130,13 +158,26 @@ export function DevolverErrataDialog({
             <CornerUpLeft className="h-5 w-5" />
           </div>
           <DialogTitle className="pt-4 text-[19px]">
-            {varias ? `Devolver as ${revisao.erratas.length} erratas de ${jobCodigo}?` : `Devolver a errata de ${jobCodigo}?`}
+            {voltam.length > 0
+              ? `Devolver ${nomeDaErrata(revisao).comArtigo} e ${save.comArtigo} de ${jobCodigo}?`
+              : varias ? `Devolver as ${revisao.erratas.length} erratas de ${jobCodigo}?` : `Devolver a errata de ${jobCodigo}?`}
           </DialogTitle>
           <DialogDescription className="text-[13.5px] leading-relaxed">
             Escreva o que a Produção precisa corrigir. O motivo aparece na
             página do job, e a correção volta para esta fila.
           </DialogDescription>
         </DialogHeader>
+
+        {voltam.length > 0 && (
+          <p className="rounded-xl border border-border bg-muted/50 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+            <strong className="text-foreground">
+              {save.plural
+                ? `${save.comArtigo.replace(/^o/, "O")} voltam junto:`
+                : `${save.comArtigo.replace(/^o/, "O")} volta junto:`}
+            </strong>{" "}
+            {textoDoQueVolta(voltam)}
+          </p>
+        )}
 
         <EscolhaDaDevolucao modo={modo} onModo={setModo} previa={previa} carregando={carregando} />
 

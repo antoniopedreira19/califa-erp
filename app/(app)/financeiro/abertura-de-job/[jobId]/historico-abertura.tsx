@@ -51,6 +51,7 @@ import type { RevisaoDeErrata } from "../dados";
 import { formatDataBr, formatDataHoraBr } from "../formatos";
 import type { AprovacaoDeSave } from "../aprovacao-save";
 import { IconeSave } from "../icone-save";
+import { nomeDaErrata, nomeDosSaves, revisaoSemOsSaves, type SaveJunto } from "../liberacao-unica";
 import { resumoDaEstrutura } from "@/lib/calculos/organizacao-errata";
 
 /** "08/09/2026 · 03:30 · Tiago Mendonça" */
@@ -237,6 +238,7 @@ export function ResumoDaAberturaAnterior({
   foto,
   revisao,
   aprovacaoSave,
+  savesJuntos,
   alteracaoDaPlanilha,
 }: {
   /** A última foto — o registro que a revisão vai substituir. */
@@ -244,6 +246,9 @@ export function ResumoDaAberturaAnterior({
   revisao: RevisaoDeErrata | null;
   /** O pedido de save que esta revisão aprova (decisão 099), ou `null`. */
   aprovacaoSave: AprovacaoDeSave | null;
+  /** Os saves que aguardam junto da errata (decisão 360), marcados ou não.
+   *  `[]` quando a revisão é só de um dos dois. */
+  savesJuntos: readonly SaveJunto[];
   /**
    * A alteração do "Editar planilha" que esta revisão acompanha, ainda não
    * gravada (opção C, 30/10/2026), ou `null`. Obrigatória: quem não tem
@@ -265,8 +270,11 @@ export function ResumoDaAberturaAnterior({
   const erratas = (revisao?.erratas ?? []).filter(
     (e) => !aprovacaoSave?.errataId || e.errataId !== aprovacaoSave.errataId,
   );
+  const juntos = savesJuntos.length > 0;
   const outras: RevisaoDeErrata | null =
-    revisao && aprovacaoSave
+    revisao && juntos
+      ? revisaoSemOsSaves(revisao)
+      : revisao && aprovacaoSave
       ? {
           ...revisao,
           erratas,
@@ -288,7 +296,9 @@ export function ResumoDaAberturaAnterior({
         <FilePenLine className="h-3.5 w-3.5 text-california-red" />
         <span className="text-[12.5px] font-semibold">
           {aprovacaoSave
-            ? "Aprovação de save · revisão da abertura"
+            ? juntos
+              ? `${nomeDaErrata(revisao).varias ? "Erratas" : "Errata"} e ${nomeDosSaves(aprovacaoSave.tipos.map((tipo) => ({ tipo }))).nome} · revisão da abertura`
+              : "Aprovação de save · revisão da abertura"
             : alteracaoDaPlanilha
               ? "Revisão da abertura junto com a alteração da planilha"
               : "Revisão da abertura após errata"}
@@ -323,7 +333,7 @@ export function ResumoDaAberturaAnterior({
             </span>
           )}
           <span className="text-[12px] text-muted-foreground">
-            {gera ? "crédito" : "consumo"}{" "}
+            {aprovacaoSave.tipos.length > 1 ? "crédito e consumo" : gera ? "crédito" : "consumo"}{" "}
             <span className="font-mono font-semibold text-foreground">
               {formatCurrency(aprovacaoSave.valor)}
             </span>
@@ -342,13 +352,14 @@ export function ResumoDaAberturaAnterior({
               .filter(Boolean)
               .join(" · ")}
           </span>
-          {gera ? (
+          {aprovacaoSave.tipos.includes("gera") && (
             <AntesDepois
               rotulo="valor do job"
               antes={aprovacaoSave.valorJobAntes}
               depois={aprovacaoSave.valorJobDepois}
             />
-          ) : (
+          )}
+          {aprovacaoSave.tipos.includes("consome") && (
             <AntesDepois
               rotulo="faturamento previsto"
               antes={aprovacaoSave.faturamentoPrevistoAntes}
@@ -473,7 +484,7 @@ export function ResumoDaAberturaAnterior({
         </ol>
       )}
 
-      {revisao && !aprovacaoSave && <BlocoDaDevolucao revisao={revisao} className="mt-2.5" />}
+      {revisao && (!aprovacaoSave || juntos) && <BlocoDaDevolucao revisao={revisao} className="mt-2.5" />}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-border bg-white px-3.5 py-2.5">
         <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

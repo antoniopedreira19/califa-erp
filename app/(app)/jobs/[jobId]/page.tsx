@@ -211,6 +211,7 @@ export default async function JobDetailPage({
     errataPronta,
     devolucoesDaErrata,
     devolucaoPendente,
+    savesDaDevolucao,
     pagamentosAtrasados,
     envioRejeicao,
   } = detalhe;
@@ -480,6 +481,7 @@ export default async function JobDetailPage({
           devolucao={devolucaoPendente}
           papel={papelNaErrata}
           temPronta={errataPronta !== null}
+          savesCancelados={savesDaDevolucao}
         />
       )}
 

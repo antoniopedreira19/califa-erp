@@ -11,6 +11,7 @@ import { DevolverErrataDialog } from "./devolver-errata-dialog";
 import { dicaDaDevolucao } from "./devolucao-da-errata";
 import { useRouter } from "next/navigation";
 import { ResumoErrataDialog } from "./resumo-errata-dialog";
+import { nomeDosSaves, pedidosDaFila } from "./liberacao-unica";
 import { AprovarSaveDialog } from "./aprovar-save-dialog";
 import { RecusarSaveDialog } from "./recusar-save-dialog";
 import { IconeSave, rotuloDoSave } from "./icone-save";
@@ -87,6 +88,16 @@ function dicaDoFaturadoParcialmente(
 /** Uma linha da tabela da fila: um pedido de save ou um job (errata ou
  *  abertura nova). As três faixas usam as mesmas colunas. */
 type LinhaDaFila = { tipo: "save"; s: SaveFilaLinha } | { tipo: "job"; l: FilaLinha };
+
+/** "+ 1 save · R$ 10.000,00", na linha da errata (decisão 360). */
+function detalheDosSaves(saves: SaveFilaLinha[]): { texto: string; icone: React.ReactNode } {
+  const quantos = pedidosDaFila(saves).length;
+  const valor = saves.reduce((t, s) => t + s.valor, 0);
+  return {
+    texto: `+ ${quantos} ${nomeDosSaves(pedidosDaFila(saves)).nome} · ${formatCurrency(valor)}`,
+    icone: <IconeSave tipo={saves[0].tipo} origens={saves[0].origens.map((o) => o.codigo)} />,
+  };
+}
 
 /** A ação da linha — é por ela que a coluna Abertura filtra. O botão diz
  *  só "Revisar" (14/10/2026); o filtro continua com o nome inteiro. */
@@ -327,6 +338,14 @@ export function FilaAbertura({
   const revisandoCancelamento =
     cancelamentos.find((c) => c.jobId === revisandoCancelamentoJob) ?? null;
 
+  /** Os saves que aguardam num job com errata para revisar (decisão 360): o
+   *  job fica nas duas faixas, e as duas linhas abrem a mesma conferência. */
+  function savesComErrata(jobId: string): SaveFilaLinha[] {
+    return linhas.some((l) => l.id === jobId && l.revisao?.podeDevolver)
+      ? saves.filter((s) => s.jobId === jobId)
+      : [];
+  }
+
   /** Uma linha da fila. A faixa a que ela pertence decide o clique. */
   function Linha({ l }: { l: FilaLinha }) {
     const ehErrata = l.revisao !== null;
@@ -339,6 +358,7 @@ export function FilaAbertura({
           ? setRevisandoId(l.id)
           : setConferindoId(l.id);
     const marca = textoDaMarcaDeSave(l.saves, l.planilha_itens);
+    const savesJuntos = savesComErrata(l.id);
     const devolvida = l.revisao?.devolucaoPendente ?? null;
 
     return (
@@ -361,7 +381,9 @@ export function FilaAbertura({
           <CelulaJob
             nome={l.nome}
             periodo={formatPeriodo(l.data_inicio_prevista, l.data_fim_prevista)}
-            detalhe={marca ? { texto: marca } : null}
+            detalhe={
+              savesJuntos.length > 0 ? detalheDosSaves(savesJuntos) : marca ? { texto: marca } : null
+            }
             selo={
               // Decisão 339: o job já faturado em parte, ao lado da devolução
               // (333) quando houver.
@@ -423,7 +445,9 @@ export function FilaAbertura({
    * pedido é, com o ícone da coluna Save da planilha.
    */
   function LinhaSave({ s }: { s: SaveFilaLinha }) {
-    const abrir = () => setAprovandoSaveId(s.id);
+    // Decisão 360: com errata no mesmo job, a conferência é a dos dois.
+    const comErrata = savesComErrata(s.jobId).length > 0;
+    const abrir = () => (comErrata ? setRevisandoId(s.jobId) : setAprovandoSaveId(s.id));
     return (
       <tr
         role="button"
@@ -445,7 +469,7 @@ export function FilaAbertura({
             nome={s.jobNome}
             periodo={null}
             detalhe={{
-              texto: rotuloDoSave(s.tipo, s.grupoNome, s.itemDescricao),
+              texto: `${comErrata ? "+ errata · " : ""}${rotuloDoSave(s.tipo, s.grupoNome, s.itemDescricao)}`,
               icone: <IconeSave tipo={s.tipo} origens={s.origens.map((o) => o.codigo)} />,
             }}
           />
@@ -646,6 +670,7 @@ export function FilaAbertura({
           jobId={devolvendo.id}
           jobCodigo={devolvendo.codigo}
           revisao={devolvendo.revisao}
+          saves={pedidosDaFila(savesComErrata(devolvendo.id))}
           gpNome={devolvendo.responsavel_nome}
           produtorNome={devolvendo.produtor_nome}
           onDevolvida={() => setRevisandoId(null)}

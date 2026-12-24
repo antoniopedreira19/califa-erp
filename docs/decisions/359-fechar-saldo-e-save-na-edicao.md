@@ -7,6 +7,7 @@
 **Revê:** [337](337-errata-de-remanejamento-depois-do-envio.md) (depois do envio a errata deixa de ser só
 remanejamento), [099](099-aprovacao-de-save.md) §15 (o save ficava parado com a edição aberta) e
 [151](151-errata-nao-mexe-no-planejado-e-cancela-linha.md) (a linha cancelada nasce escondida).
+**Revista por:** [360](360-liberacao-unica-da-errata-e-do-save.md) (uma aprovação só, e o fim da limitação abaixo).
 **Relaciona-se com:** [238](238-errata-e-pp-sem-trava-mutua-so-o-comite.md) (orçado e PPs),
 [325](325-save-em-lote.md) (save em lote), [338](338-devolver-errata-desfazendo.md) (devolver desfazendo) e
 [349](349-faturamento-progressivo-no-mensal.md) (o mês com nota).

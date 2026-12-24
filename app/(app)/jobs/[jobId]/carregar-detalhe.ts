@@ -2399,6 +2399,7 @@ export async function carregarDetalheDoJob(
     // Decisão 333: as devoluções de errata, e a que espera a correção.
     devolucoesDaErrata: devolucoesDaErrata.todas,
     devolucaoPendente: devolucoesDaErrata.pendente,
+    savesDaDevolucao: devolucoesDaErrata.savesCancelados,
     // Decisão 295: a rejeição do envio para faturamento ainda não dispensada
     // pelo usuário atual. `null` quando não há rejeição ou já foi dispensada.
     envioRejeicao,

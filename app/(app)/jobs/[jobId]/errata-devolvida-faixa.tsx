@@ -14,6 +14,7 @@ export function ErrataDevolvidaFaixa({
   devolucao: d,
   papel,
   temPronta,
+  savesCancelados,
 }: {
   jobId: string;
   devolucao: DevolucaoDaErrata;
@@ -21,7 +22,10 @@ export function ErrataDevolvidaFaixa({
   papel: "registra" | "prepara" | null;
   /** Já há uma errata pronta para envio: a correção espera um GP. */
   temPronta: boolean;
+  /** Decisão 360: as linhas cujos saves foram cancelados na devolução. */
+  savesCancelados: string[];
 }) {
+  const nomes = savesCancelados.map((n) => `“${n}”`).join(", ");
   return (
     <div className="relative rounded-2xl border border-california-red/30 bg-california-red/5 p-6 pr-12 shadow-soft">
       {/* Decisão 338: quem vê a faixa pode tirá-la do destaque, para todos. */}
@@ -37,6 +41,13 @@ export function ErrataDevolvidaFaixa({
       {d.desfez && (
         <p className="mt-2 text-xs text-muted-foreground">
           Os números da errata voltaram ao que eram. A errata fica no card de Erratas, riscada.
+        </p>
+      )}
+      {savesCancelados.length > 0 && (
+        <p className="mt-2 text-xs text-foreground">
+          {savesCancelados.length === 1
+            ? `O save de ${nomes} foi cancelado junto com a errata. Se ele ainda valer, defina de novo na correção.`
+            : `Os saves de ${nomes} foram cancelados junto com a errata. Se ainda valerem, defina de novo na correção.`}
         </p>
       )}
       {papel !== null && (

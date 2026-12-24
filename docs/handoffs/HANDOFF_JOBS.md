@@ -7167,3 +7167,10 @@ aprovações do financeiro continuam duas. "Fechar saldo" (`fechar-saldo-dialog.
 voltar ao de antes ou para chegar a um faturamento previsto informado. A linha cancelada nasce escondida na planilha do
 job ("Exibir › Linhas canceladas"). Limitação: "Devolver › Voltam ao que eram" (338) é recusado enquanto uma linha criada
 pela errata tiver pedido de save em aberto.
+
+⚠️ **Uma liberação só para a errata e o save (2026-12-24), decisão 360.** Corrige a nota da 359: as aprovações do
+financeiro deixam de ser duas. O job continua nas faixas Erratas e Saves, as duas abrem a mesma conferência, e a revisão
+aprova os dois ("Aprovar errata e save"); desmarcar o save o deixa aguardando (`?aprovarSave=nao|gera|consome`). Devolver
+a errata, nos dois modos, cancela os saves pedidos com o job aberto (`devolver_errata_e_saves`), e a limitação do
+"Voltam ao que eram" acabou; a faixa da errata devolvida diz quais saves a produção precisa definir de novo. O "depois"
+da revisão é a soma dos efeitos (`numerosDaRevisao`), porque o save não encadeia com as erratas.
