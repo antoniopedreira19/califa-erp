@@ -362,6 +362,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 358 | [Conferência da conta sem extrato: saldo informado e fechamento pela Movimentação](358-conferencia-da-conta-sem-extrato.md) | 2026-12-23 |
 | 359 | ["Fechar saldo", save com a edição aberta e a errata livre depois do envio](359-fechar-saldo-e-save-na-edicao.md) | 2026-12-24 |
 | 360 | [Uma liberação só para a errata e o save do mesmo job](360-liberacao-unica-da-errata-e-do-save.md) | 2026-12-24 |
+| 361 | [INSS retido de fornecedores: do registro à Apuração e ao pagamento](361-inss-retido-de-fornecedores.md) | 2026-12-24 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a
