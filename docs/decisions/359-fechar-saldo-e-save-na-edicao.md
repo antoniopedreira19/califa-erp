@@ -1,7 +1,7 @@
 # 359 — "Fechar saldo", save com a edição aberta e a errata livre depois do envio
 
 **Data:** 2026-12-24
-**Status:** implementada no branch `feat/fechar-saldo-e-save-na-edicao`, conferida no Sandbox em 24/12/2026.
+**Status:** aceita e implementada em 24/12/2026, conferida no Sandbox no mesmo dia.
 **Quem decidiu:** Tiago, pelo protótipo "Saldo do job" (https://claude.ai/artifact/SUCdRvTAvxMHU8tiYsRm6E, opção
 "6 · Escolhida"), por escrito, por comentários no protótipo e por voz.
 **Revê:** [337](337-errata-de-remanejamento-depois-do-envio.md) (depois do envio a errata deixa de ser só
