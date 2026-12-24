@@ -40,7 +40,7 @@ import {
   type EntradaDoCredito,
   type SituacaoDoCredito,
 } from "./calculos";
-import { dataBr, mesDe, ultimoDiaDoMes, vencimentoNoMesSeguinte, type Vencimento } from "./datas";
+import { DIA_DO_INSS_RETIDO, dataBr, mesDe, ultimoDiaDoMes, vencimentoNoMesSeguinte, type Vencimento } from "./datas";
 
 // ---------------------------------------------------------------------------
 // A linha da PP
@@ -285,6 +285,11 @@ export function rotuloCurtoDoRegime(regime: RegimeTributarioFornecedor | null): 
  * IRRF (IN SRF 459), mas o ISS pode ser retido quando o município exige
  * (LC 123/2006, art. 21, § 4º), na alíquota da nota. O MEI não sofre
  * retenção. Sem regime informado, segue o Lucro Presumido ou Real.
+ *
+ * Decisão 361: o INSS da cessão de mão de obra também se retém do optante
+ * do Simples, quando a atividade é do Anexo IV (vigilância, limpeza,
+ * construção: LC 123/2006, art. 18, § 5º-C). O sistema não sabe o anexo: o
+ * campo fica aberto no Simples e segue a nota.
  */
 export type RetencaoDoRegime = "todas" | "so_iss" | "nenhuma";
 
@@ -301,8 +306,8 @@ export function travaDoRegime(
 ): string | null {
   const r = retencaoDoRegime(regime);
   if (r === "nenhuma") return "MEI: sem retenção na fonte.";
-  if (r === "so_iss" && imposto !== "ISS") {
-    return "Optante do Simples: só o ISS pode ser retido (LC 123, art. 21, § 4º). PIS, COFINS, CSLL e IRRF não (IN 459).";
+  if (r === "so_iss" && imposto !== "ISS" && imposto !== "INSS") {
+    return "Optante do Simples: só o ISS (LC 123, art. 21, § 4º) e o INSS da cessão de mão de obra (Anexo IV) podem ser retidos. PIS, COFINS, CSLL e IRRF não (IN 459).";
   }
   return null;
 }
@@ -507,6 +512,31 @@ export function guiaDoIssRetido(
       estab.iss_regra,
       feriadosDoCalculo(cad),
       estab.municipio,
+    ),
+  };
+}
+
+/**
+ * Decisão 361: a guia do INSS retido — federal, por PJ (pela matriz), no mês
+ * seguinte ao da EMISSÃO da NF, dia 20, antecipando (Lei 8.212, art. 31).
+ */
+export function guiaDoInssRetido(
+  cad: CadastroFiscal,
+  tomadorId: string,
+  emissao: string,
+): { pj: string; vencimento: Vencimento } | null {
+  if (!emissao) return null;
+  const estab = cad.estabelecimentos.find((e) => e.id === tomadorId);
+  if (!estab) return null;
+  const calculo = estabelecimentoDoCalculo(cad, estab, emissao);
+  return {
+    pj: estab.empresa_contabil_id,
+    vencimento: vencimentoNoMesSeguinte(
+      mesDe(emissao),
+      DIA_DO_INSS_RETIDO,
+      "antecipa",
+      feriadosDoCalculo(cad),
+      calculo.municipio_da_matriz,
     ),
   };
 }

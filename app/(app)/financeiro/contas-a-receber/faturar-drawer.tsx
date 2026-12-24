@@ -85,7 +85,7 @@ import {
 } from "@/components/financeiro/info-faturamento-modal";
 import type { ContatoCobranca } from "@/lib/data/contatos-cobranca";
 import type { PlanoContaTipo, PlanoContaSubtipo, RateioLinhaInput } from "@/lib/types";
-import { IMPOSTOS_RETIDOS, type ImpostoRetido } from "@/lib/types";
+import { IMPOSTOS_RETIDOS_PELO_CLIENTE, type ImpostoRetido } from "@/lib/types";
 import { RateioRegionalEditor } from "../contas-a-pagar/rateio-regional-editor";
 import { carregarMesesDoNovoFaturamento, emitirFaturamento, uploadNfPdf, uploadPoPdf } from "./actions";
 import type { FaturamentoPendenteRow, FaturadoRow } from "./faturamento-list";
@@ -1251,7 +1251,7 @@ function FormularioDeFaturar({
   // o repasse), como no emissor da NFS-e.
   const baseRetencoes = centavos(Math.max(0, totalNf - deducoes));
   const retencoesDaNota = retem
-    ? IMPOSTOS_RETIDOS.map(({ imposto }) => {
+    ? IMPOSTOS_RETIDOS_PELO_CLIENTE.map(({ imposto }) => {
         const base = imposto === "ISS" ? baseRetencoes : centavos(totalNf);
         return {
           imposto,
@@ -2960,7 +2960,7 @@ function FormularioDeFaturar({
     setRetem(true);
     setAliqRet(
       Object.fromEntries(
-        IMPOSTOS_RETIDOS.map(({ imposto }) => [imposto, al[imposto] ? String(al[imposto]).replace(".", ",") : ""]),
+        IMPOSTOS_RETIDOS_PELO_CLIENTE.map(({ imposto }) => [imposto, al[imposto] ? String(al[imposto]).replace(".", ",") : ""]),
       ),
     );
     setErro(null);
@@ -3019,7 +3019,7 @@ function FormularioDeFaturar({
             )}
           </div>
           <div className="grid grid-cols-5 gap-3">
-            {IMPOSTOS_RETIDOS.map(({ imposto, dica }) => {
+            {IMPOSTOS_RETIDOS_PELO_CLIENTE.map(({ imposto, dica }) => {
               const valor = retencoesDaNota.find((r) => r.imposto === imposto)?.valor ?? 0;
               return (
                 <div key={imposto} className="min-w-0 space-y-1">

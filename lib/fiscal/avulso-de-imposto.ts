@@ -27,7 +27,10 @@ type Supabase = ReturnType<typeof createClient>;
 export const RATEIO_DO_SISTEMA: ReadonlySet<string> = new Set(["ISS", "PIS", "COFINS", "IRPJ", "CSLL", "IOF"]);
 
 /** Os impostos que a Apuração pode já ter calculado (a trava só olha estes). */
-const DA_APURACAO: ReadonlySet<string> = new Set(["ISS", "ISS_RET", "PIS", "COFINS", "IRPJ", "CSLL", "CSRF", "IRRF", "IOF"]);
+const DA_APURACAO: ReadonlySet<string> = new Set(["ISS", "ISS_RET", "PIS", "COFINS", "IRPJ", "CSLL", "CSRF", "IRRF", "IOF", "INSS_RET"]);
+/** Decisão 361: o avulso de INSS retido não tem código sugerido (o financeiro
+ *  digita o da guia): a trava dele compara pelo imposto, não pelo código. */
+const PELO_IMPOSTO: ReadonlySet<string> = new Set(["INSS_RET"]);
 
 const MUNICIPAIS: ReadonlySet<string> = new Set(["ISS", "ISS_RET"]);
 
@@ -90,13 +93,18 @@ export interface PreviaDoAvulso {
 function guiaCalculada(fatos: FatosDoBanco, e: EntradaDoAvulso): PreviaDoAvulso["calculada"] {
   if (!DA_APURACAO.has(e.tributo)) return null;
   const municipal = MUNICIPAIS.has(e.tributo);
-  if (!municipal && !e.codigo_receita) return null;
+  const peloImposto = PELO_IMPOSTO.has(e.tributo);
+  if (!municipal && !peloImposto && !e.codigo_receita) return null;
   const guias = calcularApuracao(fatos.cadastro, fatos.fatos, hojeEmSaoPaulo(), fatos.aprovacoes);
   const g = guias.find(
     (x) =>
       x.empresa_contabil_id === e.empresa_contabil_id &&
       x.competencia === e.competencia &&
-      (municipal ? x.tributo === e.tributo && x.estabelecimento_id === e.estabelecimento_id : x.codigo === e.codigo_receita),
+      (municipal
+        ? x.tributo === e.tributo && x.estabelecimento_id === e.estabelecimento_id
+        : peloImposto
+          ? x.tributo === e.tributo
+          : x.codigo === e.codigo_receita),
   );
   return g ? { titulo: g.titulo, rotulo_competencia: g.rotulo_competencia } : null;
 }

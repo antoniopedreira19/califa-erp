@@ -40,7 +40,7 @@ type BucketDaLeitura = (typeof BUCKETS_DA_LEITURA)[number];
 function retencoesLidas(r: DadosBrutosDocumento["retencoes"]): RetencaoLidaDaNf[] {
   if (!r) return [];
   const lista: RetencaoLidaDaNf[] = [];
-  for (const imposto of ["ISS", "PIS", "COFINS", "CSLL", "IRRF"] as const) {
+  for (const imposto of ["ISS", "PIS", "COFINS", "CSLL", "IRRF", "INSS"] as const) {
     const x = r[imposto.toLowerCase() as keyof NonNullable<DadosBrutosDocumento["retencoes"]>];
     const valor = typeof x?.valor === "number" && Number.isFinite(x.valor) && x.valor > 0 ? Math.round(x.valor * 100) / 100 : null;
     if (valor === null) continue;

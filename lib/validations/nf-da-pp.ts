@@ -80,7 +80,7 @@ export const notasDaPPSchema = z
       retencoes: z
         .array(
           z.object({
-            imposto: z.enum(["ISS", "PIS", "COFINS", "CSLL", "IRRF"], {
+            imposto: z.enum(["ISS", "PIS", "COFINS", "CSLL", "IRRF", "INSS"], {
               errorMap: () => ({ message: "Imposto retido inválido." }),
             }),
             aliquota: z
@@ -90,7 +90,7 @@ export const notasDaPPSchema = z
           }),
           { invalid_type_error: "Retenções inválidas." },
         )
-        .max(5, "Retenções demais para uma PP.")
+        .max(6, "Retenções demais para uma PP.")
         .default([]),
     },
     { required_error: msgSemNf, invalid_type_error: msgSemNf },

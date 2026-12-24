@@ -370,7 +370,7 @@ export function MemoriaDialog({
                 <p className="flex items-center gap-2 border-b border-border px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   <Users className="h-3.5 w-3.5" />
                   Rateio entre as regionais{" "}
-                  {g.tributo === "CSRF" || g.tributo === "IRRF" || g.tributo === "ISS_RET"
+                  {g.tributo === "CSRF" || g.tributo === "IRRF" || g.tributo === "ISS_RET" || g.tributo === "INSS_RET"
                     ? "· pelas PPs de origem"
                     : "· pela participação no faturamento"}
                 </p>

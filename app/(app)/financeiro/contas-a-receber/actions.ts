@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { valorDaBaixaSchema } from "@/lib/validations/baixa-parcial";
+import { MSG_INSS_SO_NO_PAGAMENTO, temInssRetido, valorDaBaixaSchema } from "@/lib/validations/baixa-parcial";
 import { rateioSchema } from "@/lib/validations/conta-avulsa";
 // A Conciliação automática relê a página sozinha, uma vez por gesto (`lib/releitura.ts`);
 // para as outras telas, é o `revalidatePath` de sempre.
@@ -1049,6 +1049,7 @@ export async function darBaixaTitulo(input: unknown): Promise<Result> {
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Entrada inválida." };
   }
+  if (temInssRetido(parsed.data.retencoes)) return { ok: false, message: MSG_INSS_SO_NO_PAGAMENTO };
   const gate = await checarGateFinanceiro(
     parsed.data.titulo_id,
     "titulo_receber",

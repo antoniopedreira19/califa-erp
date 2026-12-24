@@ -332,6 +332,29 @@ export function ppsComIssNaGuia(
   return out;
 }
 
+/**
+ * Decisão 361: as PPs cujo INSS retido já está numa guia de INSS retido pela
+ * APROVAÇÃO (a guia nasce antes do pagamento), com a alíquota sobre a parte da
+ * nota. A parcela em aberto delas entra no fluxo sem o INSS, que sai pela
+ * guia; o INSS que só apareceu na baixa já saiu do título.
+ */
+export function ppsComInssNaGuia(
+  guias: Guia[],
+  notasFornecedor: ReadonlyArray<{
+    inss?: ReadonlyArray<{ pp: string; pp_id?: string; base: number; valor: number; origem: "aprovacao" | "baixa" }>;
+  }>,
+): Map<string, number> {
+  const naGuia = new Set(guias.filter((g) => g.tributo === "INSS_RET").flatMap((g) => g.memoria.map((m) => m.pp).filter(Boolean)));
+  const out = new Map<string, number>();
+  for (const nf of notasFornecedor) {
+    for (const i of nf.inss ?? []) {
+      if (i.origem !== "aprovacao" || !i.pp_id || !(i.base > 0) || !(i.valor > 0) || !naGuia.has(i.pp)) continue;
+      out.set(i.pp_id, Math.round((i.valor / i.base) * 1000000) / 10000);
+    }
+  }
+  return out;
+}
+
 /** O valor da parcela de PP em aberto sem o ISS retido (o protótipo: `t.valor − t.valor × ISS%`). */
 export const parcelaSemIssRetido = (valor: number, aliquotaIss: number) => r2(valor - r2((valor * aliquotaIss) / 100));
 
@@ -392,7 +415,7 @@ export function trimestreDaCota(data: string): string {
 }
 
 /** O imposto da guia, com o cumulativo junto do não cumulativo (a planilha não separa). */
-const tributoBase = (t: string) => (t === "ISS_RET" ? null : t);
+const tributoBase = (t: string) => (t === "ISS_RET" || t === "INSS_RET" ? null : t);
 
 /** O que o Fiscal põe no fluxo, para a planilha sair: as chaves "pj|imposto|mês" e "pj|imposto|trimestre". */
 export function chavesDoFiscalNoFluxo(

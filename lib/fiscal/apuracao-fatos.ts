@@ -28,6 +28,12 @@
  *   não gera crédito de PIS/COFINS (Tiago, 23/11): a nota só do avulso fica
  *   fora do crédito. O "job" dela é só rótulo (o código AV), com a empresa e
  *   a regional do avulso (no TD, a empresa, sem regional).
+ * - **INSS retido (decisão 361, 24/12/2026):** por nota e por documento que a
+ *   paga. Vale a alíquota de INSS da aprovação da PP (`pedidos_compra_retencoes`)
+ *   ou do lançamento avulso (`contas_avulsas_retencoes`; na folha, o valor da
+ *   nota em `nf_retencoes`), sobre a parte da nota no documento. O documento
+ *   aprovado sem INSS que reteve no pagamento entra pelo que as baixas
+ *   retiveram, na primeira nota dele.
  * - **Aprovações:** `fiscal_aprovacoes`.
  *
  * Limites conhecidos (a próxima entrega trata): o estorno parcial do valor
@@ -49,6 +55,7 @@ import type {
   AprovacaoFiscal,
   Cota,
   FatosFiscais,
+  InssRetidoDaNota,
   JobDoFato,
   NotaFornecedorFiscal,
   NotaSaidaFiscal,
@@ -61,7 +68,7 @@ export interface FatosDoBanco {
   aprovacoes: AprovacaoFiscal[];
 }
 
-const IMPOSTOS: readonly ImpostoRetido[] = ["ISS", "PIS", "COFINS", "CSLL", "IRRF"];
+const IMPOSTOS: readonly ImpostoRetido[] = ["ISS", "PIS", "COFINS", "CSLL", "IRRF", "INSS"];
 /** As PPs cujas notas entram na Apuração. */
 const PP_QUE_CONTA = new Set(["aprovada", "pago"]);
 
@@ -152,6 +159,8 @@ interface NotaFornecedorDoBanco {
   } | null;
   anexos: Array<{
     created_at: string;
+    /** A parte da nota nesta PP; null = a nota inteira. */
+    nf_valor_na_pp?: number | string | null;
     pp: { id: string; codigo: string; status: string; job: JobDoBanco | null } | null;
   }> | null;
   /** Decisão 285: os lançamentos avulsos que trazem a nota. */
@@ -244,7 +253,7 @@ function jobDoFato(j: JobDoBanco): JobDoFato {
 // ---------------------------------------------------------------------------
 
 export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: string): Promise<FatosDoBanco> {
-  const [cadastro, mutuos, notasRes, recebimentosRes, ppsRes, aprovacoesRes] = await Promise.all([
+  const [cadastro, mutuos, notasRes, recebimentosRes, ppsRes, aprovacoesRes, inssDasPPsRes, inssDosAvulsosRes] = await Promise.all([
     carregarCadastroFiscal(supabase, tenantId),
     carregarMutuosDoIof(supabase, tenantId),
     // Página a página, como as notas de fornecedor logo abaixo: as notas
@@ -300,7 +309,7 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
             "credito_pis_cofins_retirado, credito_pis_cofins_motivo, registrada_na_pp_id, registrada_em, " +
             "fornecedor:fornecedores(nome, razao_social), " +
             `pp_que_registrou:pedidos_compra!registrada_na_pp_id(id, codigo, status, verba_producao, job:jobs(${SELECT_JOB})), ` +
-            `anexos:pedidos_compra_anexos(created_at, pp:pedidos_compra(id, codigo, status, job:jobs(${SELECT_JOB}))), ` +
+            `anexos:pedidos_compra_anexos(created_at, nf_valor_na_pp, pp:pedidos_compra(id, codigo, status, job:jobs(${SELECT_JOB}))), ` +
             `avulsas:contas_avulsas_anexos(created_at, nf_valor_na_conta, nf_retencoes, conta:contas_avulsas(${SELECT_AVULSA}))`,
         )
         .eq("tenant_id", tenantId)
@@ -314,12 +323,35 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
       .select("chave, data, valor_calculado, valor_guia, diferenca, compensacoes_usadas, cotas, saldo_credor_contabil, ajuste_base, ajuste_base_motivo")
       .eq("tenant_id", tenantId)
       .order("aprovada_em"),
+    // Decisão 361: a alíquota de INSS retido decidida na aprovação da PP e no
+    // lançamento avulso. Só as linhas de INSS: são poucas (a retenção só
+    // existe na cessão de mão de obra), mas a leitura é página a página.
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("pedidos_compra_retencoes")
+        .select("id, pedido_compra_id, aliquota")
+        .eq("tenant_id", tenantId)
+        .eq("imposto", "INSS")
+        .order("id")
+        .range(de, ate),
+    ),
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("contas_avulsas_retencoes")
+        .select("id, conta_avulsa_id, aliquota")
+        .eq("tenant_id", tenantId)
+        .eq("imposto", "INSS")
+        .order("id")
+        .range(de, ate),
+    ),
   ]);
   for (const [rotulo, r] of [
     ["faturamentos", notasRes],
     ["recebimentos", recebimentosRes],
     ["pps", ppsRes],
     ["aprovacoes", aprovacoesRes],
+    ["inss_das_pps", inssDasPPsRes],
+    ["inss_dos_avulsos", inssDosAvulsosRes],
   ] as const) {
     if (r.error) throw new Error(`[fiscal.fatos.${rotulo}] ${r.error.message}`);
   }
@@ -383,6 +415,8 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
     pagamentos: (pagamentosRes.data ?? []) as unknown as PagamentoDoBanco[],
     pagamentosAvulsos: (pagamentosAvulsosRes.data ?? []) as unknown as PagamentoAvulsoDoBanco[],
     aprovacoes: (aprovacoesRes.data ?? []) as unknown as AprovacaoDoBanco[],
+    inssDasPPs: (inssDasPPsRes.data ?? []) as unknown as Array<{ pedido_compra_id: string; aliquota: number | string }>,
+    inssDosAvulsos: (inssDosAvulsosRes.data ?? []) as unknown as Array<{ conta_avulsa_id: string; aliquota: number | string }>,
   });
 }
 
@@ -398,8 +432,18 @@ export function montarFatos(e: {
   /** Decisão 285: as baixas dos avulsos que trazem as notas. */
   pagamentosAvulsos?: PagamentoAvulsoDoBanco[];
   aprovacoes: AprovacaoDoBanco[];
+  /** Decisão 361: a alíquota de INSS retido da aprovação de cada PP. */
+  inssDasPPs?: Array<{ pedido_compra_id: string; aliquota: number | string }>;
+  /** Decisão 361: a alíquota de INSS retido de cada lançamento avulso. */
+  inssDosAvulsos?: Array<{ conta_avulsa_id: string; aliquota: number | string }>;
 }): FatosDoBanco {
   const jobPorId = new Map(e.jobs.map((j) => [j.id, j]));
+  const aliquotaValida = (x: number | string) => {
+    const n = Number(x);
+    return Number.isFinite(n) && n > 0 && n < 100 ? n : 0;
+  };
+  const inssDaPP = new Map((e.inssDasPPs ?? []).map((r) => [r.pedido_compra_id, aliquotaValida(r.aliquota)]));
+  const inssDoAvulso = new Map((e.inssDosAvulsos ?? []).map((r) => [r.conta_avulsa_id, aliquotaValida(r.aliquota)]));
 
   const notas: NotaSaidaFiscal[] = e.notas.map((n) => {
     const valor = Number(n.valor_total);
@@ -485,7 +529,15 @@ export function montarFatos(e: {
   // Decisão 152: cada nota entra uma vez. Só conta a nota que cobre ao
   // menos uma PP aprovada ou paga — a PP que a registrou pode ter sido
   // reprovada depois (decisão 083), e aí a nota espera a próxima.
-  type PPDaNota = { id: string; codigo: string; job: JobDoFato; anexada_em: string; verba: boolean };
+  type PPDaNota = {
+    id: string;
+    codigo: string;
+    job: JobDoFato;
+    anexada_em: string;
+    verba: boolean;
+    /** A parte da nota nesta PP (a base do INSS retido); a nota inteira sem ela. */
+    parte: number;
+  };
   const notasComPPs = e.notasFornecedor
     .map((n) => {
       const pps = new Map<string, PPDaNota>();
@@ -499,6 +551,7 @@ export function montarFatos(e: {
             job: jobDoFato(a.pp.job),
             anexada_em: a.created_at,
             verba: false,
+            parte: Number(a.nf_valor_na_pp ?? n.valor),
           });
       }
       // Decisão 189: a NF da prestação da verba não é anexo de PP — entra
@@ -511,6 +564,7 @@ export function montarFatos(e: {
           job: jobDoFato(daVerba.job),
           anexada_em: n.registrada_em ?? n.data_emissao,
           verba: true,
+          parte: Number(n.valor),
         });
       }
       return { n, pps: [...pps.values()].sort((x, y) => x.codigo.localeCompare(y.codigo)) };
@@ -532,14 +586,20 @@ export function montarFatos(e: {
 
   // Decisão 285: os avulsos de cada nota e as baixas deles. Como na PP, a
   // primeira nota de cada avulso leva as baixas dele.
-  type AvulsaDaNota = { id: string; codigo: string; job: JobDoFato; anexada_em: string };
+  type AvulsaDaNota = { id: string; codigo: string; job: JobDoFato; anexada_em: string; parte: number };
   const avulsasDaNota = (n: NotaFornecedorDoBanco): AvulsaDaNota[] => {
     const m = new Map<string, AvulsaDaNota>();
     for (const a of n.avulsas ?? []) {
       if (!a.conta) continue;
       const atual = m.get(a.conta.id);
       if (!atual || a.created_at < atual.anexada_em)
-        m.set(a.conta.id, { id: a.conta.id, codigo: a.conta.codigo ?? "Avulso", job: jobDoAvulso(a.conta), anexada_em: a.created_at });
+        m.set(a.conta.id, {
+          id: a.conta.id,
+          codigo: a.conta.codigo ?? "Avulso",
+          job: jobDoAvulso(a.conta),
+          anexada_em: a.created_at,
+          parte: Number(a.nf_valor_na_conta ?? n.valor),
+        });
     }
     return [...m.values()].sort((x, y) => x.codigo.localeCompare(y.codigo));
   };
@@ -595,8 +655,57 @@ export function montarFatos(e: {
         }),
       );
 
+  // Decisão 361: o INSS retido da nota, por documento. A alíquota da aprovação
+  // (ou do lançamento avulso) sobre a parte da nota; sem ela, o que as baixas
+  // do documento retiveram, na primeira nota dele.
+  const centavos = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+  const inssDasBaixas = (
+    baixas: ReadonlyArray<{ valor: number | string; retencoes: PagamentoDoBanco["retencoes"] }>,
+  ): { base: number; valor: number } | null => {
+    let base = 0;
+    let valor = 0;
+    for (const pg of baixas) {
+      const retido = retidoDe(pg.retencoes);
+      if (!((retido.INSS ?? 0) > 0)) continue;
+      valor += retido.INSS ?? 0;
+      base += Number(pg.valor) + somaRetida(retido);
+    }
+    return valor > 0 ? { base: centavos(base), valor: centavos(valor) } : null;
+  };
+  const inssDasPPsDaNota = (n: NotaFornecedorDoBanco, pps: PPDaNota[]): InssRetidoDaNota[] =>
+    pps
+      .filter((pp) => !pp.verba)
+      .flatMap((pp): InssRetidoDaNota[] => {
+        const aliquota = inssDaPP.get(pp.id) ?? 0;
+        if (aliquota > 0 && pp.parte > 0) {
+          return [
+            { pp: pp.codigo, pp_id: pp.id, job: pp.job, base: pp.parte, aliquota, valor: centavos((pp.parte * aliquota) / 100), origem: "aprovacao" },
+          ];
+        }
+        if (primeiraNotaDaPP.get(pp.id)?.nota !== n.id) return [];
+        const pago = inssDasBaixas(pagamentosPorPP.get(pp.id) ?? []);
+        return pago ? [{ pp: pp.codigo, pp_id: pp.id, job: pp.job, ...pago, origem: "baixa" }] : [];
+      });
+  const inssDasAvulsasDaNota = (n: NotaFornecedorDoBanco): InssRetidoDaNota[] =>
+    avulsasDaNota(n).flatMap((av): InssRetidoDaNota[] => {
+      // Decisão 322: na folha, a retenção já vem nota a nota, em reais.
+      const daNota = notasDoTitulo.get(av.id)?.find((x) => x.id === n.id);
+      if (daNota) {
+        const valor = daNota.retido.INSS ?? 0;
+        return valor > 0 ? [{ pp: av.codigo, job: av.job, base: daNota.valor, valor, origem: "aprovacao" }] : [];
+      }
+      const aliquota = inssDoAvulso.get(av.id) ?? 0;
+      if (aliquota > 0 && av.parte > 0) {
+        return [{ pp: av.codigo, job: av.job, base: av.parte, aliquota, valor: centavos((av.parte * aliquota) / 100), origem: "aprovacao" }];
+      }
+      if (primeiraNotaDaAvulsa.get(av.id)?.nota !== n.id) return [];
+      const pago = inssDasBaixas(pagamentosPorAvulsa.get(av.id) ?? []);
+      return pago ? [{ pp: av.codigo, job: av.job, ...pago, origem: "baixa" }] : [];
+    });
+
   const notasFornecedor: NotaFornecedorFiscal[] = notasComPPs.map(({ n, pps }) => {
     const iss = Number(n.iss_retido_aliquota);
+    const inss = [...inssDasPPsDaNota(n, pps), ...inssDasAvulsasDaNota(n)];
     // O job da nota: o da PP que a registrou, se ainda conta; senão, o da primeira.
     const daQueRegistrou = pps.find((pp) => pp.id === n.registrada_na_pp_id) ?? pps[0];
     return {
@@ -612,6 +721,7 @@ export function montarFatos(e: {
       aliquotas_aprovacao: Number.isFinite(iss) && iss > 0 ? { ISS: iss } : {},
       sem_credito: Boolean(n.credito_pis_cofins_retirado),
       motivo_sem_credito: n.credito_pis_cofins_motivo,
+      ...(inss.length ? { inss } : {}),
       pagamentos: pps
         .filter((pp) => primeiraNotaDaPP.get(pp.id)?.nota === n.id)
         .flatMap((pp) =>
@@ -640,6 +750,7 @@ export function montarFatos(e: {
     const avs = avulsasDaNota(n);
     if (avs.length === 0) continue;
     const iss = Number(n.iss_retido_aliquota);
+    const inss = inssDasAvulsasDaNota(n);
     notasFornecedor.push({
       id: n.id,
       pp: avs.map((a) => a.codigo).join(", "),
@@ -653,6 +764,7 @@ export function montarFatos(e: {
       sem_credito: true,
       motivo_sem_credito: "Lançamento avulso: o crédito vem só de custo de job.",
       avulsa: true,
+      ...(inss.length ? { inss } : {}),
       pagamentos: pagamentosDasAvulsas(n).sort((a, b) => a.data.localeCompare(b.data)),
     });
   }

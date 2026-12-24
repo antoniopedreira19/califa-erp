@@ -9,7 +9,8 @@
  *   título; a chave "Baixa parcial" libera a edição, e o restante continua
  *   em aberto. Nunca passa do que falta (D13: o que entrou a mais vira
  *   recebimento avulso).
- * - **Impostos retidos**: a chave abre ISS, PIS, COFINS, CSLL e IRRF, cada
+ * - **Impostos retidos**: a chave abre ISS, PIS, COFINS, CSLL e IRRF (e, no
+ *   pagamento, o INSS da cessão de mão de obra, decisão 361), cada
  *   um por alíquota OU por valor (um calcula o outro), sobre o valor a dar
  *   baixa. Termina em "valor total − impostos retidos = valor líquido" — o
  *   líquido é o que entra ou sai da conta e vai para o extrato.
@@ -37,6 +38,7 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { MoneyInput } from "@/components/ui/money-input";
 import {
   IMPOSTOS_RETIDOS,
+  IMPOSTOS_RETIDOS_PELO_CLIENTE,
   type ImpostoRetido,
   type RetencaoDaBaixa,
 } from "@/lib/types";
@@ -87,8 +89,9 @@ const SEM_ALIQUOTA: PorImposto<number | null> = {
   COFINS: null,
   CSLL: null,
   IRRF: null,
+  INSS: null,
 };
-const SEM_VALOR: PorImposto<number> = { ISS: 0, PIS: 0, COFINS: 0, CSLL: 0, IRRF: 0 };
+const SEM_VALOR: PorImposto<number> = { ISS: 0, PIS: 0, COFINS: 0, CSLL: 0, IRRF: 0, INSS: 0 };
 
 /** Arredonda para centavos: 0,1 + 0,2 não pode virar 0,30000000004. */
 export function arredondar(n: number): number {
@@ -683,7 +686,8 @@ export function BlocoValorDaBaixa({
             <span className="text-right">Alíquota</span>
             <span className="text-right">Valor retido</span>
           </div>
-          {!v.ajusteManual && IMPOSTOS_RETIDOS.map(({ imposto, dica, nota }) => (
+          {/* Decisão 361: o INSS só na retenção feita ao pagar fornecedor. */}
+          {!v.ajusteManual && (lado === "receber" ? IMPOSTOS_RETIDOS_PELO_CLIENTE : IMPOSTOS_RETIDOS).map(({ imposto, dica, nota }) => (
             <div key={imposto} className="grid grid-cols-[1fr_110px_170px] items-center gap-3">
               <span className="text-[13px]" title={dica}>
                 <b className="font-semibold">{imposto}</b>

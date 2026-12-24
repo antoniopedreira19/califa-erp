@@ -29,7 +29,8 @@
  *   0,65%, COFINS 3%, CSLL 1% e IRRF 1,5%). A exceção é a NF que outra PP
  *   já registrou com ISS retido (decisão 152): a chave nasce ligada só com
  *   aquele ISS. No Simples, só o ISS (decisão 180: a IN 459 é federal, e
- *   o município pode exigir o ISS do optante); no MEI, travadas
+ *   o município pode exigir o ISS do optante) e o INSS da cessão de mão de
+ *   obra (decisão 361: atividade do Anexo IV); no MEI, travadas
  *   desligadas; sem retenção no cartão, como na baixa. Ligadas, vêm com o
  *   aviso âmbar de que só valem para serviço: nota de mercadoria não tem
  *   retenção.
@@ -115,6 +116,7 @@ import { dataBr, mesDe, nomeDoMes } from "@/lib/fiscal/datas";
 import {
   creditoDaNf,
   faltaNasNotasParaAprovar,
+  guiaDoInssRetido,
   guiaDoIssRetido,
   nfIncompleta,
   parteDaNota,
@@ -193,7 +195,7 @@ const DICA_SEM_NF = "O valor é a base das retenções e a data, o mês do créd
  * mercadoria; quem olha a nota decide (Tiago, 07/10/2026).
  */
 const AVISO_RETENCAO_SO_EM_SERVICO =
-  "A retenção na fonte só vale para serviço. Se a nota for de mercadoria (DANFE, NF-e), desligue: compra de mercadoria não tem retenção de PIS/COFINS/CSLL, IR nem ISS.";
+  "A retenção na fonte só vale para serviço. Se a nota for de mercadoria (DANFE, NF-e), desligue: compra de mercadoria não tem retenção de PIS/COFINS/CSLL, IR, ISS nem INSS.";
 
 /** Módulo fiscal: a pílula do crédito, por estado. */
 const PILULA_DO_CREDITO: Record<"sim" | "nao", { texto: string; tom: string }> = {
@@ -352,7 +354,8 @@ export function AprovarPPDialog({
   const motivoSemRetencao = noCartao
     ? "No cartão de crédito não há retenção: o item entra inteiro na fatura, como na baixa."
     : travaDoRegime(regime, "ISS");
-  // Decisão 180: no Simples a chave liga, mas só o ISS se preenche.
+  // Decisão 180: no Simples a chave liga, mas só o ISS se preenche (e, desde
+  // a 361, o INSS da cessão de mão de obra).
   const soIss = doRegime === "so_iss" && !noCartao;
   // As guias que as retenções geram: CSRF (PIS + COFINS + CSLL) na DARF
   // 5952, IRRF na 1708, e o ISS retido na guia do município. As alíquotas
@@ -405,6 +408,22 @@ export function AprovarPPDialog({
           vencimento: g.vencimento.data,
           valor,
         });
+    }
+  }
+  // Decisão 361: o INSS retido também é pelo mês da EMISSÃO da NF, mas é
+  // federal (uma guia por PJ) e é desta PP: a alíquota sobre a parte da nota
+  // nesta PP, mesmo que outra PP já tenha registrado a nota.
+  const aliquotaInss = v.retem && base > 0 ? (v.valores.INSS / base) * 100 : 0;
+  const guiasInss: Array<{ chave: string; mes: string; vencimento: string; valor: number }> = [];
+  if (nfs && aliquotaInss > 0) {
+    for (const nf of nfs) {
+      const g = guiaDoInssRetido(cadastro, nf.tomador, nf.emissao);
+      if (!g) continue;
+      const chave = `${g.pj}|${mesDe(nf.emissao)}`;
+      const valor = arredondar((parteDaNota(nf) * aliquotaInss) / 100);
+      const atual = guiasInss.find((x) => x.chave === chave);
+      if (atual) atual.valor = arredondar(atual.valor + valor);
+      else guiasInss.push({ chave, mes: mesDe(nf.emissao), vencimento: g.vencimento.data, valor });
     }
   }
   const notasJaRegistradas = nfs ? nfs.filter((nf) => registroDeOutra(nf)) : [];
@@ -524,7 +543,7 @@ export function AprovarPPDialog({
   const outroCnpj =
     pp.cnpjDaPP && nfs ? nfs.filter((nf) => nf.tomador && nf.tomador !== pp.cnpjDaPP?.id) : [];
   const issDeOutra = guias.iss > 0 && notasJaRegistradas.length > 0;
-  const comGuias = darfs.length > 0 || guiasIss.length > 0;
+  const comGuias = darfs.length > 0 || guiasIss.length > 0 || guiasInss.length > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -791,10 +810,10 @@ export function AprovarPPDialog({
                         {soIss && (
                           <span className="inline-flex flex-none items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
                             <Lock className="h-2.5 w-2.5" />
-                            Só ISS
+                            Só ISS e INSS
                             <Dica
                               className="h-3.5 w-3.5"
-                              texto={`${travaDoRegime(regime, "PIS")} O ISS só se o município exigir, na alíquota da nota.`}
+                              texto={`${travaDoRegime(regime, "PIS")} O ISS só se o município exigir, na alíquota da nota; o INSS, só se a nota o destacar.`}
                             />
                           </span>
                         )}
@@ -876,7 +895,7 @@ export function AprovarPPDialog({
                       <div className="space-y-1">
                         <div className="flex items-center gap-1.5">
                           <p className="text-[11px] font-semibold text-muted-foreground">Guias que geram</p>
-                          <Dica texto="As DARF entram na apuração do mês do pagamento, pelo CNPJ tomador da nota; a guia do ISS retido, no mês da emissão da NF, no município do tomador." />
+                          <Dica texto="As DARF de PIS/COFINS/CSLL e IRRF entram na apuração do mês do pagamento, pelo CNPJ tomador da nota; a guia do ISS retido, no mês da emissão da NF, no município do tomador; a do INSS retido, também no mês da emissão da NF (vence dia 20 do mês seguinte)." />
                         </div>
                         <table className="w-full table-fixed text-[11.5px] tabular-nums">
                           <colgroup>
@@ -916,6 +935,16 @@ export function AprovarPPDialog({
                                   <span className="text-muted-foreground">
                                     · {g.municipio}-{g.uf}
                                   </span>
+                                </td>
+                                <td className="text-right font-mono font-semibold">{formatCurrency(g.valor, "BRL")}</td>
+                                <td className="text-right text-muted-foreground">{mesCurto(nomeDoMes(g.mes))}</td>
+                                <td className="text-right">{dataBr(g.vencimento)}</td>
+                              </tr>
+                            ))}
+                            {guiasInss.map((g) => (
+                              <tr key={g.chave}>
+                                <td className="truncate pr-2">
+                                  INSS retido <span className="text-muted-foreground">· DCTFWeb</span>
                                 </td>
                                 <td className="text-right font-mono font-semibold">{formatCurrency(g.valor, "BRL")}</td>
                                 <td className="text-right text-muted-foreground">{mesCurto(nomeDoMes(g.mes))}</td>

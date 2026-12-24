@@ -5134,8 +5134,12 @@ export type TipoEntradaAvulsa = "recebimento_avulso" | "rendimento";
 
 // ---------- Decisão 125: baixa parcial e impostos retidos ----------
 
-/** Os impostos que podem ser retidos na fonte numa baixa (sem INSS, D6 1a). */
-export type ImpostoRetido = "ISS" | "PIS" | "COFINS" | "CSLL" | "IRRF";
+/** Os impostos que podem ser retidos na fonte. Decisão 361 (24/12/2026): o
+ *  INSS (Lei 8.212/1991, art. 31: 11% na cessão de mão de obra) entra na
+ *  retenção feita ao pagar fornecedor; a 125 o tinha deixado de fora (D6 1a).
+ *  Na retenção que o CLIENTE faz na nossa nota ele não entra: use
+ *  `IMPOSTOS_RETIDOS_PELO_CLIENTE`. */
+export type ImpostoRetido = "ISS" | "PIS" | "COFINS" | "CSLL" | "IRRF" | "INSS";
 
 /** Decisão 286: o ajuste sem NF — o total retido, sem destrinchar, fora do
  *  fiscal. Só no lançamento avulso sem NF e na baixa dele. */
@@ -5177,7 +5181,16 @@ export const IMPOSTOS_RETIDOS: ReadonlyArray<{
   { imposto: "COFINS", dica: "Retenção de COFINS na fonte.", nota: null },
   { imposto: "CSLL", dica: "Retenção de CSLL na fonte.", nota: null },
   { imposto: "IRRF", dica: "Imposto de renda retido na fonte.", nota: "IR retido (antecipa o IRPJ)" },
+  {
+    imposto: "INSS",
+    dica: "Contribuição previdenciária retida na cessão de mão de obra (11% do valor da nota; Lei 8.212, art. 31).",
+    nota: null,
+  },
 ];
+
+/** Decisão 361: o que o cliente pode reter na nossa nota (Faturar e baixa
+ *  do recebimento): os mesmos de antes, sem o INSS. */
+export const IMPOSTOS_RETIDOS_PELO_CLIENTE = IMPOSTOS_RETIDOS.filter((i) => i.imposto !== "INSS");
 
 // ---------- Tela 3.2: título a pagar (visão unificada) ----------
 
@@ -7040,7 +7053,7 @@ export interface NotaFiscalDaPP {
 // (`lib/fiscal/apuracao.ts`); o banco guarda a aprovação e os títulos.
 // ---------------------------------------------------------------------------
 
-export type TributoFiscal = "ISS" | "PIS" | "COFINS" | "IRPJ" | "CSLL" | "ISS_RET" | "CSRF" | "IRRF" | "IOF";
+export type TributoFiscal = "ISS" | "PIS" | "COFINS" | "IRPJ" | "CSLL" | "ISS_RET" | "CSRF" | "IRRF" | "IOF" | "INSS_RET";
 
 export interface FiscalAprovacao {
   id: string;

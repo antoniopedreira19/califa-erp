@@ -112,6 +112,20 @@ test("ISS retido: mês da EMISSÃO da NF, no município do tomador, e não o do 
   });
 });
 
+test("361: INSS retido — mês da EMISSÃO da NF, dia 20 do mês seguinte pela matriz, antecipando", () => {
+  // A NF é de outubro: 20/11/2026 é feriado e antecipa, pague-se quando for.
+  const e = efeitoDoPagamento(PP, "2026-12-15", { ...RETIDOS_DA_PP, INSS: 1020.14 });
+  assert.deepEqual(e.inss, {
+    valor: 1020.14,
+    competencia: "2026-10",
+    vencimento: { data: "2026-11-19", motivo: "20/11/2026 é feriado (Dia da Consciência Negra) · antecipa" },
+    foraDaApuracao: false,
+  });
+  // O INSS não entra nas DARF do pagamento.
+  assert.deepEqual(e.darfs.map((d) => d.codigo), ["5952", "1708"]);
+  assert.equal(efeitoDoPagamento(PP, "2026-12-15", RETIDOS_DA_PP).inss, null);
+});
+
 test("ISS retido com o dia 5 num sábado: prorroga para segunda", () => {
   const f = { ...PP, nf: { numero: "700", emissao: "2026-11-10" } };
   assert.deepEqual(efeitoDoPagamento(f, "2026-11-20", { ISS: 100 }).iss?.vencimento, {
@@ -281,6 +295,7 @@ test("lote: soma só as PPs com NF registrada e dá o vencimento de cada PJ", ()
     csrf: 372,
     irrf: 135,
     iss: 50,
+    inss: 0,
     vencimentos: [
       { pj: "California", vencimento: { data: "2026-11-19", motivo: "20/11/2026 é feriado (Dia da Consciência Negra) · antecipa" } },
       { pj: "GoCrazy", vencimento: { data: "2026-11-19", motivo: "20/11/2026 é feriado (Dia da Consciência Negra) · antecipa" } },

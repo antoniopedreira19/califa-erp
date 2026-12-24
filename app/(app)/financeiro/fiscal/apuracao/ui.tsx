@@ -33,6 +33,7 @@ export const NOME_DO_CODIGO: Record<string, string> = {
   "2372": "CSLL do lucro presumido",
   "5952": "PIS, COFINS e CSLL retidos de fornecedores",
   "1708": "IRRF retido sobre serviços de fornecedores",
+  "1162": "INSS retido de fornecedores (11% na cessão de mão de obra); sai no DARF da DCTFWeb",
   "1150": "IOF do mútuo entre empresas",
 };
 

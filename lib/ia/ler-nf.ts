@@ -152,12 +152,13 @@ export interface DadosBrutosDocumento extends DadosBrutosNF {
   numero_documento: string | null;
   /** Decisão 285: só na NF, o que ela mostra como RETIDO na fonte. Ausente
    *  nas leituras de antes da versão `documento-v2` (cache). */
-  retencoes?: Record<"iss" | "irrf" | "pis" | "cofins" | "csll", RetencaoBrutaDoDocumento> | null;
+  retencoes?: Partial<Record<"iss" | "irrf" | "pis" | "cofins" | "csll" | "inss", RetencaoBrutaDoDocumento>> | null;
 }
 
 /** O cache da leitura do documento não se mistura com o da NF: a mesma
  *  coluna `modelo` leva a versão do pedido. */
-export const VERSAO_LEITURA_DOCUMENTO = `${MODELO_LEITURA_NF}|documento-v2`;
+// v3 (decisão 361, 24/12/2026): o INSS retido entra nas retenções lidas.
+export const VERSAO_LEITURA_DOCUMENTO = `${MODELO_LEITURA_NF}|documento-v3`;
 
 const RETENCAO_DO_DOCUMENTO = {
   type: "object" as const,
@@ -188,13 +189,14 @@ export const SCHEMA_DADOS_DOCUMENTO = {
     retencoes: {
       type: "object" as const,
       additionalProperties: false,
-      required: ["iss", "irrf", "pis", "cofins", "csll"],
+      required: ["iss", "irrf", "pis", "cofins", "csll", "inss"],
       properties: {
         iss: RETENCAO_DO_DOCUMENTO,
         irrf: RETENCAO_DO_DOCUMENTO,
         pis: RETENCAO_DO_DOCUMENTO,
         cofins: RETENCAO_DO_DOCUMENTO,
         csll: RETENCAO_DO_DOCUMENTO,
+        inss: RETENCAO_DO_DOCUMENTO,
       },
       description:
         "Só na nota fiscal: os impostos que ela mostra como RETIDOS na fonte (descontados do valor a pagar). Imposto só informado, sem retenção, e qualquer documento que não seja NF: valor null",

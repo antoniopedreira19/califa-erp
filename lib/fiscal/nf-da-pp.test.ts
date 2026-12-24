@@ -304,6 +304,11 @@ test("decisão 180: o Simples só retém o ISS, o MEI nada, e o resto segue o Lu
     assert.equal(travaDoRegime(null, imposto), null);
   }
   assert.equal(travaDoRegime("mei", "ISS"), "MEI: sem retenção na fonte.");
+  // Decisão 361: o INSS da cessão de mão de obra se retém também do Simples (Anexo IV); do MEI, não.
+  assert.equal(travaDoRegime("simples", "INSS"), null);
+  assert.equal(travaDoRegime("normal", "INSS"), null);
+  assert.equal(travaDoRegime("mei", "INSS"), "MEI: sem retenção na fonte.");
+  assert.equal(retencaoForaDoRegime("simples", ["ISS", "INSS"]), null);
   // A lista inteira: o servidor recusa o que a tela não deixaria mandar.
   assert.equal(retencaoForaDoRegime("simples", ["ISS"]), null);
   assert.match(retencaoForaDoRegime("simples", ["ISS", "IRRF"]) ?? "", /Optante do Simples/);

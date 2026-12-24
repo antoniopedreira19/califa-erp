@@ -18,6 +18,7 @@ import {
   TRIBUTOS_SO_APROVADOS_NO_FLUXO,
   chavesDoFiscalNoFluxo,
   descricaoDoImposto,
+  ppsComInssNaGuia,
   ppsComIssNaGuia,
   previsoesDaPlanilhaQueSaem,
   saidasAApurar,
@@ -242,7 +243,12 @@ export async function carregarFiscalDoFluxo(
       console.error("[fluxo-fiscal.apuracao]", e instanceof Error ? e.message : e);
       guias = [];
     }
+    // Decisão 361: o INSS retido pela aprovação sai da parcela como o ISS
+    // retido (as duas alíquotas somam; a guia de cada um já está no fluxo).
     const pps = ppsComIssNaGuia(guias, fatos.fatos.notasFornecedor);
+    for (const [pp, aliquota] of ppsComInssNaGuia(guias, fatos.fatos.notasFornecedor)) {
+      pps.set(pp, Math.round(((pps.get(pp) ?? 0) + aliquota) * 10000) / 10000);
+    }
     const [parcelasRes, titulosAApurar] = await Promise.all([
       pps.size > 0
         ? supabase

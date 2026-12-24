@@ -54,7 +54,7 @@ import {
   type ColunaFiltravel,
 } from "@/components/ui/filtro-de-coluna";
 
-const ORDEM: Record<string, number> = { ISS: 1, PIS: 2, COFINS: 3, ISS_RET: 4, CSRF: 5, IRRF: 6, IRPJ: 7, CSLL: 8 };
+const ORDEM: Record<string, number> = { ISS: 1, PIS: 2, COFINS: 3, ISS_RET: 4, CSRF: 5, IRRF: 6, INSS_RET: 6.5, IRPJ: 7, CSLL: 8 };
 const MES_CURTO = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /** "2026-10" → "out/2026". */

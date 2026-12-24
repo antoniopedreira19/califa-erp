@@ -122,3 +122,10 @@ export function vencimentoNoMesSeguinte(
   const base = `${prox}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
   return ajustarVencimento(base, regra, feriados, municipio);
 }
+
+/**
+ * Decisão 361: o INSS retido de fornecedores (Lei 8.212/1991, art. 31) se
+ * recolhe até o dia 20 do mês seguinte ao da EMISSÃO da nota; sem expediente
+ * bancário no dia, antecipa. É da lei, não do cadastro.
+ */
+export const DIA_DO_INSS_RETIDO = 20;

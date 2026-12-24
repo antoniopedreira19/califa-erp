@@ -376,3 +376,121 @@ test("322: o título da folha com várias NFs dá a cada nota a retenção dela"
     ],
   );
 });
+
+// ---------------------------------------------------------------------------
+// Decisão 361: o INSS retido de fornecedores (Lei 8.212/1991, art. 31)
+// ---------------------------------------------------------------------------
+
+test("361: o INSS da aprovação vale sobre a parte da nota em cada PP, antes de qualquer pagamento", () => {
+  // A NF de 9.274,00 em quatro PPs, todas aprovadas com 11% de INSS.
+  const partes: Array<[string, string, string]> = [
+    ["a", "PP-01225", "2318.50"],
+    ["b", "PP-01226", "3152.75"],
+    ["c", "PP-01228", "3152.75"],
+    ["d", "PP-01229", "650.00"],
+  ];
+  const [n] = montarFatos({
+    cadastro: CADASTRO,
+    notas: [],
+    jobs: [],
+    recebimentos: [],
+    mutuos: [],
+    pagamentos: [],
+    aprovacoes: [],
+    notasFornecedor: [
+      nota({
+        id: "n1",
+        valor: "9274.00",
+        data_emissao: "2026-11-09",
+        anexos: partes.map(([id, codigo, parte], k) => ({
+          created_at: `2026-11-1${k}T10:00:00Z`,
+          nf_valor_na_pp: parte,
+          pp: pp(id, codigo, "aprovada"),
+        })),
+      }),
+    ],
+    inssDasPPs: partes.map(([id]) => ({ pedido_compra_id: id, aliquota: "11.0000" })),
+  }).fatos.notasFornecedor;
+  assert.deepEqual(
+    n.inss?.map((i) => [i.pp, i.pp_id, i.base, i.valor, i.origem]),
+    [
+      ["PP-01225", "a", 2318.5, 255.04, "aprovacao"],
+      ["PP-01226", "b", 3152.75, 346.8, "aprovacao"],
+      ["PP-01228", "c", 3152.75, 346.8, "aprovacao"],
+      ["PP-01229", "d", 650, 71.5, "aprovacao"],
+    ],
+  );
+  // A soma das partes fecha com os 11% da nota (1.020,14).
+  assert.equal(Math.round(n.inss!.reduce((s, i) => s + i.valor, 0) * 100) / 100, 1020.14);
+});
+
+test("361: a PP aprovada sem INSS que reteve no pagamento entra pelo que as baixas retiveram", () => {
+  // Como ficou a NF 14002 na prática: a retenção inteira saiu de UMA das PPs, em duas parcelas.
+  const [n] = montar(
+    [
+      nota({
+        id: "n1",
+        valor: "9274.00",
+        data_emissao: "2026-11-09",
+        anexos: [
+          { created_at: "2026-11-10T10:00:00Z", nf_valor_na_pp: "3152.75", pp: pp("b", "PP-01226", "pago") },
+          { created_at: "2026-11-11T10:00:00Z", nf_valor_na_pp: "3152.75", pp: pp("c", "PP-01228", "pago") },
+        ],
+      }),
+    ],
+    [
+      { id: "pg-b", valor: "3152.75", data_movimento: "2026-11-23", pedido_compra_id: "b", retencoes: [] },
+      {
+        id: "pg-c1",
+        valor: "804.31",
+        data_movimento: "2026-11-23",
+        pedido_compra_id: "c",
+        retencoes: [
+          { imposto: "INSS", valor: "510.07" },
+          { imposto: "IRRF", valor: "46.37" },
+          { imposto: "CSLL", valor: "46.37" },
+          { imposto: "COFINS", valor: "139.11" },
+          { imposto: "PIS", valor: "30.14" },
+        ],
+      },
+      {
+        id: "pg-c2",
+        valor: "804.32",
+        data_movimento: "2026-12-21",
+        pedido_compra_id: "c",
+        retencoes: [
+          { imposto: "INSS", valor: "510.07" },
+          { imposto: "IRRF", valor: "46.37" },
+          { imposto: "CSLL", valor: "46.37" },
+          { imposto: "COFINS", valor: "139.11" },
+          { imposto: "PIS", valor: "30.14" },
+        ],
+      },
+    ],
+  );
+  assert.deepEqual(n.inss?.map((i) => [i.pp, i.base, i.valor, i.origem]), [["PP-01228", 3152.75, 1020.14, "baixa"]]);
+  // O bruto do pagamento inclui o INSS retido (a base da CSRF e do IRRF não muda).
+  assert.deepEqual(n.pagamentos.filter((p) => p.pp === "PP-01228").map((p) => [p.bruto, p.retido.INSS]), [
+    [1576.37, 510.07],
+    [1576.38, 510.07],
+  ]);
+});
+
+test("361: sem INSS na aprovação nem na baixa, a nota não tem INSS; a alíquota da aprovação vale sobre a baixa", () => {
+  const semInss = montar([nota({ id: "n1", anexos: [{ created_at: "2026-10-05T10:00:00Z", pp: pp("a", "PP-1", "aprovada") }] })]);
+  assert.equal(semInss[0].inss, undefined);
+
+  // Aprovada com 11% e paga retendo outro valor: a guia segue a aprovação (a parte da nota).
+  const [n] = montarFatos({
+    cadastro: CADASTRO,
+    notas: [],
+    jobs: [],
+    recebimentos: [],
+    mutuos: [],
+    aprovacoes: [],
+    notasFornecedor: [nota({ id: "n1", anexos: [{ created_at: "2026-10-05T10:00:00Z", pp: pp("a", "PP-1", "pago") }] })],
+    pagamentos: [{ id: "pg", valor: "8950", data_movimento: "2026-11-10", pedido_compra_id: "a", retencoes: [{ imposto: "INSS", valor: "1050" }] }],
+    inssDasPPs: [{ pedido_compra_id: "a", aliquota: 11 }],
+  }).fatos.notasFornecedor;
+  assert.deepEqual(n.inss?.map((i) => [i.base, i.valor, i.origem]), [[10000, 1100, "aprovacao"]]);
+});

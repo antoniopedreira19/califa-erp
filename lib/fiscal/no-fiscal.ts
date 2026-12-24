@@ -27,6 +27,7 @@
 import type { ImpostoRetido, RegimeTributarioPJ, RegraDeVencimentoFiscal } from "@/lib/types";
 import { CODIGO_DARF_CSRF, CODIGO_DARF_IRRF } from "./codigos-darf";
 import {
+  DIA_DO_INSS_RETIDO,
   mesDe,
   r2,
   ultimoDiaDoMes,
@@ -196,6 +197,14 @@ export interface EfeitoDoPagamento {
     vencimento: Vencimento;
     foraDaApuracao: boolean;
   } | null;
+  /** Decisão 361: o INSS retido, na guia federal do mês da emissão da NF
+   *  (dia 20 do mês seguinte, antecipa). Nulo sem INSS retido. */
+  inss: {
+    valor: number;
+    competencia: string;
+    vencimento: Vencimento;
+    foraDaApuracao: boolean;
+  } | null;
 }
 
 /**
@@ -210,6 +219,7 @@ export function efeitoDoPagamento(
   const csrf = r2(retido(retidos, "PIS") + retido(retidos, "COFINS") + retido(retidos, "CSLL"));
   const irrf = retido(retidos, "IRRF");
   const iss = retido(retidos, "ISS");
+  const inss = retido(retidos, "INSS");
   const darfs: DarfDaBaixa[] = [];
   if (csrf > 0) darfs.push({ codigo: CODIGO_DARF_CSRF, rotulo: "PIS/COFINS/CSLL retidos", valor: csrf });
   if (irrf > 0) darfs.push({ codigo: CODIGO_DARF_IRRF, rotulo: "IRRF", valor: irrf });
@@ -238,6 +248,15 @@ export function efeitoDoPagamento(
               f.feriados,
               f.tomador.municipio,
             ),
+            foraDaApuracao: mesDaNF < f.primeira_competencia,
+          }
+        : null,
+    inss:
+      inss > 0
+        ? {
+            valor: inss,
+            competencia: mesDaNF,
+            vencimento: vencimentoNoMesSeguinte(mesDaNF, DIA_DO_INSS_RETIDO, "antecipa", f.feriados, f.pj.municipio_da_matriz),
             foraDaApuracao: mesDaNF < f.primeira_competencia,
           }
         : null,
@@ -385,6 +404,8 @@ export interface EfeitoDoLote {
     csrf: number;
     irrf: number;
     iss: number;
+    /** Decisão 361: o INSS retido, na guia do mês da nota. */
+    inss: number;
     /** O vencimento das guias federais de cada PJ (5952 e 1708). */
     vencimentos: Array<{ pj: string; vencimento: Vencimento }>;
   } | null;
@@ -402,6 +423,7 @@ export function efeitoDoLote(
   let csrf = 0;
   let irrf = 0;
   let iss = 0;
+  let inss = 0;
   const pjsDasRetencoes = new Map<string, PJDoFiscal>();
   for (const p of pagamentos) {
     const pj = f.parcelas[p.parcelaId];
@@ -411,14 +433,16 @@ export function efeitoDoLote(
     csrf = r2(csrf + daPP.csrf);
     irrf = r2(irrf + daPP.irrf);
     iss = r2(iss + retido(de, "ISS"));
+    inss = r2(inss + retido(de, "INSS"));
     if (daPP.csrf > 0 || daPP.irrf > 0) pjsDasRetencoes.set(pj.id, pj);
   }
   const retencoes =
-    csrf > 0 || irrf > 0 || iss > 0
+    csrf > 0 || irrf > 0 || iss > 0 || inss > 0
       ? {
           csrf,
           irrf,
           iss,
+          inss,
           vencimentos: competencia
             ? [...pjsDasRetencoes.values()].map((pj) => ({
                 pj: pj.nome,

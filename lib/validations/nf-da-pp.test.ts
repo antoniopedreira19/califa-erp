@@ -61,7 +61,9 @@ test("as mensagens saem em português", () => {
   assert.equal(erro(comNota({ valor: "18000" })), "Informe o valor da NF.");
   assert.equal(erro(comNota({ tomador_estabelecimento_id: "" })), "Escolha o CNPJ tomador da NF.");
   assert.equal(erro(comNota({ valor_na_pp: 0 })), "Informe o valor da NF nesta PP.");
-  assert.equal(erro({ ...NOTAS, retencoes: [{ imposto: "INSS", aliquota: 11 }] }), "Imposto retido inválido.");
+  assert.equal(erro({ ...NOTAS, retencoes: [{ imposto: "ICMS", aliquota: 18 }] }), "Imposto retido inválido.");
+  // Decisão 361: o INSS retido (11% na cessão de mão de obra) entra na lista.
+  assert.equal(erro({ ...NOTAS, retencoes: [{ imposto: "INSS", aliquota: 11 }] }), null);
   assert.equal(erro({ ...NOTAS, retencoes: [{ imposto: "PIS", aliquota: 0 }] }), "Alíquota de retenção inválida.");
   assert.equal(erro({ ...NOTAS, retencoes: [{ imposto: "PIS", aliquota: 100 }] }), "Alíquota de retenção inválida.");
   assert.equal(

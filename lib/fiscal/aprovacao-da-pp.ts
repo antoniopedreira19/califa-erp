@@ -115,7 +115,7 @@ export async function carregarFiscalDaAprovacaoPP(
   }
 }
 
-const IMPOSTOS: readonly ImpostoRetido[] = ["ISS", "PIS", "COFINS", "CSLL", "IRRF"];
+const IMPOSTOS: readonly ImpostoRetido[] = ["ISS", "PIS", "COFINS", "CSLL", "IRRF", "INSS"];
 
 /** PPs aprovadas com retenção, da mais recente → por fornecedor, a primeira. */
 export function ultimasRetencoesDasPPs(pps: unknown[] | null): Record<string, UltimaRetencao> {

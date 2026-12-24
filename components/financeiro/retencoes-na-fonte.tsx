@@ -20,7 +20,7 @@ import { IMPOSTOS_RETIDOS, type ImpostoRetido, type RegimeTributarioFornecedor }
 import { percentual, travaDoRegime } from "@/lib/fiscal/nf-da-pp";
 
 export const AVISO_RETENCAO_SO_EM_SERVICO =
-  "A retenção na fonte só vale para serviço. Se a nota for de mercadoria (DANFE, NF-e), desligue: compra de mercadoria não tem retenção de PIS/COFINS/CSLL, IR nem ISS.";
+  "A retenção na fonte só vale para serviço. Se a nota for de mercadoria (DANFE, NF-e), desligue: compra de mercadoria não tem retenção de PIS/COFINS/CSLL, IR, ISS nem INSS.";
 
 /** A chave liga/desliga, com o desenho da chave da baixa
  *  (`components/financeiro/valor-da-baixa.tsx`). */
@@ -146,7 +146,7 @@ export function GradeDeRetencoes({
   aliquotas: Partial<Record<ImpostoRetido, number | null>>;
   valores: Partial<Record<ImpostoRetido, number>>;
   base: number;
-  /** Decisão 180: no Simples, só o ISS se edita. */
+  /** Decisão 180: no Simples, só o ISS se edita (e, desde a 361, o INSS do fornecedor). */
   regime: RegimeTributarioFornecedor | null;
   onAliquota: (imposto: ImpostoRetido, aliquota: number | null) => void;
   onValor: (imposto: ImpostoRetido, reais: number) => void;
@@ -170,7 +170,13 @@ export function GradeDeRetencoes({
       </div>
       <div className="space-y-1 px-2.5 py-2">
         {IMPOSTOS_RETIDOS.map(({ imposto, dica }) => {
-          const travadoPor = (imposto === "ISS" ? issTravadoPor : null) ?? travaDoRegime(regime, imposto);
+          const travadoPor =
+            (imposto === "ISS" ? issTravadoPor : null) ??
+            // Decisão 361: na folha, o colaborador do Simples segue só com o ISS
+            // (a regra do banco); o INSS do Simples é do fornecedor do Anexo IV.
+            (imposto === "INSS" && quemRecebe === "colaborador" && regime === "simples"
+              ? "Colaborador do Simples: só o ISS é retido na fonte."
+              : travaDoRegime(regime, imposto));
           return (
             <div key={imposto} className="grid grid-cols-[minmax(0,1fr)_88px_128px] items-center gap-2">
               <span

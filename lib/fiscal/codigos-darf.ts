@@ -33,6 +33,14 @@ export const CODIGOS_DARF_CUMULATIVO = { PIS: "8109", COFINS: "2172" } as const;
 export const CODIGO_DARF_CSRF = "5952";
 /** IRRF retido na fonte sobre serviços de fornecedores. */
 export const CODIGO_DARF_IRRF = "1708";
+/**
+ * Decisão 361: o INSS retido de fornecedores (Lei 8.212/1991, art. 31; a
+ * "retenção da Lei 9.711/98", 11% ou 3,5%). O DARF é o da DCTFWeb, e o
+ * código 1162 é o da linha da retenção dentro dele (1162-01). ⚠️ Conferido
+ * em tabelas de terceiros (não na página da Receita): a contabilidade
+ * confirma na primeira guia.
+ */
+export const CODIGO_DARF_INSS_RETIDO = "1162";
 
 /**
  * O código do DARF do tributo para o regime da PJ; nulo no ISS. `cumulativo`
@@ -50,6 +58,8 @@ export function codigoDarf(tributo: Tributo, regime: RegimeTributarioPJ, opcoes?
       return CODIGO_DARF_CSRF;
     case "IRRF":
       return CODIGO_DARF_IRRF;
+    case "INSS_RET":
+      return CODIGO_DARF_INSS_RETIDO;
     default:
       return null;
   }

@@ -211,6 +211,8 @@ export interface ValoresRetidos {
   darf5952: number;
   darf1708: number;
   iss: number;
+  /** Decisão 361: o INSS retido (guia própria, pelo mês da emissão da NF). */
+  inss: number;
 }
 
 export function valoresRetidos(base: number, aliquotas: AliquotasRetidas): ValoresRetidos {
@@ -226,6 +228,7 @@ export function valoresRetidos(base: number, aliquotas: AliquotasRetidas): Valor
     darf5952: r2((porImposto.PIS ?? 0) + (porImposto.COFINS ?? 0) + (porImposto.CSLL ?? 0)),
     darf1708: porImposto.IRRF ?? 0,
     iss: porImposto.ISS ?? 0,
+    inss: porImposto.INSS ?? 0,
   };
 }
 

@@ -138,6 +138,7 @@ const NOME_DO_IMPOSTO: Record<ImpostoDaRetencao, string> = {
   COFINS: "COFINS",
   CSLL: "CSLL",
   IRRF: "IRRF",
+  INSS: "INSS",
 };
 
 function percentual(a: number): string {

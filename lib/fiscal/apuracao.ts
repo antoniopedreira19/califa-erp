@@ -22,7 +22,9 @@
  *   pelo lucro bruto; presumido: presunção sobre o recebido, com a LC 224/2025);
  * - retenções feitas ao pagar fornecedores: CSRF (DARF 5952) e IRRF (DARF
  *   1708) pelo mês do PAGAMENTO, com o que foi de fato retido na baixa; ISS
- *   retido pela EMISSÃO da NF do fornecedor, no CNPJ tomador.
+ *   retido pela EMISSÃO da NF do fornecedor, no CNPJ tomador; INSS retido
+ *   (decisão 361) pela EMISSÃO da NF, por PJ, com o que a aprovação (ou, sem
+ *   ela, a baixa) registrou.
  *
  * O que muda em relação ao protótipo está anotado onde acontece: procure
  * "Diferença do protótipo".
@@ -32,8 +34,9 @@ import { formatBRL } from "@/lib/format";
 import type { FiscalCnae, FiscalEstabelecimento, ImpostoRetido, RegimeTributarioPJ } from "@/lib/types";
 import { feriadosDoCalculo, parametroVigente, regimeDaPJ, type CadastroFiscal } from "./cadastro";
 import { codigoDoCnae } from "./calculos";
-import { codigoDarf } from "./codigos-darf";
+import { CODIGO_DARF_INSS_RETIDO, codigoDarf } from "./codigos-darf";
 import {
+  DIA_DO_INSS_RETIDO,
   ajustarVencimento,
   dataBr,
   mesDe,
@@ -53,7 +56,7 @@ export type { ImpostoRetido } from "@/lib/types";
 // Contrato
 // ---------------------------------------------------------------------------
 
-export type Tributo = "ISS" | "PIS" | "COFINS" | "IRPJ" | "CSLL" | "ISS_RET" | "CSRF" | "IRRF" | "IOF";
+export type Tributo = "ISS" | "PIS" | "COFINS" | "IRPJ" | "CSLL" | "ISS_RET" | "CSRF" | "IRRF" | "IOF" | "INSS_RET";
 
 /** O job de um fato, com a empresa gerencial e a regional (as chaves do rateio). */
 export interface JobDoFato {
@@ -123,6 +126,31 @@ export interface PagamentoDeFornecedor {
 }
 
 /**
+ * Decisão 361: o INSS retido de uma NF (Lei 8.212/1991, art. 31), por
+ * documento que a paga. A obrigação nasce na EMISSÃO da nota, então a guia é
+ * do mês da nota, e não do pagamento.
+ */
+export interface InssRetidoDaNota {
+  /** "PP-00121", ou o código do lançamento avulso. */
+  pp: string;
+  /** O id da PP (o fluxo de caixa tira o INSS da parcela em aberto). Sem ele no avulso. */
+  pp_id?: string;
+  job: JobDoFato;
+  /** A parte da nota neste documento (aprovação) ou o bruto pago (baixa). */
+  base: number;
+  /** A alíquota informada (em %), quando veio dela; sem ela, a memória mostra a que sai do valor. */
+  aliquota?: number;
+  valor: number;
+  /**
+   * `aprovacao`: a alíquota informada na aprovação da PP (ou no lançamento
+   * avulso), sobre a parte da nota: a guia existe antes do pagamento.
+   * `baixa`: o documento foi aprovado sem INSS e a retenção só apareceu no
+   * pagamento: vale o que as baixas de fato retiveram.
+   */
+  origem: "aprovacao" | "baixa";
+}
+
+/**
  * NF do fornecedor registrada na aprovação da PP. Decisão 152: uma linha por
  * nota do cadastro, que conta UMA vez, pelo valor total, mesmo cobrindo mais
  * de uma PP.
@@ -149,6 +177,8 @@ export interface NotaFornecedorFiscal {
   /** Decisão 285: a nota que só o lançamento avulso traz — entra na
    *  retenção (ISS e federais) e fica fora do crédito, sem linha na memória. */
   avulsa?: boolean;
+  /** Decisão 361: o INSS retido desta nota, por documento. Ausente = sem INSS. */
+  inss?: InssRetidoDaNota[];
 }
 
 export interface FatosFiscais {
@@ -1646,6 +1676,65 @@ function partesDaCsrf(pg: PagamentoDeFornecedor) {
     .join(" + ");
 }
 
+/**
+ * Decisão 361: o INSS retido de fornecedores (11% na cessão de mão de obra),
+ * por PJ e mês da EMISSÃO da NF. Como o ISS retido, a guia não espera o
+ * pagamento; diferente dele, é federal: uma guia por PJ, pela matriz (o DARF
+ * sai da DCTFWeb, com o R-2010 da EFD-Reinf, que a contabilidade transmite).
+ */
+function guiaInssRetido(ctx: Contexto, pj: string, comp: string): Guia | null {
+  const memoria: ItemMemoria[] = [];
+  const pesos: Peso[] = [];
+  for (const nf of ctx.fatos.notasFornecedor) {
+    if (!nf.inss?.length) continue;
+    if (ctx.pjDoEstab(nf.tomador_estabelecimento_id) !== pj) continue;
+    if (mesDe(nf.emissao) !== comp || dia(nf.emissao) > ctx.asOf) continue;
+    for (const i of nf.inss) {
+      if (!(i.valor > 0)) continue;
+      memoria.push({
+        grupo: "debito",
+        rotulo: `${i.pp} · NF ${nf.numero} · ${nf.fornecedor_nome}`,
+        detalhe: `NF emitida em ${dataBr(nf.emissao)} · ${i.job.codigo} ${i.job.nome} · ${
+          i.origem === "aprovacao" ? "informado na aprovação" : "retido no pagamento"
+        }`,
+        base: i.base,
+        ...(i.aliquota ? { aliquota: i.aliquota } : i.base > 0 ? { aliquota: r4((i.valor / i.base) * 100) } : {}),
+        valor: i.valor,
+        job_id: i.job.job_id,
+        pp: i.pp,
+      });
+      pesos.push({ job: i.job, peso: i.valor });
+    }
+  }
+  const chave = `inssret|${pj}|${comp}`;
+  if (!memoria.length && !ctx.aprovada(chave)) return null;
+  const soma = somaDaMemoria(memoria);
+  const matriz = ctx.matriz(pj);
+  const v = vencimentoNoMesSeguinte(comp, DIA_DO_INSS_RETIDO, "antecipa", ctx.feriados, matriz.municipio);
+  return {
+    chave,
+    tributo: "INSS_RET",
+    titulo: "INSS retido de fornecedores",
+    codigo: CODIGO_DARF_INSS_RETIDO,
+    empresa_contabil_id: pj,
+    estabelecimento_id: null,
+    local: localFederal(ctx, pj, false),
+    competencia: comp,
+    rotulo_competencia: nomeDoMes(comp),
+    periodo: "mensal",
+    vencimento: v.data,
+    vencimento_motivo: v.motivo,
+    regra_vencimento: `dia ${DIA_DO_INSS_RETIDO} do mês seguinte à emissão da NF · em dia não útil, antecipa`,
+    memoria,
+    apurado: soma,
+    saldo_credor_gerado: 0,
+    lucro_real: null,
+    base: r2(memoria.reduce((s, i) => s + (i.base ?? 0), 0)),
+    rateio: rateioPor(pesos, soma),
+    avisos: [],
+  };
+}
+
 function guiasRetencoes(ctx: Contexto, pj: string, comp: string): Guia[] {
   const out: Guia[] = [];
   const fim = ultimoDiaDoMes(comp);
@@ -1755,6 +1844,9 @@ function guiasRetencoes(ctx: Contexto, pj: string, comp: string): Guia[] {
       avisos: [],
     });
   }
+
+  const inss = guiaInssRetido(ctx, pj, comp);
+  if (inss) out.push(inss);
   return out;
 }
 

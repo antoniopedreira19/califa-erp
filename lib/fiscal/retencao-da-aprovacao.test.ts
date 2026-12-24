@@ -60,13 +60,21 @@ test("sem alíquota gravada, a baixa abre como antes (null)", () => {
     montarRetencaoDaAprovacao(
       [
         { imposto: "ISS", aliquota: 0 },
-        { imposto: "INSS", aliquota: 11 },
+        { imposto: "ICMS", aliquota: 18 },
         { imposto: "IRRF", aliquota: null },
       ],
       "2026-10-20",
     ),
     null,
   );
+});
+
+test("decisão 361: o INSS retido da aprovação chega à baixa", () => {
+  assert.deepEqual(montarRetencaoDaAprovacao([{ imposto: "INSS", aliquota: 11 }], "2026-10-20"), {
+    data: "2026-10-20",
+    aliquotas: { INSS: 11 },
+    remessa: null,
+  });
 });
 
 test("só o ISS retido também vale", () => {

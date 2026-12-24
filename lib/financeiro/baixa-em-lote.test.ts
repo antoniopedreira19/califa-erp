@@ -407,11 +407,13 @@ test("as alíquotas que a remessa descontou saem do que o item guardou", () => {
     aliquotasDaRemessa([
       { imposto: "PIS", aliquota: 0.65, valor: 52 },
       { imposto: "IRRF", aliquota: "1.5", valor: 120 },
-      { imposto: "INSS", aliquota: 11, valor: 1 },
+      { imposto: "ICMS", aliquota: 18, valor: 1 },
       { imposto: "COFINS", aliquota: 0, valor: 0 },
     ]),
     { PIS: 0.65, IRRF: 1.5 },
   );
+  // Decisão 361: a remessa que descontou o INSS repete o INSS na baixa.
+  assert.deepEqual(aliquotasDaRemessa([{ imposto: "INSS", aliquota: 11, valor: 1020.14 }]), { INSS: 11 });
   assert.equal(aliquotasDaRemessa([]), null);
   assert.equal(aliquotasDaRemessa(null), null);
   // A mesma conta da remessa e da baixa: o líquido bate.

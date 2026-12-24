@@ -57,6 +57,7 @@ const ORDEM_DOS_IMPOSTOS: Record<ImpostoDaRetencao, number> = {
   COFINS: 2,
   CSLL: 3,
   IRRF: 4,
+  INSS: 5,
 };
 
 /**

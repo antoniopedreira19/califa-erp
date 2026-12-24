@@ -110,7 +110,7 @@ export interface EscolhaDaRetencao {
   motivo: string;
 }
 
-const IMPOSTOS: ImpostoRetido[] = ["ISS", "PIS", "COFINS", "CSLL", "IRRF"];
+const IMPOSTOS: ImpostoRetido[] = ["ISS", "PIS", "COFINS", "CSLL", "IRRF", "INSS"];
 
 /** Os valores retidos imposto a imposto: o digitado vale sobre a alíquota. */
 export function valoresDaRetencao(escolha: EscolhaDaRetencao, base: number): Partial<Record<ImpostoRetido, number>> {

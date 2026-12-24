@@ -1086,6 +1086,56 @@ describe("casos de borda", () => {
     assert.equal(g.estabelecimento_id, "ca-sp");
   });
 
+  test("361: o INSS retido sai pela EMISSÃO da NF, por PJ, e vence no dia 20 do mês seguinte (antecipa)", () => {
+    // A NF de 9.274,00 de 09/11/2026: 11% = 1.020,14, em quatro PPs. Paga ou não, a guia é de novembro.
+    const nf = nfDeTeste({
+      id: "c1",
+      emissao: "2026-11-09",
+      valor: 9274,
+      fornecedor_nome: "FORNECEDOR 001 EXEMPLO",
+      inss: [
+        { pp: "PP-01225", job: J.j1101, base: 2318.5, aliquota: 11, valor: 255.04, origem: "aprovacao" },
+        { pp: "PP-01226", job: J.j1101, base: 3152.75, aliquota: 11, valor: 346.8, origem: "aprovacao" },
+        { pp: "PP-01228", job: J.j1101, base: 3152.75, aliquota: 11, valor: 346.8, origem: "aprovacao" },
+        { pp: "PP-01229", job: J.j1101, base: 650, aliquota: 11, valor: 71.5, origem: "aprovacao" },
+      ],
+    });
+    const guias = calcularApuracao(CAD, { ...SEM_FATOS, notasFornecedor: [nf] }, "2026-11-30", []);
+    const g = guiaDe(guias, "inssret|california|2026-11");
+    assert.equal(g.tributo, "INSS_RET");
+    assert.equal(g.titulo, "INSS retido de fornecedores");
+    assert.equal(g.codigo, "1162");
+    assert.equal(g.apurado, 1020.14);
+    assert.equal(g.base, 9274);
+    assert.equal(g.estabelecimento_id, null);
+    assert.equal(g.vencimento, "2026-12-18"); // 20/12/2026 é domingo: antecipa
+    assert.equal(g.memoria.length, 4);
+    assert.equal(g.memoria[0].aliquota, 11);
+    assert.match(g.memoria[0].detalhe ?? "", /^NF emitida em 09\/11\/2026 · .* · informado na aprovação$/);
+    // Não há guia de INSS em outro mês, nem a nota sem INSS gera guia.
+    assert.equal(guias.filter((x) => x.tributo === "INSS_RET").length, 1);
+    const sem = calcularApuracao(CAD, { ...SEM_FATOS, notasFornecedor: [nfDeTeste({ id: "c2", emissao: "2026-11-09", valor: 9274 })] }, "2026-11-30", []);
+    assert.equal(sem.some((x) => x.tributo === "INSS_RET"), false);
+  });
+
+  test("361: o INSS que só apareceu na baixa também é do mês da NF, e a NF de dezembro vence em 20/01", () => {
+    const nf = nfDeTeste({
+      id: "c1",
+      emissao: "2026-12-02",
+      valor: 9900,
+      inss: [{ pp: "PP-01975", job: J.j1101, base: 9900, valor: 1089, origem: "baixa" }],
+      pagamentos: [{ id: "p1", data: "2027-01-08", bruto: 9900, retido: { INSS: 1089, IRRF: 99, CSLL: 99, COFINS: 297, PIS: 64.35 } }],
+    });
+    const guias = calcularApuracao(CAD, { ...SEM_FATOS, notasFornecedor: [nf] }, "2027-01-31", []);
+    const g = guiaDe(guias, "inssret|california|2026-12");
+    assert.equal(g.apurado, 1089);
+    assert.equal(g.vencimento, "2027-01-20");
+    assert.match(g.memoria[0].detalhe ?? "", /retido no pagamento$/);
+    // As federais do pagamento seguem pelo mês do PAGAMENTO, e o INSS não entra nelas.
+    assert.equal(guiaDe(guias, "csrf|california|2027-01").apurado, 460.35);
+    assert.equal(guiaDe(guias, "irrf|california|2027-01").apurado, 99);
+  });
+
   test("saldo credor passa para o mês seguinte, inclusive por um mês sem movimento", () => {
     const fatos: FatosFiscais = {
       mutuos: [],

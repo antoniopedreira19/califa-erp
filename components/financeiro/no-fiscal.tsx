@@ -139,7 +139,8 @@ function Motivo({ v }: { v: Vencimento }) {
  * As guias de retenção que a baixa de uma parcela de PP faz nascer na
  * Apuração: a CSRF (DARF 5952) e o IRRF (DARF 1708) pelo mês do pagamento,
  * pela matriz da PJ tomadora; o ISS retido pelo mês da emissão da NF, no
- * município do tomador. `retidos`: os valores do formulário, ou `null` com
+ * município do tomador; o INSS retido (decisão 361) também pelo mês da
+ * emissão da NF, pela matriz. `retidos`: os valores do formulário, ou `null` com
  * a retenção desligada.
  */
 export function NoFiscalDoPagamento({
@@ -155,7 +156,7 @@ export function NoFiscalDoPagamento({
   if (leitura.estado !== "pronto" || !leitura.fiscal) return null;
   const f = leitura.fiscal;
   const e = efeitoDoPagamento(f, pagoEm, retidos);
-  const { darfs, iss } = e;
+  const { darfs, iss, inss } = e;
 
   return (
     <div className="flex gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-sky-900">
@@ -164,7 +165,7 @@ export function NoFiscalDoPagamento({
       </span>
       <div className="min-w-0">
         <p className="font-semibold">No fiscal</p>
-        {darfs.length === 0 && !iss ? (
+        {darfs.length === 0 && !iss && !inss ? (
           <p>Esta baixa não gera guia de retenção.</p>
         ) : (
           <>
@@ -223,6 +224,22 @@ export function NoFiscalDoPagamento({
                   tomador ({f.tomador.municipio}-{f.tomador.uf}), vencendo em{" "}
                   <b className="font-semibold">{dataBr(iss.vencimento.data)}</b>
                   <Motivo v={iss.vencimento} />.
+                </p>
+              ))}
+            {inss &&
+              (inss.foraDaApuracao ? (
+                <p>
+                  O INSS retido <b className="font-mono font-semibold">{moeda(inss.valor)}</b> é de{" "}
+                  <b className="font-semibold">{nomeDoMes(inss.competencia)}</b> (mês da NF), antes do início da
+                  Apuração: fica fora dela.
+                </p>
+              ) : (
+                <p>
+                  {darfs.length > 0 || iss ? "E o" : "Esta baixa leva o"} INSS retido{" "}
+                  <b className="font-mono font-semibold">{moeda(inss.valor)}</b> à Apuração de{" "}
+                  <b className="font-semibold">{nomeDoMes(inss.competencia)}</b> (mês da NF), vencendo em{" "}
+                  <b className="font-semibold">{dataBr(inss.vencimento.data)}</b>
+                  <Motivo v={inss.vencimento} /> — guia da {f.pj.nome} pela matriz (DCTFWeb).
                 </p>
               ))}
           </>
@@ -470,7 +487,8 @@ export function NoFiscalDoLote({
             {r.csrf > 0 && <> · DARF 5952 (PIS/COFINS/CSLL) {moeda(r.csrf)}</>}
             {r.irrf > 0 && <> · DARF 1708 (IRRF) {moeda(r.irrf)}</>}
             {vence && <>, vencendo em {vence}</>}
-            {r.iss > 0 && <> · ISS retido {moeda(r.iss)}, na guia municipal do mês da nota</>}.
+            {r.iss > 0 && <> · ISS retido {moeda(r.iss)}, na guia municipal do mês da nota</>}
+            {r.inss > 0 && <> · INSS retido {moeda(r.inss)}, na guia do mês da nota</>}.
           </span>
         </div>
       )}

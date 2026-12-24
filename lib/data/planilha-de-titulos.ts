@@ -67,7 +67,7 @@ function daRegional(nome: string | null | undefined): ParteDoRateio[] {
   return nome ? [{ regional: nome, percentual: 100 }] : [];
 }
 
-const IMPOSTOS_RETIDOS: ImpostoRetido[] = ["ISS", "PIS", "COFINS", "CSLL", "IRRF"];
+const IMPOSTOS_RETIDOS: ImpostoRetido[] = ["ISS", "PIS", "COFINS", "CSLL", "IRRF", "INSS"];
 
 /**
  * Os títulos de cada fonte que a tela tem, pelo id. Quem não tem uma fonte

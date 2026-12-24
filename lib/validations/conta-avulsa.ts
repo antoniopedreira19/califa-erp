@@ -89,7 +89,7 @@ const retencoesDoAvulso = z
   .array(
     z.object({
       // Decisão 286: NAO_DESTRINCHADO é o ajuste sem NF (com motivo).
-      imposto: z.enum(["ISS", "PIS", "COFINS", "CSLL", "IRRF", "NAO_DESTRINCHADO"]),
+      imposto: z.enum(["ISS", "PIS", "COFINS", "CSLL", "IRRF", "INSS", "NAO_DESTRINCHADO"]),
       motivo: z.string().trim().max(500).nullable().optional(),
       aliquota: z.number().positive().lt(100),
     }),

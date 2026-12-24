@@ -16,7 +16,7 @@
  */
 
 import { z } from "zod";
-import { valorDaBaixaSchema } from "@/lib/validations/baixa-parcial";
+import { MSG_INSS_SO_NO_PAGAMENTO, temInssRetido, valorDaBaixaSchema } from "@/lib/validations/baixa-parcial";
 // A Conciliação automática relê a página sozinha, uma vez por gesto (`lib/releitura.ts`);
 // para as outras telas, é o `revalidatePath` de sempre.
 import { revalidarCaminho as revalidatePath } from "@/lib/releitura";
@@ -236,6 +236,7 @@ export async function darBaixaRecebimentoAvulso(input: unknown): Promise<Result>
     };
   }
   const d = parsed.data;
+  if (temInssRetido(d.retencoes)) return { ok: false, message: MSG_INSS_SO_NO_PAGAMENTO };
 
   const gate = await gateFinanceiro("conta_avulsa.baixada");
   if (!gate.ok) return gate;

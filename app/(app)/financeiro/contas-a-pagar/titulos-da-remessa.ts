@@ -236,7 +236,7 @@ export function aliquotasDosAvulsos(linhas: unknown[]): Map<string, AliquotasDaA
   const mapa = new Map<string, AliquotasDaAprovacao>();
   for (const r of linhas as Array<{ conta_avulsa_id: string; imposto: string; aliquota: number | string | null }>) {
     const x = Number(r.aliquota);
-    const ok = ["ISS", "PIS", "COFINS", "CSLL", "IRRF", "NAO_DESTRINCHADO"].includes(r.imposto);
+    const ok = ["ISS", "PIS", "COFINS", "CSLL", "IRRF", "INSS", "NAO_DESTRINCHADO"].includes(r.imposto);
     if (!ok || !(x > 0 && x < 100)) continue;
     const a = mapa.get(r.conta_avulsa_id) ?? {};
     a[r.imposto as keyof AliquotasDaAprovacao] = x;
