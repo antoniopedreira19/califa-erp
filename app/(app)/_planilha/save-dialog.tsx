@@ -115,8 +115,9 @@ export interface AcoesDoSaveNoJob {
   /** `pedido`: job aberto — toda mudança é errata de save e vira pedido ao
    *  financeiro, com o passo "Prosseguir com envio". `direto`: job devolvido
    *  pelo financeiro — grava direto na cópia, sem pedido e sem segundo passo
-   *  (decisão 099 §11). */
-  modo: "pedido" | "direto";
+   *  (decisão 099 §11). `edicao`: com o "Editar planilha" aberto (decisão
+   *  359) — fica no rascunho e vai ao financeiro junto com a errata. */
+  modo: "pedido" | "direto" | "edicao";
   /** Por que esta linha não pode virar save agora (PP ou BV ativos, decisão
    *  099 §16). `null` quando pode. */
   gerarTravadoPor: string | null;
@@ -294,6 +295,10 @@ function comSinal(v: number, moeda: string): string {
   if (v === 0) return s;
   return `${v > 0 ? "+" : "−"}${s}`;
 }
+
+/** Decisão 359: o save definido com o "Editar planilha" aberto. */
+const TEXTO_DO_SAVE_NA_EDICAO =
+  "Definido nesta edição. Vai para a aprovação do financeiro junto com a errata, quando você a confirmar.";
 
 /** Texto da situação de um lado da linha, na forma aprovada (spec da
  *  decisão 099, §3). */
@@ -477,6 +482,7 @@ export function SaveDialog(props: Props) {
   const noJob = props.contexto === "job" ? props.job : null;
   const acoesJob = noJob?.acoes ?? null;
   const porPedido = acoesJob?.modo === "pedido";
+  const naEdicao = acoesJob?.modo === "edicao";
   const marcarSave =
     acoesJob?.onMarcarSave ??
     (props.contexto === "orcamento" ? props.onMarcarSave : undefined);
@@ -559,7 +565,8 @@ export function SaveDialog(props: Props) {
   // `disponivel` ainda não descontou esta linha, e devolvê-la mostraria um
   // "livre" maior que o saldo. Devolve no job e na versão aprovada, que é
   // quando o pop-up do orçamento abre em leitura.
-  const gravadoJaDescontado = props.contexto === "job" || !editavel;
+  // Na edição (decisão 359) o consumo ainda não existe no banco.
+  const gravadoJaDescontado = (props.contexto === "job" && !naEdicao) || !editavel;
   const livreDe = (jobId: string) =>
     (saldoDe(jobId)?.disponivel ?? 0) +
     (gravadoJaDescontado ? (jaGravadoPorOrigem.get(jobId) ?? 0) : 0);
@@ -694,7 +701,8 @@ export function SaveDialog(props: Props) {
     // Retirar no job é sempre com aviso (decisão 099 §13): no aberto, que
     // vira errata ou cancelamento de pedido, e no devolvido, que grava
     // direto na cópia. No orçamento, direto, como sempre foi.
-    if (acoesJob) {
+    // Na edição (decisão 359) nada foi gravado: tira do rascunho e pronto.
+    if (acoesJob && !naEdicao) {
       setErro(null);
       setPasso("remocao");
       return;
@@ -931,7 +939,7 @@ export function SaveDialog(props: Props) {
         tipo="gera"
         situacao={sitGera}
         jobCancelado={noJob.status === "cancelado"}
-        texto={textoDaSituacao(sitGera, "gera", estado, noJob.status, deCliente)}
+        texto={naEdicao ? TEXTO_DO_SAVE_NA_EDICAO : textoDaSituacao(sitGera, "gera", estado, noJob.status, deCliente)}
         justificativa={sitGera === "recusado" ? (pedidos?.recusado?.justificativa ?? null) : null}
         historico={historicoDoLado(estado, "gera", moeda)}
       />
@@ -942,7 +950,7 @@ export function SaveDialog(props: Props) {
         tipo="consome"
         situacao={sitConsumo}
         jobCancelado={noJob.status === "cancelado"}
-        texto={textoDaSituacao(sitConsumo, "consome", estado, noJob.status, deCliente)}
+        texto={naEdicao ? TEXTO_DO_SAVE_NA_EDICAO : textoDaSituacao(sitConsumo, "consome", estado, noJob.status, deCliente)}
         justificativa={
           sitConsumo === "recusado" ? (pedidos?.recusado?.justificativa ?? null) : null
         }
@@ -1035,6 +1043,12 @@ export function SaveDialog(props: Props) {
         </div>
 
         {caixaDeErro}
+
+        {naEdicao && !temAlgumSave && (
+          <p className="px-5 pb-3 text-[11.5px] leading-relaxed text-muted-foreground">
+            O save vai ao financeiro junto com a errata, quando você confirmar a edição da planilha.
+          </p>
+        )}
 
         {rodape(
           mostraRemover && (

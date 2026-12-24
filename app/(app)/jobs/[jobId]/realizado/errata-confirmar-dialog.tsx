@@ -81,6 +81,8 @@ interface Props {
   /** Decisão 233: os parâmetros do job que a errata muda (de → para, nos
    *  rótulos do modelo). Vazio quando ela não mexe neles. */
   parametros: Array<{ rotulo: string; de: string; para: string }>;
+  /** Decisão 359: as linhas com save definido nesta edição. */
+  saves: Array<{ chave: string; item: string; tipo: "gera" | "consome"; valor: number }>;
 }
 
 function corDoDelta(delta: number): string {
@@ -244,6 +246,7 @@ export function ErrataConfirmarDialog({
   vermelhasForaDaErrata,
   gruposForaDaErrata,
   parametros,
+  saves,
 }: Props) {
   const prepara = modo === "prepara";
   // Decisão 226: a linha vermelha nova não é errata — sai da lista do que
@@ -279,7 +282,9 @@ export function ErrataConfirmarDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-[620px] overflow-y-auto">
+      {/* `[&>*]:min-w-0`: o conteúdo do diálogo é uma grade, e um item com nome
+          comprido esticava a coluna e jogava os botões para fora (24/12/2026). */}
+      <DialogContent className="max-h-[90vh] max-w-[620px] overflow-y-auto [&>*]:min-w-0">
         <DialogHeader>
           <div className="flex items-start gap-3">
             <div className="mt-0.5 rounded-lg bg-california-red/10 p-2">
@@ -440,6 +445,29 @@ export function ErrataConfirmarDialog({
                 {prepara
                   ? `${vermelhas.length === 1 ? "Entra" : "Entram"} na planilha agora, sem esperar o GP, e já ${vermelhas.length === 1 ? "recebe" : "recebem"} PP. O resto fica pronto para envio.`
                   : `${vermelhas.length === 1 ? "Entra" : "Entram"} na planilha ao confirmar e já ${vermelhas.length === 1 ? "recebe" : "recebem"} PP: não ${vermelhas.length === 1 ? "trava" : "travam"} o envio nem ${vermelhas.length === 1 ? "entra" : "entram"} na revisão do financeiro.`}
+              </p>
+            </section>
+          )}
+
+          {/* Decisão 359: o save definido nesta edição vai junto. */}
+          {saves.length > 0 && (
+            <section className="rounded-xl border border-border">
+              <h3 className="border-b border-border px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                Save que vai junto
+              </h3>
+              <ul className="divide-y divide-border">
+                {saves.map((v) => (
+                  <li key={v.chave} className="flex items-center justify-between gap-3 px-3.5 py-2">
+                    <span className="truncate text-[12.5px] text-foreground">{v.item}</span>
+                    <span className="flex flex-none items-baseline gap-2 whitespace-nowrap text-[11.5px] text-muted-foreground">
+                      {v.tipo === "gera" ? "gera crédito" : "consome saldo"}
+                      <span className="font-mono font-bold text-foreground">{formatCurrency(v.valor, moeda)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="border-t border-border px-3.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                O financeiro aprova o save à parte da errata. Os números abaixo ainda não contam com ele.
               </p>
             </section>
           )}

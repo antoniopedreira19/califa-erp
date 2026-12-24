@@ -217,3 +217,15 @@ export function sobraErrata(c: {
         est.ordem !== null))
   );
 }
+
+/** Decisão 359: a chave que a errata dá à linha nova (`nova-K`, a partir de zero) para a
+ *  `nova:N` da tela. As vermelhas já saíram do pedido e o renumeraram: a tela
+ *  conta com elas, o servidor não. `null` = a linha saiu (era vermelha). */
+export function chaveDaNovaNaErrata(linha: string, vermelhasQueSairam: readonly string[]): string | null {
+  const m = /^nova:(\d+)$/.exec(linha);
+  if (!m) return linha;
+  if (vermelhasQueSairam.includes(linha)) return null;
+  const n = Number(m[1]);
+  const antes = vermelhasQueSairam.filter((c) => Number(c.slice("nova:".length)) < n).length;
+  return `nova-${n - 1 - antes}`;
+}

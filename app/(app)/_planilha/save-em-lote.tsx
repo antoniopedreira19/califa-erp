@@ -504,7 +504,7 @@ export interface PropsDoLote {
   contexto: "orcamento" | "job";
   /** Job aberto: o lote vai ao financeiro ("pedido"). Job devolvido: grava
    *  direto na cópia, como o pop-up da linha ("direto"). */
-  modoNoJob?: "pedido" | "direto";
+  modoNoJob?: "pedido" | "direto" | "edicao";
   /** Todas as linhas da planilha, na ordem da tela. */
   linhas: LinhaDoLote[];
   saldos: SaldoDeSave[];
@@ -600,6 +600,8 @@ export function RodapeDoSaveEmLote(props: PropsDoLote) {
                   ? " O save fica na planilha do orçamento e vai ao financeiro só com o envio do job para abertura."
                   : props.modoNoJob === "direto"
                     ? " O job foi devolvido: grava direto na planilha do job."
+                    : props.modoNoJob === "edicao"
+                      ? " Vai ao financeiro junto com a errata, quando você confirmar a edição."
                     : " Vai ao financeiro num envio só, como a errata."}
               </p>
             </div>
@@ -728,7 +730,8 @@ function DialogoDoSaveEmLote(
 ) {
   const { contexto, marcadas, saldos, moeda, simular, aplicar, onFechar, onGravou } = props;
   const noJob = contexto === "job";
-  const pedeEnvio = noJob && props.modoNoJob !== "direto";
+  // Na edição (decisão 359) fica no rascunho: quem envia é a errata.
+  const pedeEnvio = noJob && props.modoNoJob !== "direto" && props.modoNoJob !== "edicao";
   const fmt = (v: number) => formatCurrency(v, moeda);
 
   const serve = (a: AcaoDoLote) => separarDoLote(marcadas, a, contexto).entram.length > 0;

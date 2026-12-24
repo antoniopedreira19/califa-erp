@@ -20,6 +20,8 @@ import {
   Check,
   Clock,
   ClipboardList,
+  PiggyBank,
+  Scale,
   Send,
 } from "lucide-react";
 import {
@@ -54,6 +56,7 @@ import { MenuExibirColunas } from "@/app/(app)/_planilha/exibir-colunas";
 import { DicasDeTeclado } from "@/app/(app)/_planilha/selecao";
 import {
   SAVE_VAZIO,
+  linhaTocaSave,
   situacaoDoSave,
   type EstadoSaveDaLinha,
 } from "@/app/(app)/_planilha/save-coluna";
@@ -78,6 +81,7 @@ import {
   MenuSaveDoJob,
   RodapeDoSaveEmLote,
   desligarSaveEmLote,
+  useSaveEmLoteAtivo,
 } from "@/app/(app)/_planilha/save-em-lote";
 import { itensComMudancas, type LinhaDoLote, type MudancaDoLote, type PedidoDoLote } from "@/lib/calculos/save-em-lote";
 import {
@@ -129,6 +133,19 @@ import {
   somaDasPPsNaoCanceladas,
 } from "@/lib/calculos/pps-item";
 import { paraEdicao, useRascunhoErrata } from "./errata-rascunho";
+import {
+  FecharSaldoDialog,
+  NOME_DA_LINHA_DE_SALDO,
+  type ContaDoSaldo,
+} from "./fechar-saldo-dialog";
+import {
+  estadoDaMarca,
+  pontasDasOrigens,
+  saldosComAsMarcas,
+  somaDasOrigens,
+  type MarcasDeSave,
+} from "./saves-na-edicao";
+import { partesDoTotal } from "@/lib/calculos/fechar-saldo";
 import { AvisoDoMesEnviado } from "./aviso-do-mes-enviado";
 import { MesesQueFaltam } from "./meses-que-faltam";
 import { ErrataProntaFaixa, quandoDaPronta } from "./errata-pronta-faixa";
@@ -898,8 +915,21 @@ function PlanilhaDoJob({
   const [descartePendente, setDescartePendente] = React.useState(false);
   const [erroDescarte, setErroDescarte] = React.useState<string | null>(null);
   const prontaAberta = abertaDaPronta ? errataPronta : null;
+  // Decisão 359: o save definido com o "Editar planilha" aberto, por linha do
+  // rascunho. Vai ao financeiro com a errata e some quando a edição fecha.
+  const [marcasDeSave, setMarcasDeSave] = React.useState<MarcasDeSave>({});
+  /** O pop-up "Fechar saldo": a linha dele, ou o mês da linha nova. */
+  const [fechandoSaldo, setFechandoSaldo] = React.useState<
+    { linha: string } | { mesId: string | null } | null
+  >(null);
+  React.useEffect(() => {
+    if (errata.ativo) return;
+    setMarcasDeSave((m) => (Object.keys(m).length === 0 ? m : {}));
+    setFechandoSaldo(null);
+  }, [errata.ativo]);
   useProtegerSaida(
-    errata.ativo && (errata.temMudanca || camposDosParametros.length > 0),
+    errata.ativo &&
+      (errata.temMudanca || camposDosParametros.length > 0 || Object.keys(marcasDeSave).length > 0),
     (href) => setSaidaDaErrata(href),
   );
 
@@ -1256,6 +1286,16 @@ function PlanilhaDoJob({
           // Decisão 338: a errata feita do zero com uma pronta parada a
           // substitui (a pronta sai do job na mesma transação).
           substituiPronta: prontaAberta === null && errataPronta !== null,
+          // Decisão 359: o save definido nesta edição, na mesma transação.
+          saves: savesDaEdicao.map(({ chave, marca }) =>
+            marca.tipo === "gera"
+              ? { linha: errata.linhaNoPedido(chave), tipo: "gera" as const }
+              : {
+                  linha: errata.linhaNoPedido(chave),
+                  tipo: "consome" as const,
+                  origens: marca.origens.map((o) => ({ jobOrigemId: o.jobId, valor: o.valor })),
+                },
+          ),
         });
     setSalvando(false);
     if (!r.ok) {
@@ -1286,6 +1326,12 @@ function PlanilhaDoJob({
     }
     setSalvando(true);
     setErroErrata(null);
+    // Decisão 359: o save desta edição vai antes. Se ele não passa, nada foi
+    // gravado e o rascunho continua inteiro na tela.
+    if (savesDaEdicao.length > 0 && !(await enviarSavesDaEdicao())) {
+      setSalvando(false);
+      return;
+    }
     const { descricao: _descricao, ...doRascunho } = errata.payload("");
     void _descricao;
     const r = await salvarLinhasVermelhas(job.id, { ...doRascunho, meses_novos: [] });
@@ -1298,6 +1344,41 @@ function PlanilhaDoJob({
     // Decisão 259: no job fechado e liberado, salvar fecha a edição.
     setAtrasadoAtivo(false);
     router.refresh();
+  }
+
+  /** Decisão 359: os saves da edição sem errata junto — um envio por tipo,
+   *  pelo lote (decisão 325). Devolve se todos foram; o que já foi sai do
+   *  rascunho, para tentar de novo não o mandar duas vezes. */
+  async function enviarSavesDaEdicao(): Promise<boolean> {
+    const gera = savesDaEdicao.filter((s) => s.marca.tipo === "gera").map((s) => s.chave);
+    const consome = savesDaEdicao.flatMap(({ chave, marca }) =>
+      marca.tipo === "consome"
+        ? [{ id: chave, origens: marca.origens.map((o) => ({ jobOrigemId: o.jobId, valor: o.valor })) }]
+        : [],
+    );
+    const pedidos: PedidoDoLote[] = [
+      ...(gera.length > 0 ? [{ acao: "gera" as const, linhas: gera, dedicar: false }] : []),
+      ...(consome.length > 0 ? [{ acao: "consome" as const, linhas: consome, dedicarA: null }] : []),
+    ];
+    for (const pedido of pedidos) {
+      const r = await aplicarSaveEmLoteNoJob(job.id, pedido);
+      if (!r.ok) {
+        setErroErrata(r.message);
+        return false;
+      }
+      desmarcarSave(pedido.acao === "consome" ? pedido.linhas.map((l) => l.id) : pedido.linhas);
+    }
+    return true;
+  }
+
+  /** A edição só definiu save: não há errata a confirmar. */
+  async function enviarSoOSave() {
+    setSalvando(true);
+    setErroErrata(null);
+    const foi = await enviarSavesDaEdicao();
+    setSalvando(false);
+    router.refresh();
+    if (foi) errata.descartar();
   }
 
   /** Decisão 266: o "Salvar" do job de pagamentos — linha nova, linha
@@ -1424,9 +1505,14 @@ function PlanilhaDoJob({
   const [rentabPlanejada, setRentabPlanejada] = React.useState(false);
   const [rentabRealizada, setRentabRealizada] = React.useState(false);
   // A linha cancelada por errata fica na planilha, zerada (decisão 151;
-  // 15/10/2026). O "Exibir" a esconde; na errata ela volta à vista, para
-  // quem corrige ver o que já saiu.
-  const [canceladasVisiveis, setCanceladasVisiveis] = React.useState(true);
+  // 15/10/2026). Desde a decisão 359 ela nasce ESCONDIDA na planilha do job:
+  // o "Exibir" a mostra. Na errata ela volta à vista, para quem corrige ver o
+  // que já saiu; no financeiro e na versão antiga do histórico, também — é
+  // onde se confere o que mudou.
+  const [canceladasLigadas, setCanceladasLigadas] = React.useState(
+    modoFinanceiro || linhasDaRevisao.length > 0,
+  );
+  const canceladasVisiveis = canceladasLigadas || historico?.antiga != null;
   const temCancelada = itens.some((i) => i.cancelada_em);
   // A linha com PP abre em sublinhas, uma por PP (decisão 208): a seta ao
   // lado do nome abre um item; o "Exibir" abre todos. Nasce fechado, como a
@@ -1479,10 +1565,11 @@ function PlanilhaDoJob({
   // (decisão 259), com o mesmo estado (`atrasadoAtivo`).
   const soVermelhaPeloEnvio =
     errataLiberada && !modoFinanceiro && (envioFechouOJob || todosOsMesesEnviados);
-  // Decisão 337: a errata volta depois do envio, só como remanejamento
-  // (valores das linhas que já existem, com custo orçado, faturamento e
-  // valor iguais — o servidor confere). No envio único, a conta é do job;
-  // no mensal, de cada mês enviado (`motivoDoMesEnviado`).
+  // Decisão 337: a errata volta depois do envio, com custo orçado,
+  // faturamento e valor iguais aos de antes (o servidor confere). Desde a
+  // 359 é a única condição: linha, tipo e organização mudam livres. No envio
+  // único, a conta é do job; no mensal, de cada mês enviado
+  // (`motivoDoMesEnviado`).
   const remanejarPeloEnvio = soVermelhaPeloEnvio;
   const modoSoVermelha =
     modoAtrasado || (soVermelhaPeloEnvio && !remanejarPeloEnvio && atrasadoAtivo);
@@ -1546,6 +1633,45 @@ function PlanilhaDoJob({
       : job.status === "rejeitado_financeiro"
         ? "direto"
         : null;
+  // Decisão 359: com a edição aberta, quem envia a errata define também o
+  // save. O produtor (que só deixa a errata pronta) não mexe no save.
+  const saveNaEdicao =
+    errata.ativo &&
+    modoDoSave === "pedido" &&
+    !prepara &&
+    !midia &&
+    !modoFinanceiro &&
+    !modoSoVermelha &&
+    !pagamentos;
+  const marcarSave = (novas: MarcasDeSave) => setMarcasDeSave((m) => ({ ...m, ...novas }));
+  const desmarcarSave = (chaves: string[]) =>
+    setMarcasDeSave((m) => Object.fromEntries(Object.entries(m).filter(([k]) => !chaves.includes(k))));
+  /** As marcas que valem: a linha ainda está no rascunho e não foi cancelada. */
+  const savesDaEdicao = !saveNaEdicao
+    ? []
+    : errata.itens.flatMap((i) => {
+        const marca = marcasDeSave[i.id];
+        if (!marca || i.cancelada_em) return [];
+        return [
+          {
+            chave: i.id,
+            item: i.item,
+            marca,
+            valor: marca.tipo === "gera" ? Number(i.total_orcado ?? 0) : somaDasOrigens(marca.origens),
+          },
+        ];
+      });
+  const savePorItemNaTela = React.useMemo(
+    () =>
+      saveNaEdicao
+        ? {
+            ...savePorItem,
+            ...Object.fromEntries(Object.entries(marcasDeSave).map(([k, m]) => [k, estadoDaMarca(m)])),
+          }
+        : savePorItem,
+    [saveNaEdicao, savePorItem, marcasDeSave],
+  );
+  const selecionandoSave = useSaveEmLoteAtivo();
   // Decisão 279: a mensagem só fala em trava DURA. Com nota do Novo
   // faturamento parcial, a errata segue — o servidor confere se o valor do
   // job novo ficaria abaixo do já emitido e recusa só nesse caso.
@@ -1650,8 +1776,37 @@ function PlanilhaDoJob({
     return r;
   };
 
+  /** O save se define com a edição aberta (decisão 359): só quem envia a
+   *  errata, e só na linha sem save gravado — a que já tem pedido ou save
+   *  muda pela coluna, com a edição fechada. */
+  const linhaComSaveGravado = (id: string) => linhaTocaSave(savePorItem[id] ?? SAVE_VAZIO);
   const acoesDoSave: AcoesDoSaveNoJob | null =
-    linhaSave && modoDoSave
+    linhaSave && saveNaEdicao
+      ? linhaComSaveGravado(linhaSave.id)
+        ? null
+        : {
+            modo: "edicao",
+            gerarTravadoPor: gerarTravadoPor(linhaSave),
+            portaDoConsumo: portaDoConsumo(linhaSave),
+            simular: (m) => simularSave(linhaSave, m),
+            onMarcarSave: async (marcar) => {
+              if (marcar) marcarSave({ [linhaSave.id]: { tipo: "gera" } });
+              else desmarcarSave([linhaSave.id]);
+              return { ok: true };
+            },
+            onSalvarConsumo: async (origens) => {
+              const pontas = pontasDasOrigens(origens, saldosDeSave);
+              if (pontas.length > 0) marcarSave({ [linhaSave.id]: { tipo: "consome", origens: pontas } });
+              else desmarcarSave([linhaSave.id]);
+              return { ok: true };
+            },
+            onCancelarPedido: async () => ({ ok: true }),
+            onRetirar: async () => {
+              desmarcarSave([linhaSave.id]);
+              return { ok: true };
+            },
+          }
+      : linhaSave && modoDoSave
       ? {
           modo: modoDoSave,
           gerarTravadoPor: gerarTravadoPor(linhaSave),
@@ -1792,13 +1947,13 @@ function PlanilhaDoJob({
         const a = paraTotaisSalvos(itens.filter(doMes));
         const dCusto = (centavos(d.subtotalGeral) - centavos(a.subtotalGeral)) / 100;
         if (dCusto !== 0) {
-          return `${mes} já foi enviado para faturamento: o custo do mês ficou ${formatCurrency(Math.abs(dCusto), versao.moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. Remaneje entre as linhas do mês até ele voltar ao mesmo valor.`;
+          return `${mes} já foi enviado para faturamento: o custo do mês ficou ${formatCurrency(Math.abs(dCusto), versao.moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. ${dCusto > 0 ? "Baixe ou cancele linhas do mês" : "Use “Fechar saldo” no mês"} para ele voltar ao mesmo valor.`;
         }
         if (
           centavos(d.faturamentoPrevisto) !== centavos(a.faturamentoPrevisto) ||
           centavos(d.valorJob) !== centavos(a.valorJob)
         ) {
-          return `${mes} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Remaneje entre linhas do mesmo tipo de custo.`;
+          return `${mes} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Confira o tipo de custo das linhas.`;
         }
       }
     }
@@ -1888,8 +2043,10 @@ function PlanilhaDoJob({
       ? "Versão antiga do histórico: só para consulta."
       : modoFinanceiro
         ? "Na planilha do financeiro o save é só para consulta: quem mexe é o administrador ou o GP, na planilha do job."
-        : errata.ativo && modoDoSave !== null
-          ? "Com o “Editar planilha” aberto, o save fica parado: ele é uma errata à parte, que vai ao financeiro. Conclua ou feche a edição para mexer no save."
+        : errata.ativo && modoDoSave !== null && !saveNaEdicao
+          ? prepara
+            ? "Com a edição aberta, só o GP e o administrador definem o save. Conclua ou feche a edição para mexer nele."
+            : "Com o “Editar planilha” aberto, o save desta planilha fica parado. Conclua ou feche a edição para mexer nele."
           : modoDoSave !== null
             ? null
             : jobAceitaAcoesPlanilha(job.status as JobStatus) || job.status === "rejeitado_financeiro"
@@ -1922,7 +2079,7 @@ function PlanilhaDoJob({
         // As mesmas linhas da tabela: a cancelada só aparece com o "Exibir".
         .filter((it) => canceladasVisiveis || !it.cancelada_em)
         .map((it) => {
-          const e = savePorItem[it.id] ?? SAVE_VAZIO;
+          const e = savePorItemNaTela[it.id] ?? SAVE_VAZIO;
           const porta = portaDoConsumo(it);
           return {
             id: it.id,
@@ -1951,17 +2108,18 @@ function PlanilhaDoJob({
     );
     // As funções de porta leem o mesmo estado que já está nas dependências.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loteNoJob, mensal, dadosDosMeses, mesSelecionado, gruposDaPlanilha, grupos, savePorItem, canceladasVisiveis, ppsPorItemId, bvsPorItem, realizadosMap, mesesEnviados, jaEnviadoParaFaturamento]);
+  }, [loteNoJob, mensal, dadosDosMeses, mesSelecionado, gruposDaPlanilha, grupos, savePorItemNaTela, canceladasVisiveis, ppsPorItemId, bvsPorItem, realizadosMap, mesesEnviados, jaEnviadoParaFaturamento]);
   const simularLote = React.useCallback(
     (mudancas: Record<string, MudancaDoLote>) => {
       // O save parcial divide a linha na conta, como o banco divide.
-      const depois = paraTotais(itensComMudancas(itens, mudancas));
+      const depois = paraTotais(itensComMudancas(saveNaEdicao ? errata.itens : itens, mudancas));
+      const antes = saveNaEdicao ? totaisDepois : totaisAntes;
       return {
-        antes: { valorJob: totaisAntes.valorJob, faturamentoPrevisto: totaisAntes.faturamentoPrevisto },
+        antes: { valorJob: antes.valorJob, faturamentoPrevisto: antes.faturamentoPrevisto },
         depois: { valorJob: depois.valorJob, faturamentoPrevisto: depois.faturamentoPrevisto },
       };
     },
-    [itens, paraTotais, totaisAntes],
+    [itens, errata.itens, saveNaEdicao, paraTotais, totaisAntes, totaisDepois],
   );
   const aplicarLote = React.useCallback(
     async (pedido: PedidoDoLote) => {
@@ -1971,6 +2129,102 @@ function PlanilhaDoJob({
     },
     [job.id, router],
   );
+  /** Decisão 359: o "Save em várias linhas" com a edição aberta — fica no
+   *  rascunho, como o de uma linha. O parcial divide a linha como o banco
+   *  divide: ela fica com o resto, e nasce "<item> · em save". */
+  async function aplicarLoteNaEdicao(pedido: PedidoDoLote) {
+    const ids = pedido.acao === "consome" ? pedido.linhas.map((l) => l.id) : pedido.linhas;
+    const gravada = errata.itens.find((i) => ids.includes(i.id) && linhaComSaveGravado(i.id));
+    if (gravada) {
+      return {
+        ok: false as const,
+        message: `“${gravada.item.split("\n")[0]}” já tem save no job. Feche a edição para mexer nele.`,
+      };
+    }
+    if (pedido.acao === "retira") desmarcarSave(pedido.linhas);
+    else if (pedido.acao === "consome") {
+      marcarSave(
+        Object.fromEntries(
+          pedido.linhas.map((l) => [l.id, { tipo: "consome" as const, origens: pontasDasOrigens(l.origens, saldosDeSave) }]),
+        ),
+      );
+    } else {
+      const novas: MarcasDeSave = {};
+      for (const id of pedido.linhas) {
+        const it = errata.itens.find((i) => i.id === id);
+        const parte = pedido.parciais?.[id];
+        const total = Number(it?.total_orcado ?? 0);
+        if (!it || parte === undefined || parte >= total - 0.005) {
+          novas[id] = { tipo: "gera" };
+          continue;
+        }
+        const k = errata.adicionar(it.grupo_id, false);
+        errata.editarNome(k, `${it.item.split("\n")[0].trim().slice(0, 189)} · em save`);
+        errata.editarTipo(k, it.tipo_custo);
+        errata.editarCampo(k, "unitario", paraEdicao(parte));
+        definirTotalDaLinha(id, Math.round((total - parte) * 100) / 100);
+        novas[k] = { tipo: "gera" };
+      }
+      marcarSave(novas);
+    }
+    return { ok: true as const };
+  }
+
+  // ---- "FECHAR SALDO" (decisão 359) ---------------------------------------
+  // Na errata do job com faturamento: fora do Interno, do job de pagamentos e
+  // da mídia, que não têm o que fechar.
+  const fechaSaldo =
+    errata.ativo && !modoFinanceiro && !modoSoVermelha && !interno && !pagamentos && !midia;
+  const mesDoGrupoNoRascunho = new Map(errata.grupos.map((g) => [g.id, g.mes_id ?? null]));
+  /** O último agrupamento de pé do mês (ou do job): é onde a linha de saldo
+   *  nasce, e onde fica o botão. */
+  const ultimoGrupoDe = (mesId: string | null) =>
+    errata.grupos
+      .filter((g) => (!mensal || (g.mes_id ?? null) === mesId) && !errata.gruposQueSaem.includes(g.id))
+      .at(-1)?.id ?? null;
+
+  function definirTotalDaLinha(chave: string, total: number) {
+    const it = errata.itens.find((i) => i.id === chave);
+    if (!it) return;
+    const partes = partesDoTotal(total, Number(it.quantidade_orcada ?? 0), Number(it.dias_meses_orcado ?? 0));
+    errata.editarCampo(chave, "unitario", paraEdicao(partes.unitario));
+    errata.editarCampo(chave, "quantidade", paraEdicao(partes.quantidade));
+    errata.editarCampo(chave, "diasMeses", paraEdicao(partes.diasMeses));
+  }
+
+  /** A conta que o pop-up fecha: a do job ou, no mensal, a do mês. */
+  function contaDoSaldo(mesId: string | null): ContaDoSaldo {
+    const daConta = (i: { grupo_id: string }) =>
+      !mensal || (mesDoGrupoNoRascunho.get(i.grupo_id) ?? null) === mesId;
+    const agora = errata.itens.filter(daConta);
+    const antes = paraTotaisSalvos(itens.filter(daConta));
+    const mes = mensal ? meses.find((m) => m.id === mesId) : undefined;
+    const nomeMes = mes ? nomeDoMes(mes.mes) : null;
+    const jaTemNota = (faturamentoMensal.find((m) => m.mesId === mesId)?.faturado ?? 0) > 0.005;
+    const faturamentoTravadoPor = nomeMes
+      ? // Mês com nota pode crescer (decisão 349); o só enviado, não.
+        mesId !== null && mesesEnviados.has(mesId) && !jaTemNota
+        ? `${nomeMes.charAt(0).toUpperCase()}${nomeMes.slice(1)} já foi enviado para faturamento: o faturamento previsto dele não muda mais.`
+        : null
+      : modoRemanejar
+        ? `${novoFaturamentoCompleto ? "Job já faturado por inteiro" : "Job já enviado para faturamento"}: o faturamento previsto não muda mais.`
+        : null;
+    const nova = { tipo_custo: "B", total_orcado: 0, em_save: false, save_consumido: 0 } as ItemPlanilhaJob;
+    return {
+      custoAntes: antes.subtotalGeral,
+      custoAgora: paraTotais(agora).subtotalGeral,
+      faturamentoAntes: antes.faturamentoPrevisto,
+      faturamentoCom: (linha, total) =>
+        paraTotais(
+          linha === null
+            ? [...agora, { ...nova, total_orcado: total }]
+            : agora.map((i) => (i.id === linha ? { ...i, total_orcado: total } : i)),
+        ).faturamentoPrevisto,
+      faturamentoTravadoPor,
+      deQuem: nomeMes ? `de ${nomeMes}` : "do job",
+    };
+  }
+
   // O "Editar planilha" e a seleção mexem nas mesmas linhas: abrir a errata
   // encerra a seleção.
   React.useEffect(() => {
@@ -2113,8 +2367,8 @@ function PlanilhaDoJob({
     // os filhos que arredondam os cantos.
     const tentativaNoMesEnviado =
       errata.ativo && !modoFinanceiro && !modoSoVermelha && mesFechado && mesId !== null;
-    // Decisão 337 (revê a 335): no mensal, o mês enviado entra na errata como
-    // remanejamento — valores das linhas que já existem e linha vermelha.
+    // Decisões 337 e 359: no mensal, o mês enviado entra na errata inteiro,
+    // com os números dele fechando iguais.
     const remanejarNoMesEnviado = tentativaNoMesEnviado && (podeErrata || modoRemanejar);
     const mesDoAviso =
       tentativaNoMesEnviado && tentouNoMes === mesId
@@ -2179,10 +2433,20 @@ function PlanilhaDoJob({
           saveVisivel={temSave}
           onAlternarSave={interno ? undefined : () => setSaveLigado((v) => !v)}
           savePorItem={savePorItem}
+          savePorItemNaTela={savePorItemNaTela}
+          fecharSaldo={
+            fechaSaldo && corpoDaMidia === null
+              ? {
+                  grupoDoBotao: mensal && mesId === null ? null : ultimoGrupoDe(mesId),
+                  onLinhaNova: () => setFechandoSaldo({ mesId }),
+                  onLinha: (item) => setFechandoSaldo({ linha: item.id }),
+                }
+              : undefined
+          }
           // O pop-up de save abre em toda tela do job — em leitura onde não
-          // se edita (decisão 099 §18). A errata ligada fecha a coluna: as
-          // duas mexem na mesma linha.
-          onAbrirSave={!errata.ativo && !interno && !vendoAntiga ? setLinhaSave : undefined}
+          // se edita (decisão 099 §18). Com a errata ligada, o save vai junto
+          // com ela (decisão 359).
+          onAbrirSave={(!errata.ativo || saveNaEdicao) && !interno && !vendoAntiga ? setLinhaSave : undefined}
           abrirSaveSoComSave={modoDoSave === null}
           escopoDoLote={loteNoJob ? escopoDoLote : undefined}
           motivoDoSaveTravado={motivoDoSaveTravado}
@@ -2200,8 +2464,9 @@ function PlanilhaDoJob({
           }
           modoDaEdicao={modoFinanceiro ? "financeiro" : "errata"}
           mesDoTrecho={mesId}
-          podeEditarLinhas={!modoFinanceiro && !modoSoVermelha && !remanejarNoMesEnviado && !modoRemanejar}
-          remanejar={modoRemanejar || remanejarNoMesEnviado}
+          // Decisão 359: depois do envio a errata muda tudo; a única condição
+          // são os números fechando iguais (a barra e o servidor conferem).
+          podeEditarLinhas={!modoFinanceiro && !modoSoVermelha}
           soLinhaVermelha={modoSoVermelha}
           pagamentosAtrasados={pagamentosAtrasados}
           orcadoVisivel={orcadoVisivel}
@@ -2546,6 +2811,64 @@ function PlanilhaDoJob({
     );
   }
 
+  // Decisão 359: o que a barra da edição oferece além dos números.
+  const saldoDaBarra = !fechaSaldo
+    ? null
+    : !mensal
+      ? { mesId: null as string | null }
+      : mesSelecionado
+        ? { mesId: mesSelecionado.mes.id as string | null }
+        : null;
+  const contaDaBarra = saldoDaBarra ? contaDoSaldo(saldoDaBarra.mesId) : null;
+  const temDiferenca =
+    contaDaBarra !== null &&
+    Math.round(contaDaBarra.custoAntes * 100) !== Math.round(contaDaBarra.custoAgora * 100);
+  const soSave = savesDaEdicao.length > 0 && !errata.temMudanca && camposDosParametros.length === 0;
+  const acoesDaBarra =
+    temDiferenca || savesDaEdicao.length > 0 ? (
+      <>
+        {temDiferenca && saldoDaBarra && (
+          <button
+            type="button"
+            onClick={() => setFechandoSaldo({ mesId: saldoDaBarra.mesId })}
+            className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-foreground/40"
+          >
+            <Scale className="h-3.5 w-3.5" />
+            Fechar saldo
+          </button>
+        )}
+        {savesDaEdicao.length > 0 && (
+          <p className="mt-1 flex items-start gap-1.5 text-[11.5px] leading-relaxed text-[#047857]">
+            <PiggyBank className="mt-0.5 h-3.5 w-3.5 flex-none" />
+            <span>
+              {savesDaEdicao.length === 1
+                ? "1 linha com save definido"
+                : `${savesDaEdicao.length} linhas com save definido`}
+              {soSave ? "" : `, ${savesDaEdicao.length === 1 ? "enviada" : "enviadas"} ao confirmar a errata`}:{" "}
+              {formatCurrency(
+                savesDaEdicao.reduce((t, v) => t + v.valor, 0),
+                versao.moeda,
+              )}
+              .
+            </span>
+          </p>
+        )}
+        {soSave && (
+          <button
+            type="button"
+            disabled={salvando}
+            onClick={() => void enviarSoOSave()}
+            className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-[#a7f3d0] bg-white px-3 py-1.5 text-xs font-semibold text-[#047857] transition-colors hover:bg-[#ecfdf5] disabled:opacity-50"
+          >
+            <PiggyBank className="h-3.5 w-3.5" />
+            {salvando
+              ? "Enviando…"
+              : `Enviar ${savesDaEdicao.length === 1 ? "o save" : "os saves"} ao financeiro`}
+          </button>
+        )}
+      </>
+    ) : null;
+
   return (
     // Quando dá pra gerar PP, reserva a calha da direita: a trilha de
     // "Adicionar BV" / "Abrir BV" / "Gerar PP" / "Ver PP" é posicionada
@@ -2674,7 +2997,7 @@ function PlanilhaDoJob({
                           visivel: canceladasVisiveis || errata.ativo,
                           onAlternar: errata.ativo
                             ? undefined
-                            : () => setCanceladasVisiveis((v) => !v),
+                            : () => setCanceladasLigadas((v) => !v),
                           dica: errata.ativo
                             ? "Na errata as linhas canceladas ficam à vista."
                             : undefined,
@@ -3038,9 +3361,11 @@ function PlanilhaDoJob({
         onOpenChange={(aberto) => !aberto && setLinhaSave(null)}
         linha={linhaDoDialog}
         estado={
-          linhaSave ? (savePorItem[linhaSave.id] ?? SAVE_VAZIO) : SAVE_VAZIO
+          linhaSave ? (savePorItemNaTela[linhaSave.id] ?? SAVE_VAZIO) : SAVE_VAZIO
         }
-        saldos={saldosDeSave}
+        saldos={
+          saveNaEdicao ? saldosComAsMarcas(saldosDeSave, marcasDeSave, linhaSave?.id ?? null) : saldosDeSave
+        }
         moeda={versao.moeda}
         percentualHonorarios={versaoDoRascunho.percentual_honorarios}
         percentualImposto={versaoDoRascunho.percentual_imposto}
@@ -3142,12 +3467,12 @@ function PlanilhaDoJob({
         <RodapeDoSaveEmLote
           escopo={escopoDoLote}
           contexto="job"
-          modoNoJob="pedido"
+          modoNoJob={saveNaEdicao ? "edicao" : "pedido"}
           linhas={linhasDoLote}
-          saldos={saldosDeSave}
+          saldos={saveNaEdicao ? saldosComAsMarcas(saldosDeSave, marcasDeSave, null) : saldosDeSave}
           moeda={versao.moeda}
           simular={simularLote}
-          aplicar={aplicarLote}
+          aplicar={saveNaEdicao ? aplicarLoteNaEdicao : aplicarLote}
         />
       )}
 
@@ -3181,8 +3506,10 @@ function PlanilhaDoJob({
         />
       )}
 
-      {errata.ativo && !modoFinanceiro && !modoSoVermelha && (
+      {/* A seleção de linhas do save usa o mesmo pé de tela: uma por vez. */}
+      {errata.ativo && !modoFinanceiro && !modoSoVermelha && !(saveNaEdicao && selecionandoSave) && (
         <ErrataBarra
+          acoes={acoesDaBarra}
           remanejamento={modoRemanejar}
           mensalPorMes={mensal}
           fechadoPeloFinanceiro={novoFaturamentoCompleto}
@@ -3314,6 +3641,53 @@ function PlanilhaDoJob({
         onConfirm={() => setAvisoDaRevisao(null)}
       />
 
+      {fechandoSaldo !== null && fechaSaldo && (() => {
+        const it =
+          "linha" in fechandoSaldo ? errata.itens.find((i) => i.id === fechandoSaldo.linha) : undefined;
+        if ("linha" in fechandoSaldo && !it) return null;
+        const mesId =
+          "linha" in fechandoSaldo ? (mesDoGrupoNoRascunho.get(it!.grupo_id) ?? null) : fechandoSaldo.mesId;
+        const realizadoId = it ? realizadosMap.get(it.id)?.id : undefined;
+        return (
+          <FecharSaldoDialog
+            conta={contaDoSaldo(mensal ? mesId : null)}
+            linha={
+              it
+                ? {
+                    id: it.id,
+                    nome: it.item || "Linha nova",
+                    total: Number(it.total_orcado ?? 0),
+                    emPPs: realizadoId ? somaDasPPsNaoCanceladas(ppsPorItemId.get(realizadoId) ?? []) : 0,
+                    saveTravadoPor: marcasDeSave[it.id]?.tipo === "consome"
+                      ? "Esta linha consome saldo de save. Desfaça o consumo antes."
+                      : gerarTravadoPor(it),
+                  }
+                : null
+            }
+            moeda={versao.moeda}
+            naoFicaAbaixoDasPPs={comiteDaPP.regras.ppLigado}
+            save={saveNaEdicao ? { marcado: it ? marcasDeSave[it.id]?.tipo === "gera" : false } : null}
+            onFechar={() => setFechandoSaldo(null)}
+            onAplicar={(total, gerarSave) => {
+              let chave = it?.id ?? null;
+              if (chave) definirTotalDaLinha(chave, total);
+              else {
+                const grupoId = ultimoGrupoDe(mesId);
+                if (!grupoId) return;
+                chave = errata.adicionar(grupoId, false);
+                errata.editarNome(chave, NOME_DA_LINHA_DE_SALDO);
+                errata.editarCampo(chave, "unitario", paraEdicao(total));
+              }
+              if (saveNaEdicao) {
+                if (gerarSave) marcarSave({ [chave]: { tipo: "gera" } });
+                else if (marcasDeSave[chave]?.tipo === "gera") desmarcarSave([chave]);
+              }
+              setFechandoSaldo(null);
+            }}
+          />
+        );
+      })()}
+
       <ErrataConfirmarDialog
         open={confirmando && !modoFinanceiro}
         onOpenChange={(aberto) => {
@@ -3358,6 +3732,7 @@ function PlanilhaDoJob({
               }
             : null
         }
+        saves={savesDaEdicao.map(({ chave, item, marca, valor }) => ({ chave, item, tipo: marca.tipo, valor }))}
         vermelhasForaDaErrata={errata.vermelhasForaDaErrata.map((chave) => {
           const grupoId = errata.itens.find((i) => i.id === chave)?.grupo_id;
           return { chave, grupo: errata.grupos.find((g) => g.id === grupoId)?.nome ?? "—" };

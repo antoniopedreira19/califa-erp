@@ -31,6 +31,7 @@ import {
   espelhosDe,
   lerBaseDosEspelhos,
   totaisDoFinanceiro,
+  type BaseDosEspelhos,
   type LinhaDoEspelho,
 } from "@/lib/data/espelhos-do-job";
 import type {
@@ -53,6 +54,7 @@ import {
   type GrupoDaOrganizacao,
   type Organizacao,
 } from "@/lib/calculos/organizacao-errata";
+import { montarSavesDaErrata } from "@/lib/data/saves-da-errata";
 import { comParametrosDoJob } from "@/lib/data/parametros-do-job";
 import {
   MENSAGEM_PARAMETROS_DEPOIS_DO_ENVIO,
@@ -438,6 +440,11 @@ const conteudoSchema = z.object({
   parametros: parametrosPedidosSchema.nullable().optional(),
 });
 
+/** Uma linha do job: o id, ou `nova:N` (a N-ésima linha nova do pedido). */
+const refDaLinha = z
+  .string()
+  .refine((v) => z.string().uuid().safeParse(v).success || /^nova:\d+$/.test(v), "Linha inválida.");
+
 const payloadSchema = conteudoSchema.extend({
   // A "Descrição da errata" do pop-up. Grava em `titulo`, que é a coluna
   // que o card do histórico e o fio da Comunicação já leem. O teto subiu
@@ -454,6 +461,20 @@ const payloadSchema = conteudoSchema.extend({
   /** Decisão 338: a errata feita do zero pelo "Editar planilha" com uma
    *  pronta parada no job. A pronta sai (descartada) na mesma transação. */
   substituiPronta: z.boolean().optional(),
+  /** Decisão 359: o save definido com a edição aberta. Entra na mesma
+   *  transação da errata, como pedido ao financeiro. */
+  saves: z
+    .array(
+      z.discriminatedUnion("tipo", [
+        z.object({ linha: refDaLinha, tipo: z.literal("gera") }),
+        z.object({
+          linha: refDaLinha,
+          tipo: z.literal("consome"),
+          origens: z.array(z.object({ jobOrigemId: z.string().uuid(), valor: z.number().positive() })).min(1),
+        }),
+      ]),
+    )
+    .default([]),
 });
 
 /** A errata pronta para envio (decisão 159): o mesmo conteúdo, com a
@@ -627,6 +648,12 @@ export async function registrarErrata(
   }
   const { descricao } = parsed.data;
   const errataProntaId = parsed.data.errataProntaId ?? null;
+  const { saves } = parsed.data;
+  if (saves.length > 0) {
+    // Decisão 359: o save tem a permissão dele, além da errata.
+    const gateSave = await checarPermissao(session, "jobs.consumir_save");
+    if (!gateSave.ok) return gateSave;
+  }
 
   // Decisão 226: a linha vermelha nova entra antes e fora da errata.
   const fora = await separarEGravarVermelhas(session, jobId, parsed.data);
@@ -643,19 +670,41 @@ export async function registrarErrata(
   if (!montada.ok) return { ...montada, vermelhasGravadas };
   const { mudancas, antes, depois, perderamBv, devolveAoMural } = montada;
 
+  // Decisão 359: o save definido na mesma edição, conferido contra as linhas
+  // como a errata as deixa.
+  const montados =
+    saves.length > 0
+      ? await montarSavesDaErrata(
+          supabase,
+          session.activeTenant.id,
+          jobId,
+          saves,
+          montada.itensDepois,
+          montada.baseDepois,
+          new Set(mudancas.filter((m) => m.acao === "cancelada").map((m) => m.copiaId as string)),
+          vermelhasGravadas,
+        )
+      : null;
+  if (montados && !montados.ok) return { ...montados, vermelhasGravadas };
+
   const substitui = parsed.data.substituiPronta === true && errataProntaId === null;
-  const { data: gravada, error: gravarErr } = await supabase.rpc(
-    // Decisão 338: com a pronta parada e a errata feita do zero, a função
-    // que descarta a pronta e registra a nova na mesma transação.
-    substitui ? "registrar_errata_substituindo_pronta" : "registrar_errata_do_job",
-    {
-      p_job_id: jobId,
-      // A errata pronta que este envio consome (decisão 159): a função a dá
-      // por enviada na mesma transação, e recusa errata nova enquanto o job
-      // tiver uma pronta parada.
-      p: { ...montada.p, errata_pronta_id: errataProntaId },
-    },
-  );
+  // A errata pronta que este envio consome (decisão 159): a função a dá por
+  // enviada na mesma transação, e recusa errata nova enquanto o job tiver uma
+  // pronta parada.
+  const p = { ...montada.p, errata_pronta_id: errataProntaId };
+  const { data: gravada, error: gravarErr } = montados
+    ? await supabase.rpc("registrar_errata_com_saves", {
+        p_job_id: jobId,
+        p,
+        p_saves: montados.lotes,
+        p_substitui_pronta: substitui,
+      })
+    : await supabase.rpc(
+        // Decisão 338: com a pronta parada e a errata feita do zero, a função
+        // que descarta a pronta e registra a nova na mesma transação.
+        substitui ? "registrar_errata_substituindo_pronta" : "registrar_errata_do_job",
+        { p_job_id: jobId, p },
+      );
 
   if (gravarErr || !gravada) {
     console.error("[errata.gravar]", gravarErr?.message);
@@ -693,6 +742,24 @@ export async function registrarErrata(
         errata_id: errata.id,
         tipo_de: m?.tipoDe ?? null,
         tipo_para: m?.tipoPara ?? null,
+      },
+    });
+  }
+
+  for (const [k, lote] of (montados?.lotes ?? []).entries()) {
+    await logAuditEvent({
+      acao: "save.lote.enviado",
+      tenantId: session.activeTenant.id,
+      entidadeTipo: "job",
+      entidadeId: jobId,
+      metadata: {
+        lote_id: (gravada as { lotes?: string[] }).lotes?.[k] ?? null,
+        // Decisão 359: o save foi junto com esta errata.
+        errata_id: errata.id,
+        tipo: lote.pedidos[0]?.tipo,
+        linhas: lote.pedidos,
+        titulo: lote.errata.titulo,
+        ...lote.numeros,
       },
     });
   }
@@ -962,28 +1029,11 @@ export async function descartarErrataPronta(
 const MSG_AR_DEPOIS_DO_ENVIO =
   "Custo AR: o job já foi enviado para faturamento, e a linha vermelha de AR só entra antes do envio. Escolha outro tipo de custo.";
 
-/** Decisão 337: a errata depois do envio para faturamento (ou do Novo
- *  faturamento que cobre o previsto) é só remanejamento de valores das
- *  linhas que já existem. `fechado` abre a frase: o porquê. */
+/** Decisões 337 e 359: depois do envio para faturamento (ou do Novo
+ *  faturamento que cobre o previsto) a errata muda o que precisar, desde que
+ *  os três números fechem iguais. `fechado` abre a frase: o porquê. */
 const JOB_ENVIADO = "Este job já foi enviado para faturamento";
 const JOB_FATURADO = "Este job já foi faturado por inteiro";
-const mensagemDepoisDoEnvioOrganizacao = (fechado: string) =>
-  `${fechado}: a errata só muda valores das linhas que já existem. Nome, agrupamento, ordem e mês não mudam.`;
-const mensagemDepoisDoEnvioLinhas = (fechado: string) =>
-  `${fechado}: a errata não cria item novo nem cancela linha. Remaneje o orçado entre as linhas que já existem; custo que apareceu depois entra como linha vermelha.`;
-const mensagemDepoisDoEnvioTipo = (fechado: string) =>
-  `${fechado}: o tipo de custo das linhas não muda.`;
-/** Decisão 337 no mensal: o que a errata não faz no mês enviado. */
-function mensagemDoMesEnviado(nomesDosMeses: string[]): string {
-  const lista =
-    nomesDosMeses.length <= 1
-      ? nomesDosMeses.join("")
-      : `${nomesDosMeses.slice(0, -1).join(", ")} e ${nomesDosMeses[nomesDosMeses.length - 1]}`;
-  const texto = lista.charAt(0).toUpperCase() + lista.slice(1);
-  return nomesDosMeses.length === 1
-    ? `${texto} já foi enviado para faturamento: nele a errata só remaneja valores das linhas que já existem. Item novo, cancelamento e organização ficam de fora; custo novo entra como linha vermelha.`
-    : `${texto} já foram enviados para faturamento: neles a errata só remaneja valores das linhas que já existem. Item novo, cancelamento e organização ficam de fora; custo novo entra como linha vermelha.`;
-}
 function mensagemDoRemanejamentoDoMes(
   mes: string,
   custoAntes: string,
@@ -992,8 +1042,8 @@ function mensagemDoRemanejamentoDoMes(
 ): string {
   const nome = mes.charAt(0).toUpperCase() + mes.slice(1);
   return custoIgual
-    ? `${nome} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Remaneje entre linhas do mesmo tipo de custo, dentro do mês.`
-    : `${nome} já foi enviado para faturamento: o orçado do mês só pode ser remanejado entre as linhas dele, com o mesmo total. O custo do mês era ${custoAntes} e ficaria ${custoDepois}.`;
+    ? `${nome} já foi enviado para faturamento: o custo do mês fecha igual, mas o faturamento ou o valor do mês mudou. Confira o tipo de custo das linhas do mês.`
+    : `${nome} já foi enviado para faturamento: o total do mês precisa continuar o mesmo. O custo do mês era ${custoAntes} e ficaria ${custoDepois}. Use “Fechar saldo” para acertar a diferença.`;
 }
 function mensagemDoRemanejamento(
   fechado: string,
@@ -1002,8 +1052,8 @@ function mensagemDoRemanejamento(
   custoIgual: boolean,
 ): string {
   return custoIgual
-    ? `${fechado}: o custo orçado fecha igual, mas o faturamento previsto ou o valor do job mudou. Remaneje entre linhas do mesmo tipo de custo.`
-    : `${fechado}: o orçado só pode ser remanejado entre as linhas, com o mesmo total. O custo orçado era ${custoAntes} e ficaria ${custoDepois}.`;
+    ? `${fechado}: o custo orçado fecha igual, mas o faturamento previsto ou o valor do job mudou. Confira o tipo de custo das linhas.`
+    : `${fechado}: o total precisa continuar o mesmo. O custo orçado era ${custoAntes} e ficaria ${custoDepois}. Use “Fechar saldo” para acertar a diferença.`;
 }
 
 /** Linhas vermelhas gravadas antes de a errata (ou a pronta) falhar: a tela
@@ -1259,6 +1309,10 @@ interface ErrataMontada {
   /** Decisão 252: as PPs geradas das linhas renomeadas. O "Item" delas vem
    *  da linha, e o PDF é refeito depois que a errata é registrada. */
   ppsParaRefazer: string[];
+  /** Decisão 359: as linhas como a errata as deixa (as novas com a chave
+   *  `nova-K`) e a base da conta — o save da mesma edição parte daqui. */
+  itensDepois: LinhaDoEspelho[];
+  baseDepois: BaseDosEspelhos;
 }
 
 /**
@@ -1462,10 +1516,11 @@ async function montarErrata(
   // segue ajustável enquanto o valor do job não cair abaixo do já emitido.
   // O envio da produção (`porta === "envio"`) continua definitivo: pela
   // regra do Tiago (31/08/2026) a nota não muda. Desde a decisão 337
-  // (21/12/2026) a errata volta depois dele, mas só como REMANEJAMENTO:
-  // valores das linhas que já existem (orçado e planejado), com custo
-  // orçado, faturamento previsto e valor do job iguais no centavo. A
-  // conferência dos números fica mais abaixo, depois da conta do depois.
+  // (21/12/2026) a errata volta depois dele com custo orçado, faturamento
+  // previsto e valor do job iguais no centavo. A 359 (24/12/2026) liberou
+  // tudo o mais — item novo, cancelar, tipo, nomes, agrupamentos e ordem —,
+  // e a única condição que ficou é essa. A conferência dos números fica
+  // mais abaixo, depois da conta do depois.
   //
   // Revisão da 337 (Tiago, 21/12/2026): o Novo faturamento do job inteiro
   // (porta "financeiro") que já COBRE o faturamento previsto — a soma das
@@ -1491,15 +1546,6 @@ async function montarErrata(
       }
     }
   }
-  if (depoisDoEnvio) {
-    if (pediuOrganizacao || mesesNovos.length > 0) {
-      return { ok: false, message: mensagemDepoisDoEnvioOrganizacao(fechado) };
-    }
-    if (cancelamentos.length > 0 || novas.some((n) => !n.linha_vermelha)) {
-      return { ok: false, message: mensagemDepoisDoEnvioLinhas(fechado) };
-    }
-  }
-
   // ---- Estado atual do orçado do job ----
   // Três leituras independentes: as linhas com tudo que a errata mexe, a
   // base dos espelhos (os números do financeiro, decisão 099) e os pedidos
@@ -1684,13 +1730,11 @@ async function montarErrata(
   const nomeFinalDaLinha = (id: string, grupoAtual: string) =>
     organizacao.nomeDe(organizacao.grupoFinalDaLinha(id) ?? grupoAtual) ?? "—";
 
-  // Modelo mensal (decisão 078): no mês já enviado para faturamento a
-  // errata não remove, não cria linha com orçado num grupo desse mês e não
-  // mexe na organização dele (decisão 162). Desde a decisão 337
-  // (21/12/2026) ela corrige os VALORES das linhas que já existem nesse mês,
-  // como remanejamento: custo, faturamento e valor do mês fecham iguais —
-  // conferido mais abaixo, depois da conta do depois. Os outros meses seguem
-  // editáveis como sempre.
+  // Modelo mensal (decisão 078): o mês já enviado para faturamento aceita a
+  // errata desde a decisão 337, e tudo o que ela faz desde a 359 — valores,
+  // item novo, cancelamento e organização —, com os números do MÊS fechando
+  // iguais. A conferência fica mais abaixo, depois da conta do depois. Os
+  // outros meses seguem editáveis como sempre.
   /** Decisão 337: a linha de mês enviado (id → mês) e os meses remanejados. */
   const mesEnviadoDaLinha = new Map<string, string>();
   const mesesRemanejados = new Set<string>();
@@ -1715,16 +1759,14 @@ async function montarErrata(
       );
       // O mês pelo agrupamento do JOB (o mesmo da âncora na versão), que
       // também cobre o agrupamento criado nesta errata.
-      const tocados = new Set<string>();
-      const conferir = (grupoDoJob: string | undefined) => {
-        const mesId = grupoDoJob ? organizacao.mesDe(grupoDoJob) : null;
-        const mes = mesId ? (mesDoId.get(mesId) ?? null) : null;
-        if (mes && enviados.has(mes)) tocados.add(mes);
-      };
       const mesEnviadoDe = (grupoDoJob: string | undefined) => {
         const mesId = grupoDoJob ? organizacao.mesDe(grupoDoJob) : null;
         const mes = mesId ? (mesDoId.get(mesId) ?? null) : null;
         return mes && enviados.has(mes) ? mes : null;
+      };
+      const tocar = (grupoDoJob: string | undefined) => {
+        const mes = mesEnviadoDe(grupoDoJob);
+        if (mes) mesesRemanejados.add(mes);
       };
       for (const linha of (itensAtuais as any[]) ?? []) {
         const mes = mesEnviadoDe(linha.job_grupo_id as string);
@@ -1734,17 +1776,17 @@ async function montarErrata(
         const mes = mesEnviadoDaLinha.get(alt.job_item_orcado_id);
         if (mes) mesesRemanejados.add(mes);
       }
-      for (const id of cancelamentos) conferir(porId.get(id)?.job_grupo_id);
-      // A linha vermelha entra no mês enviado (decisão 335); a da errata
-      // pronta ainda vem junto, e é separada no envio.
-      for (const nova of novas) if (!nova.linha_vermelha) conferir(nova.grupo_id);
-      for (const g of organizacao.gruposTocados) conferir(g);
-      if (tocados.size > 0) {
-        return {
-          ok: false,
-          message: mensagemDoMesEnviado([...tocados].sort().map(nomeDoMes)),
-        };
-      }
+      for (const id of cancelamentos) tocar(porId.get(id)?.job_grupo_id);
+      // A linha nova entra na conta do mês com a chave que ela tem no
+      // "depois" (`nova-K`). Linha não muda de mês, então vale o agrupamento
+      // em que ela nasceu.
+      novas.forEach((nova, k) => {
+        const mes = mesEnviadoDe(nova.grupo_id);
+        if (!mes) return;
+        mesEnviadoDaLinha.set(`nova-${k}`, mes);
+        mesesRemanejados.add(mes);
+      });
+      for (const g of organizacao.gruposTocados) tocar(g);
     }
   }
 
@@ -2128,7 +2170,7 @@ async function montarErrata(
   const espelhos = espelhosDe(depois);
 
   // Decisão 337 + ADR 349 no mensal: o mês enviado aceita remanejamento de
-  // valor (tipo de custo não muda em nenhum caso). A conferência por mês
+  // valor e, desde a 359, o resto da errata. A conferência por mês
   // depende da origem da trava:
   //  - Mês já faturado em NF emitida (envio virou NF ou NF do Novo
   //    faturamento): ADR 349 — por VALOR. O faturamento do mês depois
@@ -2139,13 +2181,6 @@ async function montarErrata(
   //    mês fecham iguais ao antes, para o envio não divergir da planilha
   //    antes do financeiro emitir a NF.
   if (mesesRemanejados.size > 0) {
-    if (
-      mudancas.some(
-        (m) => m.acao === "alterada" && m.tipoDe !== m.tipoPara && mesEnviadoDaLinha.has(m.copiaId as string),
-      )
-    ) {
-      return { ok: false, message: mensagemDepoisDoEnvioTipo(JOB_ENVIADO) };
-    }
     let notasPorMes: Map<string, number>;
     try {
       notasPorMes = await notasEmitidasPorMesDoJob(session.activeTenant.id, jobId);
@@ -2195,13 +2230,9 @@ async function montarErrata(
     }
   }
 
-  // Decisão 337: depois do envio, só remanejamento — o tipo não muda e os
-  // três números fecham iguais no centavo (o tipo pesa na nota: A e F, por
-  // exemplo, dão os mesmos números e mesmo assim não trocam).
+  // Decisões 337 e 359: depois do envio, os três números fecham iguais no
+  // centavo. É a única trava: linha, tipo e organização mudam livres.
   if (depoisDoEnvio) {
-    if (mudancas.some((m) => m.acao === "alterada" && m.tipoDe !== m.tipoPara)) {
-      return { ok: false, message: mensagemDepoisDoEnvioTipo(fechado) };
-    }
     const mudou = (a: number, b: number) => dinheiro(a) !== dinheiro(b);
     if (
       mudou(antes.subtotalGeral, depois.subtotalGeral) ||
@@ -2425,6 +2456,8 @@ async function montarErrata(
     devolveAoMural,
     parametros,
     ppsParaRefazer,
+    itensDepois: depoisItens,
+    baseDepois,
   };
 }
 

@@ -11,6 +11,7 @@ import {
   separarLinhasVermelhas,
   sobraErrata,
   trocarMarcadores,
+  chaveDaNovaNaErrata,
 } from "./linha-vermelha-fora-da-errata";
 
 const G1 = "00000000-0000-4000-8000-000000000001";
@@ -150,4 +151,13 @@ test("sem vermelha o conteúdo volta igual", () => {
   const { conteudo, vermelhas } = separarLinhasVermelhas(entrada);
   assert.equal(vermelhas.length, 0);
   assert.equal(conteudo, entrada);
+});
+
+test("decisão 359: o save da linha nova acha a chave dela depois que as vermelhas saem", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  assert.equal(chaveDaNovaNaErrata(id, ["nova:1"]), id);
+  assert.equal(chaveDaNovaNaErrata("nova:1", []), "nova-0");
+  // nova:2 era vermelha e saiu: a terceira da tela é a segunda da errata.
+  assert.equal(chaveDaNovaNaErrata("nova:3", ["nova:2"]), "nova-1");
+  assert.equal(chaveDaNovaNaErrata("nova:2", ["nova:2"]), null);
 });

@@ -359,6 +359,13 @@ export const ERRATA = {
     "inline-flex items-center rounded-full border border-[#a7f3d0] bg-[#ecfdf5] px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-[#047857]",
   tagVermelha:
     "inline-flex items-center rounded-full border border-[#fca5a5] bg-[#fef2f2] px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-[#b91c1c]",
+  /** O selo "cancelada" na linha da planilha: vermelho cheio, para ficar em
+   *  evidência (pedido do Tiago, 24/12/2026). */
+  tagCancelada:
+    "inline-flex items-center rounded-full border border-california-red bg-california-red px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-white",
+  /** "Fechar saldo" (decisão 359): discreto, ao lado de "Linha vermelha". */
+  botaoFecharSaldo:
+    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-[#c9c9c9] bg-white px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-foreground/60 hover:text-foreground",
   tagRemovida:
     "inline-flex items-center rounded-full border border-border bg-muted px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.05em] text-muted-foreground",
   /** Botão "Editar planilha" (era "Realizar errata" até 28/10/2026 e

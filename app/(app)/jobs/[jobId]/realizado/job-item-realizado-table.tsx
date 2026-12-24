@@ -10,7 +10,7 @@ import { usePathname } from "next/navigation";
 import { usePagoDasPPs } from "@/components/financeiro/pago-da-pp";
 import { textoDoAjusteDaPP, type PagoDaPP } from "@/lib/financeiro/diferenca-na-baixa";
 import { situacaoMidiaDaPP, type MidiaSystemDoJob } from "@/lib/calculos/midia-system";
-import { Ban, ChevronDown, ChevronRight, Lock, Plus, Trash2, Undo2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Lock, Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -80,6 +80,7 @@ import {
 } from "@/lib/calculos/alteracao-financeiro";
 import { BvDialog } from "@/app/(app)/_bv/bv-dialog";
 import { acaoBv } from "@/app/(app)/_bv/bv-action-button";
+import { AcoesDaLinha } from "./acoes-da-linha";
 import { LARGURA_CALHA } from "@/app/(app)/_planilha/calha-acoes";
 import { ERRATA, HISTORICO, LINHA_NOVO_GRUPO, SAVE } from "@/app/(app)/_planilha/blocos";
 import { BotaoRecolherTodos } from "@/app/(app)/_planilha/recolher-grupos";
@@ -311,6 +312,18 @@ interface Props {
   /** Histórico (decisão 186): o selo da linha que mudou na versão antiga,
    *  ao lado do nome do item. Ausente fora do histórico. */
   seloDaLinha?: (itemId: string) => React.ReactNode;
+  /** Decisão 359: o save como a coluna o mostra, com o que foi definido na
+   *  edição aberta. As travas (valor, cancelar, PP) seguem pelo `savePorItem`,
+   *  que é o gravado. Ausente = o gravado. */
+  savePorItemNaTela?: Record<string, EstadoSaveDaLinha>;
+  /** Decisão 359: "Fechar saldo". `travadoPor` diz por que a linha não entra;
+   *  `onLinhaNova` é o botão do último agrupamento. Ausente = a planilha não
+   *  fecha saldo (Interno, pagamentos, mídia, financeiro). */
+  fecharSaldo?: {
+    grupoDoBotao: string | null;
+    onLinhaNova: () => void;
+    onLinha: (item: ItemPlanilhaJob) => void;
+  };
   /** O rascunho do modo errata. Ausente = planilha só de leitura, que é
    *  como as outras telas que reusam esta tabela a consomem. */
   errata?: RascunhoErrata;
@@ -318,9 +331,6 @@ interface Props {
    *  VERMELHA, não. Hoje todo mundo passa — a separação existe para o dia
    *  em que os papéis entrarem, e para o gate nascer num lugar só. */
   podeEditarLinhas?: boolean;
-  /** Decisão 337: errata depois do envio — a linha que já existe só muda
-   *  valor (orçado e planejado); nome, tipo, item novo e cancelar fecham. */
-  remanejar?: boolean;
   /** Decisão 259: o "Editar planilha" do job fechado e liberado — só entra
    *  linha vermelha nova; as linhas que já existem não abrem. */
   soLinhaVermelha?: boolean;
@@ -405,6 +415,8 @@ const MOTIVO_CANCELAR_COM_PP =
  *  errata. É o `title` do cadeado, do selo e da calha. */
 const MOTIVO_CANCELADA =
   "Linha cancelada por errata: o orçado e o planejado ficam zerados. Não recebe PP nem BV.";
+
+const MOTIVO_SAVE_DA_CANCELADA = "Linha cancelada não gera nem consome save.";
 
 /** Por que a linha com save não entra na errata (decisão 099 §15): save
  *  gerado, consumo, pedido aguardando ou recusa ainda não retirada. O mesmo
@@ -829,6 +841,8 @@ export function JobItemRealizadoTable({
   saveVisivel = false,
   onAlternarSave,
   savePorItem,
+  savePorItemNaTela = savePorItem,
+  fecharSaldo,
   onAbrirSave,
   abrirSaveSoComSave,
   escopoDoLote,
@@ -839,7 +853,6 @@ export function JobItemRealizadoTable({
   seloDaLinha,
   errata,
   podeEditarLinhas = true,
-  remanejar = false,
   soLinhaVermelha = false,
   pagamentosAtrasados = null,
   modoDaEdicao = "errata",
@@ -869,7 +882,7 @@ export function JobItemRealizadoTable({
   /** A errata organiza a planilha (09/10/2026): mover item, renomear,
    *  criar e remover agrupamento. Só na errata — o "Editar orçado" do
    *  financeiro mexe em valor, não em organização. */
-  const organizando = editando && modoDaEdicao === "errata" && !soLinhaVermelha && !remanejar;
+  const organizando = editando && modoDaEdicao === "errata" && !soLinhaVermelha;
   // Decisão 259: os pagamentos atrasados do job fechado.
   const jobFechadoPA = jobFechado(statusDoJob);
   const liberacaoAbertaPA =
@@ -1282,9 +1295,6 @@ export function JobItemRealizadoTable({
       // Decisão 259: no job fechado e liberado, só a linha vermelha nova
       // abre — as que já existem não mudam (no job encerrado não há errata).
       if (soLinhaVermelha && !errata.ehNova(rowId)) return null;
-      // Decisão 337: depois do envio, nome e tipo da linha que já existe
-      // ficam como estão.
-      if (remanejar && !errata.ehNova(rowId) && (coluna === "item" || coluna === "tipo_custo")) return null;
       // O nome: o da linha nova sempre; o da linha que já existia só na
       // errata (decisão 252), e não com PP que já chegou ao financeiro.
       if (coluna === "item") {
@@ -1332,7 +1342,6 @@ export function JobItemRealizadoTable({
       travaDoTipoPorLinha,
       ppsDoNomePorLinha,
       soLinhaVermelha,
-      remanejar,
     ],
   );
 
@@ -1934,7 +1943,7 @@ export function JobItemRealizadoTable({
                           item.linha_vermelha && ERRATA.linhaVermelha,
                           saveVisivel &&
                             classesDaLinhaComSave(
-                              savePorItem?.[item.id] ?? SAVE_VAZIO,
+                              savePorItemNaTela?.[item.id] ?? SAVE_VAZIO,
                             ),
                           destacarItens.includes(item.id)
                             ? destaque === "historico"
@@ -1947,14 +1956,14 @@ export function JobItemRealizadoTable({
                         {saveVisivel && (
                           <CelulaSave
                             lote={escopoDoLote ? { escopo: escopoDoLote, linhaId: item.id } : undefined}
-                            motivoTravado={motivoDoSaveTravado}
-                            estado={savePorItem?.[item.id] ?? SAVE_VAZIO}
+                            motivoTravado={item.cancelada_em ? MOTIVO_SAVE_DA_CANCELADA : motivoDoSaveTravado}
+                            estado={savePorItemNaTela?.[item.id] ?? SAVE_VAZIO}
                             moeda={moeda}
                             totalOrcado={Number(item.total_orcado ?? 0)}
                             onAbrir={
                               onAbrirSave &&
-                              (!abrirSaveSoComSave ||
-                                linhaTocaSave(savePorItem?.[item.id] ?? SAVE_VAZIO))
+                              ((!abrirSaveSoComSave && !item.cancelada_em) ||
+                                linhaTocaSave(savePorItemNaTela?.[item.id] ?? SAVE_VAZIO))
                                 ? () => onAbrirSave(item)
                                 : undefined
                             }
@@ -2122,7 +2131,7 @@ export function JobItemRealizadoTable({
                               {item.cancelada_em && (
                                 <span
                                   title={MOTIVO_CANCELADA}
-                                  className={cn(ERRATA.tagRemovida, "flex-none")}
+                                  className={cn(ERRATA.tagCancelada, "flex-none")}
                                 >
                                   cancelada
                                 </span>
@@ -2422,7 +2431,7 @@ export function JobItemRealizadoTable({
                               className={ERRATA.botaoNovoItem}
                             >
                               <Plus className="h-3.5 w-3.5" />
-                              Novo item em {grupo.nome}
+                              Novo item
                             </button>
                           )}
                           <button
@@ -2433,14 +2442,17 @@ export function JobItemRealizadoTable({
                             <Plus className="h-3.5 w-3.5" />
                             Linha vermelha
                           </button>
-                          <span className="text-[11px] text-muted-foreground">
-                            {soLinhaVermelha && !liberacaoAbertaPA
-                              ? // Decisão 335: o job enviado para faturamento.
-                                "linha vermelha: sem orçado nem planejado; depois de salvar, gere a PP nela"
-                              : soLinhaVermelha
-                              ? "linha vermelha do pagamento atrasado: sem orçado nem planejado; depois de salvar, gere a PP nela"
-                              : "linha vermelha: sem orçado nem planejado; entra fora da errata e já recebe PP"}
-                          </span>
+                          {fecharSaldo?.grupoDoBotao === grupo.id && (
+                            <button
+                              type="button"
+                              title="Cria uma linha com a diferença para o orçado voltar ao de antes, ou para chegar a um novo faturamento previsto."
+                              onClick={fecharSaldo.onLinhaNova}
+                              className={ERRATA.botaoFecharSaldo}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              Fechar saldo
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -2630,7 +2642,7 @@ export function JobItemRealizadoTable({
                   if (editando) {
                     // Decisão 259: no job fechado e liberado, a linha vermelha
                     // nova tem o remover, como na errata; as outras, nada.
-                    if (!errata || (!podeEditarLinhas && !((soLinhaVermelha || remanejar) && errata.ehNova(item.id)))) return null;
+                    if (!errata || (!podeEditarLinhas && !(soLinhaVermelha && errata.ehNova(item.id)))) return null;
                     // Cancelada numa errata anterior: não volta, e não há
                     // o que oferecer além de dizer que ela está fora.
                     if (item.cancelada_em && !errata.estaCancelada(item.id)) {
@@ -2689,30 +2701,34 @@ export function JobItemRealizadoTable({
                             ALTURA_LINHA,
                           )}
                         >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              cancelada
-                                ? errata.reativar(item.id)
-                                : errata.remover(item.id)
+                          <AcoesDaLinha
+                            nome={item.item || "linha nova"}
+                            nova={nova}
+                            cancelada={cancelada}
+                            cancelarTravadoPor={travadaPorSave || comPPGerada ? motivoDaTrava : null}
+                            fecharSaldo={
+                              fecharSaldo
+                                ? {
+                                    travadoPor: item.linha_vermelha
+                                      ? "Linha vermelha não tem orçado para ajustar."
+                                      : travadaPorSave
+                                        ? "Linha com save não muda de valor."
+                                        : null,
+                                    onAbrir: () => fecharSaldo.onLinha(item),
+                                  }
+                                : null
                             }
-                            disabled={travadaPorSave || comPPGerada}
-                            title={
-                              travadaPorSave || comPPGerada
-                                ? (motivoDaTrava ?? undefined)
-                                : undefined
+                            save={
+                              onAbrirSave && !item.linha_vermelha
+                                ? {
+                                    definido: linhaTocaSave(savePorItemNaTela?.[item.id] ?? SAVE_VAZIO),
+                                    onAbrir: () => onAbrirSave(item),
+                                  }
+                                : null
                             }
-                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-california-red/40 hover:text-california-red disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border disabled:hover:text-muted-foreground"
-                          >
-                            {nova ? (
-                              <Trash2 className="h-3 w-3" />
-                            ) : cancelada ? (
-                              <Undo2 className="h-3 w-3" />
-                            ) : (
-                              <Ban className="h-3 w-3" />
-                            )}
-                            {nova ? "Remover" : cancelada ? "Reativar" : "Cancelar"}
-                          </button>
+                            onRemover={() => errata.remover(item.id)}
+                            onReativar={() => errata.reativar(item.id)}
+                          />
                         </div>
                       </LinhaDaCalha>
                     );

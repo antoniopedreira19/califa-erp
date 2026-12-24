@@ -10,6 +10,10 @@ deixa de ser só linha vermelha.
 338, de outra sessão, sincronizada em 21/12/2026).
 **Migration:** nenhuma. A trava é da aplicação (`montarErrata`); o banco não confere o envio na errata.
 
+> ⚠️ **Revista em 24/12/2026 ([359](359-fechar-saldo-e-save-na-edicao.md)).** O item 2 (o que ficava fechado) e as
+> recusas do item 6 caíram: depois do envio a errata muda tudo, e a única condição é a dos três números iguais. No
+> mensal, o mesmo por mês. Continuam fechados só os parâmetros do job e o mês que falta.
+
 ## O problema
 
 Depois do envio para faturamento não havia errata nenhuma (27/08/2026: a errata mexe no faturamento, e a nota está

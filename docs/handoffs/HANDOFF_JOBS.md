@@ -7157,3 +7157,13 @@ job da regra. No código, `carregarRegrasDoComiteDoJob` substitui `carregarRegra
 de `actions-pp.ts`, e `carregarComiteDaPP` já devolve as regras do job. A caixa mostra "Aguardando · 1 de 2"
 com as vagas; a barra, a linha "Duas aprovações" e esconde Aprovar e Devolver de quem não pode; a aba PPs,
 "1 de 2 · falta …". O pedido decidido antes da regra continua aparecendo como sempre.
+
+⚠️ **"Fechar saldo", save na edição e a errata livre depois do envio (2026-12-24), decisão 359.** Corrige as notas
+da 337 e da 335: depois do envio para faturamento a errata muda tudo (item novo, cancelar, tipo, nomes, agrupamentos,
+ordem), e a única condição são custo orçado, faturamento previsto e valor do job iguais aos de antes; no mensal, por
+mês enviado (349 no mês com nota). `montarErrata` perdeu as recusas de item, cancelamento, tipo e organização. O save
+se define com o "Editar planilha" aberto e vai na mesma transação da errata (`registrar_errata_com_saves`); as
+aprovações do financeiro continuam duas. "Fechar saldo" (`fechar-saldo-dialog.tsx`) ajusta uma linha para o orçado
+voltar ao de antes ou para chegar a um faturamento previsto informado. A linha cancelada nasce escondida na planilha do
+job ("Exibir › Linhas canceladas"). Limitação: "Devolver › Voltam ao que eram" (338) é recusado enquanto uma linha criada
+pela errata tiver pedido de save em aberto.

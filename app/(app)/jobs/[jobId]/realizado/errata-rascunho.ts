@@ -232,6 +232,9 @@ export interface RascunhoErrata {
   gruposForaDaErrata: string[];
   /** A chave do rascunho da N-ésima linha nova do pedido (`nova:N`). */
   chaveDaNovaDoPedido: (chavePedido: string) => string | null;
+  /** O caminho de volta (decisão 359): a linha do rascunho como o pedido a
+   *  chama — `nova:N` para a nova, o próprio id para a que já existia. */
+  linhaNoPedido: (chave: string) => string;
   /** O que vai à action: o conteúdo da errata (o mesmo que a errata
    *  pronta guarda) e a descrição. */
   payload: (descricao: string) => ConteudoErrata & { descricao: string };
@@ -1025,6 +1028,14 @@ export function useRascunhoErrata(
     [novas],
   );
 
+  const linhaNoPedido = React.useCallback(
+    (chave: string) => {
+      const n = novas.findIndex((x) => x.chave === chave);
+      return n < 0 ? chave : `nova:${n + 1}`;
+    },
+    [novas],
+  );
+
   /** A organização no formato gravado. As chaves provisórias são
    *  renumeradas pela posição na lista (`nova:1`, `grupo-novo:1`…), que é
    *  como `ligar` as remonta ao reabrir a errata pronta. */
@@ -1162,6 +1173,7 @@ export function useRascunhoErrata(
     soVermelhas,
     gruposForaDaErrata,
     chaveDaNovaDoPedido,
+    linhaNoPedido,
     payload,
     grupos,
     moverItem,

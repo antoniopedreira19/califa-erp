@@ -72,6 +72,9 @@ interface Props {
   /** Revisão da 337: o job foi faturado por inteiro pelo Novo faturamento
    *  (sem envio) — muda só o começo dos textos. */
   fechadoPeloFinanceiro?: boolean;
+  /** Decisão 359: o "Fechar saldo" (quando há diferença) e o save definido
+   *  nesta edição. */
+  acoes?: React.ReactNode;
   /** O erro de salvar só a linha vermelha. */
   erro: string | null;
 }
@@ -153,6 +156,7 @@ export function ErrataBarra({
   motivoDoRemanejamento = null,
   mensalPorMes = false,
   fechadoPeloFinanceiro = false,
+  acoes,
 }: Props) {
   const prepara = modo === "prepara";
   const jobFechado = fechadoPeloFinanceiro ? "Job já faturado por inteiro" : "Job já enviado para faturamento";
@@ -174,8 +178,8 @@ export function ErrataBarra({
     : motivoDoRemanejamento !== null
       ? motivoDoRemanejamento
       : dCusto !== 0
-      ? `O custo orçado ficou ${formatCurrency(Math.abs(dCusto), moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. Remaneje entre as linhas até ele voltar ao mesmo valor.`
-      : "O custo orçado fecha igual, mas o faturamento ou o valor do job mudou: remaneje entre linhas do mesmo tipo de custo.";
+      ? `O custo orçado ficou ${formatCurrency(Math.abs(dCusto), moeda)} ${dCusto > 0 ? "acima" : "abaixo"} do de antes. ${dCusto > 0 ? "Baixe ou cancele linhas" : "Use “Fechar saldo”"} para ele voltar ao mesmo valor.`
+      : "O custo orçado fecha igual, mas o faturamento ou o valor do job mudou: confira o tipo de custo das linhas.";
   // O título diz de onde a errata veio; o texto de apoio, o que o botão
   // principal faz — cada papel tem a sua consequência.
   const tituloDaErrata = pronta
@@ -198,7 +202,7 @@ export function ErrataBarra({
   const neutra = !pronta && !temMudanca;
   const titulo = neutra || vermelhas === "so" ? "Planilha em edição" : tituloDaErrata;
   const apoio = neutra && remanejamento
-    ? `${jobFechado}: o orçado só pode ser remanejado entre as linhas, com o mesmo total; o planejado muda livre. Nome, tipo, item novo e cancelar ficam fechados. Linha vermelha entra direto.`
+    ? `${jobFechado}: a planilha muda como você precisar, desde que o custo orçado, o faturamento e o valor do job fechem iguais aos de antes. Linha vermelha entra direto.`
     : neutra && depoisDoEnvio
     ? "Job já enviado para faturamento: aqui só entra linha vermelha nova, direto na planilha, e a PP dela já pode ser gerada. Orçado e planejado só mudam por errata, e não há errata depois do envio."
     : neutra
@@ -265,6 +269,7 @@ export function ErrataBarra({
                 </span>
               </p>
             )}
+            {acoes}
             {erro && (
               <p role="alert" className="mt-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-california-red">
                 <AlertCircle className="h-3.5 w-3.5 flex-none" />

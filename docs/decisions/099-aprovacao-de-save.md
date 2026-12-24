@@ -244,3 +244,7 @@ o fechamento.
   outros jobs depois que o financeiro aprovar, na abertura do job.
 - **Consumo aguardando no mensal:** segue travando o envio de todos os
   meses. A revisão aberta já trava todos.
+
+> ⚠️ **24/12/2026 — [decisão 359](359-fechar-saldo-e-save-na-edicao.md).** Com o "Editar planilha" aberto o save passa a
+> se definir também (§15 dizia que ficava parado): fica no rascunho e vai ao financeiro na mesma transação da errata. As
+> duas aprovações continuam separadas.
