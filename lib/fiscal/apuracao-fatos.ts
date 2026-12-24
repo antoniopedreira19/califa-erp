@@ -247,31 +247,44 @@ export async function carregarFatosFiscais(supabase: SupabaseClient, tenantId: s
   const [cadastro, mutuos, notasRes, recebimentosRes, ppsRes, aprovacoesRes] = await Promise.all([
     carregarCadastroFiscal(supabase, tenantId),
     carregarMutuosDoIof(supabase, tenantId),
-    supabase
-      .from("faturamentos")
-      .select(
-        "id, numero_nf, data_emissao, valor_total, valor_deducoes, estabelecimento_id, fiscal_cnae_id, emitido_em, empresa_id, descricao, " +
-          "empresa:empresas(nome_fantasia, razao_social), itens:faturamento_itens(origem_tipo, origem_id, valor), " +
-          "regionais:faturamentos_regionais(regional_id, percentual, regional:regionais(nome))",
-      )
-      .eq("tenant_id", tenantId)
-      .eq("status", "emitido")
-      .not("estabelecimento_id", "is", null)
-      .not("fiscal_cnae_id", "is", null),
+    // Página a página, como as notas de fornecedor logo abaixo: as notas
+    // emitidas da produção eram 564 em 22/12/2026 e as baixas delas 229, as
+    // duas a caminho do mesmo corte silencioso de 1.000 linhas.
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("faturamentos")
+        .select(
+          "id, numero_nf, data_emissao, valor_total, valor_deducoes, estabelecimento_id, fiscal_cnae_id, emitido_em, empresa_id, descricao, " +
+            "empresa:empresas(nome_fantasia, razao_social), itens:faturamento_itens(origem_tipo, origem_id, valor), " +
+            "regionais:faturamentos_regionais(regional_id, percentual, regional:regionais(nome))",
+        )
+        .eq("tenant_id", tenantId)
+        .eq("status", "emitido")
+        .not("estabelecimento_id", "is", null)
+        .not("fiscal_cnae_id", "is", null)
+        .order("emitido_em")
+        .order("id")
+        .range(de, ate),
+    ),
     // Dois vínculos entre lançamento e título (cada um aponta o outro): o
     // embed precisa do nome da chave. Só as baixas das notas com CNPJ
     // emissor (as da Apuração), de qualquer data: o adiantamento recebido
     // antes de outubro/2026 conta na emissão da nota (decisão 182).
-    supabase
-      .from("lancamentos_financeiros")
-      .select(
-        "id, valor, data_movimento, " +
-          "titulo:titulos_receber!lancamentos_financeiros_titulo_receber_id_fkey!inner(faturamento_id, nota:faturamentos!inner(estabelecimento_id)), " +
-          "retencoes:baixas_retencoes(imposto, valor)",
-      )
-      .eq("tenant_id", tenantId)
-      .eq("origem", "titulo_baixa")
-      .not("titulo.nota.estabelecimento_id", "is", null),
+    todasAsLinhas((de, ate) =>
+      supabase
+        .from("lancamentos_financeiros")
+        .select(
+          "id, valor, data_movimento, " +
+            "titulo:titulos_receber!lancamentos_financeiros_titulo_receber_id_fkey!inner(faturamento_id, nota:faturamentos!inner(estabelecimento_id)), " +
+            "retencoes:baixas_retencoes(imposto, valor)",
+        )
+        .eq("tenant_id", tenantId)
+        .eq("origem", "titulo_baixa")
+        .not("titulo.nota.estabelecimento_id", "is", null)
+        .order("created_at")
+        .order("id")
+        .range(de, ate),
+    ),
     // Página a página (`todasAsLinhas`): o PostgREST corta em 1.000 linhas sem
     // erro, e as notas registradas da produção eram 815 em 22/12/2026, com
     // ~100 novas por semana. Sem isto a apuração passaria a calcular com
