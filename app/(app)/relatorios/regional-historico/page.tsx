@@ -8,10 +8,13 @@ import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { formatDiaBr } from "@/lib/formatar-data-hora";
 import { descricaoDosProjetos, montarRegional, type EmpresaDoRegional } from "@/lib/historico-financeiro/regional";
+import { montarRegionalPlanoNovo } from "@/lib/historico-financeiro/regional-plano-novo";
 import { Aviso, Filtro, Filtros, Opcao, anosEntre, fimDoTrimestre } from "../_historico/filtros";
 import { carregarSomasDoRegional } from "./dados";
 import { RateioDaEmpresa, TabelaRegional } from "./tabela-regional";
-import { AbasDaDre, hrefDaDre, tituloDaDre } from "../_dre/abas";
+import { AbasDaDre, FiltroDoPlano, hrefDaDre, planoDoEndereco, tituloDaDre } from "../_dre/abas";
+import { carregarDadosDaRegionalNoPlanoNovo, type DadosDaRegionalNoPlanoNovo } from "../_dre/dados-plano-novo";
+import { TabelaEmArvore } from "../_dre/tabela-em-arvore";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +42,9 @@ interface Props {
  * Gerencial da planilha por regional, refeitas dos lançamentos das cargas
  * ativas, com o TD rateado pelo percentual do ano. Só admin e financeiro,
  * como o histórico.
+ *
+ * Decisão 304, entrega 4: com `?plano=novo`, as mesmas linhas reagrupadas nos
+ * tipos do plano de contas novo.
  */
 export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
   const session = await requireSession();
@@ -54,14 +60,20 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
   // Com previsões: soma também o que a planilha prevê e ainda não aconteceu, como a DRE (decisão 232).
   const comPrevisoes = params.previsoes === "1";
 
-  const somas = await carregarSomasDoRegional(createClient(), session.activeTenant.id, ano, comPrevisoes);
+  const plano = planoDoEndereco(params);
+
+  const supabase = createClient();
+  const [somas, doPlanoNovo] = await Promise.all([
+    carregarSomasDoRegional(supabase, session.activeTenant.id, ano, comPrevisoes),
+    plano === "novo" ? carregarDadosDaRegionalNoPlanoNovo(supabase, session.activeTenant.id, ano, comPrevisoes) : Promise.resolve(null),
+  ]);
   const cobertura = somas?.cobertura ?? null;
   const anos = cobertura ? anosEntre(cobertura.de, cobertura.ate) : [];
   const noHistorico = anos.includes(ano);
-  const href = (e: string, a: number, p: string, prev = comPrevisoes) =>
-    `/relatorios/regional-historico?empresa=${e}&ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}`;
+  const href = (e: string, a: number, p: string, prev = comPrevisoes, pl = plano) =>
+    `/relatorios/regional-historico?empresa=${e}&ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}${pl === "novo" ? "&plano=novo" : ""}`;
   const titulo = tituloDaDre(noHistorico ? ano : null, periodo.trimestre);
-  const filtrosDaDre = { ano, periodo: periodo.slug, previsoes: comPrevisoes };
+  const filtrosDaDre = { ano, periodo: periodo.slug, previsoes: comPrevisoes, plano };
 
   return (
     <div className="space-y-6">
@@ -119,9 +131,12 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
                 Com previsões
               </Opcao>
             </Filtro>
+            <FiltroDoPlano plano={plano} href={(p) => href(slug, ano, periodo.slug, comPrevisoes, p)} />
           </Filtros>
 
-          {noHistorico ? (
+          {noHistorico && plano === "novo" && !doPlanoNovo ? (
+            <Aviso>Não foi possível ler o plano de contas novo agora. Tente de novo em instantes, ou volte ao plano atual.</Aviso>
+          ) : noHistorico ? (
             <ConteudoDoPeriodo
               empresa={empresa}
               ano={ano}
@@ -129,6 +144,7 @@ export default async function RegionalDoHistoricoPage({ searchParams }: Props) {
               cobertura={cobertura}
               comPrevisoes={comPrevisoes}
               somas={somas}
+              doPlanoNovo={doPlanoNovo}
             />
           ) : (
             <Aviso>
@@ -148,6 +164,7 @@ function ConteudoDoPeriodo({
   cobertura,
   comPrevisoes,
   somas,
+  doPlanoNovo,
 }: {
   empresa: EmpresaDoRegional;
   ano: number;
@@ -155,16 +172,26 @@ function ConteudoDoPeriodo({
   cobertura: { de: string; ate: string };
   comPrevisoes: boolean;
   somas: NonNullable<Awaited<ReturnType<typeof carregarSomasDoRegional>>>;
+  /** O que o plano novo lê a mais; nulo no plano atual. */
+  doPlanoNovo: DadosDaRegionalNoPlanoNovo | null;
 }) {
   const rateio = somas.rateio.filter((r) => r.empresa === empresa);
-  const resultado = montarRegional(empresa, ano, trimestre, somas.porGrupo, somas.porJobs, rateio);
+  const nova = doPlanoNovo
+    ? montarRegionalPlanoNovo(empresa, ano, trimestre, somas.porGrupo, somas.porJobs, rateio, doPlanoNovo.remanejos, doPlanoNovo.tipos)
+    : null;
+  const resultado = nova?.hoje ?? montarRegional(empresa, ano, trimestre, somas.porGrupo, somas.porJobs, rateio);
   const fim = formatDiaBr(cobertura.ate);
   const depoisDoHistorico = fimDoTrimestre(ano, trimestre ?? 4) > cobertura.ate;
   return (
     <section className="space-y-3" aria-label={`Resultado por regional ${empresa} ${ano}`}>
       <RateioDaEmpresa rateio={rateio} ano={ano} colunas={resultado.colunas} />
-      <TabelaRegional resultado={resultado} />
+      {nova ? (
+        <TabelaEmArvore colunas={nova.colunas.map((c) => ({ chave: c, rotulo: c }))} nos={nova.nos} />
+      ) : (
+        <TabelaRegional resultado={resultado} />
+      )}
       <div className="space-y-1 text-xs text-muted-foreground">
+        {nova && <NotasDoPlanoNovo fecha={nova.fecha} />}
         <p>
           O faturamento e o custo operacional se dividem pelas partes de cada job nas abas Res. Jobs. O imposto é o teórico,
           pela alíquota do job; o benefício do ISS e do PERSE (o teórico menos o imposto pago) entra depois do lucro, rateado
@@ -199,5 +226,24 @@ function ConteudoDoPeriodo({
         )}
       </div>
     </section>
+  );
+}
+
+/** O que muda na visão por regional no plano novo, e o aviso se o lucro após investimento não fechar. */
+function NotasDoPlanoNovo({ fecha }: { fecha: boolean }) {
+  return (
+    <>
+      <p>
+        Plano novo, em validação: as mesmas linhas do plano atual, com a mesma divisão por regional, reagrupadas nos tipos. O benefício sobe
+        para logo depois do imposto, a bonificação entra em pessoal, os juros e a tarifa bancária vão para o resultado financeiro, e o que foi
+        lançado num grupo com o código de outro segue o código. O faturamento, o custo operacional e o imposto não mudam de linha.{" "}
+        {fecha && "O lucro após investimento de cada coluna é o mesmo do plano atual."}
+      </p>
+      {!fecha && (
+        <p className="font-semibold text-california-red">
+          Atenção: o lucro após investimento do plano novo não fechou com o do plano atual. Não use estes números antes de conferir.
+        </p>
+      )}
+    </>
   );
 }

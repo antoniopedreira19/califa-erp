@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { Filtro, Opcao } from "../_historico/filtros";
 
 /**
  * As abas da tela DRE (08/12/2026): os relatórios do histórico que eram
@@ -12,7 +13,19 @@ import { cn } from "@/lib/utils";
 export type AbaDaDre = "consolidada" | "empresa" | "regional";
 export type DetalheDaRegional = "resultado" | "servico" | "imposto" | "sga" | "projetos";
 
-export type FiltrosDaDre = { ano: number; periodo: string; previsoes: boolean };
+/**
+ * O plano de contas em que a DRE é mostrada (decisão 304): o atual, que é o do
+ * controle com a planilha, ou o novo, em validação. Vai no endereço
+ * (`?plano=novo`) e acompanha a troca de aba.
+ */
+export type PlanoDaDre = "atual" | "novo";
+
+export type FiltrosDaDre = { ano: number; periodo: string; previsoes: boolean; plano: PlanoDaDre };
+
+/** O plano pedido no endereço; sem `plano=novo`, o atual. */
+export function planoDoEndereco(params: Record<string, string | string[] | undefined>): PlanoDaDre {
+  return params.plano === "novo" ? "novo" : "atual";
+}
 
 const DETALHES: readonly { chave: DetalheDaRegional; rotulo: string; caminho: string }[] = [
   { chave: "resultado", rotulo: "Resultado", caminho: "/relatorios/consolidada-regional-historico" },
@@ -30,6 +43,7 @@ export function hrefDaDre(caminho: string, f: FiltrosDaDre, extra?: Record<strin
   // guarda no endereço para a volta às outras abas.
   p.set("periodo", f.periodo);
   if (f.previsoes) p.set("previsoes", "1");
+  if (f.plano === "novo") p.set("plano", "novo");
   return `${caminho}?${p.toString()}`;
 }
 
@@ -86,6 +100,20 @@ export function AbasDaDre({
         </nav>
       )}
     </div>
+  );
+}
+
+/** O filtro "Plano de contas" das telas da DRE que saem nos dois planos. */
+export function FiltroDoPlano({ plano, href }: { plano: PlanoDaDre; href: (plano: PlanoDaDre) => string }) {
+  return (
+    <Filtro rotulo="Plano de contas">
+      <Opcao href={href("atual")} ativa={plano === "atual"}>
+        Atual
+      </Opcao>
+      <Opcao href={href("novo")} ativa={plano === "novo"}>
+        Novo (em validação)
+      </Opcao>
+    </Filtro>
   );
 }
 

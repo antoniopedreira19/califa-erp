@@ -11,7 +11,9 @@ import { formatDiaBr } from "@/lib/formatar-data-hora";
 import { montarFechamento, type ResultadoDoFechamento } from "@/lib/historico-financeiro/fechamento";
 import { Aviso, Filtro, Filtros, Opcao, anosEntre, fimDoTrimestre } from "../_historico/filtros";
 import { carregarSomasDoFechamento } from "./dados";
-import { AbasDaDre, hrefDaDre, tituloDaDre, type DetalheDaRegional } from "../_dre/abas";
+import { AbasDaDre, FiltroDoPlano, hrefDaDre, planoDoEndereco, tituloDaDre, type DetalheDaRegional } from "../_dre/abas";
+import { carregarDadosDaRegionalNoPlanoNovo, type DadosDaRegionalNoPlanoNovo } from "../_dre/dados-plano-novo";
+import type { AgregadoRegional, AgregadoRegionalJobs, PercentualDoRateio } from "@/lib/historico-financeiro/regional";
 
 const PERIODOS: readonly { slug: string; rotulo: string; trimestre: number | null }[] = [
   { slug: "ano", rotulo: "Ano", trimestre: null },
@@ -27,6 +29,16 @@ export type ContextoDoFechamento = {
   trimestre: number | null;
 };
 
+/** O que a página recebe para montar o relatório pelo plano de contas novo (decisão 304, entrega 4). */
+export type ContextoDoPlanoNovo = {
+  ano: number;
+  trimestre: number | null;
+  porGrupo: AgregadoRegional[];
+  porJobs: AgregadoRegionalJobs[];
+  rateio: PercentualDoRateio[];
+  dados: DadosDaRegionalNoPlanoNovo;
+};
+
 /**
  * A moldura dos relatórios do Fechamento (decisão 211, 30/11/2026): só admin
  * e financeiro, como o histórico; os filtros de ano, período e previsões; os
@@ -40,6 +52,7 @@ export async function PaginaDoFechamento({
   descricao,
   icone,
   conteudo,
+  noPlanoNovo,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
   caminho: string;
@@ -48,6 +61,12 @@ export async function PaginaDoFechamento({
   descricao: string;
   icone: LucideIcon;
   conteudo: (contexto: ContextoDoFechamento) => { tabela: ReactNode; notas: (ReactNode | false | null)[] };
+  /**
+   * O relatório pelo plano de contas novo. Só o Resultado tem: com ele, a
+   * página mostra o filtro "Plano de contas". Os outros detalhes (serviço,
+   * imposto, SG&A e projetos) ficam como hoje e só levam o plano no endereço.
+   */
+  noPlanoNovo?: (contexto: ContextoDoPlanoNovo) => { tabela: ReactNode; notas: (ReactNode | false | null)[] };
 }) {
   const session = await requireSession();
   if (session.activeRole !== "administrador" && session.activeRole !== "financeiro") {
@@ -61,18 +80,34 @@ export async function PaginaDoFechamento({
   // Com previsões: soma também o que a planilha prevê e ainda não aconteceu, como o Fechamento (decisão 232).
   const comPrevisoes = params.previsoes === "1";
 
-  const somas = await carregarSomasDoFechamento(createClient(), session.activeTenant.id, ano, comPrevisoes);
+  const plano = planoDoEndereco(params);
+  const mostraOPlanoNovo = plano === "novo" && !!noPlanoNovo;
+
+  const supabase = createClient();
+  const [somas, doPlanoNovo] = await Promise.all([
+    carregarSomasDoFechamento(supabase, session.activeTenant.id, ano, comPrevisoes),
+    mostraOPlanoNovo ? carregarDadosDaRegionalNoPlanoNovo(supabase, session.activeTenant.id, ano, comPrevisoes) : Promise.resolve(null),
+  ]);
   const cobertura = somas?.cobertura ?? null;
   const anos = cobertura ? anosEntre(cobertura.de, cobertura.ate) : [];
   const noHistorico = anos.includes(ano);
-  const href = (a: number, p: string, prev = comPrevisoes) => `${caminho}?ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}`;
+  const href = (a: number, p: string, prev = comPrevisoes, pl = plano) =>
+    `${caminho}?ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}${pl === "novo" ? "&plano=novo" : ""}`;
   const tituloDoPeriodo = tituloDaDre(noHistorico ? ano : null, periodo.trimestre);
-  const filtrosDaDre = { ano, periodo: periodo.slug, previsoes: comPrevisoes };
+  const filtrosDaDre = { ano, periodo: periodo.slug, previsoes: comPrevisoes, plano };
 
   let corpo: ReactNode = null;
-  if (somas && cobertura && noHistorico) {
-    const resultado = montarFechamento(ano, periodo.trimestre, somas.porGrupo, somas.porJobs, somas.rateio);
-    const { tabela, notas } = conteudo({ resultado, ano, trimestre: periodo.trimestre });
+  if (somas && cobertura && noHistorico && mostraOPlanoNovo && !doPlanoNovo) {
+    corpo = <Aviso>Não foi possível ler o plano de contas novo agora. Tente de novo em instantes, ou volte ao plano atual.</Aviso>;
+  } else if (somas && cobertura && noHistorico) {
+    const { tabela, notas } =
+      mostraOPlanoNovo && doPlanoNovo && noPlanoNovo
+        ? noPlanoNovo({ ano, trimestre: periodo.trimestre, porGrupo: somas.porGrupo, porJobs: somas.porJobs, rateio: somas.rateio, dados: doPlanoNovo })
+        : conteudo({
+            resultado: montarFechamento(ano, periodo.trimestre, somas.porGrupo, somas.porJobs, somas.rateio),
+            ano,
+            trimestre: periodo.trimestre,
+          });
     const fim = formatDiaBr(cobertura.ate);
     corpo = (
       <section className="space-y-3" aria-label={tituloDoPeriodo}>
@@ -154,6 +189,7 @@ export async function PaginaDoFechamento({
                 Com previsões
               </Opcao>
             </Filtro>
+            {noPlanoNovo && <FiltroDoPlano plano={plano} href={(p) => href(ano, periodo.slug, comPrevisoes, p)} />}
           </Filtros>
 
           {noHistorico ? (

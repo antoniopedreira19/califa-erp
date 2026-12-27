@@ -8,10 +8,13 @@ import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { formatDiaBr } from "@/lib/formatar-data-hora";
 import { EMPRESAS_DA_CONSOLIDADA, montarConsolidada, valorNoPeriodo } from "@/lib/historico-financeiro/consolidada";
+import { montarConsolidadaPlanoNovo, type ConsolidadaDoPlanoNovo, type NoDaConsolidadaNova } from "@/lib/historico-financeiro/consolidada-plano-novo";
+import type { NoEmColunas } from "@/lib/historico-financeiro/no-em-colunas";
 import { Aviso, Filtro, Filtros, Opcao, anosEntre, fimDoTrimestre } from "../_historico/filtros";
-import { carregarSomasDaDre } from "../dre-historico/dados";
+import { carregarDadosDoPlanoNovo, carregarSomasDaDre } from "../dre-historico/dados";
 import { TabelaConsolidada, type LinhaDaTabelaConsolidada } from "./tabela-consolidada";
-import { AbasDaDre, tituloDaDre } from "../_dre/abas";
+import { AbasDaDre, FiltroDoPlano, planoDoEndereco, tituloDaDre } from "../_dre/abas";
+import { TabelaEmArvore } from "../_dre/tabela-em-arvore";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +39,9 @@ interface Props {
  * consolidada do Fechamento (aba "DRE Califa + CCH + Hit + Vet", linha 187).
  * Lê as mesmas somas da DRE do histórico. Só admin e financeiro, como o
  * histórico.
+ *
+ * Decisão 304, entrega 4: com `?plano=novo`, as mesmas empresas pela DRE do
+ * plano de contas novo (cada linha é um tipo e abre nos subtipos).
  */
 export default async function ConsolidadaDoHistoricoPage({ searchParams }: Props) {
   const session = await requireSession();
@@ -50,12 +56,18 @@ export default async function ConsolidadaDoHistoricoPage({ searchParams }: Props
   // Com previsões: soma também o que a planilha prevê e ainda não aconteceu, como o Fechamento (decisão 232).
   const comPrevisoes = params.previsoes === "1";
 
-  const somas = await carregarSomasDaDre(createClient(), session.activeTenant.id, ano, comPrevisoes);
+  const plano = planoDoEndereco(params);
+
+  const supabase = createClient();
+  const [somas, doPlanoNovo] = await Promise.all([
+    carregarSomasDaDre(supabase, session.activeTenant.id, ano, comPrevisoes),
+    plano === "novo" ? carregarDadosDoPlanoNovo(supabase, session.activeTenant.id, ano, comPrevisoes) : Promise.resolve(null),
+  ]);
   const cobertura = somas?.cobertura ?? null;
   const anos = cobertura ? anosEntre(cobertura.de, cobertura.ate) : [];
   const noHistorico = anos.includes(ano);
-  const href = (a: number, p: string, prev = comPrevisoes) =>
-    `/relatorios/consolidada-historico?ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}`;
+  const href = (a: number, p: string, prev = comPrevisoes, pl = plano) =>
+    `/relatorios/consolidada-historico?ano=${a}&periodo=${p}${prev ? "&previsoes=1" : ""}${pl === "novo" ? "&plano=novo" : ""}`;
   const titulo = tituloDaDre(noHistorico ? ano : null, periodo.trimestre);
 
   return (
@@ -67,7 +79,7 @@ export default async function ConsolidadaDoHistoricoPage({ searchParams }: Props
         description="As DREs do histórico da California, da CCH, da Hitlab e da Ventura lado a lado, com o total até o lucro líquido. Só leitura."
         icon={Layers}
       />
-      <AbasDaDre aba="consolidada" filtros={{ ano, periodo: periodo.slug, previsoes: comPrevisoes }} />
+      <AbasDaDre aba="consolidada" filtros={{ ano, periodo: periodo.slug, previsoes: comPrevisoes, plano }} />
 
       {!somas ? (
         <Aviso>Não foi possível ler o histórico agora. Tente de novo em instantes.</Aviso>
@@ -103,9 +115,12 @@ export default async function ConsolidadaDoHistoricoPage({ searchParams }: Props
                 Com previsões
               </Opcao>
             </Filtro>
+            <FiltroDoPlano plano={plano} href={(p) => href(ano, periodo.slug, comPrevisoes, p)} />
           </Filtros>
 
-          {noHistorico ? (
+          {noHistorico && plano === "novo" && !doPlanoNovo ? (
+            <Aviso>Não foi possível ler o plano de contas novo agora. Tente de novo em instantes, ou volte ao plano atual.</Aviso>
+          ) : noHistorico ? (
             <ConteudoDoPeriodo
               ano={ano}
               trimestre={periodo.trimestre}
@@ -113,6 +128,7 @@ export default async function ConsolidadaDoHistoricoPage({ searchParams }: Props
               comPrevisoes={comPrevisoes}
               previstas={somas.previstas}
               linhas={montarConsolidada(somas.porGrupo, somas.porJobs)}
+              nova={doPlanoNovo ? montarConsolidadaPlanoNovo(doPlanoNovo.porSubcodigo, doPlanoNovo.plano, somas.porGrupo, somas.porJobs) : null}
             />
           ) : (
             <Aviso>
@@ -132,6 +148,7 @@ function ConteudoDoPeriodo({
   comPrevisoes,
   previstas,
   linhas,
+  nova,
 }: {
   ano: number;
   trimestre: number | null;
@@ -139,6 +156,8 @@ function ConteudoDoPeriodo({
   comPrevisoes: boolean;
   previstas: number;
   linhas: ReturnType<typeof montarConsolidada>;
+  /** A consolidada pelo plano novo; nula no plano atual. */
+  nova: ConsolidadaDoPlanoNovo | null;
 }) {
   const doPeriodo: LinhaDaTabelaConsolidada[] = linhas.map((l) => ({
     id: l.id,
@@ -152,8 +171,36 @@ function ConteudoDoPeriodo({
   const depoisDoHistorico = fimDoTrimestre(ano, trimestre ?? 4) > cobertura.ate;
   return (
     <section className="space-y-3" aria-label={`DRE consolidada ${ano}`}>
-      <TabelaConsolidada empresas={EMPRESAS_DA_CONSOLIDADA.map((e) => COLUNA[e] ?? e)} linhas={doPeriodo} />
+      {nova ? (
+        <TabelaEmArvore
+          colunas={[...EMPRESAS_DA_CONSOLIDADA.map((e) => ({ chave: e, rotulo: COLUNA[e] ?? e })), { chave: "Total", rotulo: "Total", dica: "A soma das empresas, até o lucro líquido" }]}
+          nos={noPeriodo(nova.nos, trimestre)}
+          recolhido={{ chave: "ABAIXO", rotulo: "o que fica abaixo da DRE, até o reinvestimento no caixa" }}
+        />
+      ) : (
+        <TabelaConsolidada empresas={EMPRESAS_DA_CONSOLIDADA.map((e) => COLUNA[e] ?? e)} linhas={doPeriodo} />
+      )}
       <div className="space-y-1 text-xs text-muted-foreground">
+        {nova && (
+          <p>
+            Plano novo, em validação: os mesmos lançamentos do plano atual, levados pelo de-para da planilha. Cada linha é um tipo e abre nos
+            subtipos. O histórico não diz qual é o imposto, então o custo tributário fica só no total de Impostos sobre o faturamento, e IR e
+            CSLL fica vazio. Benefícios fiscais e Depreciação e amortização ainda não têm valor nesta visão.
+          </p>
+        )}
+        {nova && !nova.fecha && (
+          <p className="font-semibold text-california-red">
+            Atenção: o reinvestimento no caixa do plano novo não fechou com o do plano atual em alguma empresa. Não use estes números antes de
+            conferir.
+          </p>
+        )}
+        {nova && nova.semDePara.length > 0 && (
+          <p>
+            {nova.semDePara.length === 1 ? "Um código da planilha ainda não está" : `${nova.semDePara.length} códigos da planilha ainda não estão`} no
+            de-para e {nova.semDePara.length === 1 ? "entrou" : "entraram"} só no total do tipo:{" "}
+            {nova.semDePara.map((s) => `${s.grupo} · ${s.cod || "vazio"}`).join(", ")}.
+          </p>
+        )}
         <p>
           Cada coluna é a DRE do histórico da empresa, e o total soma as quatro até o lucro líquido, o corte da consolidada do
           Fechamento (&quot;Lucro líquido após investimentos&quot;). Abaixo do lucro líquido, cada empresa segue até o
@@ -173,4 +220,19 @@ function ConteudoDoPeriodo({
       </div>
     </section>
   );
+}
+
+/** As linhas da consolidada nova no período escolhido: um valor por empresa e o total (vazio abaixo da DRE). */
+function noPeriodo(nos: NoDaConsolidadaNova[], trimestre: number | null): NoEmColunas[] {
+  return nos.map((n) => ({
+    // "J-FIT" é a perda na California e o empréstimo na Hitlab: duas linhas, com o id de cada uma.
+    chave: n.chave.startsWith("J-") ? n.id : n.chave,
+    rotulo: n.rotulo,
+    valores: [...n.empresas.map((e) => (e ? valorNoPeriodo(e, trimestre) : null)), n.total ? valorNoPeriodo(n.total, trimestre) : null],
+    estilo: n.estilo,
+    filhos: noPeriodo(n.filhos, trimestre),
+    dica: n.dica,
+    novo: n.novo,
+    semAbertura: n.semAbertura,
+  }));
 }

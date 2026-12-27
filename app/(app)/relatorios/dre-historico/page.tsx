@@ -5,7 +5,7 @@ import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
-import { AbasDaDre, tituloDaDre } from "../_dre/abas";
+import { AbasDaDre, FiltroDoPlano, planoDoEndereco, tituloDaDre } from "../_dre/abas";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import { formatDiaBr } from "@/lib/formatar-data-hora";
 import { montarDre, type EmpresaDaDre } from "@/lib/historico-financeiro/dre";
@@ -36,7 +36,7 @@ interface Props {
  *
  * Decisão 304, entrega 3: o seletor "Plano de contas" mostra os mesmos
  * lançamentos pelo plano novo (`?plano=novo`). Sem ele, a tela é a de sempre,
- * e nada do plano novo é lido.
+ * e nada do plano novo é lido. A escolha acompanha a troca de aba (entrega 4).
  */
 export default async function DreDoHistoricoPage({ searchParams }: Props) {
   const session = await requireSession();
@@ -51,7 +51,8 @@ export default async function DreDoHistoricoPage({ searchParams }: Props) {
   // Com previsões: soma também o que a planilha prevê e ainda não aconteceu (decisão 232).
   const comPrevisoes = params.previsoes === "1";
 
-  const noPlanoNovo = params.plano === "novo";
+  const plano = planoDoEndereco(params);
+  const noPlanoNovo = plano === "novo";
 
   const supabase = createClient();
   const [somas, doPlanoNovo] = await Promise.all([
@@ -76,7 +77,7 @@ export default async function DreDoHistoricoPage({ searchParams }: Props) {
         description="DRE por competência de cada empresa, refeita dos lançamentos da planilha financeira. Só leitura."
         icon={ScrollText}
       />
-      <AbasDaDre aba="empresa" filtros={{ ano, periodo, previsoes: comPrevisoes }} />
+      <AbasDaDre aba="empresa" filtros={{ ano, periodo, previsoes: comPrevisoes, plano }} />
 
       {!somas ? (
         <Aviso>Não foi possível ler o histórico agora. Tente de novo em instantes.</Aviso>
@@ -112,14 +113,7 @@ export default async function DreDoHistoricoPage({ searchParams }: Props) {
                 Com previsões
               </Opcao>
             </Filtro>
-            <Filtro rotulo="Plano de contas">
-              <Opcao href={href(slug, ano, comPrevisoes, false)} ativa={!noPlanoNovo}>
-                Atual
-              </Opcao>
-              <Opcao href={href(slug, ano, comPrevisoes, true)} ativa={noPlanoNovo}>
-                Novo (em validação)
-              </Opcao>
-            </Filtro>
+            <FiltroDoPlano plano={plano} href={(p) => href(slug, ano, comPrevisoes, p === "novo")} />
           </Filtros>
 
           {!noHistorico ? (

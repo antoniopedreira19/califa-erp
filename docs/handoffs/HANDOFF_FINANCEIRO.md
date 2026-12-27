@@ -9860,6 +9860,17 @@ A DRE por empresa ganhou o seletor "Plano de contas: Atual × Novo (em validaç�
 - **O serviço da receita casa pelo nome do subtipo** ("Receita de job · Fee" com o serviço "Fee"). Criado o serviço "Conteúdo", ele passa a abrir sozinho.
 - A consolidada e a DRE por regional continuam só no plano atual (entrega 4).
 
+
+## ⚠️ Nota de 2026-12-27 — Consolidada e DRE por regional nos dois planos, entrega 4 (decisão 304)
+
+O filtro "Plano de contas" vale nas três abas da DRE e acompanha a troca de aba: `plano` é campo obrigatório de `FiltrosDaDre` (`_dre/abas.tsx`), e `hrefDaDre` o põe no endereço.
+
+- **Página nova da DRE** tem de ler `planoDoEndereco(params)` e passar `plano` nos filtros, senão a escolha se perde ao passar por ela.
+- **A regional no plano novo não rateia de novo:** reagrupa as linhas de `montarRegional` (pela chave: CFR, CFG, DPR…) nos tipos. Linha nova no modelo de `regional.ts` precisa entrar em `nosDaFonte` (`regional-plano-novo.ts`), senão o lucro após investimento deixa de fechar e a tela avisa.
+- **O que muda de tipo pelo de-para** (tarifa bancária, código em outro grupo) vem de `historico_regional_plano_novo`, que repete o filtro de `historico_regional`. A divisão por regional sai de `montarRegional` rodado só sobre essas linhas. REC, CO e CT ficam de fora.
+- **`TabelaEmArvore`** (`_dre/tabela-em-arvore.tsx`) é a tabela das duas visões: recebe `NoEmColunas` (um valor por coluna). A DRE por empresa tem a dela (`tabela-dre-nova.tsx`), por causa dos trimestres e da conferência.
+- Os detalhes da regional (Serviço, Imposto, SG&A, Projetos) não têm plano novo: só levam o `plano` no endereço.
+
 ## ⚠️ Nota de 2026-12-09 — Paginação na aba Títulos a Pagar
 
 Com 700+ títulos a lista virava rolagem infinita. A aba **Títulos a Pagar** ganhou paginação embaixo da tabela (`paginacao-da-lista.tsx`): "Mostrando 1–50 de 726 títulos", o seletor **Por página** (25, 50, 75, 100; padrão 50) e Anterior / números / Próxima, no visual da paginação de Fornecedores.

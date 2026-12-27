@@ -136,6 +136,35 @@ A soma vem da função `historico_dre_plano_novo` (o mesmo filtro de `historico_
 
 A consolidada e a DRE por regional continuam só no plano atual: são a entrega 4. Ao trocar de aba, o seletor volta para o plano atual.
 
+## Entrega 4 (27/12/2026): a Consolidada e a DRE por regional nos dois planos
+
+O seletor **Plano de contas** passou a existir nas três abas da DRE e acompanha a troca de aba (`plano` entrou nos filtros que as abas levam no endereço). As abas de detalhe da regional (Serviço, Imposto, SG&A e Projetos) ficam como hoje: só levam o plano no endereço, para a volta ao Resultado.
+
+**Consolidada.** As quatro empresas lado a lado, cada uma com a DRE dela no plano novo (a da entrega 3), e o total até o lucro líquido. Abaixo da DRE cada empresa segue até o reinvestimento no caixa, sem total, como hoje. As linhas abrem nos subtipos.
+
+**Por regional (o Resultado de uma empresa e a consolidada por regional).** Nada é rateado de novo: as linhas de hoje, já divididas pelas regionais com a regra do grupo delas, são reagrupadas nos tipos.
+
+| Linha do plano novo | De onde vem, nas linhas de hoje |
+| --- | --- |
+| Faturamento, Impostos, Custo operacional | As mesmas linhas (o imposto é o teórico) |
+| Benefícios fiscais | O benefício de ISS e PERSE, que sobe de depois do lucro para logo depois do imposto |
+| 05 Despesa com pessoal | Próprio da regional, rateado e a bonificação (participação nos lucros) |
+| 06 Gerais e administrativas | Custo fixo e administrativa (próprios e rateados) e a trabalhista |
+| 07 Comerciais e marketing | Marketing e comercial (próprios e rateados) e, na CCH, a Makkna |
+| Resultado financeiro | A receita financeira, os juros (que saem de "Juros e empréstimos") e a tarifa bancária |
+| Abaixo da DRE | Imobilizado (com a Doca), empréstimos, perda e projetos proprietários |
+
+**O que o de-para leva para outro tipo** (a tarifa bancária, CF · Tar, e o código lançado num grupo com o código de outro, como DA · Obr ou CF · Job) sai da linha de origem e entra no tipo de destino, com a mesma divisão por regional que a linha de origem deu a ele. Essas linhas vêm da função `historico_regional_plano_novo`; a divisão é a do próprio `montarRegional`, rodado só sobre elas. Em 2026, na California, são R$ 152 mil de tarifa bancária e R$ 151 mil de códigos em outro grupo; os juros são R$ 731 mil.
+
+**O lucro após investimento de cada coluna é o mesmo nos dois planos**, por construção: tudo o que sai de uma linha entra em outra. A tela avisa em vermelho se não fechar.
+
+Diferenças que ficam entre a visão por regional e a DRE por empresa, no plano novo:
+
+- A regional não abre em subtipos: abre em próprio da regional e rateado, como hoje.
+- O faturamento, o custo operacional e o imposto (REC, CO e CT) não remanejam. O salário lançado como tributo (CT · Sal, R$ 23 mil em 2025–26) continua no imposto pago da regional, e vai para pessoal na DRE por empresa.
+- Os projetos proprietários ficam abaixo da DRE na regional, como hoje; na DRE por empresa, entram no faturamento e no custo.
+- O imposto da regional é o teórico, com o benefício na linha seguinte; a DRE por empresa mostra o imposto pago, e o benefício fica sem valor.
+
 ## Em aberto
 
 - A regra de distribuição dos créditos de PIS e COFINS por job e por regional (a definir com a contabilidade) e como o benefício entra na DRE por empresa.
@@ -148,4 +177,4 @@ A consolidada e a DRE por regional continuam só no plano atual: são a entrega 
 
 ## Arquivos
 
-`app/(app)/financeiro/cadastros/plano-de-contas/`: `page.tsx` e `abas-do-plano.tsx` (novo). `lib/financeiro/plano-novo.ts` (novo). `lib/types.ts` (`PlanoNovoTipo`, `PlanoNovoSubtipo`, `PlanoDeparaAtual`, `PlanoContabilConta`, `LinhaDreDoPlanoNovo`). Migration `supabase/migrations/20261208600001_plano_novo_cadastros.sql` (tabelas `plano_novo_tipos`, `plano_novo_subtipos`, `plano_depara_atual`, `plano_contabil_contas`, com RLS, GRANT e a semente para os dois tenants). Entrega 2: migration `20261208700001_plano_depara_planilha.sql` (tabela `plano_depara_planilha` e função `plano_depara_planilha_uso`), tipos `PlanoDeparaPlanilha`, `UsoDoParDaPlanilha` e `ComoChegaDaPlanilha`. Revisão 2: migration `20261212300001_plano_novo_revisao_2.sql`. Entrega 3: migration `20261226300001_historico_dre_plano_novo.sql`, `lib/historico-financeiro/dre-plano-novo.ts` (e o teste), `app/(app)/relatorios/dre-historico/` (`dados.ts`, `page.tsx`, `tabela-dre-nova.tsx`).
+`app/(app)/financeiro/cadastros/plano-de-contas/`: `page.tsx` e `abas-do-plano.tsx` (novo). `lib/financeiro/plano-novo.ts` (novo). `lib/types.ts` (`PlanoNovoTipo`, `PlanoNovoSubtipo`, `PlanoDeparaAtual`, `PlanoContabilConta`, `LinhaDreDoPlanoNovo`). Migration `supabase/migrations/20261208600001_plano_novo_cadastros.sql` (tabelas `plano_novo_tipos`, `plano_novo_subtipos`, `plano_depara_atual`, `plano_contabil_contas`, com RLS, GRANT e a semente para os dois tenants). Entrega 2: migration `20261208700001_plano_depara_planilha.sql` (tabela `plano_depara_planilha` e função `plano_depara_planilha_uso`), tipos `PlanoDeparaPlanilha`, `UsoDoParDaPlanilha` e `ComoChegaDaPlanilha`. Revisão 2: migration `20261212300001_plano_novo_revisao_2.sql`. Entrega 3: migration `20261226300001_historico_dre_plano_novo.sql`, `lib/historico-financeiro/dre-plano-novo.ts` (e o teste), `app/(app)/relatorios/dre-historico/` (`dados.ts`, `page.tsx`, `tabela-dre-nova.tsx`). Entrega 4: migration `20261227300001_historico_regional_plano_novo.sql`; `lib/historico-financeiro/` (`consolidada-plano-novo.ts`, `regional-plano-novo.ts`, `no-em-colunas.ts` e os testes); `app/(app)/relatorios/_dre/` (`abas.tsx`, `tabela-em-arvore.tsx`, `dados-plano-novo.ts`) e as páginas `consolidada-historico`, `regional-historico`, `consolidada-regional-historico` e `_fechamento/pagina.tsx`.
