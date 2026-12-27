@@ -895,6 +895,7 @@ export default async function JobDetailPage({
         contextoDoEnvio={{
           tenantId: job.tenant_id,
           cnpjCliente: detalhe.cnpjCliente,
+          cnpjsDoCliente: detalhe.cnpjsDoCliente,
           contatosCobranca,
         }}
         moeda={versaoAprovada.moeda}

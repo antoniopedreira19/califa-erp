@@ -23,6 +23,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import type { Cliente, ClienteProduto, ClientePortal } from "@/lib/types";
+import type { OutroCnpj } from "@/lib/data/cnpjs-do-cliente";
 import { ClienteForm } from "./cliente-form";
 
 export function NovoClienteDialog({
@@ -33,6 +34,7 @@ export function NovoClienteDialog({
   cliente,
   marcas,
   portais,
+  outrosCnpjs,
   nomeInicial,
 }: {
   open: boolean;
@@ -46,6 +48,8 @@ export function NovoClienteDialog({
   cliente?: Cliente;
   marcas?: ClienteProduto[];
   portais?: ClientePortal[];
+  /** Os outros CNPJs do cliente; vazio no cadastro novo. */
+  outrosCnpjs: OutroCnpj[];
   /** Nome já preenchido — vem do "Cadastrar «…»" da busca. */
   nomeInicial?: string;
 }) {
@@ -79,6 +83,7 @@ export function NovoClienteDialog({
           cliente={cliente}
           marcas={marcas}
           portais={portais}
+          outrosCnpjs={outrosCnpjs}
           nomeInicial={nomeInicial}
           onCriado={onCriado}
           // Para o campo do projeto, usar o cliente que já existe é o mesmo

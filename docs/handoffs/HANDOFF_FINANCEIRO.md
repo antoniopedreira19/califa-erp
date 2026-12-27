@@ -10532,3 +10532,7 @@ Na Movimentação da conta corrente, a faixa do topo passou a ser a **conferênc
 
 **Arquivos novos:** `conferencia-da-conta.tsx`, `conferencia-dados.ts` (com teste) e `actions-conferencia.ts` em `app/(app)/financeiro/conciliacao/`. **Mudança:** `page.tsx` (a faixa na aba Movimentação).
 **Migrations:** `20261223990001_conferencia_da_conta_sem_extrato.sql` (`informar_saldo_da_conta`, `conferencia_da_conta`, `fechar_conciliacao_pelo_saldo`, `_a_conciliar_ate`) e `20261223990002_conferencia_dia_que_fecha.sql`. Nenhuma função existente mudou.
+
+## ⚠️ Nota de 2026-12-27 — Vários CNPJs por cliente (decisão 362)
+
+Filial e subsidiária são o mesmo cliente. O cadastro ganhou "+ Adicionar CNPJ" (tabela `cliente_cnpjs`), e quem fatura escolhe o CNPJ do tomador entre os do cliente, no Faturar e na nota sem job (`components/clientes/cnpj-da-nota.tsx`). A nota nasce com o mesmo CNPJ de antes, e o job segue vinculado ao cliente, sem guardar CNPJ. Cliente de um CNPJ só não vê diferença. No "Já usados" da nota avulsa ficam só os que não estão no cadastro. Migration `20261227400001_cnpjs_do_cliente.sql`.

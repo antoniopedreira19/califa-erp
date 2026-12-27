@@ -29,6 +29,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MaskedInput } from "@/components/ui/masked-input";
+import { CnpjDaNota } from "@/components/clientes/cnpj-da-nota";
+import type { CnpjDoCliente } from "@/lib/clientes/cnpjs";
 import { MoneyInput } from "@/components/ui/money-input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Combobox, COMBOBOX_COMO_SELECT, type ComboboxItem } from "@/components/ui/combobox";
@@ -496,6 +498,10 @@ function Formulario({
   const datasDa = (n: Nota) => (n.parcelas ? n.parcelas.map((p) => p.data) : [n.venc]);
   const primeiroVenc = notas.flatMap(datasDa).filter((d) => d.length === 10).sort()[0] ?? "";
 
+  /** O nome com que o CNPJ está no cadastro, se for um dos outros do cliente. */
+  const nomeDoOutroCnpj = (cnpj: string) =>
+    dados.cliente.cnpjs.find((c) => !c.principal && c.cnpj === soDigitos(cnpj))?.nome ?? null;
+
   async function enviar() {
     setEnviando(true);
     setErro(null);
@@ -511,15 +517,17 @@ function Formulario({
       contatos: contatosValidos.map((c) => ({ nome: c.nome.trim(), numero: c.numero.trim() || null, email: c.email.trim() })),
       notas: notas.map((n) => ({
         // A tela só pede o CNPJ, como no envio de um job. O nome do
-        // tomador vai quando o sistema o conhece: o do cliente, se o CNPJ é o
+        // tomador vai quando o sistema o conhece: o do cadastro, se é um dos
+        // outros CNPJs do cliente (decisão 362); o do cliente, se o CNPJ é o
         // dele; o do envio copiado, se o CNPJ é o mesmo de lá.
         tomador_nome: n.exterior
           ? n.tomador || null
-          : soDigitos(n.cnpj) === soDigitos(n.cnpjDoTomador)
-            ? n.tomador || null
-            : soDigitos(n.cnpj) === soDigitos(dados.cliente.cnpj)
-              ? dados.cliente.nome
-              : null,
+          : (nomeDoOutroCnpj(n.cnpj) ??
+            (soDigitos(n.cnpj) === soDigitos(n.cnpjDoTomador)
+              ? n.tomador || null
+              : soDigitos(n.cnpj) === soDigitos(dados.cliente.cnpj)
+                ? dados.cliente.nome
+                : null)),
         cnpj: n.exterior ? null : n.cnpj,
         tomador_exterior: n.exterior,
         valor: n.valor,
@@ -564,6 +572,7 @@ function Formulario({
             partes={partes}
             total={total}
             acoes={acoes}
+            cnpjsDoCliente={dados.cliente.cnpjs}
             itensCnae={itensCnae}
             ultimo={dados.anteriores[0] ?? null}
             onCopiar={() => setCopiar(true)}
@@ -759,6 +768,7 @@ function AreaDasNotas(p: {
   partes: Record<string, Record<string, number>>;
   total: number;
   acoes: AcoesDaNota;
+  cnpjsDoCliente: CnpjDoCliente[];
   itensCnae: ComboboxItem[] | null;
   /** O envio mais recente do cliente (o "Copiar do último envio"). */
   ultimo: EnvioAnterior | null;
@@ -843,6 +853,7 @@ function AreaDasNotas(p: {
               jobs={p.jobs}
               partes={p.partes[n.id] ?? {}}
               acoes={p.acoes}
+              cnpjsDoCliente={p.cnpjsDoCliente}
               itensCnae={p.itensCnae}
             />
           ),
@@ -927,6 +938,7 @@ function CartaoNotaDoLote({
   jobs,
   partes,
   acoes,
+  cnpjsDoCliente,
   itensCnae,
 }: {
   n: Nota;
@@ -935,6 +947,7 @@ function CartaoNotaDoLote({
   jobs: JobDoLote[];
   partes: Record<string, number>;
   acoes: AcoesDaNota;
+  cnpjsDoCliente: CnpjDoCliente[];
   itensCnae: ComboboxItem[] | null;
 }) {
   const [cnpjTocado, setCnpjTocado] = React.useState(false);
@@ -1000,15 +1013,23 @@ function CartaoNotaDoLote({
                 Sem CNPJ
               </div>
             ) : (
-              <MaskedInput
-                key={`cnpj-${n.id}`}
-                mask="cnpj"
-                defaultValue={n.cnpj}
-                onDigitsChange={(d) => acoes.mexer(n.id, { cnpj: d })}
-                onBlur={() => setCnpjTocado(true)}
-                aria-label={`CNPJ do cliente da nota ${i + 1}`}
-                className={cn("font-mono", cnpjErrado && "border-california-red ring-2 ring-california-red/15")}
-              />
+              <CnpjDaNota
+                cnpjs={cnpjsDoCliente}
+                valor={n.cnpj}
+                onChange={(d) => acoes.mexer(n.id, { cnpj: d })}
+                rotulo={`CNPJ do cliente da nota ${i + 1}`}
+                erro={cnpjErrado}
+              >
+                <MaskedInput
+                  key={`cnpj-${n.id}`}
+                  mask="cnpj"
+                  defaultValue={n.cnpj}
+                  onDigitsChange={(d) => acoes.mexer(n.id, { cnpj: d })}
+                  onBlur={() => setCnpjTocado(true)}
+                  aria-label={`CNPJ do cliente da nota ${i + 1}`}
+                  className={cn("font-mono", cnpjErrado && "border-california-red ring-2 ring-california-red/15")}
+                />
+              </CnpjDaNota>
             )}
             {cnpjErrado && (
               <p className="text-[11px] text-california-red">{n.cnpj.length < 14 ? "Faltam números no CNPJ." : "CNPJ inválido."}</p>

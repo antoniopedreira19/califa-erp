@@ -4,6 +4,7 @@ import { pode } from "@/lib/permissoes";
 import { createClient } from "@/lib/supabase/server";
 import type { Cliente, ClienteProduto, ClientePortal } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
+import { lerOutrosCnpjs } from "@/lib/data/cnpjs-do-cliente";
 import { ClienteForm } from "../cliente-form";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 
@@ -22,7 +23,7 @@ export default async function EditarClientePage({
   }
   const supabase = createClient();
 
-  const [clienteRes, produtosRes, portaisRes, projetosRes] = await Promise.all([
+  const [clienteRes, produtosRes, portaisRes, projetosRes, outrosCnpjs] = await Promise.all([
     supabase
       .from("clientes")
       .select("*")
@@ -57,6 +58,7 @@ export default async function EditarClientePage({
       .select("id", { count: "exact", head: true })
       .eq("cliente_id", params.id)
       .eq("tenant_id", session.activeTenant.id),
+    lerOutrosCnpjs(supabase, session.activeTenant.id, params.id),
   ]);
 
   const cliente = clienteRes.data;
@@ -92,6 +94,7 @@ export default async function EditarClientePage({
         cliente={cliente}
         marcas={produtos}
         portais={portais}
+        outrosCnpjs={outrosCnpjs}
         temProjeto={temProjeto}
       />
     </div>

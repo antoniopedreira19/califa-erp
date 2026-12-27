@@ -31,6 +31,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DatePicker } from "@/components/ui/date-picker";
 import { MaskedInput } from "@/components/ui/masked-input";
+import { CnpjDaNota } from "@/components/clientes/cnpj-da-nota";
+import type { CnpjDoCliente } from "@/lib/clientes/cnpjs";
 import {
   Select,
   SelectContent,
@@ -265,6 +267,8 @@ interface Props {
   dataPrevistaFaturamento: string | null;
   /** CNPJ do cadastro do cliente do job — cada nota nasce com ele. */
   cnpjCliente: string | null;
+  /** Todos os CNPJs do cliente, para a nota sair em outro (decisão 362). */
+  cnpjsDoCliente: CnpjDoCliente[];
   /** Os contatos de cobrança que a abertura registrou (D1). */
   contatosCobranca: ContatoCobranca[];
   portais: PortalOption[];
@@ -285,7 +289,7 @@ interface Props {
 }
 
 /** O que a página do job passa às barras para o formulário de envio. */
-export type ContextoDoEnvio = Pick<Props, "tenantId" | "cnpjCliente" | "contatosCobranca">;
+export type ContextoDoEnvio = Pick<Props, "tenantId" | "cnpjCliente" | "cnpjsDoCliente" | "contatosCobranca">;
 
 /**
  * "Enviar job para faturamento": o que a produção libera ao financeiro.
@@ -309,6 +313,7 @@ export function EnviarFaturamentoDialog({
   valorSave = 0,
   dataPrevistaFaturamento,
   cnpjCliente,
+  cnpjsDoCliente,
   contatosCobranca,
   portais,
   moeda,
@@ -773,6 +778,7 @@ export function EnviarFaturamentoDialog({
                   indice={i}
                   multi={multi}
                   moeda={moeda}
+                  cnpjsDoCliente={cnpjsDoCliente}
                   itensCnae={itensCnae}
                   carregandoCnaes={cnaesDoGrupo === null && !erroCnaes}
                   erroCnaes={erroCnaes}
@@ -1366,6 +1372,7 @@ function CartaoNota({
   indice,
   multi,
   moeda,
+  cnpjsDoCliente,
   itensCnae,
   carregandoCnaes,
   erroCnaes,
@@ -1380,6 +1387,7 @@ function CartaoNota({
   indice: number;
   multi: boolean;
   moeda: string;
+  cnpjsDoCliente: CnpjDoCliente[];
   /** A lista do CNAE sugerido ("Nenhum" e os CNAEs do grupo). */
   itensCnae: ComboboxItem[];
   carregandoCnaes: boolean;
@@ -1459,17 +1467,25 @@ function CartaoNota({
                 Sem CNPJ
               </div>
             ) : (
-              <MaskedInput
-                mask="cnpj"
-                defaultValue={nota.cnpj}
-                onDigitsChange={(d) => onMexer((n) => ({ ...n, cnpj: d }))}
-                onBlur={() => setCnpjTocado(true)}
-                aria-label={`CNPJ do cliente da nota ${indice + 1}`}
-                className={cn(
-                  "font-mono",
-                  cnpjErrado && "border-california-red ring-2 ring-california-red/15",
-                )}
-              />
+              <CnpjDaNota
+                cnpjs={cnpjsDoCliente}
+                valor={nota.cnpj}
+                onChange={(d) => onMexer((n) => ({ ...n, cnpj: d }))}
+                rotulo={`CNPJ do cliente da nota ${indice + 1}`}
+                erro={cnpjErrado}
+              >
+                <MaskedInput
+                  mask="cnpj"
+                  defaultValue={nota.cnpj}
+                  onDigitsChange={(d) => onMexer((n) => ({ ...n, cnpj: d }))}
+                  onBlur={() => setCnpjTocado(true)}
+                  aria-label={`CNPJ do cliente da nota ${indice + 1}`}
+                  className={cn(
+                    "font-mono",
+                    cnpjErrado && "border-california-red ring-2 ring-california-red/15",
+                  )}
+                />
+              </CnpjDaNota>
             )}
             {cnpjErrado && (
               <p className="text-[11px] text-california-red">

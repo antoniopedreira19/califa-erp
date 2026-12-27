@@ -28,6 +28,7 @@ import { contatosDeCobrancaPorJob } from "@/lib/data/contatos-cobranca";
 import { lerFaturamentoPorMesDoJob } from "@/lib/data/faturamento-mensal";
 import { mesesEnviadosDoJob } from "@/lib/data/envio-faturamento";
 import { nomeDoMes } from "@/lib/calculos/meses-trimestre";
+import { cnpjsDoCliente, type CnpjDoCliente, type OutroCnpjLido } from "@/lib/clientes/cnpjs";
 import { hojeEmSaoPauloIso } from "@/lib/calculos/janelas-pagamento";
 import {
   MANUAL,
@@ -52,7 +53,13 @@ export interface JobDoLote {
 }
 
 export interface DadosDoLote {
-  cliente: { id: string; nome: string; cnpj: string | null };
+  cliente: {
+    id: string;
+    nome: string;
+    cnpj: string | null;
+    /** O principal e os outros, para a nota sair em outro (decisão 362). */
+    cnpjs: CnpjDoCliente[];
+  };
   empresa: { id: string; nome: string };
   /** O mês dos mensais do lote; nulo sem mensal. */
   mes: string | null;
@@ -229,7 +236,12 @@ interface JobLido {
   versao_orcamento_aprovada_id: string;
   /** O cliente do job (decisão 215): o do orçamento dele. */
   cliente_id: string;
-  cliente: { nome_fantasia: string | null; razao_social: string | null; cnpj: string | null } | null;
+  cliente: {
+    nome_fantasia: string | null;
+    razao_social: string | null;
+    cnpj: string | null;
+    outros_cnpjs: OutroCnpjLido[];
+  } | null;
   empresa: { nome_fantasia: string | null; razao_social: string | null } | null;
   orcamento: { planilha_midia: string | null; categoria: { modelo_planilha: string } | null } | null;
   versao: { percentual_honorarios: number | string; percentual_imposto: number | string } | null;
@@ -274,7 +286,7 @@ async function lerJobs(supabase: ReturnType<typeof createClient>, tenantId: stri
     .from("jobs")
     .select(
       "id, codigo, nome, status, empresa_id, data_prevista_faturamento, versao_orcamento_aprovada_id, " +
-        "cliente_id, cliente:clientes!jobs_cliente_id_fkey(nome_fantasia, razao_social, cnpj), " +
+        "cliente_id, cliente:clientes!jobs_cliente_id_fkey(nome_fantasia, razao_social, cnpj, outros_cnpjs:cliente_cnpjs(cnpj, nome, ativo)), " +
         "empresa:empresas(nome_fantasia, razao_social), " +
         "orcamento:orcamentos(planilha_midia, categoria:categorias_dominio!categoria_id(modelo_planilha)), " +
         "versao:versoes_orcamento!versao_orcamento_aprovada_id(percentual_honorarios, percentual_imposto), " +
@@ -382,10 +394,12 @@ export async function carregarEnvioEmLote(jobIds: string[]): Promise<CarregarLot
   });
 
   const cli = jobs[0].cliente;
+  const nomeDoCliente = cli?.nome_fantasia ?? cli?.razao_social ?? "Cliente";
   const cliente = {
     id: jobs[0].cliente_id,
-    nome: cli?.nome_fantasia ?? cli?.razao_social ?? "Cliente",
+    nome: nomeDoCliente,
     cnpj: cli?.cnpj ? cli.cnpj.replace(/\D/g, "") : null,
+    cnpjs: cnpjsDoCliente({ nome: nomeDoCliente, cnpj: cli?.cnpj ?? null }, cli?.outros_cnpjs ?? []),
   };
 
   // A conferência de cada job, a mesma do envio pela página do job; e os

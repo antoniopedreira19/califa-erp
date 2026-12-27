@@ -17,6 +17,7 @@ import {
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { formatCnpj, formatTelefone } from "@/lib/utils";
+import type { OutroCnpjLido } from "@/lib/clientes/cnpjs";
 import type { Cliente } from "@/lib/types";
 import { inativarCliente, reativarCliente } from "./actions";
 import {
@@ -26,12 +27,17 @@ import {
   type ColunaFiltravel,
 } from "@/components/ui/filtro-de-coluna";
 
+/** O cliente com os outros CNPJs dele (decisão 362). */
+export type ClienteDaLista = Cliente & { outros_cnpjs: OutroCnpjLido[] };
+
+const cnpjsAtivos = (c: ClienteDaLista) => c.outros_cnpjs.filter((o) => o.ativo && o.cnpj !== c.cnpj);
+
 /**
  * As colunas que filtram e ordenam pelo título, como no Excel (decisão 165 —
  * o mesmo filtro da aba PPs do job). A coluna das ações (Inativar/Reativar)
  * não filtra.
  */
-const COLUNAS: ColunaFiltravel<Cliente>[] = [
+const COLUNAS: ColunaFiltravel<ClienteDaLista>[] = [
   {
     // A busca da coluna acha pela razão social também, como a de cima.
     chave: "nome",
@@ -41,11 +47,17 @@ const COLUNAS: ColunaFiltravel<Cliente>[] = [
   },
   { chave: "codigo", rotulo: "Código", tipo: "texto", celula: (c) => celulaTexto(c.codigo_curto) },
   {
-    // Acha com ou sem a pontuação.
+    // Acha com ou sem a pontuação, e também pelos outros CNPJs do cliente.
     chave: "cnpj",
     rotulo: "CNPJ",
     tipo: "texto",
-    celula: (c) => (c.cnpj ? { ...celulaTexto(formatCnpj(c.cnpj)), busca: `${formatCnpj(c.cnpj)} ${c.cnpj}` } : celulaTexto(null)),
+    celula: (c) =>
+      c.cnpj
+        ? {
+            ...celulaTexto(formatCnpj(c.cnpj)),
+            busca: [c.cnpj, ...cnpjsAtivos(c).map((o) => o.cnpj)].map((x) => `${formatCnpj(x)} ${x}`).join(" "),
+          }
+        : celulaTexto(null),
   },
   {
     // Árvore E-mail ▸ endereço e Telefone ▸ número: os dois da célula. A
@@ -78,7 +90,7 @@ export function ClientesList({
   clientes,
   podeInativar,
 }: {
-  clientes: Cliente[];
+  clientes: ClienteDaLista[];
   /** Inativar e reativar: só Admin e Financeiro (10/11/2026). Sem a
    *  permissão, a coluna das ações fica vazia. */
   podeInativar: boolean;
@@ -95,13 +107,16 @@ export function ClientesList({
    *  filtros dos títulos vêm depois, sobre esta lista. */
   const doTopo = React.useMemo(() => {
     const q = busca.trim().toLowerCase();
+    // Sem números na busca, o CNPJ não entra: o texto vazio "acharia" todos.
+    const digitos = q.replace(/\D/g, "");
     return clientes.filter((c) => {
       if (!mostrarInativos && c.status !== "ativo") return false;
       if (!q) return true;
       return (
         c.nome_fantasia.toLowerCase().includes(q) ||
         (c.razao_social?.toLowerCase().includes(q) ?? false) ||
-        (c.cnpj?.includes(q.replace(/\D/g, "")) ?? false) ||
+        (digitos !== "" &&
+          ((c.cnpj?.includes(digitos) ?? false) || cnpjsAtivos(c).some((o) => o.cnpj.includes(digitos)))) ||
         (c.email?.toLowerCase().includes(q) ?? false) ||
         (c.codigo_curto?.toLowerCase().includes(q) ?? false)
       );
@@ -232,6 +247,16 @@ export function ClientesList({
                 </TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground">
                   {c.cnpj ? formatCnpj(c.cnpj) : "—"}
+                  {cnpjsAtivos(c).length > 0 && (
+                    <span
+                      className="ml-1.5"
+                      title={cnpjsAtivos(c)
+                        .map((o) => `${o.nome}: ${formatCnpj(o.cnpj)}`)
+                        .join("\n")}
+                    >
+                      +{cnpjsAtivos(c).length}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   <div>{c.email ?? "—"}</div>

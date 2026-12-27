@@ -6166,3 +6166,10 @@ motivo ficava no fim da janela, depois do Descritivo.
   a caixa "Orçamento de save" (gerar) ou "Orçamento pago por …" (um saldo
   que paga tudo) liga o modo da 154.
 - Linha com BV fica de fora do "gerar" (linha em save não aceita BV).
+
+⚠️ **Outros CNPJs no cadastro do cliente (2026-12-27), decisão 362.** O `ClienteForm` (página e janela do projeto) tem
+"+ Adicionar CNPJ" embaixo do campo CNPJ (`outros-cnpjs.tsx`, tabela `cliente_cnpjs`). Sem nota, exclui; com nota, só
+inativa, e o banco garante. CNPJ de outro cliente ativo oferece "Trazer para este cliente" (cadastro sem job, nota nem
+orçamento, que fica inativo) ou "Usar nos dois". `outrosCnpjs` é prop obrigatória do formulário. Diferente das marcas e
+dos portais, o que não vem no envio fica como está. A busca da lista de clientes deixou de trazer todo cliente com CNPJ
+quando se digita um nome.

@@ -7174,3 +7174,8 @@ aprova os dois ("Aprovar errata e save"); desmarcar o save o deixa aguardando (`
 a errata, nos dois modos, cancela os saves pedidos com o job aberto (`devolver_errata_e_saves`), e a limitação do
 "Voltam ao que eram" acabou; a faixa da errata devolvida diz quais saves a produção precisa definir de novo. O "depois"
 da revisão é a soma dos efeitos (`numerosDaRevisao`), porque o save não encadeia com as erratas.
+
+⚠️ **O CNPJ da nota se escolhe entre os do cliente (2026-12-27), decisão 362.** No envio para faturamento e no envio em
+lote, cliente com mais de um CNPJ no cadastro ganha uma lista no lugar do campo de digitar (`CnpjDaNota`); a nota nasce
+com o principal, e digitar os 14 números usa outro só naquela nota. O job e a abertura não mudam: o código continua com a
+sigla do cliente e o job não guarda CNPJ.

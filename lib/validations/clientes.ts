@@ -200,6 +200,43 @@ export const portaisSchema = z
   )
   .pipe(z.array(portalLinhaSchema));
 
+/**
+ * Os outros CNPJs do cliente (decisão 362): filiais e subsidiárias que podem
+ * receber nota. Ao contrário da marca e do portal, o CNPJ sem nenhuma nota
+ * pode sair do cadastro (`excluir`); o que já recebeu nota só fica inativo, e
+ * quem garante isso é o banco.
+ *
+ * `trazer_de`: o cadastro separado de onde o CNPJ veio, que fica inativo.
+ */
+export const cnpjsSchema = z
+  .array(
+    z.object({
+      id: z.string().uuid().nullish(),
+      cnpj: z.string().transform((v) => onlyDigits(v)),
+      nome: z.string().trim().max(120, "Máximo 120 caracteres."),
+      ativo: z.boolean().default(true),
+      excluir: z.boolean().default(false),
+      trazer_de: z.string().uuid().nullish(),
+    }),
+  )
+  .default([])
+  .transform((lista) => lista.filter((l) => l.id || l.cnpj !== "" || l.nome !== ""))
+  .superRefine((lista, ctx) => {
+    const vistos = new Set<string>();
+    const recusar = (i: number, message: string) =>
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: [i] });
+    lista.forEach((l, i) => {
+      if (l.excluir) return;
+      if (l.cnpj.length !== 14) return recusar(i, "O outro CNPJ precisa ter 14 números.");
+      if (!isValidCnpj(l.cnpj)) return recusar(i, "Um dos outros CNPJs é inválido.");
+      if (l.nome === "") return recusar(i, "Informe o nome de cada um dos outros CNPJs.");
+      if (vistos.has(l.cnpj)) return recusar(i, "Há um CNPJ repetido neste cliente.");
+      vistos.add(l.cnpj);
+    });
+  });
+
+export type CnpjLinha = z.infer<typeof cnpjsSchema>[number];
+
 export type MarcaLinha = z.infer<typeof marcaLinhaSchema>;
 export type PortalLinha = z.infer<typeof portalLinhaSchema>;
 

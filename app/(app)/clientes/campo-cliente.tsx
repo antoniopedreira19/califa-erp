@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import type { Cliente, ClienteProduto, ClientePortal } from "@/lib/types";
 import { NovoClienteDialog } from "./novo-cliente-dialog";
 import { NovaMarcaDialog } from "./nova-marca-dialog";
+import type { OutroCnpj } from "@/lib/data/cnpjs-do-cliente";
 import { carregarCliente } from "./actions";
 
 /** O mínimo que a tela precisa carregar para alimentar o campo. */
@@ -114,6 +115,7 @@ export function CampoCliente({
     cliente: Cliente;
     marcas: ClienteProduto[];
     portais: ClientePortal[];
+    outrosCnpjs: OutroCnpj[];
   } | null>(null);
   /** O recém-cadastrado, que ainda não está na lista do servidor. */
   const [clienteNovo, setClienteNovo] = React.useState<ClienteDoCampo | null>(
@@ -155,6 +157,7 @@ export function CampoCliente({
           cliente: res.cliente,
           marcas: res.marcas,
           portais: res.portais,
+          outrosCnpjs: res.outrosCnpjs,
         });
       } else {
         setDialogAberto(false);
@@ -282,6 +285,7 @@ export function CampoCliente({
         cliente={cadastro?.cliente}
         marcas={cadastro?.marcas}
         portais={cadastro?.portais}
+        outrosCnpjs={cadastro?.outrosCnpjs ?? []}
         nomeInicial={nomeSugerido || undefined}
         onCriado={(novo) => {
           const item: ClienteDoCampo = {

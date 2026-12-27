@@ -1362,6 +1362,21 @@ export interface JobContato {
   created_by: string | null;
 }
 
+/** Outro CNPJ do cliente (filial ou subsidiária), para a nota sair nele. O
+ *  principal fica em `clientes.cnpj` (decisão 362). */
+export interface ClienteCnpj {
+  id: string;
+  tenant_id: string;
+  cliente_id: string;
+  /** Só os 14 números. */
+  cnpj: string;
+  nome: string;
+  ativo: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 /** Um portal de fornecedor do cliente, onde a NF é lançada. */
 export interface ClientePortal {
   id: string;

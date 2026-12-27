@@ -10,6 +10,8 @@ import { pode } from "@/lib/permissoes";
 import { onlyDigits } from "@/lib/utils";
 import { proximoCodigoLivre } from "@/lib/codigos/cliente-curto";
 import type { Cliente, ClienteProduto, ClientePortal } from "@/lib/types";
+import { podeTrazer, type DonoDoCnpj } from "@/lib/clientes/cnpjs";
+import { lerOutrosCnpjs, type OutroCnpj } from "@/lib/data/cnpjs-do-cliente";
 import {
   clienteSchema,
   emailsExtrasSchema,
@@ -17,13 +19,21 @@ import {
   marcasSchema,
   marcaLinhaSchema,
   portaisSchema,
+  cnpjsSchema,
   HONORARIOS_PADRAO_FALLBACK,
   type MarcaLinha,
   type PortalLinha,
+  type CnpjLinha,
 } from "@/lib/validations/clientes";
 
 export type ActionResult =
-  | { ok: true; id?: string }
+  | {
+      ok: true;
+      id?: string;
+      /** Os outros CNPJs como ficaram gravados (só ao salvar a edição): a
+       *  linha nova precisa do id, senão salvar de novo a criaria outra vez. */
+      outrosCnpjs?: OutroCnpj[];
+    }
   | { ok: false; message: string; fieldErrors?: Record<string, string[]> };
 
 /** Resumo do cliente que já usa o CNPJ digitado — o formulário mostra o
@@ -95,6 +105,7 @@ function parsePayload(
       telefonesExtras: string[];
       marcas: MarcaLinha[];
       portais: PortalLinha[];
+      cnpjs: CnpjLinha[];
     }
   | { ok: false; message: string; fieldErrors?: Record<string, string[]> } {
   const cliente = clienteSchema.safeParse(extractInput(formData, opts));
@@ -130,6 +141,14 @@ function parsePayload(
     return { ok: false, message: portais.error.issues[0].message };
   }
 
+  const cnpjs = cnpjsSchema.safeParse(lerLista(formData, "cnpjs"));
+  if (!cnpjs.success) {
+    return { ok: false, message: cnpjs.error.issues[0].message };
+  }
+  if (cnpjs.data.some((l) => l.ativo && !l.excluir && l.cnpj === cliente.data.cnpj)) {
+    return { ok: false, message: "Há um CNPJ repetido neste cliente." };
+  }
+
   return {
     ok: true,
     cliente: cliente.data,
@@ -137,6 +156,7 @@ function parsePayload(
     telefonesExtras: telefones.data,
     marcas: marcas.data,
     portais: portais.data,
+    cnpjs: cnpjs.data,
   };
 }
 
@@ -179,6 +199,16 @@ function mapPortalDbError(msg: string): string {
   return "Não foi possível salvar os portais de fornecedor.";
 }
 
+function mapCnpjDbError(msg: string): string {
+  if (msg.includes("cliente_cnpj_com_nota")) {
+    return "Já saiu nota para um destes CNPJs: ele não pode ser excluído nem trocar de número. Inative-o.";
+  }
+  if (msg.includes("uniq_cliente_cnpj") || msg.includes("cliente_cnpj_igual_ao_principal")) {
+    return "Há um CNPJ repetido neste cliente.";
+  }
+  return "Não foi possível salvar os outros CNPJs.";
+}
+
 /**
  * Já existe cliente com este CNPJ neste tenant? A tela pergunta ao sair
  * do campo, antes de a pessoa preencher o resto do cadastro. Inativo
@@ -203,7 +233,24 @@ export async function buscarClientePorCnpj(
   if (excludeId) query = query.neq("id", excludeId);
 
   const { data, error } = await query.maybeSingle();
-  if (error || !data) return { existe: false };
+  if (error) return { existe: false };
+
+  if (!data) {
+    // Cadastro novo com o CNPJ de uma filial ou subsidiária que já está em
+    // outro cliente (decisão 362): é o mesmo cliente. Na edição não se
+    // aplica: o mesmo CNPJ pode estar em dois clientes ("Usar nos dois").
+    if (excludeId) return { existe: false };
+    const { data: outro } = await supabase
+      .from("cliente_cnpjs")
+      .select("cliente:clientes!inner(id, nome_fantasia, codigo_curto, status)")
+      .eq("tenant_id", session.activeTenant.id)
+      .eq("cnpj", digits)
+      .eq("ativo", true)
+      .eq("cliente.status", "ativo")
+      .limit(1)
+      .maybeSingle<{ cliente: ClienteResumo }>();
+    return outro ? { existe: true, cliente: outro.cliente } : { existe: false };
+  }
 
   return {
     existe: true,
@@ -213,6 +260,47 @@ export async function buscarClientePorCnpj(
       codigo_curto: data.codigo_curto,
       status: data.status as ClienteResumo["status"],
     },
+  };
+}
+
+/** De quem mais é este CNPJ, entre os clientes ativos do tenant. */
+async function lerDonoDoCnpj(
+  supabase: ReturnType<typeof createClient>,
+  tenantId: string,
+  cnpj: string,
+  excetoId: string | null,
+): Promise<DonoDoCnpj | null> {
+  const { data, error } = await supabase.rpc("dono_do_cnpj", {
+    p_tenant_id: tenantId,
+    p_cnpj: cnpj,
+    p_exceto: excetoId,
+  });
+  if (error) {
+    console.error("[clientes.dono_do_cnpj]", error.message);
+    return null;
+  }
+  return ((data ?? []) as DonoDoCnpj[])[0] ?? null;
+}
+
+/**
+ * Um dos outros CNPJs do cadastro já é de outro cliente? A tela pergunta
+ * quando os 14 números ficam completos (decisão 362).
+ *
+ * `podeTrazer`: o outro cadastro não tem job, nota nem orçamento, e quem está
+ * logado pode inativar cliente. Sem isso, o CNPJ só pode ficar nos dois.
+ */
+export async function conferirOutroCnpj(
+  cnpj: string,
+  clienteId?: string,
+): Promise<{ dono: DonoDoCnpj; podeTrazer: boolean } | null> {
+  const digits = onlyDigits(cnpj ?? "");
+  if (digits.length !== 14) return null;
+  const session = await requireSession();
+  const dono = await lerDonoDoCnpj(createClient(), session.activeTenant.id, digits, clienteId ?? null);
+  if (!dono) return null;
+  return {
+    dono,
+    podeTrazer: podeTrazer(dono) && pode(session.activeRole, "cadastros.clientes.inativar"),
   };
 }
 
@@ -331,7 +419,7 @@ export async function criarCliente(
 
   const payload = parsePayload(formData);
   if (!payload.ok) return payload;
-  const { cliente, emailsExtras, telefonesExtras, marcas, portais } = payload;
+  const { cliente, emailsExtras, telefonesExtras, marcas, portais, cnpjs } = payload;
 
   const supabase = createClient();
   const { data, error } = await supabase
@@ -504,6 +592,14 @@ export async function criarCliente(
     }
   }
 
+  const resCnpjs = await sincronizarCnpjs(supabase, session, data.id, cnpjs);
+  if (!resCnpjs.ok) {
+    return {
+      ok: false,
+      message: `Cliente criado, mas os outros CNPJs não. ${resCnpjs.message} Cadastre-os na tela do cliente.`,
+    };
+  }
+
   if (opcoes?.semRedirect) return { ok: true, id: data.id };
 
   redirect("/clientes");
@@ -605,6 +701,7 @@ export async function carregarCliente(id: string): Promise<
       cliente: Cliente;
       marcas: ClienteProduto[];
       portais: ClientePortal[];
+      outrosCnpjs: OutroCnpj[];
       /** Já existe projeto deste cliente? É o que fecha o código curto —
        *  ele virou a sigla dos códigos de projeto, e trocá-lo depois
        *  deixa os antigos com uma sigla e os novos com outra. */
@@ -615,7 +712,7 @@ export async function carregarCliente(id: string): Promise<
   const session = await requireSession();
   const supabase = createClient();
 
-  const [clienteRes, marcasRes, portaisRes, projetosRes] = await Promise.all([
+  const [clienteRes, marcasRes, portaisRes, projetosRes, outrosCnpjs] = await Promise.all([
     supabase
       .from("clientes")
       .select("*")
@@ -642,6 +739,7 @@ export async function carregarCliente(id: string): Promise<
       .select("id", { count: "exact", head: true })
       .eq("cliente_id", id)
       .eq("tenant_id", session.activeTenant.id),
+    lerOutrosCnpjs(supabase, session.activeTenant.id, id),
   ]);
 
   if (clienteRes.error || !clienteRes.data) {
@@ -654,6 +752,7 @@ export async function carregarCliente(id: string): Promise<
     cliente: clienteRes.data as Cliente,
     marcas: (marcasRes.data ?? []) as ClienteProduto[],
     portais: (portaisRes.data ?? []) as ClientePortal[],
+    outrosCnpjs,
     temProjeto: (projetosRes.count ?? 0) > 0,
   };
 }
@@ -836,6 +935,137 @@ async function sincronizarPortais(
   return { ok: true };
 }
 
+/**
+ * Grava os outros CNPJs do cliente (decisão 362).
+ *
+ * Diferente das marcas e dos portais, o que não veio no envio fica como está:
+ * sair do cadastro é sempre um pedido explícito (`excluir`), e o banco recusa
+ * quando já saiu nota para o CNPJ.
+ *
+ * A linha se acha pelo id e, na falta dele, pelo número: repetir um
+ * salvamento que falhou no meio não cria o CNPJ de novo.
+ */
+async function sincronizarCnpjs(
+  supabase: ReturnType<typeof createClient>,
+  session: Awaited<ReturnType<typeof requireSession>>,
+  clienteId: string,
+  linhas: CnpjLinha[],
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (linhas.length === 0) return { ok: true };
+  const tenantId = session.activeTenant.id;
+
+  const { data: existentes, error } = await supabase
+    .from("cliente_cnpjs")
+    .select("id, cnpj, nome, ativo")
+    .eq("cliente_id", clienteId)
+    .eq("tenant_id", tenantId)
+    .returns<{ id: string; cnpj: string; nome: string; ativo: boolean }[]>();
+  if (error) {
+    console.error("[clientes.cnpjs.listar]", error.message);
+    return { ok: false, message: "Não foi possível ler os outros CNPJs do cliente." };
+  }
+
+  // Antes de gravar qualquer coisa: os cadastros que vêm para este cliente
+  // continuam sem nada preso a eles?
+  const trazidos: DonoDoCnpj[] = [];
+  for (const l of linhas) {
+    if (!l.trazer_de || l.excluir) continue;
+    const gate = await checarPermissao(session, "cadastros.clientes.inativar");
+    if (!gate.ok) return gate;
+    const dono = await lerDonoDoCnpj(supabase, tenantId, l.cnpj, clienteId);
+    // Já ficou inativo num salvamento anterior: não há o que trazer.
+    if (!dono) continue;
+    if (dono.id !== l.trazer_de || !podeTrazer(dono)) {
+      return {
+        ok: false,
+        message: `O cadastro ${dono.nome} já tem trabalho nele e não pode mais ser trazido. Recarregue a página.`,
+      };
+    }
+    trazidos.push(dono);
+  }
+
+  const doBanco = existentes ?? [];
+  const mudancas: Array<{ cnpj: string; o_que: "adicionado" | "alterado" | "inativado" | "reativado" | "excluido" }> = [];
+  const falhou = (onde: string, msg: string) => {
+    console.error(`[clientes.cnpjs.${onde}]`, msg);
+    return { ok: false as const, message: mapCnpjDbError(msg) };
+  };
+
+  // Primeiro o que sai: o número pode voltar em outra linha do mesmo envio.
+  for (const l of linhas) {
+    const atual = l.excluir && l.id ? doBanco.find((x) => x.id === l.id) : null;
+    if (!atual) continue;
+    const { error: errDel } = await supabase
+      .from("cliente_cnpjs")
+      .delete()
+      .eq("id", atual.id)
+      .eq("cliente_id", clienteId)
+      .eq("tenant_id", tenantId);
+    if (errDel) return falhou("excluir", errDel.message);
+    mudancas.push({ cnpj: atual.cnpj, o_que: "excluido" });
+  }
+
+  for (const l of linhas) {
+    if (l.excluir) continue;
+    const atual = l.id ? doBanco.find((x) => x.id === l.id) : doBanco.find((x) => x.cnpj === l.cnpj);
+    if (!atual) {
+      const { error: errIns } = await supabase.from("cliente_cnpjs").insert({
+        tenant_id: tenantId,
+        cliente_id: clienteId,
+        cnpj: l.cnpj,
+        nome: l.nome,
+        ativo: l.ativo,
+        created_by: session.profile.id,
+      });
+      if (errIns) return falhou("criar", errIns.message);
+      mudancas.push({ cnpj: l.cnpj, o_que: "adicionado" });
+      continue;
+    }
+    if (atual.cnpj === l.cnpj && atual.nome === l.nome && atual.ativo === l.ativo) continue;
+    const { error: errUp } = await supabase
+      .from("cliente_cnpjs")
+      .update({ cnpj: l.cnpj, nome: l.nome, ativo: l.ativo })
+      .eq("id", atual.id)
+      .eq("cliente_id", clienteId)
+      .eq("tenant_id", tenantId);
+    if (errUp) return falhou("atualizar", errUp.message);
+    mudancas.push({
+      cnpj: l.cnpj,
+      o_que: atual.ativo === l.ativo ? "alterado" : l.ativo ? "reativado" : "inativado",
+    });
+  }
+
+  for (const dono of trazidos) {
+    const { error: errInat } = await supabase
+      .from("clientes")
+      .update({ status: "inativo" })
+      .eq("id", dono.id)
+      .eq("tenant_id", tenantId);
+    if (errInat) {
+      console.error("[clientes.cnpjs.trazer]", errInat.message);
+      return { ok: false, message: `O CNPJ veio, mas o cadastro ${dono.nome} continuou ativo. Inative-o em Clientes.` };
+    }
+    await logAuditEvent({
+      acao: "cliente.inativado",
+      tenantId,
+      entidadeTipo: "cliente",
+      entidadeId: dono.id,
+      metadata: { origem: "cnpj_trazido_para_outro_cliente", cliente_id: clienteId },
+    });
+  }
+
+  if (mudancas.length > 0) {
+    await logAuditEvent({
+      acao: "cliente.editado",
+      tenantId,
+      entidadeTipo: "cliente",
+      entidadeId: clienteId,
+      metadata: { campo: "outros_cnpjs", mudancas },
+    });
+  }
+  return { ok: true };
+}
+
 export async function atualizarCliente(
   id: string,
   formData: FormData,
@@ -846,7 +1076,7 @@ export async function atualizarCliente(
 
   const payload = parsePayload(formData, { honorariosVazioVale12: true });
   if (!payload.ok) return payload;
-  const { cliente, emailsExtras, telefonesExtras, marcas, portais } = payload;
+  const { cliente, emailsExtras, telefonesExtras, marcas, portais, cnpjs } = payload;
 
   const supabase = createClient();
 
@@ -950,6 +1180,13 @@ export async function atualizarCliente(
     }
   }
 
+  // Antes das marcas e dos portais: um erro neles não deixa os CNPJs sem gravar.
+  const resCnpjs = await sincronizarCnpjs(supabase, session, id, cnpjs);
+  if (!resCnpjs.ok) {
+    revalidatePath(`/clientes/${id}`);
+    return { ok: false, message: resCnpjs.message };
+  }
+
   const resMarcas = await sincronizarMarcas(
     supabase,
     session.activeTenant.id,
@@ -972,9 +1209,11 @@ export async function atualizarCliente(
     return { ok: false, message: resPortais.message };
   }
 
+  const outrosCnpjs = await lerOutrosCnpjs(supabase, session.activeTenant.id, id);
+
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${id}`);
-  return { ok: true, id };
+  return { ok: true, id, outrosCnpjs };
 }
 
 export async function inativarCliente(id: string): Promise<ActionResult> {

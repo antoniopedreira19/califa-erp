@@ -59,6 +59,8 @@ import { MaskedInput } from "@/components/ui/masked-input";
 import { cn, onlyDigits } from "@/lib/utils";
 import { HONORARIOS_PADRAO_FALLBACK } from "@/lib/validations/clientes";
 import type { Cliente, ClienteProduto, ClientePortal } from "@/lib/types";
+import type { OutroCnpj } from "@/lib/data/cnpjs-do-cliente";
+import { OutrosCnpjs, useOutrosCnpjs } from "./outros-cnpjs";
 import {
   atualizarCliente,
   buscarClientePorCnpj,
@@ -277,6 +279,9 @@ interface Props {
   /** Todas as marcas do cliente, inclusive a padrão e as inativas. */
   marcas?: ClienteProduto[];
   portais?: ClientePortal[];
+  /** Os outros CNPJs do cliente, inclusive os inativos (decisão 362).
+   *  Obrigatório: quem esquecesse de mandar mostraria a lista vazia. */
+  outrosCnpjs: OutroCnpj[];
   /**
    * Já existe projeto deste cliente? É o que congela o código curto: ele
    * virou a sigla dos códigos de projeto já emitidos. Cliente novo não
@@ -309,6 +314,7 @@ export function ClienteForm({
   cliente,
   marcas = [],
   portais = [],
+  outrosCnpjs,
   temProjeto = false,
   modo = "pagina",
   nomeInicial,
@@ -421,6 +427,11 @@ export function ClienteForm({
     };
   }, [nome, codigoTravado, cliente?.id]);
 
+  // --- Os outros CNPJs (decisão 362) ---------------------------------------
+  const outros = useOutrosCnpjs(outrosCnpjs, cliente?.id, cnpj);
+  /** O que o último salvamento fez com outro cadastro. */
+  const [avisoSalvo, setAvisoSalvo] = React.useState<string | null>(null);
+
   async function conferirCnpj(digits: string) {
     if (digits.length !== 14) {
       setCnpjDuplicado(null);
@@ -487,6 +498,7 @@ export function ClienteForm({
     !telefonePrincipalInvalido &&
     !emailExtraInvalido &&
     !telefoneExtraInvalido &&
+    !outros.erro &&
     !erroPortal;
 
   const marcasNovas = linhasMarca.filter(
@@ -497,17 +509,21 @@ export function ClienteForm({
     ? "Este CNPJ já tem cadastro — não dá para criar outro."
     : pendencias.length > 0
         ? `Falta ${listar(pendencias)}.`
-        : emailPrincipalInvalido || emailExtraInvalido
-          ? "Confira o e-mail — o formato não está válido."
-          : telefonePrincipalInvalido || telefoneExtraInvalido
-            ? "Confira o telefone — precisa ter 10 ou 11 dígitos."
-            : erroPortal
-              ? erroPortal
-              : isEdit
-                ? "Tudo preenchido. Salve para gravar as alterações."
-                : marcasNovas > 0
-                  ? `Pronto para criar o cliente com ${marcasNovas} ${marcasNovas === 1 ? "marca extra" : "marcas extras"} além da principal.`
-                  : "Pronto para criar. A marca principal é criada junto, com o nome fantasia.";
+        : outros.erro
+          ? outros.erro
+          : emailPrincipalInvalido || emailExtraInvalido
+            ? "Confira o e-mail — o formato não está válido."
+            : telefonePrincipalInvalido || telefoneExtraInvalido
+              ? "Confira o telefone — precisa ter 10 ou 11 dígitos."
+              : erroPortal
+                ? erroPortal
+                : avisoSalvo
+                  ? avisoSalvo
+                  : isEdit
+                    ? "Tudo preenchido. Salve para gravar as alterações."
+                    : marcasNovas > 0
+                      ? `Pronto para criar o cliente com ${marcasNovas} ${marcasNovas === 1 ? "marca extra" : "marcas extras"} além da principal.`
+                      : "Pronto para criar. A marca principal é criada junto, com o nome fantasia.";
 
   const rotuloSalvar = isEdit
     ? "Salvar alterações"
@@ -563,6 +579,10 @@ export function ClienteForm({
       ),
     );
 
+    formData.set("cnpjs", outros.json());
+    const trazidos = outros.trazidos;
+    setAvisoSalvo(null);
+
     startTransition(async () => {
       const res: ActionResult = isEdit
         ? await atualizarCliente(cliente!.id, formData)
@@ -588,7 +608,17 @@ export function ClienteForm({
       }
 
       // Fora do dialog: criar já redirecionou no server; atualizar dá refresh.
-      if (isEdit) router.refresh();
+      if (isEdit) {
+        if (res.outrosCnpjs) outros.recarregar(res.outrosCnpjs);
+        if (trazidos.length > 0) {
+          setAvisoSalvo(
+            trazidos.length === 1
+              ? `Cliente salvo. O cadastro ${trazidos[0]} ficou inativo.`
+              : `Cliente salvo. Os cadastros ${listar(trazidos)} ficaram inativos.`,
+          );
+        }
+        router.refresh();
+      }
     });
   }
 
@@ -597,6 +627,7 @@ export function ClienteForm({
   return (
     <form
       onSubmit={handleSubmit}
+      onChange={() => setAvisoSalvo(null)}
       className={cn(
         "flex flex-col",
         emDialog ? "min-h-0 flex-1" : "gap-4 pb-24",
@@ -756,6 +787,8 @@ export function ClienteForm({
                 </div>
               )}
             </Campo>
+
+            <OutrosCnpjs estado={outros} />
 
             {/* E-mail principal + os adicionais */}
             <Campo

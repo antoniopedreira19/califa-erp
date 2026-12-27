@@ -17,6 +17,7 @@ import {
 } from "./faturamento-list";
 import { TitulosList, type TituloRow } from "./titulos-list";
 import { recebimentoDaNota } from "./situacao-da-nota";
+import { cnpjsDoCliente, type OutroCnpjLido } from "@/lib/clientes/cnpjs";
 import type { CnpjsDoCliente, InfoJob, JobDoFaturar } from "./faturar-drawer";
 import {
   contatosDeCobrancaPorJob,
@@ -203,7 +204,7 @@ export default async function ContasReceberPage({
       .order("razao_social"),
     supabase
       .from("clientes")
-      .select("id, nome_fantasia, razao_social, cnpj, percentual_honorarios_padrao")
+      .select("id, nome_fantasia, razao_social, cnpj, percentual_honorarios_padrao, outros_cnpjs:cliente_cnpjs(cnpj, nome, ativo)")
       .eq("tenant_id", tenantId)
       .eq("status", "ativo")
       .order("nome_fantasia"),
@@ -1041,9 +1042,18 @@ export default async function ContasReceberPage({
     const d = (v ?? "").replace(/\D/g, "");
     return d.length === 14 ? d : null;
   };
-  for (const c of (clientesRes.data ?? []) as Array<{ id: string; cnpj: string | null }>) {
+  for (const c of (clientesRes.data ?? []) as Array<{
+    id: string;
+    nome_fantasia: string;
+    cnpj: string | null;
+    outros_cnpjs: OutroCnpjLido[];
+  }>) {
     const cadastro = soDigitos14(c.cnpj);
-    cnpjsPorCliente[c.id] = { cadastro, usados: cadastro ? [cadastro] : [] };
+    cnpjsPorCliente[c.id] = {
+      cadastro,
+      todos: cnpjsDoCliente({ nome: c.nome_fantasia, cnpj: cadastro }, c.outros_cnpjs),
+      usados: cadastro ? [cadastro] : [],
+    };
   }
   for (const u of [
     ...faturadosBrutos.map((f) => ({ cliente: f.cliente_id, cnpj: f.cnpj_tomador })),

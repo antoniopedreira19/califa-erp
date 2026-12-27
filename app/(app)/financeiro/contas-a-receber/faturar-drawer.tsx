@@ -72,6 +72,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MoneyInput } from "@/components/ui/money-input";
 import { MaskedInput } from "@/components/ui/masked-input";
+import { CnpjDaNota } from "@/components/clientes/cnpj-da-nota";
+import type { CnpjDoCliente } from "@/lib/clientes/cnpjs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PainelDocumento, enderecoParaVisualizar } from "@/components/documentos/painel-documento";
@@ -160,9 +162,12 @@ export interface JobDoFaturar {
   mensal: boolean;
 }
 
-/** Os CNPJs de um cliente: o do cadastro e os já usados em nota ou envio. */
+/** Os CNPJs de um cliente: os do cadastro e os já usados em nota ou envio. */
 export interface CnpjsDoCliente {
+  /** O principal. */
   cadastro: string | null;
+  /** O principal e os outros, inclusive os inativos (decisão 362). */
+  todos: CnpjDoCliente[];
   usados: string[];
 }
 
@@ -1665,7 +1670,12 @@ function FormularioDeFaturar({
   // Blocos
   // ---------------------------------------------------------------------------
 
-  const conhecidos = avulso && clienteId ? (cnpjsPorCliente[clienteId]?.usados ?? []) : [];
+  const doCadastro = cnpjsPorCliente[clienteId]?.todos ?? [];
+  // Os outros CNPJs do cadastro se escolhem na lista; aqui ficam só os que já
+  // receberam nota sem estar nele.
+  const conhecidos = (avulso ? (cnpjsPorCliente[clienteId]?.usados ?? []) : []).filter(
+    (c) => !doCadastro.some((x) => !x.principal && x.cnpj === c),
+  );
   const campoCnpjTomador = (
     <div className="min-w-0 space-y-1.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1693,14 +1703,23 @@ function FormularioDeFaturar({
           {naoInformado ? "A nota sai com o tomador não informado." : "A nota sai sem CNPJ do tomador."}
         </div>
       ) : (
-        <MaskedInput
-          id="cnpj-tomador"
+        <CnpjDaNota
           key={`${clienteId}-${cnpjVersao}`}
-          mask="cnpj"
-          defaultValue={cnpjTomador}
-          onDigitsChange={(d) => setCnpjTomador(d)}
-          className={cn("font-mono", cnpjTomador && !isValidCnpj(cnpjTomador) && "border-california-red")}
-        />
+          id="cnpj-tomador"
+          cnpjs={doCadastro}
+          valor={cnpjTomador}
+          onChange={setCnpjTomador}
+          rotulo="CNPJ do tomador"
+        >
+          <MaskedInput
+            id="cnpj-tomador"
+            key={`${clienteId}-${cnpjVersao}`}
+            mask="cnpj"
+            defaultValue={cnpjTomador}
+            onDigitsChange={(d) => setCnpjTomador(d)}
+            className={cn("font-mono", cnpjTomador && !isValidCnpj(cnpjTomador) && "border-california-red")}
+          />
+        </CnpjDaNota>
       )}
       {!exterior && !naoInformado && (
         <p className="text-[11.5px] text-muted-foreground text-pretty">

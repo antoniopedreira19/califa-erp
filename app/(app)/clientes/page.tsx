@@ -4,9 +4,8 @@ import { Users, Plus, } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { pode } from "@/lib/permissoes";
 import { createClient } from "@/lib/supabase/server";
-import type { Cliente } from "@/lib/types";
 import { EmptyState } from "@/components/empty-state";
-import { ClientesList } from "./clientes-list";
+import { ClientesList, type ClienteDaLista } from "./clientes-list";
 import { PageHeader } from "@/components/ui/page-header";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 
@@ -23,10 +22,10 @@ export default async function ClientesPage() {
 
   const { data: clientes, error } = await supabase
     .from("clientes")
-    .select("*")
+    .select("*, outros_cnpjs:cliente_cnpjs(cnpj, nome, ativo)")
     .eq("tenant_id", session.activeTenant.id)
     .order("nome_fantasia", { ascending: true })
-    .returns<Cliente[]>();
+    .returns<ClienteDaLista[]>();
 
   if (error) {
     console.error("[clientes.page]", error.message);

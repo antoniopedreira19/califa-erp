@@ -24,7 +24,7 @@ export default async function NovoClientePage() {
       </div>
 
       {/* Sem cartão em volta: o formulário traz o próprio (09/09/2026). */}
-      <ClienteForm />
+      <ClienteForm outrosCnpjs={[]} />
     </div>
   );
 }
