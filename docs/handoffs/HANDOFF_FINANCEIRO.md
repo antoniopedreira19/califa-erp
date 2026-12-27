@@ -9848,6 +9848,18 @@ O plano novo foi recodificado para seguir a DRE gerencial do documento do plano 
 - Os tipos 03 (Benefícios fiscais) e 08 (Depreciação e amortização) não recebem lançamento por enquanto.
 - Nenhum relatório mudou.
 
+
+## ⚠️ Nota de 2026-12-26 — DRE por empresa nos dois planos, entrega 3 (decisão 304)
+
+A DRE por empresa ganhou o seletor "Plano de contas: Atual × Novo (em validação)" (`?plano=novo`). O plano atual não mudou em nada, nem lê o plano novo.
+
+- **O plano novo soma as mesmas linhas da DRE de hoje** (sigla da empresa, grupos do modelo dela em `MODELOS_DA_DRE`, sem as contas próprias de outra empresa). Mudou o modelo de uma empresa em `dre.ts`? O plano novo acompanha sozinho.
+- **O reinvestimento no caixa tem de ser igual nos dois planos.** O teste `dre-plano-novo.test.ts` cobre; a tela avisa em vermelho se não fechar.
+- **`historico_dre_plano_novo` repete o filtro de `historico_dre`** (cargas ativas, previsões pagas ou todas). Mudou o filtro de uma? Mude o da outra junto, senão a conferência deixa de fechar.
+- **Par sem de-para** (código novo na planilha) entra no total do tipo do grupo (`TIPO_NOVO_DO_GRUPO`, em `lib/financeiro/plano-novo.ts`) e aparece no rodapé. Grupo novo na planilha precisa entrar nessa lista.
+- **O serviço da receita casa pelo nome do subtipo** ("Receita de job · Fee" com o serviço "Fee"). Criado o serviço "Conteúdo", ele passa a abrir sozinho.
+- A consolidada e a DRE por regional continuam só no plano atual (entrega 4).
+
 ## ⚠️ Nota de 2026-12-09 — Paginação na aba Títulos a Pagar
 
 Com 700+ títulos a lista virava rolagem infinita. A aba **Títulos a Pagar** ganhou paginação embaixo da tabela (`paginacao-da-lista.tsx`): "Mostrando 1–50 de 726 títulos", o seletor **Por página** (25, 50, 75, 100; padrão 50) e Anterior / números / Próxima, no visual da paginação de Fornecedores.

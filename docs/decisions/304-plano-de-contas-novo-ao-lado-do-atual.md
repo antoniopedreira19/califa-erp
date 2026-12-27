@@ -117,16 +117,35 @@ Migration `supabase/migrations/20261215980001_plano_novo_projetos_proprietarios.
 
 `plano_novo_subtipos.natureza` diz de que lado do caixa o subtipo fica: 10 de entrada, 78 de saída e 6 dos dois lados (tipos 11 e 13). Nos tipos 03 e 08 ela é nula: não passam pelo caixa. Quem usa é o Previsto x Realizado ([317](317-previsto-x-realizado.md)). O Tiago aprovou, segundo o Gustavo. Migration `20261215990001_plano_novo_natureza.sql`.
 
+## Entrega 3 (26/12/2026): a DRE por empresa nos dois planos
+
+A DRE por empresa (Relatórios › DRE › Por empresa) ganhou o seletor **Plano de contas: Atual × Novo (em validação)**, no endereço (`?plano=novo`). No plano atual a tela é a de sempre, e nada do plano novo é lido.
+
+No plano novo, os mesmos lançamentos chegam pelo de-para da planilha:
+
+- **Cada linha é um tipo** e abre nos subtipos. O SG&A abre nos três tipos dele. Abaixo do lucro líquido ficam os tipos 11, 12 e 13, as linhas da coluna Jobs (empréstimos entre empresas, perda) como hoje, e o "Reinvestimento no caixa".
+- **O efeito de cada linha no resultado é crédito − débito**, que é o que a DRE de hoje soma em todos os grupos. A despesa aparece positiva e subtrai no subtotal.
+- **A receita de job abre pelo serviço do job** (o da mesma carga do histórico). Sem job, ou job sem serviço, o valor fica só no total do Faturamento.
+- **O que não tem subtipo fica numa linha "Sem abertura no histórico"** dentro do tipo: o custo tributário (todo ele), o imobilizado e o empréstimo sem código. Os subtipos ficam vazios e o total, preenchido.
+- **O código da planilha que ainda não está no de-para** entra no total do tipo do grupo dele (`TIPO_NOVO_DO_GRUPO`) e é avisado no rodapé da tabela. Em 26/12 eram dois, ambos de 2026: DP · hos (R$ 5.305) e CF · endo (R$ 90).
+- **Benefícios fiscais e Depreciação e amortização** aparecem sem valor.
+
+**Conferir com a DRE de hoje** mostra o caminho do lucro líquido de um plano ao outro (o que sai do resultado e fica abaixo da DRE: imobilizado e empréstimos) e o reinvestimento no caixa dos dois, que é igual por construção: entram as mesmas linhas, com a mesma sigla, os mesmos grupos da DRE da empresa e as mesmas contas. Se um dia não fechar, a tela avisa em vermelho.
+
+A soma vem da função `historico_dre_plano_novo` (o mesmo filtro de `historico_dre`, aberta por Grupo, Cod normalizado e serviço do job). O cálculo está em `lib/historico-financeiro/dre-plano-novo.ts`, com testes.
+
+A consolidada e a DRE por regional continuam só no plano atual: são a entrega 4. Ao trocar de aba, o seletor volta para o plano atual.
+
 ## Em aberto
 
 - A regra de distribuição dos créditos de PIS e COFINS por job e por regional (a definir com a contabilidade) e como o benefício entra na DRE por empresa.
 - O serviço "Conteúdo" no cadastro de projetos.
 
-- Os 17 pares "a revisar" e os 19 "sem destino" do de-para da planilha, e a edição do destino pela tela (hoje a tabela só se altera por migration).
+- Os 17 pares "a revisar" e os 19 "sem destino" do de-para da planilha, os dois códigos novos sem de-para (DP · hos e CF · endo), e a edição do destino pela tela (hoje a tabela só se altera por migration).
 
 - Oito pontes "a decidir": pagamento a maior, segurança e vigilância, aluguel de moradia, empréstimo de sócios, terreno, notas de sócio e as duas despesas de câmbio.
 - Repasse e custo A dentro ou fora da receita e do custo; Arquiteto e Artista Hitlab como subtipos próprios.
 
 ## Arquivos
 
-`app/(app)/financeiro/cadastros/plano-de-contas/`: `page.tsx` e `abas-do-plano.tsx` (novo). `lib/financeiro/plano-novo.ts` (novo). `lib/types.ts` (`PlanoNovoTipo`, `PlanoNovoSubtipo`, `PlanoDeparaAtual`, `PlanoContabilConta`, `LinhaDreDoPlanoNovo`). Migration `supabase/migrations/20261208600001_plano_novo_cadastros.sql` (tabelas `plano_novo_tipos`, `plano_novo_subtipos`, `plano_depara_atual`, `plano_contabil_contas`, com RLS, GRANT e a semente para os dois tenants). Entrega 2: migration `20261208700001_plano_depara_planilha.sql` (tabela `plano_depara_planilha` e função `plano_depara_planilha_uso`), tipos `PlanoDeparaPlanilha`, `UsoDoParDaPlanilha` e `ComoChegaDaPlanilha`. Revisão 2: migration `20261212300001_plano_novo_revisao_2.sql`.
+`app/(app)/financeiro/cadastros/plano-de-contas/`: `page.tsx` e `abas-do-plano.tsx` (novo). `lib/financeiro/plano-novo.ts` (novo). `lib/types.ts` (`PlanoNovoTipo`, `PlanoNovoSubtipo`, `PlanoDeparaAtual`, `PlanoContabilConta`, `LinhaDreDoPlanoNovo`). Migration `supabase/migrations/20261208600001_plano_novo_cadastros.sql` (tabelas `plano_novo_tipos`, `plano_novo_subtipos`, `plano_depara_atual`, `plano_contabil_contas`, com RLS, GRANT e a semente para os dois tenants). Entrega 2: migration `20261208700001_plano_depara_planilha.sql` (tabela `plano_depara_planilha` e função `plano_depara_planilha_uso`), tipos `PlanoDeparaPlanilha`, `UsoDoParDaPlanilha` e `ComoChegaDaPlanilha`. Revisão 2: migration `20261212300001_plano_novo_revisao_2.sql`. Entrega 3: migration `20261226300001_historico_dre_plano_novo.sql`, `lib/historico-financeiro/dre-plano-novo.ts` (e o teste), `app/(app)/relatorios/dre-historico/` (`dados.ts`, `page.tsx`, `tabela-dre-nova.tsx`).

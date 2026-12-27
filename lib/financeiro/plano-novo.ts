@@ -40,3 +40,31 @@ export const COMO_CHEGA_DA_PLANILHA: Record<ComoChegaDaPlanilha, { nome: string;
   a_revisar: { nome: "A revisar", dica: "O destino é uma proposta incerta." },
   sem_destino: { nome: "Só o total", dica: "Não há subtipo novo que sirva: o valor entra só no total do tipo, sem abrir." },
 };
+
+/**
+ * O tipo do plano novo (pelo código) em que cada Grupo da planilha cai por
+ * natureza. Vale para o par Grupo + Cod que a planilha passe a usar e ainda
+ * não tenha linha no de-para: o valor entra no total deste tipo, sem abrir.
+ * Grupo fora da lista (provisão trabalhista) não tem tipo no plano novo.
+ */
+export const TIPO_NOVO_DO_GRUPO: Readonly<Record<string, string>> = {
+  REC: "01",
+  CT: "02",
+  CO: "04",
+  DP: "05",
+  PL: "05",
+  CF: "06",
+  DA: "06",
+  DT: "06",
+  DM: "07",
+  DMR: "07",
+  DC: "07",
+  MK: "07",
+  RF: "09",
+  DJ: "09",
+  DL: "11",
+  IMOB: "12",
+  DOC: "12",
+  EMP: "13",
+  "MÚTUO INT": "13",
+};
