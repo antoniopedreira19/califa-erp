@@ -360,7 +360,9 @@ const novaSchema = z.object({
     .string()
     .trim()
     .min(1, "Toda linha nova precisa de uma descrição.")
-    .max(200, "A descrição do item passa de 200 caracteres."),
+    // Eram 200. A planilha importada (decisão 363) traz a descrição inteira
+    // do serviço, como no Orçamento: a maior gravada lá tem 1.655.
+    .max(4000, "A descrição do item passa de 4.000 caracteres."),
   tipo_custo: z.enum(TIPOS),
   /** Linha vermelha: orçado e planejado zerados, só recebe PP. */
   linha_vermelha: z.boolean(),
@@ -438,6 +440,8 @@ const conteudoSchema = z.object({
    *  internacional e o câmbio) como a errata os deixa. Ausente ou nulo = os
    *  de hoje. */
   parametros: parametrosPedidosSchema.nullable().optional(),
+  /** Decisão 363: a errata usou "Importar planilha". Só registro. */
+  com_importacao: z.boolean().default(false),
 });
 
 /** Uma linha do job: o id, ou `nova:N` (a N-ésima linha nova do pedido). */
@@ -777,6 +781,7 @@ export async function registrarErrata(
       descricao,
       // Decisão 159: a errata veio da pronta para envio.
       errata_pronta_id: errataProntaId,
+      com_importacao: dados.com_importacao,
       itens_alterados: contar("alterada"),
       itens_novos: contar("nova"),
       itens_cancelados: contar("cancelada"),
@@ -879,6 +884,8 @@ export async function salvarErrataPronta(
     meses_novos: dados.meses_novos,
     // Decisão 233: os parâmetros que a pronta muda, como a tela os pediu.
     parametros: montada.parametros ? (dados.parametros ?? null) : null,
+    // Decisão 363: quem envia a pronta leva a marca junto.
+    com_importacao: dados.com_importacao,
   };
   const numeros = {
     conteudo,
@@ -2357,6 +2364,7 @@ async function montarErrata(
         // A "Descrição da errata" do pop-up mora em `titulo`: é a coluna
         // que o histórico e o chat já liam.
         titulo: descricao,
+        com_importacao: conteudo.com_importacao,
         // Duas casas em tudo que é dinheiro: `jobs.valor_total` e
         // `valor_job_abertura` também são gravados assim, e sem isso o
         // card de Erratas mostra o mesmo delta com 1 centavo de diferença.

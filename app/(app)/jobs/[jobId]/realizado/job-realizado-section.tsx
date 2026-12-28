@@ -90,6 +90,7 @@ import {
 } from "@/app/(app)/_planilha/recolher-grupos";
 import {
   JobItemRealizadoTable,
+  motivoDeNaoRemover,
   type GrupoDoJob,
 } from "./job-item-realizado-table";
 import { JobTotaisCard } from "./job-totais-card";
@@ -152,6 +153,15 @@ import { ErrataProntaFaixa, quandoDaPronta } from "./errata-pronta-faixa";
 import type { FechamentoDaAbertura } from "@/lib/calculos/abertura-do-job";
 import type { PortaDoFaturamento } from "@/lib/data/envio-faturamento";
 import { ErrataBarra } from "./errata-barra";
+import { ImportarNaEdicaoButton } from "./importar-na-edicao";
+import { NadaMudou, SeloDaMudanca, VisoesDaErrata } from "./visoes-da-errata";
+import { useCustosDoSocio } from "./custo-do-socio";
+import {
+  gruposDaVista,
+  linhasQueMudaram,
+  posicaoNaPlanilhaInteira,
+  type VistaDaErrata,
+} from "@/lib/calculos/visoes-da-errata";
 import { salvarPlanilhaDoJobDePagamentos } from "./actions-job-de-pagamentos";
 import { ErrataConfirmarDialog } from "./errata-confirmar-dialog";
 import {
@@ -1574,6 +1584,37 @@ function PlanilhaDoJob({
   const modoSoVermelha =
     modoAtrasado || (soVermelhaPeloEnvio && !remanejarPeloEnvio && atrasadoAtivo);
   const modoRemanejar = remanejarPeloEnvio && errata.ativo;
+  // Decisão 363: a errata mostra a planilha como ela vai ficar, ou só o que
+  // mudou. A importação volta para a planilha final.
+  const [vistaEscolhida, setVistaEscolhida] = React.useState<VistaDaErrata>("final");
+  React.useEffect(() => {
+    setVistaEscolhida("final");
+  }, [errata.ativo, errata.importou]);
+  const vista: VistaDaErrata | null =
+    errata.ativo && !modoFinanceiro && !modoSoVermelha && !midia && !pagamentos ? vistaEscolhida : null;
+  const mudaram = vista
+    ? linhasQueMudaram(errata.mudancas, errata.itens, itens, (id) => errata.nomeSalvoDe(id) !== null)
+    : null;
+  // Decisão 363: "Importar planilha" toma o lugar do "Exportar" na edição.
+  // Fee, Always On e Mídia Off ainda não: ali cada linha é de um mês.
+  const podeImportar =
+    vista !== null &&
+    !midiaTradicional &&
+    (modeloPlanilha === "nacional" || modeloPlanilha === "internacional");
+  const { custos: custosDoSocio } = useCustosDoSocio();
+  /** As travas de `barrarCancelamento`, no servidor. */
+  const motivoDeNaoSair = (i: ItemPlanilhaJob) => {
+    const realizado = realizadosMap.get(i.id);
+    const pps = (realizado ? (ppsPorItemId.get(realizado.id) ?? []) : []).filter(
+      (p) => p.status !== "cancelada",
+    );
+    if (pps.length > 0) return { porPP: true, motivo: `Tem ${pps.map((p) => p.codigo).join(", ")}` };
+    if ((bvsPorItem[i.id]?.length ?? 0) > 0) return { porPP: false, motivo: "Tem BV lançado" };
+    const doSocio = realizado && custosDoSocio.find((c) => c.item_realizado_id === realizado.id);
+    if (doSocio) return { porPP: false, motivo: `Tem custo pago pela ${doSocio.socio}` };
+    if (motivoDeNaoRemover(i, savePorItemNaTela[i.id])) return { porPP: false, motivo: "Tem save" };
+    return null;
+  };
 
   // "Editar orçado" do financeiro (decisão 115): até a primeira nota ou o
   // encerramento — o encerrado chega com `travadoPor`, montado pela página.
@@ -2358,8 +2399,18 @@ function PlanilhaDoJob({
   ) {
     // Só a tabela esconde as canceladas: as contas (meses, Totais) seguem
     // com a lista inteira — a cancelada é zero dos dois lados.
+    // Nas visões da errata a tabela recebe o recorte, e a conta a planilha
+    // inteira (`gruposDaConta`).
     const gruposDoTrecho =
-      canceladasVisiveis || errata.ativo
+      vista && mudaram
+        ? gruposDaVista(gruposRecebidos, vista, {
+            mudaram,
+            salvos: itens,
+            gruposNovos: new Set(errata.grupos.filter((g) => g.nomeSalvo === null).map((g) => g.id)),
+            gruposQueSaem: errata.gruposQueSaem,
+            comCanceladas: canceladasLigadas,
+          })
+        : canceladasVisiveis || errata.ativo
         ? gruposRecebidos
         : gruposRecebidos.map((g) => ({ ...g, itens: g.itens.filter((i) => !i.cancelada_em) }));
     // Um card para a planilha inteira — antes era um por grupo. Sem
@@ -2374,11 +2425,19 @@ function PlanilhaDoJob({
       tentativaNoMesEnviado && tentouNoMes === mesId
         ? meses.find((m) => m.id === mesId)
         : undefined;
+    if (vista === "mudou" && gruposDoTrecho.length === 0) {
+      return <NadaMudou noMes={mensal && (mudaram?.size ?? 0) > 0} />;
+    }
     const elemento = (
         <JobItemRealizadoTable
           jobId={job.id}
           ppsNasLinhas={ppsNasLinhas}
           grupos={gruposDoTrecho}
+          gruposDaConta={vista ? gruposRecebidos : undefined}
+          semSeloDeNome={vista === "final"}
+          linhaRiscada={
+            vista === "mudou" ? (id) => mudaram?.get(id) === "cancelada" : undefined
+          }
           rotuloTotal={rotuloTotal}
           realizadosMap={realizadosMap}
           categoriasMap={categoriasMap}
@@ -2437,7 +2496,12 @@ function PlanilhaDoJob({
           fecharSaldo={
             fechaSaldo && corpoDaMidia === null
               ? {
-                  grupoDoBotao: mensal && mesId === null ? null : ultimoGrupoDe(mesId),
+                  grupoDoBotao:
+                    mensal && mesId === null
+                      ? null
+                      : vista
+                        ? (gruposDoTrecho.at(-1)?.id ?? null)
+                        : ultimoGrupoDe(mesId),
                   onLinhaNova: () => setFechandoSaldo({ mesId }),
                   onLinha: (item) => setFechandoSaldo({ linha: item.id }),
                 }
@@ -2453,13 +2517,27 @@ function PlanilhaDoJob({
           destacarItens={destacarItens}
           destaque={vendoAntiga ? "historico" : "save"}
           linhasDaRevisao={linhasDaRevisao}
-          seloDaLinha={historico?.antiga?.selo}
+          seloDaLinha={
+            vista
+              ? (id) => <SeloDaMudanca tipo={mudaram?.get(id)} vista={vista} />
+              : historico?.antiga?.selo
+          }
           errata={
             modoSoVermelha ||
             remanejarNoMesEnviado ||
             modoRemanejar ||
             ((modoFinanceiro ? podeEditarOrcado : podeErrata) && !mesFechado)
-              ? errata
+              ? vista
+                ? {
+                    ...errata,
+                    moverItem: (chave, grupoId, indice) =>
+                      errata.moverItem(
+                        chave,
+                        grupoId,
+                        posicaoNaPlanilhaInteira(chave, grupoId, indice, gruposRecebidos, gruposDoTrecho),
+                      ),
+                  }
+                : errata
               : undefined
           }
           modoDaEdicao={modoFinanceiro ? "financeiro" : "errata"}
@@ -2904,7 +2982,9 @@ function PlanilhaDoJob({
           pronta={errataPronta}
           modo={prepara ? "prepara" : "registra"}
           moeda={versao.moeda}
-          travadoPor={motivoErrataTravada}
+          // Decisões 337 e 363: depois do envio a errata continua, com o
+          // valor igual; a pronta também precisa abrir.
+          travadoPor={remanejarPeloEnvio ? null : motivoErrataTravada}
           onAbrir={() => abrirErrata(false)}
           onDescartar={() => {
             setErroDescarte(null);
@@ -2994,11 +3074,11 @@ function PlanilhaDoJob({
                         {
                           chave: "canceladas",
                           rotulo: "Linhas canceladas",
-                          visivel: canceladasVisiveis || errata.ativo,
-                          onAlternar: errata.ativo
+                          visivel: canceladasVisiveis || (errata.ativo && !vista),
+                          onAlternar: errata.ativo && !vista
                             ? undefined
                             : () => setCanceladasLigadas((v) => !v),
-                          dica: errata.ativo
+                          dica: errata.ativo && !vista
                             ? "Na errata as linhas canceladas ficam à vista."
                             : undefined,
                         },
@@ -3050,7 +3130,29 @@ function PlanilhaDoJob({
               },
             ]}
           />
-          {podeExportarInterna && (
+          {podeImportar && (
+            <ImportarNaEdicaoButton
+              jobId={job.id}
+              errata={errata}
+              modelo={modeloPlanilha}
+              moeda={versao.moeda}
+              jaEnviado={remanejarPeloEnvio}
+              motivoDeNaoSair={motivoDeNaoSair}
+              realizadoDe={(i) => {
+                const r = realizadosMap.get(i.id);
+                return r && Number(r.total_realizado) > 0
+                  ? {
+                      unitario: Number(r.valor_unitario_realizado),
+                      quantidade: Number(r.quantidade_realizada),
+                      diasMeses: Number(r.dias_meses_realizado),
+                      total: Number(r.total_realizado),
+                    }
+                  : null;
+              }}
+              totais={(lista) => cardDeTotais(lista, true)}
+            />
+          )}
+          {podeExportarInterna && !podeImportar && (
             <ExportarInternaButton
               jobId={job.id}
               codigo={job.codigo}
@@ -3216,6 +3318,10 @@ function PlanilhaDoJob({
         </div>
         </div>
       </div>
+
+      {vista && mudaram && (
+        <VisoesDaErrata vista={vista} onChange={setVistaEscolhida} mudaram={mudaram} itens={errata.itens} />
+      )}
 
       {grupos.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-12 text-center">

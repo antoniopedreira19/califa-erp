@@ -55,6 +55,7 @@ import {
 import { destinoPorTecla } from "@/lib/calculos/ordem-itens";
 import { GerarPPDrawer, type SugestaoDaPP } from "./gerar-pp-drawer";
 import { useCustosDoSocio } from "./custo-do-socio";
+import { LINHA_RISCADA } from "./visoes-da-errata";
 import {
   MSG_AR_JOB_FATURADO,
   competenciaLonga,
@@ -312,6 +313,13 @@ interface Props {
   /** Histórico (decisão 186): o selo da linha que mudou na versão antiga,
    *  ao lado do nome do item. Ausente fora do histórico. */
   seloDaLinha?: (itemId: string) => React.ReactNode;
+  /** A planilha inteira, quando `grupos` é um recorte (as visões da errata,
+   *  decisão 363): é dela que saem os subtotais e o total. */
+  gruposDaConta?: GrupoDoJob[];
+  /** A linha cancelada em "Só o que mudou": os valores de antes, riscados. */
+  linhaRiscada?: (itemId: string) => boolean;
+  /** Na "Planilha final" o selo "renomeado" não aparece. */
+  semSeloDeNome?: boolean;
   /** Decisão 359: o save como a coluna o mostra, com o que foi definido na
    *  edição aberta. As travas (valor, cancelar, PP) seguem pelo `savePorItem`,
    *  que é o gravado. Ausente = o gravado. */
@@ -448,7 +456,7 @@ function motivoDaTravaDeSave(
 
 /** O mesmo recorte, no "Remover" da calha da errata — com o texto curto
  *  que o botão já usava. */
-function motivoDeNaoRemover(
+export function motivoDeNaoRemover(
   item: ItemPlanilhaJob,
   estado: EstadoSaveDaLinha | undefined,
 ): string | null {
@@ -851,6 +859,9 @@ export function JobItemRealizadoTable({
   destaque = "save",
   linhasDaRevisao,
   seloDaLinha,
+  gruposDaConta,
+  linhaRiscada,
+  semSeloDeNome = false,
   errata,
   podeEditarLinhas = true,
   soLinhaVermelha = false,
@@ -1106,6 +1117,32 @@ export function JobItemRealizadoTable({
     return mapa;
   }, [todosOsItens, bvsPorItem, realizadosMap, preAbertura]);
 
+  // Com um recorte na tela (as visões da errata), a conta segue com a
+  // planilha inteira.
+  const conta = gruposDaConta ?? grupos;
+  const itensDaConta = React.useMemo(() => conta.flatMap((g) => g.itens), [conta]);
+  const blocosDaConta = React.useMemo(
+    () =>
+      gruposDaConta
+        ? new Map(
+            itensDaConta.map((it) => [
+              it.id,
+              blocosDoItem(
+                it,
+                bvsPorItem[it.id] ?? [],
+                Number(realizadosMap.get(it.id)?.total_realizado ?? 0),
+                !preAbertura,
+              ),
+            ]),
+          )
+        : blocosPorItem,
+    [gruposDaConta, itensDaConta, blocosPorItem, bvsPorItem, realizadosMap, preAbertura],
+  );
+  const itensPorGrupoDaConta = React.useMemo(
+    () => new Map(conta.map((g) => [g.id, g.itens])),
+    [conta],
+  );
+
   const BLOCO_VAZIO = {
     orcado: 0,
     orcadoRentabilidade: 0,
@@ -1118,35 +1155,35 @@ export function JobItemRealizadoTable({
    *  mesma conta, aplicada a recortes diferentes da mesma lista. */
   const subtotaisPorGrupo = React.useMemo(() => {
     const mapa = new Map<string, ReturnType<typeof somarBlocosDosItens>>();
-    for (const g of grupos) {
+    for (const g of conta) {
       mapa.set(
         g.id,
         somarBlocosDosItens(
-          g.itens.map((it) => blocosPorItem.get(it.id) ?? BLOCO_VAZIO),
+          g.itens.map((it) => blocosDaConta.get(it.id) ?? BLOCO_VAZIO),
         ),
       );
     }
     return mapa;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grupos, blocosPorItem]);
+  }, [conta, blocosDaConta]);
 
   const totais = React.useMemo(
     () =>
       somarBlocosDosItens(
-        todosOsItens.map((it) => blocosPorItem.get(it.id) ?? BLOCO_VAZIO),
+        itensDaConta.map((it) => blocosDaConta.get(it.id) ?? BLOCO_VAZIO),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [todosOsItens, blocosPorItem],
+    [itensDaConta, blocosDaConta],
   );
   /** A rentabilidade realizada do total só sobre os itens com PP. */
   const realizadaDaPlanilha = React.useMemo(
     () =>
       rentabilidadeRealizadaDe(
-        todosOsItens.map((it) => blocosPorItem.get(it.id) ?? BLOCO_VAZIO),
+        itensDaConta.map((it) => blocosDaConta.get(it.id) ?? BLOCO_VAZIO),
         visao,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [todosOsItens, blocosPorItem, visao],
+    [itensDaConta, blocosDaConta, visao],
   );
 
   /** O grupo a que um item pertence — o formulário de BV e o painel de
@@ -1651,7 +1688,9 @@ export function JobItemRealizadoTable({
               // nada inflaria a margem como se o custo não fosse
               // acontecer.
               const realizadaDoGrupo = rentabilidadeRealizadaDe(
-                grupo.itens.map((it) => blocosPorItem.get(it.id) ?? BLOCO_VAZIO),
+                (itensPorGrupoDaConta.get(grupo.id) ?? grupo.itens).map(
+                  (it) => blocosDaConta.get(it.id) ?? BLOCO_VAZIO,
+                ),
                 visao,
               );
 
@@ -1941,6 +1980,7 @@ export function JobItemRealizadoTable({
                           itemDoComite?.id === item.id &&
                             "[&>td]:shadow-[inset_0_0_0_999px_rgba(231,75,86,0.10)] outline outline-2 -outline-offset-2 outline-california-red",
                           item.linha_vermelha && ERRATA.linhaVermelha,
+                          linhaRiscada?.(item.id) && LINHA_RISCADA,
                           saveVisivel &&
                             classesDaLinhaComSave(
                               savePorItemNaTela?.[item.id] ?? SAVE_VAZIO,
@@ -2082,7 +2122,7 @@ export function JobItemRealizadoTable({
                               )}
                               {/* Decisão 252: o nome novo da errata, com o
                                   gravado na dica. */}
-                              {editando && errata?.nomeSalvoDe(item.id) != null && (
+                              {editando && !semSeloDeNome && errata?.nomeSalvoDe(item.id) != null && (
                                 <span
                                   title={`Era ${errata.nomeSalvoDe(item.id)}`}
                                   className={cn(ERRATA.tagAlterada, "flex-none")}

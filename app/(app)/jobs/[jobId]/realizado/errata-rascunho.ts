@@ -50,7 +50,9 @@ import type {
   VersaoOrcamentoGrupo,
 } from "@/lib/types";
 import { moverNaLista } from "@/lib/calculos/ordem-itens";
+import type { NumerosDaLinha, PlanoDaImportacao } from "@/lib/importacao/linhas-da-planilha";
 import {
+  chaveDoNome,
   erroDoNomeDoGrupo,
   gruposQueSaem as calcularGruposQueSaem,
   mudancasDeEstrutura,
@@ -208,6 +210,12 @@ export interface RascunhoErrata {
   /** Linha nova desta errata: sai do rascunho. Linha que já existia: é
    *  CANCELADA (decisão 151) — fica com o orçado zerado e o planejado. */
   remover: (chave: string) => void;
+  /** Aplica a planilha importada (decisão 363), num passo do Desfazer: tira
+   *  as linhas escolhidas e põe as da planilha como linhas novas, nos
+   *  agrupamentos de mesmo nome ou em novos. */
+  importar: (plano: PlanoDaImportacao) => void;
+  /** Houve importação nesta errata. Volta com o Desfazer. */
+  importou: boolean;
   /** Desfaz o cancelamento feito NESTA errata. */
   reativar: (chave: string) => void;
   /** A linha está cancelada neste rascunho (ainda não gravada). */
@@ -295,6 +303,8 @@ export function useRascunhoErrata(
   const [grupoDoItem, setGrupoDoItem] = React.useState<Record<string, string>>({});
   // Decisão 252: o nome novo das linhas que já existiam (id → nome).
   const [nomes, setNomes] = React.useState<Record<string, string>>({});
+  // Decisão 363: a errata usou "Importar planilha".
+  const [importou, setImportou] = React.useState(false);
   const seqGrupoRef = React.useRef(0);
   // ⚠️ Ref, e não state. A chave da linha nova só precisa ser única — ela
   // não é lida na renderização, é gravada dentro da própria linha. Como
@@ -319,11 +329,12 @@ export function useRascunhoErrata(
     sequencia: string[] | null;
     grupoDoItem: Record<string, string>;
     nomes: Record<string, string>;
+    importou: boolean;
   };
   const [historico, setHistorico] = React.useState<Foto[]>([]);
   const alvoRef = React.useRef<string | null>(null);
-  const atualRef = React.useRef<Foto>({ edicoes, novas, canceladas, grupos, sequencia, grupoDoItem, nomes });
-  atualRef.current = { edicoes, novas, canceladas, grupos, sequencia, grupoDoItem, nomes };
+  const atualRef = React.useRef<Foto>({ edicoes, novas, canceladas, grupos, sequencia, grupoDoItem, nomes, importou });
+  atualRef.current = { edicoes, novas, canceladas, grupos, sequencia, grupoDoItem, nomes, importou };
 
   const fotografar = React.useCallback((alvo: string | null) => {
     // `alvo` null = ação estrutural, sempre vira passo.
@@ -340,6 +351,7 @@ export function useRascunhoErrata(
         sequencia: a.sequencia ? [...a.sequencia] : null,
         grupoDoItem: { ...a.grupoDoItem },
         nomes: { ...a.nomes },
+        importou: a.importou,
       },
     ]);
   }, []);
@@ -355,6 +367,7 @@ export function useRascunhoErrata(
       setSequencia(anterior.sequencia);
       setGrupoDoItem(anterior.grupoDoItem);
       setNomes(anterior.nomes);
+      setImportou(anterior.importou);
       // O próximo caractere digitado volta a valer como passo novo.
       alvoRef.current = null;
       return h.slice(0, -1);
@@ -369,6 +382,7 @@ export function useRascunhoErrata(
     setSequencia(null);
     setGrupoDoItem({});
     setNomes({});
+    setImportou(false);
     setHistorico([]);
     alvoRef.current = null;
     seqRef.current = 0;
@@ -468,6 +482,7 @@ export function useRascunhoErrata(
       if (ativas.has(r.item_id)) nomesDaPronta[r.item_id] = r.nome;
     }
     setNomes(nomesDaPronta);
+    setImportou(conteudo?.com_importacao ?? false);
     setHistorico([]);
     alvoRef.current = null;
     seqRef.current = seq;
@@ -581,6 +596,60 @@ export function useRascunhoErrata(
       return resto;
     });
   }, [fotografar]);
+
+  const importar = React.useCallback(
+    (plano: PlanoDaImportacao) => {
+      fotografar(null);
+      const lista = [...atualRef.current.grupos];
+      const base = lista[0] ?? gruposIniciais[0];
+      const grupoDe = (nome: string): string => {
+        const achado = lista.find((g) => chaveDoNome(g.nome) === chaveDoNome(nome));
+        if (achado) return achado.id;
+        seqGrupoRef.current += 1;
+        const id = `${PREFIXO_GRUPO_NOVO}${seqGrupoRef.current}`;
+        lista.push({
+          ...(base as GrupoDaErrata),
+          id,
+          nome: nome.trim(),
+          ordem: Math.max(0, ...lista.map((g) => g.ordem)) + 1,
+          meio: null,
+          forma_compra: null,
+          formato: null,
+          nomeSalvo: null,
+        });
+        return id;
+      };
+      const textos = (o: NumerosDaLinha, p: NumerosDaLinha) => ({
+        unitario: paraEdicao(o.unitario),
+        quantidade: paraEdicao(o.quantidade),
+        diasMeses: paraEdicao(o.diasMeses),
+        planUnitario: paraEdicao(p.unitario),
+        planQuantidade: paraEdicao(p.quantidade),
+        planDiasMeses: paraEdicao(p.diasMeses),
+      });
+      const criadas = plano.adicionar.map((n): LinhaNovaRascunho => {
+        seqRef.current += 1;
+        return {
+          chave: `nova:${seqRef.current}`,
+          grupoId: grupoDe(n.grupoNome),
+          item: n.item,
+          vermelha: false,
+          tipo: n.tipo,
+          ...textos(n.orcado, n.planejado),
+        };
+      });
+      const tirar = new Set(plano.tirar);
+      setImportou(true);
+      setGrupos(lista);
+      setNovas((atuais) => [...atuais.filter((n) => !tirar.has(n.chave)), ...criadas]);
+      setCanceladas((atuais) => [
+        ...new Set([...atuais, ...plano.tirar.filter((id) => !id.startsWith("nova:"))]),
+      ]);
+      // A cancelada não se renomeia (decisão 252), como em `remover`.
+      setNomes((mapa) => Object.fromEntries(Object.entries(mapa).filter(([id]) => !tirar.has(id))));
+    },
+    [fotografar, gruposIniciais],
+  );
 
   const reativar = React.useCallback((chave: string) => {
     fotografar(null);
@@ -749,8 +818,11 @@ export function useRascunhoErrata(
         em_save: false,
         save_consumido: 0,
         cancelada_em: null,
-        // Linha criada por errata não existia na abertura (decisão 151).
-        orcado_abertura: 0,
+        // Como a linha nova já gravada (`carregar-detalhe`): sem a
+        // fotografia da abertura, a RENTAB. planejada usa o orçado dela.
+        // Com zero, a linha nova derrubava a rentabilidade só durante a
+        // edição (decisão 363).
+        orcado_abertura: null,
         save_depois_da_abertura: false,
         conta_midia: null,
         percentual_retido: null,
@@ -1135,12 +1207,13 @@ export function useRascunhoErrata(
         // Decisão 219: os meses novos também não moram aqui — a seção da
         // planilha os põe por cima (`mesesNovosDoPayload`).
         meses_novos: [],
+        com_importacao: importou,
         // Decisão 233: os parâmetros do job não moram no rascunho das
         // linhas — a seção da planilha os põe por cima.
         parametros: null,
       };
     },
-    [itens, itensSalvos, novas, canceladas, estruturaDoPayload, grupos, gruposQueSaem],
+    [itens, itensSalvos, novas, canceladas, estruturaDoPayload, grupos, gruposQueSaem, importou],
   );
 
   return {
@@ -1161,6 +1234,8 @@ export function useRascunhoErrata(
     nomeSalvoDe,
     adicionar,
     remover,
+    importar,
+    importou,
     reativar,
     estaCancelada,
     ehNova,

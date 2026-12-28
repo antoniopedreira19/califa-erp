@@ -2917,6 +2917,9 @@ export interface ConteudoErrata {
    *  ela não mexe neles. Obrigatório: quem remonta o conteúdo campo a campo
    *  (a leitura da pronta) não pode esquecê-lo em silêncio. */
   parametros: ParametrosPedidosDoJob | null;
+  /** Decisão 363: a errata usou "Importar planilha". Falso na pronta
+   *  gravada antes de 28/12/2026. Obrigatório pelo mesmo motivo. */
+  com_importacao: boolean;
 }
 
 /** Os parâmetros do job que uma errata mudou (decisão 233). */

@@ -7179,3 +7179,11 @@ da revisão é a soma dos efeitos (`numerosDaRevisao`), porque o save não encad
 lote, cliente com mais de um CNPJ no cadastro ganha uma lista no lugar do campo de digitar (`CnpjDaNota`); a nota nasce
 com o principal, e digitar os 14 números usa outro só naquela nota. O job e a abertura não mudam: o código continua com a
 sigla do cliente e o job não guarda CNPJ.
+
+⚠️ **Importar planilha na edição do job e as duas visões da errata (2026-12-28), decisão 363.** Com o "Editar planilha"
+aberto, "Importar planilha" toma o lugar do "Exportar" (nacional, internacional e Interno; Fee, Always On, Mídia e
+pagamentos ficam de fora). O pop-up (`importar-na-edicao.tsx`) não grava nada: `errata.importar(plano)` preenche o
+rascunho num passo do Desfazer. Nenhuma linha é reconhecida pelo nome: a apagada é cancelada, a adicionada é nova. Toda
+errata da produção tem "Planilha final" e "Só o que mudou": a tabela recebe o recorte em `grupos` e a planilha inteira em
+`gruposDaConta`, de onde saem subtotais e Totais. `jobs_erratas.com_importacao` guarda o uso, ainda sem tela. Corrigido
+junto: a errata pronta em job já enviado voltou a abrir para o GP.

@@ -1101,6 +1101,8 @@ export async function carregarDetalheDoJob(
           meses_novos: prontaRaw.conteudo?.meses_novos ?? [],
           // Decisão 233: os parâmetros do job que a pronta muda.
           parametros: prontaRaw.conteudo?.parametros ?? null,
+          // Decisão 363: a pronta foi feita com "Importar planilha".
+          com_importacao: prontaRaw.conteudo?.com_importacao ?? false,
         },
         descricao: prontaRaw.descricao ?? null,
         resumo: prontaRaw.resumo,

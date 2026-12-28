@@ -18,6 +18,7 @@
     "test:historico-da-planilha": "node --import tsx --test lib/calculos/historico-da-planilha.test.ts",
     "test:desfazer-errata-com-saves": "node --import tsx --test lib/calculos/desfazer-errata-com-saves.test.ts",
     "test:liberacao-unica": "node --import tsx --test lib/calculos/liberacao-unica.test.ts",
+    "test:importar-na-edicao": "node --import tsx --test lib/importacao/linhas-da-planilha.test.ts lib/calculos/visoes-da-errata.test.ts",
     "test:fechar-saldo": "node --import tsx --test lib/calculos/fechar-saldo.test.ts",
     "test:linha-vermelha-fora-da-errata": "node --import tsx --test lib/calculos/linha-vermelha-fora-da-errata.test.ts",
     "test:envio-em-lote": "node --import tsx --test lib/calculos/envio-em-lote.test.ts",
