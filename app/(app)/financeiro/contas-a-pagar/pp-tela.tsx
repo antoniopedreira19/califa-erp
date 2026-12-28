@@ -875,6 +875,18 @@ export function PPTela(
               registroDeOutraPP,
               ultimaRetencao: financeiro.fiscal.ultimasRetencoes[pp.fornecedor_id] ?? null,
               cartaoCorporativo: pp.cartao_corporativo,
+              // Decisão 364: as parcelas como o fornecedor aceitou, e o
+              // comprovante (o anexo do tipo negociação).
+              condicaoNegociada: pp.condicao_negociada
+                ? {
+                    justificativa: pp.condicao_negociada_justificativa ?? "",
+                    comprovante: pp.anexos.find((a) => a.documento_tipo === "negociacao")?.arquivo_nome_original ?? null,
+                    parcelas: pp.parcelas
+                      .slice()
+                      .sort((a, b) => a.numero - b.numero)
+                      .map((p) => ({ numero: p.numero, data: String(p.data_vencimento).slice(0, 10), valor: Number(p.valor) })),
+                  }
+                : null,
             }}
             cadastro={financeiro.fiscal.cadastro}
             cartoes={financeiro.cartoes}

@@ -149,6 +149,7 @@ import {
   ppAceitaQuarta,
   vencimentoAceitaEnvio,
 } from "@/lib/calculos/janelas-pagamento";
+import { primeiraNegociadaAceita } from "@/lib/calculos/condicao-negociada";
 import {
   AtualizarVencimento,
   prazoDeEnvioPerdido,
@@ -252,6 +253,9 @@ export interface PPDoItem {
    *  de exceções (decisão 172), como na verba. Obrigatório pelo mesmo
    *  motivo do trio. */
   urgente: boolean;
+  /** Decisão 364: a condição negociada — prazo de envio pela 1ª parcela e
+   *  sem o atalho das janelas. Obrigatório pelo mesmo motivo do trio. */
+  condicaoNegociada: boolean;
   servico: string;
   /** Os anexos gravados: o envio abre com eles. */
   anexos: AnexoDaPPNaLista[];
@@ -893,12 +897,15 @@ export function PainelPPsItem({
               {aEmitir.map((a) => {
                 const c = comiteDoCartao(a);
                 // Decisão 291: PP de verba dispensa a data-limite.
-                const prazoOk = vencimentoAceitaEnvio(
-                  a.dados.prazo_pagamento,
-                  hoje,
-                  feriados,
-                  a.dados.verba_producao === true,
-                );
+                // Decisão 364: a negociada vai até 15 dias antes da 1ª parcela.
+                const prazoOk = a.dados.condicao_negociada
+                  ? primeiraNegociadaAceita(a.dados.prazo_pagamento, hoje, feriados)
+                  : vencimentoAceitaEnvio(
+                      a.dados.prazo_pagamento,
+                      hoje,
+                      feriados,
+                      a.dados.verba_producao === true,
+                    );
                 const botaoComite = (
                   <button
                     type="button"
@@ -973,6 +980,7 @@ export function PainelPPsItem({
                     prazoPagamento: a.dados.prazo_pagamento,
                     geradaEm: a.created_at,
                     urgente: a.dados.urgente === true,
+                    condicaoNegociada: !!a.dados.condicao_negociada,
                     servico: a.servico,
                     anexos: [],
                     substitui: null,
@@ -1221,7 +1229,12 @@ export function PainelPPsItem({
                               </span>
                             </span>
                           )}
-                          {prazoPerdido && (
+                          {prazoPerdido && pp.condicaoNegociada && (
+                            <span className="text-[11px] font-medium leading-snug text-california-red">
+                              Prazo de envio perdido: edite a PP e combine novas datas com o fornecedor.
+                            </span>
+                          )}
+                          {prazoPerdido && !pp.condicaoNegociada && (
                             <AtualizarVencimento
                               quartaLiberada={ppAceitaQuarta({
                                 urgente: pp.urgente,

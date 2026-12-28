@@ -118,6 +118,10 @@ export interface PPRow {
   urgente_justificativa: string | null;
   urgente_em: string | null;
   urgente_por_nome: string | null;
+  /** Decisão 364: a condição negociada com o fornecedor. Obrigatórios, como
+   *  a urgência: a PP sem ela manda `false` e `null`. */
+  condicao_negociada: boolean;
+  condicao_negociada_justificativa: string | null;
   /** Decisão 259: a PP de pagamento atrasado — a liberação do financeiro
    *  (competência, motivo, quem liberou). Nula na PP de sempre;
    *  obrigatória para o `.map` não descartá-la. */
@@ -1361,7 +1365,18 @@ export function PedidosCompraList({
                   )}
                 </td>
                 {filtro !== "prestacoes" && (
-                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatDate(r.prazo_pagamento)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                    {formatDate(r.prazo_pagamento)}
+                    {/* Decisão 364: a condição negociada com o fornecedor. */}
+                    {r.condicao_negociada && (
+                      <span
+                        title="Condição negociada com o fornecedor: datas fora das janelas, aprovadas parcela a parcela."
+                        className="mt-1 block w-fit rounded-md bg-zinc-200/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700"
+                      >
+                        negociada
+                      </span>
+                    )}
+                  </td>
                 )}
                 <td className="px-4 py-3">
                   <QuemEnviou

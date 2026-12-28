@@ -208,6 +208,12 @@ const aprovarSchema = z
      * conta quando a PP paga por outra chave ou conta — e aí é obrigatória.
      */
     aprovar_pagamento_fora_do_cadastro: z.boolean().default(false),
+    /**
+     * Decisão 364: na PP com condição negociada, a data de pagamento de cada
+     * parcela, na ordem (a 1ª repete `data_pagamento`). Null na PP de
+     * sempre, que aprova com a data única.
+     */
+    datas_das_parcelas: z.array(dataSchema).min(2).max(24).nullable().default(null),
   })
   .superRefine((d, ctx) => {
     if (d.forma_pagamento === "cartao_credito") {
@@ -266,7 +272,7 @@ export async function aprovarPPComData(input: unknown): Promise<Result> {
   const { data: pp } = await supabase
     .from("pedidos_compra")
     .select(
-      "id, status, codigo, valor, job_id, pagamento_fora_do_cadastro_meio, verba_producao, nf_registrada_em, cartao_corporativo, forma_pagamento, cartao_credito_id, plano_conta_tipo_id, plano_conta_subtipo_id",
+      "id, status, codigo, valor, job_id, pagamento_fora_do_cadastro_meio, verba_producao, nf_registrada_em, cartao_corporativo, forma_pagamento, cartao_credito_id, plano_conta_tipo_id, plano_conta_subtipo_id, condicao_negociada",
     )
     .eq("id", parsed.data.pp_id)
     .eq("tenant_id", session.activeTenant.id)
@@ -284,9 +290,19 @@ export async function aprovarPPComData(input: unknown): Promise<Result> {
       cartao_credito_id: string | null;
       plano_conta_tipo_id: string | null;
       plano_conta_subtipo_id: string | null;
+      condicao_negociada: boolean;
     }>();
 
   if (!pp) return { ok: false, message: "PP não encontrada." };
+  // Decisão 364: a PP com condição negociada aprova parcela a parcela — a
+  // data única deslocaria todas e desfaria o que o fornecedor aceitou. A
+  // aprovação em lote cai aqui e é recusada; a RPC repete a trava.
+  if (pp.condicao_negociada && !parsed.data.datas_das_parcelas) {
+    return {
+      ok: false,
+      message: `A ${pp.codigo} tem condição negociada com o fornecedor: aprove pela tela da PP, parcela a parcela.`,
+    };
+  }
   // Decisão 209: a PP do cartão corporativo não tem fornecedor — só se paga
   // no cartão de crédito da empresa. A CHECK `pp_cartao_corporativo_aprovada`
   // repete a regra no banco.
@@ -400,10 +416,15 @@ export async function aprovarPPComData(input: unknown): Promise<Result> {
     }
   }
 
-  const { error } = await supabase.rpc("aprovar_pp_com_data", {
-    p_pp_id: parsed.data.pp_id,
-    p_data_pagamento: parsed.data.data_pagamento,
-  });
+  const { error } = pp.condicao_negociada && parsed.data.datas_das_parcelas
+    ? await supabase.rpc("aprovar_pp_negociada", {
+        p_pp_id: parsed.data.pp_id,
+        p_datas: parsed.data.datas_das_parcelas,
+      })
+    : await supabase.rpc("aprovar_pp_com_data", {
+        p_pp_id: parsed.data.pp_id,
+        p_data_pagamento: parsed.data.data_pagamento,
+      });
   if (error) {
     if (pp.cartao_corporativo) {
       await supabase

@@ -112,6 +112,7 @@ export const SELECT_PP_DO_FINANCEIRO = `
         cartao_corporativo, cartao_plataforma, cartao_link,
         enviada_financeiro_em, aprovada_em, anexos_na_aprovacao,
         urgente, urgente_justificativa, urgente_em,
+        condicao_negociada, condicao_negociada_justificativa,
         forma_pagamento, cartao_credito_id,
         plano_conta_tipo_id, plano_conta_subtipo_id,
         nf_registrada_em,
@@ -334,6 +335,8 @@ export function mapearPPsDoFinanceiro(
     urgente_justificativa: string | null;
     urgente_em: string | null;
     urgente_por_profile: { nome: string } | null;
+    condicao_negociada: boolean | null;
+    condicao_negociada_justificativa: string | null;
     pago_por_profile: { nome: string } | null;
     job: {
       id: string;
@@ -396,6 +399,10 @@ export function mapearPPsDoFinanceiro(
     urgente_justificativa: r.urgente_justificativa ?? null,
     urgente_em: r.urgente_em ?? null,
     urgente_por_nome: r.urgente_por_profile?.nome ?? null,
+    // Decisão 364: a condição negociada com o fornecedor — o financeiro
+    // aprova parcela a parcela, e o comprovante é o anexo `negociacao`.
+    condicao_negociada: r.condicao_negociada === true,
+    condicao_negociada_justificativa: r.condicao_negociada_justificativa ?? null,
     // Decisão 259: a PP de pagamento atrasado (job fechado, liberação do
     // financeiro), com a competência e o motivo.
     pagamento_atrasado: r.pagamento_atrasado ? liberacaoDaLinha(r.pagamento_atrasado) : null,

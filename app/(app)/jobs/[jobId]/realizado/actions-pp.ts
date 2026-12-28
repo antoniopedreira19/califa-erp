@@ -100,6 +100,13 @@ import {
   primeiraJanelaComEnvioAberto,
   vencimentoAceitaEnvio,
 } from "@/lib/calculos/janelas-pagamento";
+import {
+  NEGOCIACAO_JUSTIFICATIVA_MIN,
+  erroDasDatasNegociadas,
+  limiteDeEnvioNegociado,
+  primeiraDataNegociadaPossivel,
+  primeiraNegociadaAceita,
+} from "@/lib/calculos/condicao-negociada";
 import { carregarFeriadosNacionais } from "@/lib/data/feriados-nacionais";
 import { lerMidiaDoJob } from "@/lib/data/midia-do-job";
 import { alvoDoRepasse, nomeDaLinhaDoJob } from "@/lib/calculos/midia-off";
@@ -470,6 +477,10 @@ const dadosBaseSchema = z.object({
   // em `camposDeUrgencia`, e a constraint do banco repete a regra.
   urgente: z.boolean().default(false),
   urgente_justificativa: z.string().max(1000).nullable().optional(),
+  // Decisão 364: a condição negociada com o fornecedor (2+ parcelas). O
+  // mínimo da justificativa é checado em `camposDaCondicaoNegociada`, e a
+  // constraint do banco repete a regra. O comprovante é o anexo `negociacao`.
+  condicao_negociada: z.object({ justificativa: z.string().max(1000) }).nullable().optional(),
   // Decisão 259: "Sim, concluir PPs atrasadas" no formulário da PP de
   // pagamento atrasado. A conclusão vai ao financeiro junto com a PP, no
   // envio (gatilho `trg_pp_conclui_pagamentos_atrasados`).
@@ -619,6 +630,76 @@ function camposDeUrgencia(
   };
 }
 
+/** Ver `NEGOCIACAO_JUSTIFICATIVA_MIN` — a tela usa o mesmo número. */
+const MIN_JUSTIFICATIVA_NEGOCIACAO = NEGOCIACAO_JUSTIFICATIVA_MIN;
+
+type CamposDaCondicaoNegociada = {
+  condicao_negociada: boolean;
+  condicao_negociada_justificativa: string | null;
+  condicao_negociada_por: string | null;
+  condicao_negociada_em: string | null;
+};
+
+/**
+ * Os quatro campos da condição negociada (decisão 364), ou o erro. Como na
+ * urgência, quem MARCOU e quando só mudam na virada. Só na PP com 2 ou mais
+ * parcelas, e nunca no cartão corporativo (as parcelas são as da fatura).
+ */
+function camposDaCondicaoNegociada(
+  d: {
+    condicao_negociada?: { justificativa: string } | null;
+    parcelas: unknown[];
+    verba_producao: boolean;
+    cartao_corporativo?: unknown;
+  },
+  anterior: { condicao_negociada: boolean; condicao_negociada_por: string | null; condicao_negociada_em: string | null } | null,
+  profileId: string,
+): { ok: true; campos: CamposDaCondicaoNegociada } | { ok: false; message: string } {
+  if (!d.condicao_negociada) {
+    return {
+      ok: true,
+      campos: {
+        condicao_negociada: false,
+        condicao_negociada_justificativa: null,
+        condicao_negociada_por: null,
+        condicao_negociada_em: null,
+      },
+    };
+  }
+  if (d.parcelas.length < 2) {
+    return { ok: false, message: "A condição negociada vale só para PP com 2 ou mais parcelas." };
+  }
+  if (!d.verba_producao && d.cartao_corporativo) {
+    return { ok: false, message: "No cartão corporativo as parcelas são as da fatura: a condição negociada não vale." };
+  }
+  const justificativa = d.condicao_negociada.justificativa.trim();
+  if (justificativa.length < MIN_JUSTIFICATIVA_NEGOCIACAO) {
+    return {
+      ok: false,
+      message: `Justifique a condição negociada (mín. ${MIN_JUSTIFICATIVA_NEGOCIACAO} caracteres).`,
+    };
+  }
+  const jaEra = anterior?.condicao_negociada === true;
+  return {
+    ok: true,
+    campos: {
+      condicao_negociada: true,
+      condicao_negociada_justificativa: justificativa,
+      condicao_negociada_por: jaEra ? anterior.condicao_negociada_por : profileId,
+      condicao_negociada_em: jaEra ? anterior.condicao_negociada_em : new Date().toISOString(),
+    },
+  };
+}
+
+/** A PP negociada só se gera (e se edita) com o comprovante anexado. */
+const FALTA_O_COMPROVANTE = "Anexe o comprovante da negociação com o fornecedor.";
+function semComprovanteDaNegociacao(
+  d: { condicao_negociada?: { justificativa: string } | null },
+  anexos: Array<{ documento_tipo?: string | null }>,
+): boolean {
+  return !!d.condicao_negociada && !anexos.some((a) => a.documento_tipo === "negociacao");
+}
+
 /**
  * Prazo e parcelas só em janela de pagamento (decisão 077): dia 08 ou 20,
  * e fim de semana passa para a segunda. Nunca no passado. E o 1º
@@ -638,8 +719,12 @@ function validarVencimentosNasJanelas(
   feriados: string[],
   quartaLiberada: boolean,
   semPrazoDeEnvio = false,
+  /** Decisão 364: a condição negociada libera as datas (ver
+   *  `erroDasDatasNegociadas`). */
+  negociada = false,
 ): string | null {
   const hoje = hojeEmSaoPauloIso();
+  if (negociada) return erroDasDatasNegociadas(datas, gravadas, hoje, feriados);
   for (let i = 0; i < datas.length; i++) {
     const data = datas[i].slice(0, 10);
     const br = data.split("-").reverse().join("/");
@@ -823,7 +908,8 @@ const anexoUploadedSchema = z.object({
   /** Que documento este arquivo é, e com que número (28/08/2026). O par
    *  anda junto: número sem tipo não identifica nada. */
   // O cupom fiscal (decisão 187) só aparece nos comprovantes do reembolso.
-  documento_tipo: z.enum([...DOCUMENTO_TIPOS, "cupom_fiscal"]).nullable().default(null),
+  // A negociação (decisão 364) é o comprovante da condição negociada.
+  documento_tipo: z.enum([...DOCUMENTO_TIPOS, "cupom_fiscal", "negociacao"]).nullable().default(null),
   documento_numero: z.string().trim().max(60).nullable().default(null),
   path: z.string().min(1),
   nome_original: z.string().min(1),
@@ -1839,10 +1925,14 @@ async function finalizarPedidoCompraImpl(
     await carregarFeriadosNacionais(supabase, session.activeTenant.id),
     ppAceitaQuarta({ urgente: d.urgente === true, verba: d.verba_producao }),
     ppDispensaPrazoDeEnvio({ verba: d.verba_producao }),
+    !!d.condicao_negociada,
   );
   if (erroJanela) return { ok: false, message: erroJanela };
   const urgencia = camposDeUrgencia(d, null, session.profile.id);
   if (!urgencia.ok) return urgencia;
+  const negociacao = camposDaCondicaoNegociada(d, null, session.profile.id);
+  if (!negociacao.ok) return negociacao;
+  if (semComprovanteDaNegociacao(d, anexos)) return { ok: false, message: FALTA_O_COMPROVANTE };
 
   // ---- Valor da PP ----
   // O valor é o produto do trio que o GP digitou: R$ Unit. × QT × D/M. É
@@ -2058,6 +2148,7 @@ async function finalizarPedidoCompraImpl(
     dias_meses: d.dias_meses,
     especificacoes: d.especificacoes ?? null,
     ...urgencia.campos,
+    ...negociacao.campos,
     valor,
     // Continua sendo o vencimento da 1ª parcela: é o que as views do
     // financeiro leem hoje, e o que a Tela 3.2 vai reorganizar.
@@ -3014,6 +3105,8 @@ function faltaNosAnexosDoEnvio(
   valorPP: number,
   pagaPeloAnexo: MeioPeloAnexo | null,
 ): string | null {
+  // Decisão 364: o comprovante da negociação não é documento da despesa.
+  anexos = anexos.filter((a) => a.documento_tipo !== "negociacao");
   if (anexos.length === 0) {
     return pagaPeloAnexo === "guia"
       ? "Anexe a guia do órgão público antes de enviar esta PP ao financeiro."
@@ -3599,7 +3692,7 @@ export async function enviarPedidoCompraAoFinanceiro(
   const { data: ppRow, error: ppErr } = await supabase
     .from("pedidos_compra")
     .select(
-      "id, codigo, job_id, item_realizado_id, status, valor, verba_producao, tipo_verba, reembolso_tipo, fornecedor_id, estabelecimento_id, prazo_pagamento, urgente, created_at, pagamento_fora_do_cadastro_meio, cartao_corporativo, pagamento_atrasado_id, conclui_pagamentos_atrasados, anexos:pedidos_compra_anexos(id)",
+      "id, codigo, job_id, item_realizado_id, status, valor, verba_producao, tipo_verba, reembolso_tipo, fornecedor_id, estabelecimento_id, prazo_pagamento, urgente, condicao_negociada, created_at, pagamento_fora_do_cadastro_meio, cartao_corporativo, pagamento_atrasado_id, conclui_pagamentos_atrasados, anexos:pedidos_compra_anexos(id)",
     )
     .eq("id", pp_id)
     .eq("tenant_id", session.activeTenant.id)
@@ -3617,6 +3710,7 @@ export async function enviarPedidoCompraAoFinanceiro(
       estabelecimento_id: string | null;
       prazo_pagamento: string;
       urgente: boolean;
+      condicao_negociada: boolean;
       created_at: string;
       pagamento_fora_do_cadastro_meio: string | null;
       cartao_corporativo: boolean;
@@ -3658,13 +3752,21 @@ export async function enviarPedidoCompraAoFinanceiro(
     // baixo.
     const quartaLiberada = ppAceitaQuarta({ urgente: ppRow.urgente, verba: ppRow.verba_producao });
     const semPrazoDeEnvio = ppDispensaPrazoDeEnvio({ verba: ppRow.verba_producao });
-    if (!quartaLiberada && ehQuarta(prazo) && !ehJanelaDePagamento(prazo)) {
+    // Decisão 364: a condição negociada vai até 15 dias antes da 1ª parcela,
+    // seja qual for o dia; o atalho das janelas não vale para ela.
+    if (ppRow.condicao_negociada && !primeiraNegociadaAceita(prazo, hoje, feriados)) {
+      return {
+        ok: false,
+        message: `O prazo de envio da ${ppRow.codigo} terminou em ${isoParaBr(limiteDeEnvioNegociado(prazo, feriados) ?? prazo)}: o financeiro recebe a PP até 15 dias antes da 1ª parcela. Edite a PP e combine novas datas com o fornecedor — a primeira possível hoje é ${isoParaBr(primeiraDataNegociadaPossivel(hoje, feriados))}.`,
+      };
+    }
+    if (!ppRow.condicao_negociada && !quartaLiberada && ehQuarta(prazo) && !ehJanelaDePagamento(prazo)) {
       return {
         ok: false,
         message: `O vencimento ${isoParaBr(prazo)} é uma quarta de exceções, que só vale para verba ou pagamento urgente. Edite a ${ppRow.codigo} e escolha uma janela.`,
       };
     }
-    if (!vencimentoAceitaEnvio(prazo, hoje, feriados, semPrazoDeEnvio)) {
+    if (!ppRow.condicao_negociada && !vencimentoAceitaEnvio(prazo, hoje, feriados, semPrazoDeEnvio)) {
       const limite = dataLimiteDeEnvio(prazo, feriados);
       await logAuditEvent({
         acao: "acao_negada",
@@ -3712,6 +3814,10 @@ export async function enviarPedidoCompraAoFinanceiro(
           meioPeloAnexo(ppRow.pagamento_fora_do_cadastro_meio),
         );
     if (falta && !(semNfPermitido && anexosDoPedido.length === 0)) return { ok: false, message: falta };
+    // Decisão 364: o comprovante da negociação segue com a PP.
+    if (ppRow.condicao_negociada && !anexosDoPedido.some((a) => a.documento_tipo === "negociacao")) {
+      return { ok: false, message: FALTA_O_COMPROVANTE };
+    }
   }
   const vaiSemNf = comDocumentosNoEnvio && semNfPermitido && anexosDoPedido.length === 0;
 
@@ -4205,10 +4311,13 @@ export async function salvarPPAEmitir(
     await carregarFeriadosNacionais(supabase, tenantId),
     ppAceitaQuarta({ urgente: d.urgente === true, verba: d.verba_producao }),
     ppDispensaPrazoDeEnvio({ verba: d.verba_producao }),
+    !!d.condicao_negociada,
   );
   if (erroJanela) return { ok: false, message: erroJanela };
   const urgencia = camposDeUrgencia(d, null, session.profile.id);
   if (!urgencia.ok) return urgencia;
+  const negociacao = camposDaCondicaoNegociada(d, null, session.profile.id);
+  if (!negociacao.ok) return negociacao;
 
   const valor = valorDaPPPorUnidade(d.valor_unitario, d.quantidade, d.dias_meses);
   if (valor <= 0) {
@@ -4792,6 +4901,8 @@ export async function cancelarERefazerPP(
     prazo_pagamento: string;
     urgente: boolean | null;
     urgente_justificativa: string | null;
+    condicao_negociada: boolean | null;
+    condicao_negociada_justificativa: string | null;
     parcelas: Array<{ numero: number; data_vencimento: string; valor: number | string }> | null;
     anexos: Array<{
       id: string;
@@ -4880,6 +4991,10 @@ export async function cancelarERefazerPP(
     especificacoes: linhaPP.especificacoes ?? null,
     urgente: linhaPP.urgente === true,
     urgente_justificativa: linhaPP.urgente_justificativa ?? null,
+    // Decisão 364: a condição negociada volta como estava.
+    condicao_negociada: linhaPP.condicao_negociada
+      ? { justificativa: linhaPP.condicao_negociada_justificativa ?? "" }
+      : null,
     parcelas: parcelas.length
       ? parcelas
       : [{ data_vencimento: linhaPP.prazo_pagamento.slice(0, 10), valor: Number(linhaPP.valor) }],
@@ -5119,6 +5234,8 @@ export async function atualizarVencimentoDaPP(
     valor: number | string;
     prazo_pagamento: string;
     urgente: boolean;
+    /** Decisão 364: a negociada não usa o atalho das janelas. */
+    condicao_negociada: boolean;
     pdf_path: string | null;
     created_at: string;
     dados_pagamento_congelados_em: string | null;
@@ -5136,6 +5253,12 @@ export async function atualizarVencimentoDaPP(
     /** Decisão 191: o nome do item da planilha, para o PDF. */
     realizado: ItemDaPPEmbutido;
   };
+  if (pp.condicao_negociada) {
+    return {
+      ok: false,
+      message: `A ${pp.codigo} tem condição negociada com o fornecedor: edite a PP e combine as novas datas com ele.`,
+    };
+  }
   if (pp.status !== "gerada") {
     return {
       ok: false,
@@ -5392,6 +5515,7 @@ async function editarPPGeradaImpl(
     .select(
       "id, codigo, job_id, item_realizado_id, status, pdf_path, created_at, valor, fornecedor_id, " +
         "urgente, urgente_por, urgente_em, pronta_para_envio_em, reembolso_deslocamentos, " +
+        "condicao_negociada, condicao_negociada_por, condicao_negociada_em, " +
         "parcelas:pedidos_compra_parcelas(id, numero, data_vencimento, valor, pdf_path)",
     )
     .eq("id", ppId)
@@ -5409,6 +5533,9 @@ async function editarPPGeradaImpl(
       urgente: boolean;
       urgente_por: string | null;
       urgente_em: string | null;
+      condicao_negociada: boolean;
+      condicao_negociada_por: string | null;
+      condicao_negociada_em: string | null;
       pronta_para_envio_em: string | null;
       reembolso_deslocamentos: DeslocamentosDoReembolso | null;
       parcelas: Array<{
@@ -5461,6 +5588,7 @@ async function editarPPGeradaImpl(
     feriados,
     ppAceitaQuarta({ urgente: d.urgente === true, verba: d.verba_producao }),
     ppDispensaPrazoDeEnvio({ verba: d.verba_producao }),
+    !!d.condicao_negociada,
   );
   if (erroJanela) return { ok: false, message: erroJanela };
   const urgencia = camposDeUrgencia(
@@ -5469,6 +5597,17 @@ async function editarPPGeradaImpl(
     session.profile.id,
   );
   if (!urgencia.ok) return urgencia;
+  const negociacao = camposDaCondicaoNegociada(
+    d,
+    {
+      condicao_negociada: ppRow.condicao_negociada,
+      condicao_negociada_por: ppRow.condicao_negociada_por,
+      condicao_negociada_em: ppRow.condicao_negociada_em,
+    },
+    session.profile.id,
+  );
+  if (!negociacao.ok) return negociacao;
+  if (semComprovanteDaNegociacao(d, anexos)) return { ok: false, message: FALTA_O_COMPROVANTE };
 
   const valor = valorDaPPPorUnidade(d.valor_unitario, d.quantidade, d.dias_meses);
   if (valor <= 0) {
@@ -5663,6 +5802,7 @@ async function editarPPGeradaImpl(
       dias_meses: d.dias_meses,
       especificacoes: d.especificacoes ?? null,
       ...urgencia.campos,
+      ...negociacao.campos,
       valor,
       prazo_pagamento: parcelasNovas[0].data_vencimento,
       pdf_path: caminhoDoPdf,

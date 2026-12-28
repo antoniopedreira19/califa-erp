@@ -69,7 +69,8 @@
  */
 
 import * as React from "react";
-import { AlertCircle, CheckCircle2, FilePenLine, Info, Lock } from "lucide-react";
+import { AlertCircle, CheckCircle2, FilePenLine, FileText, Handshake, Info, Lock } from "lucide-react";
+import { DatasNegociadas, datasFinais, problemaDasDatasNaAprovacao, type ParcelaNegociada } from "./datas-negociadas";
 import {
   Dialog,
   DialogContent,
@@ -176,6 +177,10 @@ interface PPParaAprovar {
   /** Decisão 209: a PP do cartão corporativo — sem fornecedor, só se paga
    *  no cartão de crédito: a forma vem marcada e não muda. */
   cartaoCorporativo: boolean;
+  /** Decisão 364: a condição negociada com o fornecedor — a justificativa,
+   *  o nome do comprovante e as parcelas como foram negociadas. Null na PP
+   *  de sempre (aprova com a data única). */
+  condicaoNegociada: { justificativa: string; comprovante: string | null; parcelas: ParcelaNegociada[] } | null;
 }
 
 function formatDate(iso: string | null): string {
@@ -238,6 +243,13 @@ export function AprovarPPDialog({
   const [faltaForaAprovado, setFaltaForaAprovado] = React.useState(false);
   const [erro, setErro] = React.useState<string | null>(null);
   const [pending, startTransition] = React.useTransition();
+  // Decisão 364: a data escolhida para a parcela que caiu em dia não útil.
+  const [datasAjustadas, setDatasAjustadas] = React.useState<Record<number, string>>({});
+  const negociada = pp?.condicaoNegociada ?? null;
+  const feriadosDaAprovacao = React.useMemo(
+    () => (cadastro.feriados ?? []).filter((f) => !f.municipio).map((f) => f.data.slice(0, 10)),
+    [cadastro.feriados],
+  );
 
   const custoOperacionalId = React.useMemo(
     () => tipos.find((t) => t.codigo === "02")?.id ?? "",
@@ -319,6 +331,7 @@ export function AprovarPPDialog({
     setForaAprovado(false);
     setFaltaForaAprovado(false);
     setErro(null);
+    setDatasAjustadas({});
     // Módulo fiscal: as retenções voltam ao começo (desligadas), e o
     // crédito ao automático.
     setSemCredito(false);
@@ -453,7 +466,16 @@ export function AprovarPPDialog({
 
   function handleAprovar() {
     if (!pp) return;
-    if (!dataPagamento) {
+    // Decisão 364: na condição negociada, uma data por parcela — só a que
+    // caiu em dia não útil se escolhe aqui. A RPC confere de novo.
+    const finais = negociada ? datasFinais(negociada.parcelas, datasAjustadas) : null;
+    if (negociada) {
+      const problema = problemaDasDatasNaAprovacao(negociada.parcelas, datasAjustadas, feriadosDaAprovacao);
+      if (problema) {
+        setErro(problema);
+        return;
+      }
+    } else if (!dataPagamento) {
       setErro("Escolha a data de pagamento antes de aprovar.");
       return;
     }
@@ -491,7 +513,8 @@ export function AprovarPPDialog({
     }
     const aprovacao = {
       pp_id: pp.id,
-      data_pagamento: dataPagamento,
+      data_pagamento: finais ? finais[0] : dataPagamento,
+      datas_das_parcelas: finais,
       forma_pagamento: formaPagamento || null,
       cartao_credito_id: noCartao ? cartaoId || null : null,
       plano_conta_tipo_id: noCartao ? tipoId || null : null,
@@ -535,7 +558,7 @@ export function AprovarPPDialog({
       onAprovada(
         `${pp.codigo} aprovada · ${
           pp.parcelas > 1 ? `${pp.parcelas} títulos criados` : "título criado"
-        } para ${formatDate(dataPagamento)}.`,
+        } para ${finais ? finais.map((d) => formatDate(d)).join(", ") : formatDate(dataPagamento)}.`,
       );
     });
   }
@@ -609,9 +632,30 @@ export function AprovarPPDialog({
               </div>
             )}
             <DialogDescription>
-              Vencimento negociado pela produção:{" "}
-              <strong className="font-semibold text-foreground">{formatDate(pp.vencimentoOriginal)}</strong>.
+              {negociada ? (
+                <>Condição negociada com o fornecedor em {negociada.parcelas.length} parcelas.</>
+              ) : (
+                <>
+                  Vencimento negociado pela produção:{" "}
+                  <strong className="font-semibold text-foreground">{formatDate(pp.vencimentoOriginal)}</strong>.
+                </>
+              )}
             </DialogDescription>
+            {negociada && (
+              <div className="space-y-1.5 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-left text-[12.5px] leading-relaxed">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Handshake className="h-4 w-4 shrink-0" />
+                  Condição negociada
+                </div>
+                <p className="text-[12px] text-muted-foreground">{negociada.justificativa}</p>
+                {negociada.comprovante && (
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-california-red">
+                    <FileText className="h-3.5 w-3.5" />
+                    {negociada.comprovante}
+                  </span>
+                )}
+              </div>
+            )}
           </DialogHeader>
 
           {erro && (
@@ -640,6 +684,17 @@ export function AprovarPPDialog({
           <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
             {/* ---- O pagamento: sem título, os rótulos dos campos já dizem. ---- */}
             <div className="space-y-4 px-4 py-4">
+              {negociada ? (
+                <DatasNegociadas
+                  parcelas={negociada.parcelas}
+                  feriados={feriadosDaAprovacao}
+                  ajustes={datasAjustadas}
+                  onAjuste={(n, iso) => {
+                    setDatasAjustadas((a) => ({ ...a, [n]: iso }));
+                    setErro(null);
+                  }}
+                />
+              ) : (
               <div className="space-y-1.5">
                 <div className="flex items-center gap-1.5">
                   <p className="text-sm font-bold">
@@ -675,6 +730,7 @@ export function AprovarPPDialog({
                   </p>
                 )}
               </div>
+              )}
 
               <div className="space-y-1.5">
                 <p className="text-sm font-bold">Como vai ser pago</p>

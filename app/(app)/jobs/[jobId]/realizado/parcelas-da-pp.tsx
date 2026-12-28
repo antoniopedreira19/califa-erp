@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays, Lock, RotateCcw } from "lucide-react";
+import { AlertTriangle, CalendarDays, Lock, RotateCcw } from "lucide-react";
+import { diaNaoUtil } from "@/lib/calculos/condicao-negociada";
 import { format, parse } from "date-fns";
 import { Input } from "@/components/ui/input";
 import { Calendar } from "@/components/ui/calendar";
@@ -331,6 +332,7 @@ function CampoPercentual({
  * própria data padrão desfaz o ajuste.
  */
 function DataDaParcela({
+  livre = false,
   valor,
   minima,
   ajustada,
@@ -338,6 +340,8 @@ function DataDaParcela({
   disabled,
   onMudar,
 }: {
+  /** Decisão 364: condição negociada — qualquer dia depois da anterior. */
+  livre?: boolean;
   valor: string;
   minima: string;
   ajustada: boolean;
@@ -376,28 +380,28 @@ function DataDaParcela({
           <Calendar
             mode="single"
             selected={data}
-            defaultMonth={data}
+            defaultMonth={data ?? (minima ? parse(minima, "yyyy-MM-dd", new Date()) : undefined)}
             fixedWeeks
             initialFocus
             disabled={(d: Date) => {
               const iso = format(d, "yyyy-MM-dd");
-              return iso < minima || !ehJanelaDePagamento(iso);
+              return livre ? iso <= minima : iso < minima || !ehJanelaDePagamento(iso);
             }}
             onSelect={(d?: Date) => {
               if (!d) return;
               const iso = format(d, "yyyy-MM-dd");
-              onMudar(iso === minima ? null : iso);
+              onMudar(!livre && iso === minima ? null : iso);
               setAberto(false);
             }}
             footer={
               <p className="mt-2 px-1 text-[11px] text-muted-foreground">
-                Janelas a partir de {isoParaBr(minima)}
+                {livre ? `Qualquer dia depois de ${isoParaBr(minima)}` : `Janelas a partir de ${isoParaBr(minima)}`}
               </p>
             }
           />
         </PopoverContent>
       </Popover>
-      {ajustada && !disabled && (
+      {ajustada && !disabled && !livre && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -441,12 +445,17 @@ function CaixaTravada({
 }
 
 export function ParcelasDaPPField({
+  negociada = false,
+  feriados = [],
   parcelas,
   setParcelas,
   valorPP,
   disabled,
   onMudarData,
 }: {
+  /** Decisão 364: condição negociada com o fornecedor. */
+  negociada?: boolean;
+  feriados?: string[];
   parcelas: ParcelaLocal[];
   setParcelas: React.Dispatch<React.SetStateAction<ParcelaLocal[]>>;
   valorPP: number;
@@ -484,8 +493,10 @@ export function ParcelasDaPPField({
       {parcelas.map((p, i) => {
         const ultima = i === n - 1;
         const invalido = parcelaInvalida(p, valorPP);
+        const naoUtil = negociada && p.data_vencimento ? diaNaoUtil(p.data_vencimento, feriados) : null;
         return (
-          <div key={i} className="grid grid-cols-[36px_1fr_120px_1fr] items-center gap-2">
+          <React.Fragment key={i}>
+          <div className="grid grid-cols-[36px_1fr_120px_1fr] items-center gap-2">
             <span className="font-mono text-[11px] text-muted-foreground">
               {i + 1}/{n}
             </span>
@@ -505,9 +516,10 @@ export function ParcelasDaPPField({
               </div>
             ) : (
               <DataDaParcela
+                livre={negociada}
                 valor={p.data_vencimento}
-                minima={primeiraDataDaProximaParcela(parcelas[i - 1].data_vencimento)}
-                ajustada={p.ajustada}
+                minima={negociada ? parcelas[i - 1].data_vencimento : primeiraDataDaProximaParcela(parcelas[i - 1].data_vencimento)}
+                ajustada={negociada ? false : p.ajustada}
                 numero={i + 1}
                 disabled={disabled}
                 onMudar={(iso) => onMudarData(i, iso)}
@@ -565,11 +577,18 @@ export function ParcelasDaPPField({
               </>
             )}
           </div>
+          {naoUtil && (
+            <p className="ml-[44px] flex items-center gap-1.5 text-[11px] font-medium text-amber-800">
+              <AlertTriangle className="h-3 w-3 flex-none" />
+              {isoParaBr(p.data_vencimento)} é {naoUtil}: precisa ser ajustada. O financeiro ajusta na aprovação.
+            </p>
+          )}
+          </React.Fragment>
         );
       })}
       <div className="flex items-start justify-between gap-3 border-t border-border pt-2 text-[11px]">
         <div className="flex flex-col items-start gap-0.5 text-muted-foreground">
-          <span>Cada parcela pula ao menos uma janela · a última fecha os 100%</span>
+          <span>{negociada ? "Datas negociadas com o fornecedor · a última fecha os 100%" : "Cada parcela pula ao menos uma janela · a última fecha os 100%"}</span>
           {!igual && (
             <button
               type="button"
@@ -612,4 +631,41 @@ export function ParcelasDaPPField({
       {problema && <p className="text-[11px] font-medium text-california-red">{problema}</p>}
     </div>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Condição negociada com o fornecedor (decisão 364, 23/12/2026)
+// ---------------------------------------------------------------------------
+
+/** A 1ª é o prazo; cada seguinte fica se vier depois da anterior, senão
+ *  esvazia (a pessoa escolhe de novo). */
+export function acomodarNegociadas(prazoIso: string, parcelas: ParcelaLocal[]): ParcelaLocal[] {
+  let anterior = prazoIso.slice(0, 10);
+  return parcelas.map((p, i) => {
+    if (i === 0) return { ...p, data_vencimento: anterior, ajustada: false };
+    const data = p.data_vencimento && p.data_vencimento > anterior ? p.data_vencimento : "";
+    if (data) anterior = data;
+    return { ...p, data_vencimento: data, ajustada: false };
+  });
+}
+
+export function mudarDataNegociada(prazoIso: string, parcelas: ParcelaLocal[], indice: number, iso: string | null): ParcelaLocal[] {
+  return acomodarNegociadas(
+    prazoIso,
+    parcelas.map((p, i) => (i === indice && iso ? { ...p, data_vencimento: iso } : p)),
+  );
+}
+
+/** As datas para `n` parcelas: as que já existem ficam; as novas vêm um mês
+ *  depois da anterior, no mesmo dia (o fim do mês, se o dia não existir). */
+export function datasNegociadasPara(n: number, prazoIso: string, atuais: string[]): string[] {
+  const datas: string[] = [];
+  for (let i = 0; i < n; i++) {
+    if (i === 0) { datas.push(prazoIso); continue; }
+    if (atuais[i]) { datas.push(atuais[i]); continue; }
+    const [a, m, d] = (datas[i - 1] || prazoIso).split("-").map(Number);
+    const ultimo = new Date(Date.UTC(a, m + 1, 0)).getUTCDate();
+    datas.push(new Date(Date.UTC(a, m, Math.min(d, ultimo))).toISOString().slice(0, 10));
+  }
+  return datas;
 }

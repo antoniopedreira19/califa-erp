@@ -904,12 +904,19 @@ export function JobPPsSection({
   function travaDoEnvio(pp: PedidoCompraNaLista): string | null {
     if (envioBloqueadoPor) return envioBloqueadoPor;
     const perdido = prazoDeEnvioPerdido(
-      { prazoPagamento: pp.prazo_pagamento, geradaEm: pp.created_at, verbaProducao: pp.verba_producao },
+      {
+        prazoPagamento: pp.prazo_pagamento,
+        geradaEm: pp.created_at,
+        verbaProducao: pp.verba_producao,
+        condicaoNegociada: pp.condicao_negociada === true,
+      },
       hoje,
       feriados,
     );
     if (perdido) {
-      return `O prazo de envio do vencimento ${isoParaBr(pp.prazo_pagamento)} já passou. Atualize o vencimento no painel do item, na Planilha Interna.`;
+      return pp.condicao_negociada
+        ? `O prazo de envio da 1ª parcela (${isoParaBr(pp.prazo_pagamento)}) já passou. Edite a PP e combine novas datas com o fornecedor.`
+        : `O prazo de envio do vencimento ${isoParaBr(pp.prazo_pagamento)} já passou. Atualize o vencimento no painel do item, na Planilha Interna.`;
     }
     if (!podeEnviar) return "O envio desta PP está fechado.";
     return null;

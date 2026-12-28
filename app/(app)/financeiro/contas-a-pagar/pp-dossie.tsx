@@ -36,9 +36,11 @@ import {
   ExternalLink,
   FileCheck2,
   FileText,
+  Handshake,
   Image as ImageIcon,
   Lock,
 } from "lucide-react";
+import { diaNaoUtil } from "@/lib/calculos/condicao-negociada";
 import { cn, formatCurrency } from "@/lib/utils";
 import {
   documentoTipoLabel,
@@ -383,7 +385,12 @@ export function PPDossie({
                   : "Negociado pela produção com o fornecedor."}
               </p>
             </div>
-            {vencimentoOriginal &&
+            {/* Decisão 364: a condição negociada no lugar do selo da janela. */}
+            {pp.condicao_negociada ? (
+              <span className="flex-none rounded-md bg-zinc-200/70 px-1.5 py-0.5 text-[10.5px] font-semibold text-zinc-700">
+                condição negociada
+              </span>
+            ) : vencimentoOriginal &&
               (janelaDoVencimento ? (
                 <span className="flex-none rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-700">
                   ✓ janela do dia {janelaDoVencimento === 8 ? "08" : "20"}
@@ -412,6 +419,11 @@ export function PPDossie({
                     </span>
                     <span className="text-muted-foreground">
                       vence {formatDate(p.data_vencimento)}
+                      {pp.condicao_negociada && diaNaoUtil(String(p.data_vencimento).slice(0, 10)) && (
+                        <span className="ml-1.5 rounded bg-amber-50 px-1 py-0.5 text-[10px] font-semibold text-amber-800">
+                          {diaNaoUtil(String(p.data_vencimento).slice(0, 10))}
+                        </span>
+                      )}
                     </span>
                     <span className="ml-auto font-mono font-semibold">
                       {formatCurrency(p.valor, "BRL")}
@@ -419,6 +431,27 @@ export function PPDossie({
                   </li>
                 ))}
               </ul>
+            </Grupo>
+          )}
+
+          {pp.condicao_negociada && (
+            <Grupo rotulo="Condição negociada">
+              <div className="space-y-1 rounded-lg border border-border bg-muted/30 px-2.5 py-2">
+                <p className="flex items-center gap-1.5 text-[11.5px] font-semibold">
+                  <Handshake className="h-3.5 w-3.5" />
+                  Datas e valores combinados com o fornecedor
+                </p>
+                <p className="text-[11.5px] leading-snug text-muted-foreground">
+                  {pp.condicao_negociada_justificativa}
+                </p>
+                {pp.anexos.some((a) => a.documento_tipo === "negociacao") && (
+                  <p className="flex items-center gap-1 text-[11px] font-medium text-california-red">
+                    <FileText className="h-3 w-3" />
+                    {pp.anexos.find((a) => a.documento_tipo === "negociacao")?.arquivo_nome_original}
+                    <span className="font-normal text-muted-foreground">· nos anexos abaixo</span>
+                  </p>
+                )}
+              </div>
             </Grupo>
           )}
 

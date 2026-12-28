@@ -1416,7 +1416,8 @@ export function faltaNosAnexosParaEnviar(
    *  161); a guia exige só a guia (decisão 227). */
   pagaPeloAnexo: MeioPeloAnexo | null,
 ): string | null {
-  const ok = anexos.filter((a) => a.status === "ok");
+  // Decisão 364: o comprovante da negociação não é documento da despesa.
+  const ok = anexos.filter((a) => a.status === "ok" && a.tipo !== "negociacao");
   if (anexos.some((a) => a.status === "uploading" || a.status === "selecionado")) {
     return "Aguarde os arquivos terminarem de subir.";
   }
@@ -1547,7 +1548,9 @@ export function useAnexosEmEdicao(
     );
   }
 
-  async function subir(arquivos: File[]) {
+  /** `tipoFixo`: o arquivo já nasce com o tipo e sem a leitura da IA — o
+   *  comprovante da condição negociada (decisão 364). */
+  async function subir(arquivos: File[], tipoFixo?: DocumentoTipo) {
     if (arquivos.length === 0) return;
     if (!prefixo) {
       setAviso("Aguarde: a preparação ainda não terminou. Tente de novo em 2 segundos.");
@@ -1566,7 +1569,7 @@ export function useAnexosEmEdicao(
         status: "selecionado",
         // O tipo nasce vazio: quem anexa escolhe (Tiago, 06/10/2026). Na PP
         // comum, a leitura da IA preenche depois o que seguir vazio (192).
-        tipo: null,
+        tipo: tipoFixo ?? null,
         numero: null,
         nf: { ...NF_VAZIA, tomador: tomadorPadrao ?? "" },
         salvo: false,
@@ -1614,7 +1617,7 @@ export function useAnexosEmEdicao(
                 : p,
             ),
           );
-          if (!error) await ler(n);
+          if (!error && !tipoFixo) await ler(n);
         }),
     );
   }
@@ -1670,7 +1673,10 @@ export function useAnexosEmEdicao(
 
 /** A lista na ordem da tela: o anexo mais novo em cima (Tiago, 06/10/2026). */
 export function itensDaLista(anexos: AnexoEmEdicao[]): ItemDeAnexo[] {
+  // Decisão 364: o comprovante da negociação mora no campo próprio da
+  // condição negociada, fora da lista de documentos.
   return anexos
+    .filter((a) => a.tipo !== "negociacao")
     .slice()
     .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))
     .map((a) => ({

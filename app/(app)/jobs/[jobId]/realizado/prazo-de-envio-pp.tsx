@@ -36,6 +36,7 @@ import {
   primeiraDataPossivelDoPrazo,
   vencimentoAceitaEnvio,
 } from "@/lib/calculos/janelas-pagamento";
+import { limiteDeEnvioNegociado, primeiraNegociadaAceita } from "@/lib/calculos/condicao-negociada";
 import { atualizarVencimentoDaPP, feriadosNacionaisParaPP } from "./actions-pp";
 import { LegendaDaQuarta, diaForaDaJanela, quartaMarcada } from "./prazo-e-urgencia-pp";
 
@@ -70,13 +71,19 @@ export function useFeriadosNacionais(): string[] {
  * pode ser enviada. A PP gerada antes de 08/10/2026 não segue a regra.
  */
 export function prazoDeEnvioPerdido(
-  pp: { prazoPagamento: string; geradaEm: string; verbaProducao?: boolean },
+  /** `condicaoNegociada` (decisão 364): o limite é 15 dias antes da 1ª
+   *  parcela, seja qual for o dia. */
+  pp: { prazoPagamento: string; geradaEm: string; verbaProducao?: boolean; condicaoNegociada: boolean },
   hojeIso: string,
   feriados: string[],
 ): { limite: string | null } | null {
   // Verba dispensa data-limite (decisão 291): nunca há prazo a "perder".
   if (pp.verbaProducao) return null;
   if (!ppSegueOPrazoDeEnvio(pp.geradaEm)) return null;
+  if (pp.condicaoNegociada) {
+    if (primeiraNegociadaAceita(pp.prazoPagamento, hojeIso, feriados)) return null;
+    return { limite: limiteDeEnvioNegociado(pp.prazoPagamento, feriados) };
+  }
   if (vencimentoAceitaEnvio(pp.prazoPagamento, hojeIso, feriados)) return null;
   return { limite: dataLimiteDeEnvio(pp.prazoPagamento, feriados) };
 }

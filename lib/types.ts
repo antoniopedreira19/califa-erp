@@ -2387,6 +2387,14 @@ export interface PedidoCompra {
   urgente_justificativa: string | null;
   urgente_por: string | null;
   urgente_em: string | null;
+  /** Decisão 364: datas e valores das parcelas negociados com o
+   *  fornecedor, fora das janelas. O financeiro aprova parcela a parcela
+   *  (`aprovar_pp_negociada`). Justificativa obrigatória (mín. 20
+   *  caracteres, constraint `pedidos_compra_condicao_negociada_justificada`). */
+  condicao_negociada: boolean;
+  condicao_negociada_justificativa: string | null;
+  condicao_negociada_por: string | null;
+  condicao_negociada_em: string | null;
   /** Decisão 259: a liberação de pagamentos atrasados em que a PP nasceu
    *  (job fechado). Posta pelo banco. Nula na PP de sempre. */
   pagamento_atrasado_id: string | null;
@@ -3329,6 +3337,10 @@ export interface DadosDaPPAEmitir {
   urgente: boolean;
   urgente_justificativa: string | null;
   parcelas: Array<{ data_vencimento: string; valor: number }>;
+  /** Decisão 364: a condição negociada com o fornecedor (só com 2+
+   *  parcelas). O comprovante é o anexo do tipo `negociacao`. Ausente na PP
+   *  a emitir salva antes dela. */
+  condicao_negociada?: { justificativa: string } | null;
   verba_producao: boolean;
   fornecedor_id: string | null;
   responsavel_verba_id: string | null;
@@ -3833,8 +3845,10 @@ export const DOCUMENTO_TIPOS = [
 
 /** Os tipos das listas de anexo. O cupom fiscal (decisão 187) é tipo
  *  válido, mas por enquanto só os comprovantes do reembolso o oferecem
- *  (`TIPOS_DE_COMPROVANTE`, em `lib/calculos/reembolso.ts`). */
-export type DocumentoTipo = (typeof DOCUMENTO_TIPOS)[number] | "cupom_fiscal";
+ *  (`TIPOS_DE_COMPROVANTE`, em `lib/calculos/reembolso.ts`). A negociação
+ *  (decisão 364) é o comprovante da condição negociada com o fornecedor:
+ *  entra só pelo campo próprio, nunca pela lista de tipos. */
+export type DocumentoTipo = (typeof DOCUMENTO_TIPOS)[number] | "cupom_fiscal" | "negociacao";
 
 /** Rótulo curto, como aparece na coluna e no chip. */
 export function documentoTipoLabel(t: DocumentoTipo): string {
@@ -3855,6 +3869,8 @@ export function documentoTipoLabel(t: DocumentoTipo): string {
       return "Contrato";
     case "cupom_fiscal":
       return "Cupom fiscal";
+    case "negociacao":
+      return "Negociação";
     default:
       return "Outro";
   }

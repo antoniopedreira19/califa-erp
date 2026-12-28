@@ -88,6 +88,9 @@ import {
   redividirParcelas,
   acomodarParcelas,
   mudarDataDaParcela,
+  acomodarNegociadas,
+  mudarDataNegociada,
+  datasNegociadasPara,
   type ParcelaLocal,
 } from "./parcelas-da-pp";
 import {
@@ -102,6 +105,14 @@ import {
   vencimentoAceitaEnvio,
   vencimentosNasJanelas,
 } from "@/lib/calculos/janelas-pagamento";
+import {
+  NEGOCIACAO_JUSTIFICATIVA_MIN,
+  limiteDeEnvioNegociado,
+  primeiraDataNegociadaPossivel,
+  primeiraNegociadaAceita,
+  problemaDasDatasNegociadas,
+} from "@/lib/calculos/condicao-negociada";
+import { CondicaoNegociadaField } from "./condicao-negociada-field";
 import {
   carregarFornecedor,
   pendenciasDoCadastroDoFornecedor,
@@ -370,6 +381,10 @@ function ppGeradaComoAEmitir(pp: PedidoCompraNaLista): PPAEmitir {
       especificacoes: pp.especificacoes,
       urgente: pp.urgente === true,
       urgente_justificativa: pp.urgente_justificativa,
+      // Decisão 364.
+      condicao_negociada: pp.condicao_negociada
+        ? { justificativa: pp.condicao_negociada_justificativa ?? "" }
+        : null,
       parcelas: parcelas.length > 0 ? parcelas : [{ data_vencimento: prazo, valor: Number(pp.valor) }],
       verba_producao: pp.verba_producao,
       fornecedor_id: pp.fornecedor_id,
@@ -716,6 +731,11 @@ export function GerarPPDrawer({
   // Parcelas: sempre ao menos uma, e a primeira acompanha o "Prazo de
   // pagamento" — ela É o prazo, não uma linha extra.
   const [parcelas, setParcelas] = React.useState<ParcelaLocal[]>([]);
+  // Decisão 364: a condição negociada com o fornecedor (só com 2+ parcelas).
+  // O comprovante é o anexo do tipo `negociacao`.
+  const [negociada, setNegociada] = React.useState(false);
+  const [justNegociacao, setJustNegociacao] = React.useState("");
+  const [faltaNegociacao, setFaltaNegociacao] = React.useState(false);
   /** "Mais de 6…" escolhido: o número passa a ser digitado (7 a 24). */
   const [maisDeSeis, setMaisDeSeis] = React.useState(false);
   // Decisão 209: no cartão as parcelas são as da fatura, que o financeiro
@@ -754,6 +774,8 @@ export function GerarPPDrawer({
     // Decisão 192: a IA lê o PDF ao anexar só na PP comum. A verba não tem
     // anexo, e o reembolso tem comprovantes com tipos e campos próprios.
   } = useAnexosEmEdicao(uploadPrefix, tomadorPadrao, tipoVerba ? undefined : tomadores);
+  /** Decisão 364: o comprovante da condição negociada. */
+  const comprovante = anexos.find((a) => a.tipo === "negociacao") ?? null;
   // Revisão da 156 (16/10/2026): com nota, fatura ou recibo que diga o CNPJ,
   // a empresa emissora é a do documento — o seletor trava e diz qual
   // documento a definiu. Sem documento, vale o seletor (pré-seleção pela
@@ -913,6 +935,9 @@ export function GerarPPDrawer({
       setQuantidade(formatFator(Number(d.quantidade)));
       setDm(formatFator(Number(d.dias_meses)));
       setEspecificacoes(d.especificacoes ?? "");
+      setNegociada(!!d.condicao_negociada);
+      setJustNegociacao(d.condicao_negociada?.justificativa ?? "");
+      setFaltaNegociacao(false);
       // O % de cada parcela se refaz do R$ salvo (decisão 138).
       setParcelas(
         d.parcelas.length > 1
@@ -968,6 +993,9 @@ export function GerarPPDrawer({
     setDm("");
     setEspecificacoes("");
     setParcelas([]);
+    setNegociada(false);
+    setJustNegociacao("");
+    setFaltaNegociacao(false);
     // Decisão 167, entrega 3: a PP do repasse da Mídia Off nasce com o
     // veículo, o serviço e o valor da nota. O mesmo efeito zerou a
     // resposta da última PP lá em cima; aqui ela vem "sim".
@@ -1075,10 +1103,17 @@ export function GerarPPDrawer({
     const n = Math.max(1, Math.min(MAX_PARCELAS, Math.floor(bruto) || 1));
     if (n === 1) {
       setParcelas([]);
+      if (negociada) mudarNegociada(false);
       return;
     }
     // Mesmo número: nada muda, e os valores já ajustados ficam.
     if (n === parcelas.length) return;
+    // Decisão 364: na condição negociada, as datas que já existem ficam; a
+    // parcela nova vem um mês depois da anterior.
+    if (negociada) {
+      setParcelas(montarParcelas(datasNegociadasPara(n, prazoPagamento, parcelas.map((p) => p.data_vencimento)), valorPP));
+      return;
+    }
     const novas = montarParcelas(vencimentosNasJanelas(prazoPagamento, n), valorPP).map((p, i) =>
       parcelas[i]?.ajustada
         ? { ...p, data_vencimento: parcelas[i].data_vencimento, ajustada: true }
@@ -1094,13 +1129,35 @@ export function GerarPPDrawer({
       // Mover a 1ª data reconstrói a escada: as seguintes acompanham, menos
       // a adiada à mão que ainda couber (decisão 172). A divisão fica
       // (decisão 138) — antes ela voltava a ser igual.
-      setParcelas((prev) => acomodarParcelas(iso, prev));
+      setParcelas((prev) => (negociada ? acomodarNegociadas(iso, prev) : acomodarParcelas(iso, prev)));
     }
   }
 
   /** Adiar uma parcela, ou devolvê-la à data padrão com `null` (172). */
   function mudarDataDeUmaParcela(indice: number, iso: string | null) {
-    setParcelas((prev) => mudarDataDaParcela(prazoPagamento, prev, indice, iso));
+    setParcelas((prev) =>
+      negociada ? mudarDataNegociada(prazoPagamento, prev, indice, iso) : mudarDataDaParcela(prazoPagamento, prev, indice, iso),
+    );
+  }
+
+  /**
+   * Decisão 364: ligar a condição negociada mantém as datas de agora (as
+   * janelas já valem como negociadas); desligar volta às janelas — o prazo
+   * fora delas vai para a primeira aberta — e tira o comprovante.
+   */
+  function mudarNegociada(ligada: boolean) {
+    setNegociada(ligada);
+    setFaltaNegociacao(false);
+    if (ligada) return;
+    const comp = anexos.find((a) => a.tipo === "negociacao");
+    if (comp) void remover(comp.id);
+    const prazo =
+      prazoPagamento && (ehJanelaDePagamento(prazoPagamento) || (quartaLiberada && ehQuarta(prazoPagamento)))
+        ? prazoPagamento
+        : primeiraJanelaComEnvioAberto(hojeEmSaoPauloIso(), feriados);
+    setPrazoPagamento(prazo);
+    setPrazoVez((v) => v + 1);
+    setParcelas((prev) => acomodarParcelas(prazo, prev.map((p) => ({ ...p, ajustada: false }))));
   }
 
   /**
@@ -1122,6 +1179,8 @@ export function GerarPPDrawer({
   function mudarUrgencia(ligado: boolean) {
     setUrgente(ligado);
     if (!ligado) setFaltaJustificativa(false);
+    // Decisão 364: na condição negociada a data já é livre; a urgência só avisa.
+    if (negociada) return;
     if (ligado) {
       if (verbaProducao) return;
       setAvisoQuarta(null);
@@ -1224,7 +1283,13 @@ export function GerarPPDrawer({
     // A data salva que perdeu o prazo de envio ainda se salva, mas não gera
     // PP (decisão 157) — o servidor diria o mesmo na revisão. Verba dispensa
     // a data-limite (decisão 291).
-    if (gerar && prazoPagamento && !vencimentoAceitaEnvio(prazoPagamento, hoje, feriados, semPrazoDeEnvio)) {
+    if (
+      gerar &&
+      prazoPagamento &&
+      (negociada
+        ? !primeiraNegociadaAceita(prazoPagamento, hoje, feriados)
+        : !vencimentoAceitaEnvio(prazoPagamento, hoje, feriados, semPrazoDeEnvio))
+    ) {
       setErro(
         `O prazo de envio do vencimento ${isoParaBr(prazoPagamento)} já passou. Escolha outra data para gerar a PP.`,
       );
@@ -1386,6 +1451,24 @@ export function GerarPPDrawer({
     // sem nota e ficar no job. Quem exige a NF é o envio ao financeiro,
     // no painel do item. Verba de Produção segue sem anexo nos dois
     // momentos — é adiantamento, e as notas entram na prestação de contas.
+    // Decisão 364: datas em ordem, justificativa e comprovante.
+    if (negociada) {
+      const problemaDatas = problemaDasDatasNegociadas(parcelasEnvio.map((p) => p.data_vencimento));
+      if (problemaDatas) {
+        setErro(problemaDatas);
+        return false;
+      }
+      if (justNegociacao.trim().length < NEGOCIACAO_JUSTIFICATIVA_MIN) {
+        setFaltaNegociacao(true);
+        setErro(`Justifique a condição negociada (mín. ${NEGOCIACAO_JUSTIFICATIVA_MIN} caracteres).`);
+        return false;
+      }
+      if (!comprovante || comprovante.status === "erro" || comprovante.status === "rejeitado") {
+        setFaltaNegociacao(true);
+        setErro("Anexe o comprovante da negociação com o fornecedor.");
+        return false;
+      }
+    }
     if (anexos.some((a) => a.status === "uploading" || a.status === "selecionado")) {
       setErro("Aguarde os uploads terminarem antes de continuar.");
       return false;
@@ -1397,6 +1480,15 @@ export function GerarPPDrawer({
         `Justifique o pagamento urgente (mín. ${PP_URGENTE_JUSTIFICATIVA_MIN} caracteres).`,
       );
       return false;
+    }
+    if (negociada) {
+      if (prazoPagamento !== prazoOriginal && !primeiraNegociadaAceita(prazoPagamento, hoje, feriados)) {
+        setErro(
+          `O financeiro recebe a PP até 15 dias antes da 1ª parcela: para ${isoParaBr(prazoPagamento)}, o envio teria de ser até ${isoParaBr(limiteDeEnvioNegociado(prazoPagamento, feriados) ?? prazoPagamento)}. A primeira data possível hoje é ${isoParaBr(primeiraDataNegociadaPossivel(hoje, feriados))}.`,
+        );
+        return false;
+      }
+      return true;
     }
     // O calendário já só acende janelas (e, na urgência e na verba, as
     // quartas de exceções); isto cobre a data digitada por outro caminho. O
@@ -1447,6 +1539,8 @@ export function GerarPPDrawer({
           urgente,
           urgente_justificativa: urgente ? justificativa.trim() : null,
           parcelas: parcelasEnvio,
+          // Decisão 364.
+          condicao_negociada: negociada ? { justificativa: justNegociacao.trim() } : null,
         };
         const dados = !tipoVerba
           ? {
@@ -2218,11 +2312,24 @@ export function GerarPPDrawer({
                     name="prazo_pagamento"
                     defaultValue={prazoPagamento}
                     onDateChange={(date) => mudarPrazo(dateToIso(date))}
-                    dateDisabled={diaForaDaJanela(hoje, prazoOriginal, feriados, quartaLiberada, semPrazoDeEnvio)}
-                    diasMarcados={quartaMarcada(hoje, feriados, quartaLiberada, semPrazoDeEnvio)}
-                    legenda={quartaLiberada ? <LegendaDaQuarta /> : undefined}
+                    dateDisabled={
+                      negociada
+                        ? (d: Date) => dateToIso(d) !== prazoOriginal && !primeiraNegociadaAceita(dateToIso(d), hoje, feriados)
+                        : diaForaDaJanela(hoje, prazoOriginal, feriados, quartaLiberada, semPrazoDeEnvio)
+                    }
+                    diasMarcados={negociada ? undefined : quartaMarcada(hoje, feriados, quartaLiberada, semPrazoDeEnvio)}
+                    legenda={negociada ? undefined : quartaLiberada ? <LegendaDaQuarta /> : undefined}
                   />
-                  <EnvioAte vencimento={prazoPagamento} feriados={feriados} semPrazoDeEnvio={semPrazoDeEnvio} />
+                  {/* Decisão 364: na negociada, até 15 dias antes da 1ª parcela. */}
+                  {negociada ? (
+                    prazoPagamento && (
+                      <p className="text-[11px] leading-snug text-muted-foreground">
+                        Envio ao financeiro até {isoParaBr(limiteDeEnvioNegociado(prazoPagamento, feriados) ?? prazoPagamento)}.
+                      </p>
+                    )
+                  ) : (
+                    <EnvioAte vencimento={prazoPagamento} feriados={feriados} semPrazoDeEnvio={semPrazoDeEnvio} />
+                  )}
                   {urgente && !prazoPagamento && (
                     <p className="text-[11px] leading-snug text-california-red">
                       Escolha o prazo de novo: as quartas de exceções estão liberadas.
@@ -2322,22 +2429,50 @@ export function GerarPPDrawer({
                 </div>
                 )}
               </div>
-              <AvisoPrazoForaDaJanela
-                prazo={prazoPagamento}
-                original={prazoOriginal}
-                quartaLiberada={quartaLiberada}
-              />
-              <AvisoPrazoDeEnvioPerdido
-                prazo={prazoPagamento}
-                hojeIso={hoje}
-                feriados={feriados}
-                quartaLiberada={quartaLiberada}
-                semPrazoDeEnvio={semPrazoDeEnvio}
-              />
+              {!negociada && (
+                <>
+                  <AvisoPrazoForaDaJanela
+                    prazo={prazoPagamento}
+                    original={prazoOriginal}
+                    quartaLiberada={quartaLiberada}
+                  />
+                  <AvisoPrazoDeEnvioPerdido
+                    prazo={prazoPagamento}
+                    hojeIso={hoje}
+                    feriados={feriados}
+                    quartaLiberada={quartaLiberada}
+                    semPrazoDeEnvio={semPrazoDeEnvio}
+                  />
+                </>
+              )}
               {avisoQuarta && <AvisoQuartaSemUrgencia de={avisoQuarta.de} para={avisoQuarta.para} />}
 
               {parcelas.length > 1 && (
+                <CondicaoNegociadaField
+                  ligada={negociada}
+                  onLigar={mudarNegociada}
+                  justificativa={justNegociacao}
+                  onJustificativa={setJustNegociacao}
+                  comprovante={
+                    comprovante
+                      ? { nome: comprovante.nome, status: comprovante.status, mensagem: comprovante.mensagem }
+                      : null
+                  }
+                  onArquivo={(arquivo) => {
+                    // Um comprovante só: o novo substitui o anterior.
+                    if (comprovante) void remover(comprovante.id);
+                    void subir([arquivo], "negociacao");
+                    setErro(null);
+                  }}
+                  onRemover={() => comprovante && void remover(comprovante.id)}
+                  destacarFalta={faltaNegociacao}
+                  disabled={pending}
+                />
+              )}
+              {parcelas.length > 1 && (
                 <ParcelasDaPPField
+                  negociada={negociada}
+                  feriados={feriados}
                   parcelas={parcelas}
                   setParcelas={setParcelas}
                   valorPP={valorPP}
@@ -2420,7 +2555,7 @@ export function GerarPPDrawer({
                         : "O cupom, a nota ou o recibo de cada gasto, com número, data e valor — agora ou no envio."}
                     </p>
                   )}
-                  {anexos.length > 0 && !reembolso && (
+                  {itensDaLista(anexos).length > 0 && !reembolso && (
                     <div className="flex justify-end">
                       <button
                         type="button"

@@ -3019,6 +3019,7 @@ export function JobItemRealizadoTable({
                 prazoPagamento: pp.prazo_pagamento,
                 geradaEm: pp.created_at,
                 urgente: pp.urgente === true,
+                condicaoNegociada: pp.condicao_negociada === true,
                 servico: pp.servico,
                 anexos: pp.anexos,
                 substitui: pp.substitui,

@@ -10548,3 +10548,16 @@ Filial e subsidiária são o mesmo cliente. O cadastro ganhou "+ Adicionar CNPJ"
 - **O erro:** a lista de avulsas do Contas a Pagar (avulso, recorrência e folha) era lida de uma vez, da data prevista mais antiga para a mais nova. Com 1.352 avulsas na Agência California, a leitura parava na milésima, de 23/12/2026, e os 344 títulos de 2027 (a folha de 03/01 e 05/01 inclusive) sumiam de Títulos a Pagar sem aviso. O Financeiro aprovava a folha e não achava o título.
 - **A correção:** a leitura passou a ser página a página (`todasAsLinhas`, mesma ordem de antes, com `id` no fim para desempatar). Nada mais mudou na tela.
 - **Fica de olho:** a aba Títulos da Conciliação lê só as avulsas não baixadas (592 hoje), ainda abaixo do limite, e não foi mexida.
+## ⚠️ Nota de 2026-12-23 — aprovar a PP com condição negociada, parcela a parcela (decisão 364)
+
+- **O que mudou:** a PP com condição negociada com o fornecedor chega com o selo "negociada" (cinza) embaixo do
+  prazo original na lista de PPs; no dossiê, o selo "condição negociada", a marca do dia não útil em cada
+  parcela e o quadro com a justificativa e o comprovante. No pop-up "Aprovar", a data única dá lugar à lista
+  das parcelas: só a que cai em dia não útil pede a data de pagamento (dia útil, entre a anterior e a
+  seguinte); as outras ficam nas datas negociadas. Aprovar chama `aprovar_pp_negociada` com uma data por
+  parcela.
+- **Corrige o que está escrito acima:** "a data escolhida desloca todas as parcelas pelo mesmo número de
+  dias" (`aprovar_pp_com_data`) continua valendo para a PP de sempre; a negociada é recusada por ela,
+  inclusive na aprovação em lote (decisão 313).
+- **Arquivos:** `contas-a-pagar/datas-negociadas.tsx`, `aprovar-pp-dialog.tsx`, `actions-titulos.ts`
+  (`datas_das_parcelas`), `pp-tela.tsx`, `pp-dossie.tsx`, `pedidos-compra-list.tsx`, `dados-dos-titulos.ts`.

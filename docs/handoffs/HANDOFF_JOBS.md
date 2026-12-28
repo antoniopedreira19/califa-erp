@@ -7187,3 +7187,20 @@ rascunho num passo do Desfazer. Nenhuma linha é reconhecida pelo nome: a apagad
 errata da produção tem "Planilha final" e "Só o que mudou": a tabela recebe o recorte em `grupos` e a planilha inteira em
 `gruposDaConta`, de onde saem subtotais e Totais. `jobs_erratas.com_importacao` guarda o uso (selo na Abertura de Job). Corrigido
 junto: a errata pronta em job já enviado voltou a abrir para o GP.
+
+## ⚠️ Nota de 2026-12-23 — PP parcelada com condição negociada com o fornecedor (decisão 364)
+
+- **O que mudou:** na PP com 2 ou mais parcelas, a opção "Condição negociada com o fornecedor" libera as
+  datas das parcelas (qualquer dia, em ordem crescente, sem pular janela), pede a justificativa (mín. 20
+  caracteres) e o comprovante da negociação (anexo do tipo Negociação, que sobe pelo campo próprio e fica
+  fora da lista de documentos). Dia não útil é aceito com o alerta "precisa ser ajustada". O prazo de envio
+  passa a ser 15 dias antes da 1ª parcela, e o "Atualizar vencimento" não vale para ela: com o prazo perdido,
+  edita-se a PP. Desligar a opção volta às janelas e tira o comprovante.
+- **Corrige o que está escrito acima:** a nota de 2026-09-14 (decisão 077) e as regras da 172 ("só janela" e
+  "pula uma janela") continuam valendo para toda PP sem a condição negociada.
+- **Arquivos:** `lib/calculos/condicao-negociada.ts` (+ teste), `realizado/condicao-negociada-field.tsx`,
+  `parcelas-da-pp.tsx` (modo livre do calendário e o alerta), `gerar-pp-drawer.tsx`, `anexos-da-pp.tsx`
+  (`subir` com tipo fixo; `itensDaLista` e a checagem do envio ignoram o comprovante), `actions-pp.ts`,
+  `prazo-de-envio-pp.tsx`, `painel-pps-item.tsx`, `job-pps-section.tsx`.
+- **Banco:** migration `20261223993001_pp_condicao_negociada.sql` (colunas, tipo `negociacao`, RPC
+  `aprovar_pp_negociada`).
