@@ -38,6 +38,7 @@ import {
   voltamComAErrata,
 } from "./liberacao-unica";
 import { BlocoDaDevolucao } from "./devolucao-da-errata";
+import { SeloDaFila } from "./fila-celulas";
 import { LinhaDeEstrutura } from "@/app/(app)/jobs/[jobId]/realizado/errata-confirmar-dialog";
 import { resumoDaEstrutura } from "@/lib/calculos/organizacao-errata";
 
@@ -222,9 +223,18 @@ export function ResumoErrataDialog({
 
               {unica && (
                 <div className="rounded-xl border border-border bg-muted/30 px-3.5 py-3">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                    Descrição
-                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                      Descrição
+                    </p>
+                    {/* Decisão 363. */}
+                    {unica.comImportacao && (
+                      <SeloDaFila
+                        tipo="planilhaImportada"
+                        dica="Esta errata foi feita importando uma planilha."
+                      />
+                    )}
+                  </div>
                   <p className="mt-1 text-[12.5px] italic leading-relaxed text-foreground">
                     “{unica.descricao}”
                     {unica.pedidoQueNaoVale && (
@@ -331,6 +341,14 @@ export function ResumoErrataDialog({
                             </span>
                           )}
                         </p>
+                        {e.comImportacao && (
+                          <div className="mt-1 flex">
+                            <SeloDaFila
+                              tipo="planilhaImportada"
+                              dica="Esta errata foi feita importando uma planilha."
+                            />
+                          </div>
+                        )}
                         <p className="mt-0.5 text-[11.5px] text-muted-foreground">
                           {e.autorNome ?? "—"} · {dataHora(e.em)} ·{" "}
                           {e.soOrganizacao

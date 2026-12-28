@@ -17,7 +17,7 @@
  */
 
 import * as React from "react";
-import { Ban, ClipboardCheck, Eye, Undo2, CornerUpLeft, FilePenLine, ListRestart, PiggyBank, ReceiptText, ShieldAlert } from "lucide-react";
+import { Ban, ClipboardCheck, Eye, FileSpreadsheet, Undo2, CornerUpLeft, FilePenLine, ListRestart, PiggyBank, ReceiptText, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -251,11 +251,19 @@ const SELO = {
     classes: "border-border bg-muted text-muted-foreground",
   },
   // Decisão 339: a errata muda o faturamento de um job que o financeiro já
-  // faturou em parte (279). Vermelho de fundo claro, pedido do Tiago: em
-  // evidência, sem parecer o botão "Revisar" da mesma linha.
+  // faturou em parte (279). Laranja (Tiago, 28/12/2026): o vermelho foi para
+  // "Planilha importada", e o âmbar já é de "Números mantidos", que divide a
+  // linha com este.
   faturadoParcialmente: {
     rotulo: "Faturado parcialmente",
     icone: ReceiptText,
+    classes: "border-orange-300 bg-orange-50 text-orange-700",
+  },
+  // Decisão 363: a errata foi feita com "Importar planilha". Vermelho de
+  // fundo claro: em evidência, sem parecer o botão "Revisar" da mesma linha.
+  planilhaImportada: {
+    rotulo: "Planilha importada",
+    icone: FileSpreadsheet,
     classes: "border-california-red/40 bg-california-red/[0.06] text-california-red",
   },
   reorganizada: {

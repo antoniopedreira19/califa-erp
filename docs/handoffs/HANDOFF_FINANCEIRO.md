@@ -10536,3 +10536,9 @@ Na Movimentação da conta corrente, a faixa do topo passou a ser a **conferênc
 ## ⚠️ Nota de 2026-12-27 — Vários CNPJs por cliente (decisão 362)
 
 Filial e subsidiária são o mesmo cliente. O cadastro ganhou "+ Adicionar CNPJ" (tabela `cliente_cnpjs`), e quem fatura escolhe o CNPJ do tomador entre os do cliente, no Faturar e na nota sem job (`components/clientes/cnpj-da-nota.tsx`). A nota nasce com o mesmo CNPJ de antes, e o job segue vinculado ao cliente, sem guardar CNPJ. Cliente de um CNPJ só não vê diferença. No "Já usados" da nota avulsa ficam só os que não estão no cadastro. Migration `20261227400001_cnpjs_do_cliente.sql`.
+
+## ⚠️ Nota de 2026-12-28 — selo "Planilha importada" na Abertura de Job (decisão 363)
+
+- **Onde:** fila (faixas de erratas) e resumo da errata. Marca a errata feita com "Importar planilha" na edição do job. Só aviso.
+- **Mudou junto:** o selo "Faturado parcialmente" (339) passou de vermelho a laranja.
+- **Dados:** `jobs_erratas.com_importacao`, já gravada desde a 363; entra na leitura que a fila já fazia. Sem migration.

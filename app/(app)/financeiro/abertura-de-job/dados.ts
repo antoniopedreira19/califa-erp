@@ -345,6 +345,8 @@ export interface ErrataDaRevisao {
    *  errata fica no histórico, e a revisão mostra que ela não conta.
    *  `null` na errata comum e no pedido que ainda vale. */
   pedidoQueNaoVale: "cancelado" | "recusado" | null;
+  /** Decisão 363: a errata foi feita com "Importar planilha". */
+  comImportacao: boolean;
   /** Decisão 162: o que a errata mudou na organização da planilha (item
    *  movido, agrupamento novo, renomeado, removido), com os nomes. */
   organizacao: MudancaDeEstrutura[];
@@ -983,7 +985,7 @@ async function revisoesPendentes(
       .from("jobs_erratas")
       .select(
         "id, job_id, titulo, created_at, valor_job_antes, valor_job_depois, " +
-          "faturamento_previsto_antes, faturamento_previsto_depois, estrutura, parametros, " +
+          "faturamento_previsto_antes, faturamento_previsto_depois, estrutura, parametros, com_importacao, " +
           "autor:profiles!created_by(nome), itens:jobs_erratas_itens(acao)",
       )
       .eq("tenant_id", tenantId)
@@ -1101,6 +1103,7 @@ async function revisoesPendentes(
       linhasRemovidas: conta("removida"),
       linhasCanceladas: conta("cancelada"),
       deSave: pedidosPorErrata.has(e.id),
+      comImportacao: e.com_importacao === true,
       pedidoQueNaoVale: naoVale.get(e.id) ?? null,
       // Decisão 162: errata sem linha de valor e com organização é a que
       // só reorganizou a planilha — o mural diz que nenhum valor mudou.

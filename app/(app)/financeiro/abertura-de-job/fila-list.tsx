@@ -85,6 +85,15 @@ function dicaDoFaturadoParcialmente(
   );
 }
 
+/** Decisão 363: a dica do selo "Planilha importada" na fila. */
+function dicaDaPlanilhaImportada(importadas: number, total: number): string {
+  if (total === 1) return "Esta errata foi feita importando uma planilha.";
+  if (importadas === total) return `As ${total} erratas desta revisão foram feitas importando uma planilha.`;
+  return `${importadas} das ${total} erratas desta revisão ${
+    importadas === 1 ? "foi feita" : "foram feitas"
+  } importando uma planilha.`;
+}
+
 /** Uma linha da tabela da fila: um pedido de save ou um job (errata ou
  *  abertura nova). As três faixas usam as mesmas colunas. */
 type LinhaDaFila = { tipo: "save"; s: SaveFilaLinha } | { tipo: "job"; l: FilaLinha };
@@ -360,6 +369,29 @@ export function FilaAbertura({
     const marca = textoDaMarcaDeSave(l.saves, l.planilha_itens);
     const savesJuntos = savesComErrata(l.id);
     const devolvida = l.revisao?.devolucaoPendente ?? null;
+    const erratas = l.revisao?.erratas ?? [];
+    const importadas = erratas.filter((e) => e.comImportacao).length;
+    const selo =
+      // Decisão 339: o job já faturado em parte, ao lado da devolução
+      // (333) quando houver.
+      desfeita ? (
+        <SeloDaFila tipo="desfeita" dica={dicaDaDevolucao(desfeita)} />
+      ) : l.faturadoParcialmente && l.revisao ? (
+        <span className="flex shrink-0 items-center gap-1.5">
+          <SeloDaFila
+            tipo="faturadoParcialmente"
+            dica={dicaDoFaturadoParcialmente(l.faturadoParcialmente, l.revisao)}
+          />
+          {devolvida && <SeloDaFila tipo="mantida" compacto dica={dicaDaDevolucao(devolvida)} />}
+        </span>
+      ) : devolvida ? (
+        <SeloDaFila tipo="mantida" dica={dicaDaDevolucao(devolvida)} />
+      ) : // Decisão 162: a errata só reorganizou a planilha.
+      l.revisao?.soOrganizacao ? (
+        <SeloDaFila tipo="reorganizada" dica="Nenhum valor alterado · itens reorganizados" />
+      ) : l.excecao_fechamento ? (
+        <SeloDaFila tipo="excecao" dica={resumoDosDesvios(l.excecao_fechamento.taxas)} />
+      ) : null;
 
     return (
       <tr
@@ -385,26 +417,20 @@ export function FilaAbertura({
               savesJuntos.length > 0 ? detalheDosSaves(savesJuntos) : marca ? { texto: marca } : null
             }
             selo={
-              // Decisão 339: o job já faturado em parte, ao lado da devolução
-              // (333) quando houver.
-              desfeita ? (
-                <SeloDaFila tipo="desfeita" dica={dicaDaDevolucao(desfeita)} />
-              ) : l.faturadoParcialmente && l.revisao ? (
+              // Decisão 363: sozinho, o selo vem com o texto; ao lado de
+              // outro, só com o ícone, para caber na coluna.
+              importadas > 0 ? (
                 <span className="flex shrink-0 items-center gap-1.5">
+                  {selo}
                   <SeloDaFila
-                    tipo="faturadoParcialmente"
-                    dica={dicaDoFaturadoParcialmente(l.faturadoParcialmente, l.revisao)}
+                    tipo="planilhaImportada"
+                    compacto={selo !== null}
+                    dica={dicaDaPlanilhaImportada(importadas, erratas.length)}
                   />
-                  {devolvida && <SeloDaFila tipo="mantida" compacto dica={dicaDaDevolucao(devolvida)} />}
                 </span>
-              ) : devolvida ? (
-                <SeloDaFila tipo="mantida" dica={dicaDaDevolucao(devolvida)} />
-              ) : // Decisão 162: a errata só reorganizou a planilha.
-              l.revisao?.soOrganizacao ? (
-                <SeloDaFila tipo="reorganizada" dica="Nenhum valor alterado · itens reorganizados" />
-              ) : l.excecao_fechamento ? (
-                <SeloDaFila tipo="excecao" dica={resumoDosDesvios(l.excecao_fechamento.taxas)} />
-              ) : null
+              ) : (
+                selo
+              )
             }
           />
         </td>

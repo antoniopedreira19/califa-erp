@@ -29,6 +29,7 @@ const errata = (errataId: string, o: Partial<ErrataDaRevisao> = {}): ErrataDaRev
   linhasRemovidas: 0,
   linhasCanceladas: 0,
   deSave: false,
+  comImportacao: false,
   pedidoQueNaoVale: null,
   organizacao: [],
   soOrganizacao: false,

@@ -7185,5 +7185,5 @@ aberto, "Importar planilha" toma o lugar do "Exportar" (nacional, internacional 
 pagamentos ficam de fora). O pop-up (`importar-na-edicao.tsx`) não grava nada: `errata.importar(plano)` preenche o
 rascunho num passo do Desfazer. Nenhuma linha é reconhecida pelo nome: a apagada é cancelada, a adicionada é nova. Toda
 errata da produção tem "Planilha final" e "Só o que mudou": a tabela recebe o recorte em `grupos` e a planilha inteira em
-`gruposDaConta`, de onde saem subtotais e Totais. `jobs_erratas.com_importacao` guarda o uso, ainda sem tela. Corrigido
+`gruposDaConta`, de onde saem subtotais e Totais. `jobs_erratas.com_importacao` guarda o uso (selo na Abertura de Job). Corrigido
 junto: a errata pronta em job já enviado voltou a abrir para o GP.

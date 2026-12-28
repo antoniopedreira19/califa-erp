@@ -26,7 +26,7 @@ E, com muita linha mudada, a tela da errata misturava o que fica com o que sai.
    grava é a errata, com a revisão de sempre. O produtor deixa a errata pronta e o GP envia.
 5. Planilha sem planejado entra com planejado zerado. No Interno, o planejado é o próprio orçado.
 6. **Job já enviado:** o valor precisa fechar igual (359). A última etapa avisa e aponta o "Fechar saldo".
-7. A errata guarda que usou a importação (`jobs_erratas.com_importacao`). Nenhuma tela mostra isso ainda.
+7. A errata guarda que usou a importação (`jobs_erratas.com_importacao`), e o financeiro vê o selo "Planilha importada".
 
 **Fora por enquanto:** Fee, Always On e Mídia (cada linha é de um mês ou tem campos próprios) e o job de pagamentos.
 Neles o "Exportar" continua.
@@ -36,6 +36,16 @@ Neles o "Exportar" continua.
 Em toda errata da produção, com ou sem importação, a planilha mostra **"Planilha final"** (como vai ficar, sem as
 canceladas) ou **"Só o que mudou"** (com a cancelada riscada, nos valores de antes). É só recorte de tela: subtotais e
 Totais seguem com a planilha inteira. "Alterada" e "renomeado" só aparecem em "Só o que mudou".
+
+## O selo "Planilha importada" (financeiro)
+
+Aprovado pelo Tiago em 28/12/2026, por protótipo. É só aviso: não trava nem pede nada.
+
+- **Na fila da Abertura de Job:** vermelho de fundo claro, na coluna Job, quando alguma errata da revisão usou a
+  importação. Ao lado de outro selo fica só o ícone, com o nome na dica. Com várias erratas, a dica diz quantas.
+- **No resumo da errata:** ao lado de "Descrição"; com várias, embaixo de cada errata importada.
+- **"Faturado parcialmente" (339) passou de vermelho a laranja**, para os dois não se confundirem. Não é âmbar porque
+  "Números mantidos" (342) já é, e os dois dividem a linha.
 
 ## Corrigido junto
 
@@ -53,3 +63,5 @@ Totais seguem com a planilha inteira. "Alterada" e "renomeado" só aparecem em "
 - Leitura do arquivo: `realizado/actions-importar-na-edicao.ts` (só leitura; o arquivo sai do Storage em seguida).
 - Tela: `realizado/importar-na-edicao.tsx` e `realizado/visoes-da-errata.tsx`.
 - Rascunho: `importar` em `realizado/errata-rascunho.ts`.
+- Selo: `comImportacao` em `ErrataDaRevisao` (`financeiro/abertura-de-job/dados.ts`), `fila-celulas.tsx`, `fila-list.tsx` e
+  `resumo-errata-dialog.tsx`.

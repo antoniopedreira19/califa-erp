@@ -22,7 +22,7 @@ emitida (13 jobs).
    no centavo; errata só de organização ou só de save fica de fora), e as notas emitidas do job (sem as
    canceladas) somam mais que zero e **menos** que o faturamento previsto de antes da errata.
 2. **Faturado por inteiro não entra:** lá a errata só remaneja e o valor não muda (337).
-3. **O selo:** "Faturado parcialmente", na segunda linha da coluna Job, em vermelho de fundo claro (borda e texto no
+3. **O selo** (laranja desde 28/12/2026, ver a [363](363-importar-planilha-na-edicao-do-job.md)): "Faturado parcialmente", na segunda linha da coluna Job, em vermelho de fundo claro (borda e texto no
    vermelho da California, fundo 6%) — pedido do Tiago, em evidência sem parecer o botão "Revisar". Com a errata
    também devolvida (333), os dois selos ficam lado a lado.
 4. **A dica:** quanto já saiu em nota e em quantas notas, o previsto de antes da errata, para onde ela o leva (com a
