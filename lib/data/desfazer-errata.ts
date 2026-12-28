@@ -98,7 +98,7 @@ export async function lerPreviaDoDesfazer(
     supabase
       .from("jobs_erratas")
       .select(
-        "id, titulo, created_at, estrutura, parametros, desfeita_em, itens:jobs_erratas_itens(errata_id, job_item_orcado_id, acao, linha_vermelha, item_nome, grupo_nome, tipo_custo_de, valor_unitario_de, quantidade_de, dias_meses_de, valor_unitario_planejado_de, quantidade_planejada_de, dias_meses_planejado_de, total_de, total_para)",
+        "id, titulo, created_at, estrutura, parametros, com_importacao, desfeita_em, itens:jobs_erratas_itens(errata_id, job_item_orcado_id, acao, linha_vermelha, item_nome, grupo_nome, tipo_custo_de, valor_unitario_de, quantidade_de, dias_meses_de, valor_unitario_planejado_de, quantidade_planejada_de, dias_meses_planejado_de, total_de, total_para)",
       )
       .eq("job_id", jobId)
       .eq("tenant_id", tenantId)
@@ -144,6 +144,7 @@ export async function lerPreviaDoDesfazer(
       created_at: e.created_at,
       estrutura: Array.isArray(e.estrutura) ? e.estrutura : null,
       parametros: e.parametros && typeof e.parametros === "object" ? e.parametros : null,
+      com_importacao: e.com_importacao === true,
       itens: (e.itens ?? []).map((i: any) => ({
         ...i,
         valor_unitario_de: n(i.valor_unitario_de),

@@ -71,6 +71,8 @@ export interface ErrataParaDesfazer {
   created_at: string;
   estrutura: MudancaDeEstrutura[] | null;
   parametros: ParametrosDaErrata | null;
+  /** Decisão 363: a errata usou "Importar planilha". */
+  com_importacao: boolean;
   itens: ItemParaDesfazer[];
 }
 
@@ -208,6 +210,9 @@ export interface ConteudoDaPronta {
   } | null;
   meses_novos: Array<{ chave: string; mes: string }>;
   parametros: Record<string, unknown> | null;
+  /** Decisão 363: alguma das erratas desfeitas usou a importação. Sem isto,
+   *  o reenvio perdia o selo "Planilha importada" do financeiro. */
+  com_importacao: boolean;
 }
 
 /** Por que a revisão não pode ser desfeita (ou `null`). */
@@ -510,6 +515,7 @@ function montarPronta(p: {
     estrutura: temEstrutura ? { grupos_novos, grupos_renomeados, itens_renomeados, ordem: null } : null,
     meses_novos,
     parametros: ultimaComParametros?.parametros?.para ?? null,
+    com_importacao: p.erratas.some((e) => e.com_importacao),
   };
 }
 

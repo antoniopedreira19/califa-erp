@@ -53,6 +53,7 @@ const errata = (id: string, dia: number, itens: ItemParaDesfazer[], o: Partial<E
   created_at: `2026-12-${String(dia).padStart(2, "0")}T12:00:00+00:00`,
   estrutura: null,
   parametros: null,
+  com_importacao: false,
   itens,
   ...o,
 });
@@ -212,4 +213,19 @@ test("parâmetros voltam ao 'de' da primeira errata; a pronta leva o 'para' da �
 test("errata antiga que apagou linha não se desfaz", () => {
   assert.match(motivoParaNaoDesfazer([errata("e1", 2, [item("e1", "a", "removida", 100)])]) ?? "", /decisão 150/);
   assert.equal(motivoParaNaoDesfazer([errata("e1", 2, [item("e1", "a", "alterada", 100)])]), null);
+});
+
+test("a pronta que volta leva a marca da importação de qualquer das erratas (363)", () => {
+  const plano = (com: boolean) =>
+    planoDoDesfazer({
+      erratas: [
+        errata("e1", 2, [item("e1", "a", "alterada", 100, 150)], { com_importacao: com }),
+        errata("e2", 3, [item("e2", "a", "alterada", 150, 180)]),
+      ],
+      linhas: [linha("a", { valor_unitario_orcado: 180 })],
+      grupos: [grupo("g1")],
+      meses: [],
+    });
+  assert.equal(plano(true).pronta.com_importacao, true);
+  assert.equal(plano(false).pronta.com_importacao, false);
 });

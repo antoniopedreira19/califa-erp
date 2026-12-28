@@ -56,6 +56,12 @@ Aprovado pelo Tiago em 28/12/2026, por protótipo. É só aviso: não trava nem 
 - **Descrição do item na errata:** o limite era de 200 caracteres e recusava descrições que o orçamento aceita. Agora,
   4.000.
 
+## Corrigido depois (28/12/2026)
+
+- **Devolução com "Voltam ao que eram":** a errata que voltava pronta para a Produção perdia a marca da importação, e o
+  reenvio chegava ao financeiro sem o selo. Agora ela volta marcada se alguma das erratas desfeitas usou a importação
+  (`lib/calculos/desfazer-errata.ts`).
+
 ## Onde mora
 
 - Regras puras: `lib/importacao/linhas-da-planilha.ts` e `lib/calculos/visoes-da-errata.ts`
