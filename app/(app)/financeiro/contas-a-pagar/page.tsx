@@ -228,7 +228,10 @@ export default async function PedidosCompraFinanceiroPage({
       .eq("status", "em_avaliacao"),
     // Contas avulsas (todos os status) — viram títulos de origem AVULSO ou
     // RECORRÊNCIA na aba unificada, conforme `recorrente_id`.
-    (() => {
+    // Página a página (28/12/2026, decisão 255): com 1.352 avulsas, a leitura
+    // única parava na milésima, em 23/12, e todo título a pagar de 2027
+    // sumia da tela sem aviso. O `id` no fim desempata as páginas.
+    todasAsLinhas((de, ate) => {
       const hoje = hojeEmSaoPauloIso();
       let q = supabase
         .from("contas_avulsas")
@@ -236,9 +239,7 @@ export default async function PedidosCompraFinanceiroPage({
         .eq("tenant_id", session.activeTenant.id)
         // Recebimento avulso e rendimento também são contas avulsas, mas
         // são de Títulos a Receber (decisão 124).
-        .is("tipo_entrada", null)
-        .order("data_prevista_pagamento", { ascending: true })
-        .order("created_at", { ascending: false });
+        .is("tipo_entrada", null);
       // Filtro de aterrissagem: vencidas = data prevista passada e ainda não baixadas
       if (searchParams?.filtro === "vencidas") {
         q = q
@@ -246,8 +247,12 @@ export default async function PedidosCompraFinanceiroPage({
           .neq("status", "baixada");
       }
       if (empresaFiltroIds.length > 0) q = q.in("empresa_id", empresaFiltroIds);
-      return q;
-    })(),
+      return q
+        .order("data_prevista_pagamento", { ascending: true })
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(de, ate);
+    }),
     // As baixas registradas (decisão 125: parcela de PP e avulsa podem ter
     // várias), com conta, centro de custo e impostos retidos — o popup do
     // olho e o "falta R$ X" da linha. Da mais antiga para a mais nova: a

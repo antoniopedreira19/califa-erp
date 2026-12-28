@@ -10542,3 +10542,9 @@ Filial e subsidiária são o mesmo cliente. O cadastro ganhou "+ Adicionar CNPJ"
 - **Onde:** fila (faixas de erratas) e resumo da errata. Marca a errata feita com "Importar planilha" na edição do job. Só aviso.
 - **Mudou junto:** o selo "Faturado parcialmente" (339) passou de vermelho a laranja.
 - **Dados:** `jobs_erratas.com_importacao`, já gravada desde a 363; entra na leitura que a fila já fazia. Sem migration.
+
+## ⚠️ Nota de 2026-12-28 — as avulsas do Contas a Pagar sem o corte de 1.000 (amplia a decisão 255)
+
+- **O erro:** a lista de avulsas do Contas a Pagar (avulso, recorrência e folha) era lida de uma vez, da data prevista mais antiga para a mais nova. Com 1.352 avulsas na Agência California, a leitura parava na milésima, de 23/12/2026, e os 344 títulos de 2027 (a folha de 03/01 e 05/01 inclusive) sumiam de Títulos a Pagar sem aviso. O Financeiro aprovava a folha e não achava o título.
+- **A correção:** a leitura passou a ser página a página (`todasAsLinhas`, mesma ordem de antes, com `id` no fim para desempatar). Nada mais mudou na tela.
+- **Fica de olho:** a aba Títulos da Conciliação lê só as avulsas não baixadas (592 hoje), ainda abaixo do limite, e não foi mexida.
