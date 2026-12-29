@@ -109,6 +109,8 @@ export interface ContaDaBaixaDeImposto {
   empresa_contabil_id: string;
   /** O início da conta no sistema (decisão 270, o aviso da data antes do início). */
   saldo_inicial_data: string;
+  /** Preenchida na aplicação automática, que não paga guia (decisão 367). */
+  conta_corrente_id: string | null;
 }
 
 /** Um CNPJ que pode receber um imposto avulso. */
@@ -353,7 +355,7 @@ export async function carregarImpostos(supabase: SupabaseClient, tenantId: strin
     // baixa no banco recusa, `_conta_da_baixa`).
     supabase
       .from("contas_bancarias")
-      .select("id, nome, banco, empresa_contabil_id, saldo_inicial_data")
+      .select("id, nome, banco, empresa_contabil_id, saldo_inicial_data, conta_corrente_id")
       .eq("tenant_id", tenantId)
       .eq("ativo", true)
       .neq("tipo", "cartao_credito")

@@ -19,6 +19,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
+import { contasDaBaixa } from "@/lib/financeiro/contas-da-baixa";
 import { formatCurrency } from "@/lib/utils";
 import type { ContaBancaria } from "@/lib/types";
 import { darBaixaAvulsa } from "../../actions-avulsas";
@@ -158,7 +159,7 @@ export function BaixarAvulsaModal({
                     Nenhuma conta ativa para esta empresa. Cadastre em /financeiro/cadastros/contas-bancarias.
                   </div>
                 ) : (
-                  contas.map((c) => (
+                  contasDaBaixa(contas).map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       {c.nome} · {c.banco}
                     </SelectItem>

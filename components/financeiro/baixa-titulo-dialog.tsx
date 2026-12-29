@@ -80,6 +80,7 @@ import {
   type PlanoContaSubtipo,
   type RetencaoDaBaixa,
 } from "@/lib/types";
+import { contaInicialDaBaixa, contasDaBaixa } from "@/lib/financeiro/contas-da-baixa";
 import { cn, formatCurrency } from "@/lib/utils";
 import { atrasoDoPagamento, textoDoAtraso } from "@/lib/financeiro/atraso-do-pagamento";
 import {
@@ -345,11 +346,10 @@ function FormularioDaBaixa({
   // forma em PIX (decisão 196).
   const [erroLocal, setErroLocal] = React.useState<string | null>(null);
   const [pagoEm, setPagoEm] = React.useState(linhaDoBanco?.data ?? format(new Date(), "yyyy-MM-dd"));
-  const [contaId, setContaId] = React.useState(() =>
-    contaInicial && contas.some((c) => c.id === contaInicial && c.ativo)
-      ? contaInicial
-      : "",
-  );
+  const [contaId, setContaId] = React.useState(() => {
+    const inicial = contaInicialDaBaixa(contas, contaInicial);
+    return inicial && contas.some((c) => c.id === inicial && c.ativo) ? inicial : "";
+  });
   const [tipoId, setTipoId] = React.useState(alvo.planoContaTipoId ?? "");
   const [subtipoId, setSubtipoId] = React.useState(alvo.planoContaSubtipoId ?? "");
   const [forma, setForma] = React.useState<FormaPagamento | null>(
@@ -412,7 +412,7 @@ function FormularioDaBaixa({
    * trava tinha ficado para trás, e escondia a conta recém-cadastrada sem
    * dizer por quê (09/09/2026).
    */
-  const contasAtivas = contas.filter((c) => c.ativo);
+  const contasAtivas = contasDaBaixa(contas).filter((c) => c.ativo);
   const tiposAtivos = tipos.filter((t) => t.ativo);
   const subtiposDoTipo = tipoId
     ? subtipos.filter((s) => s.tipo_id === tipoId && s.ativo)

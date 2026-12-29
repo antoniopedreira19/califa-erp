@@ -61,6 +61,7 @@ import type {
   PlanoContaSubtipo,
   RetencaoDaBaixa,
 } from "@/lib/types";
+import { contaInicialDaBaixa, contasDaBaixa } from "@/lib/financeiro/contas-da-baixa";
 import { formatCurrency } from "@/lib/utils";
 import type { RetencaoDaAprovacao } from "@/lib/fiscal/retencao-da-aprovacao";
 import {
@@ -252,11 +253,11 @@ function FormularioDaBaixa({
   // A conta travada (rendimento) vence; depois, a de quem abriu a baixa já
   // sabendo a conta, se ela for ativa; senão, em branco.
   const [contaId, setContaId] = React.useState(
-    () =>
-      alvo.contaTravadaId ??
-      (contaInicial && contas.some((c) => c.id === contaInicial && c.ativo)
-        ? contaInicial
-        : ""),
+    () => {
+      if (alvo.contaTravadaId) return alvo.contaTravadaId;
+      const inicial = alvo.centroTravado ? contaInicial : contaInicialDaBaixa(contas, contaInicial);
+      return inicial && contas.some((c) => c.id === inicial && c.ativo) ? inicial : "";
+    },
   );
   const [tipoId, setTipoId] = React.useState(alvo.tipoInicialId ?? "");
   const [subtipoId, setSubtipoId] = React.useState(alvo.subtipoInicialId ?? "");
@@ -294,7 +295,8 @@ function FormularioDaBaixa({
    * `20260829100001_a_trava_de_empresa_sai_das_seis_ultimas`; aqui a
    * trava tinha ficado para trás (09/09/2026).
    */
-  const contasAtivas = contas.filter((c) => c.ativo);
+  // O rendimento (centro travado) é o único que entra na própria aplicação.
+  const contasAtivas = (alvo.centroTravado ? contas : contasDaBaixa(contas)).filter((c) => c.ativo);
   const tiposAtivos = tipos.filter((t) => t.ativo);
   const subtiposDoTipo = tipoId
     ? subtipos.filter((s) => s.tipo_id === tipoId && s.ativo)

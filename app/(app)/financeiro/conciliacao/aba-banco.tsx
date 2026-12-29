@@ -1298,6 +1298,7 @@ function Dialogos({
         banco: c.banco,
         empresa_contabil_id: c.empresa_contabil_id,
         saldo_inicial_data: c.saldo_inicial_data,
+        conta_corrente_id: c.conta_corrente_id,
       })),
     [dados.contas],
   );

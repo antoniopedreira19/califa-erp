@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/select";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Input } from "@/components/ui/input";
+import { contasDaBaixa } from "@/lib/financeiro/contas-da-baixa";
 import { cn } from "@/lib/utils";
 import type { ContaBancaria, PlanoContaTipo, PlanoContaSubtipo } from "@/lib/types";
 
@@ -335,7 +336,7 @@ function FormularioDoRecebido({
 
   // Toda conta ativa, de qualquer empresa (decisão de 29/08/2026), como na
   // baixa do título.
-  const contasAtivas = contas.filter((c) => c.ativo);
+  const contasAtivas = contasDaBaixa(contas).filter((c) => c.ativo);
   const tiposAtivos = tipos.filter((t) => t.ativo);
   const subtiposDoTipo = tipoId
     ? subtipos.filter((s) => s.tipo_id === tipoId && s.ativo)
@@ -644,7 +645,7 @@ function FormularioDoCambio({
   const liquido = r2(bruto - iof - tarifa);
   const variacao = r2(bruto - resta);
 
-  const contasAtivas = contas.filter((c) => c.ativo);
+  const contasAtivas = contasDaBaixa(contas).filter((c) => c.ativo);
   const subtiposDoTipo = tipoId ? subtipos.filter((x) => x.tipo_id === tipoId && x.ativo) : [];
 
   function handleSubmit() {

@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { contaInicialDaBaixa, contasDaBaixa } from "@/lib/financeiro/contas-da-baixa";
 import { cn } from "@/lib/utils";
 import type { RateioLinhaInput } from "@/lib/types";
 import { codigoDarf } from "@/lib/fiscal/codigos-darf";
@@ -220,9 +221,10 @@ export function BaixaImpostoDialog({
 }) {
   const [pending, startTransition] = React.useTransition();
   const [data, setData] = React.useState<string>(() => dataInicial ?? hojeIso());
-  const [conta, setConta] = React.useState<string>(
-    contaInicial && contas.some((c) => c.id === contaInicial) ? contaInicial : "",
-  );
+  const [conta, setConta] = React.useState<string>(() => {
+    const inicial = contaInicialDaBaixa(contas, contaInicial);
+    return inicial && contas.some((c) => c.id === inicial) ? inicial : "";
+  });
   const [multa, setMulta] = React.useState(multaInicial ?? 0);
   const guia = useCampoDeAnexo(t.guia_path);
   const comprovante = useCampoDeAnexo(null);
@@ -340,7 +342,7 @@ export function BaixaImpostoDialog({
                   {contas.length === 0 ? (
                     <div className="px-2 py-1.5 text-xs text-muted-foreground">Nenhuma conta bancária ativa.</div>
                   ) : (
-                    contas.map((c) => (
+                    contasDaBaixa(contas).map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         {c.nome} · {c.banco}
                       </SelectItem>

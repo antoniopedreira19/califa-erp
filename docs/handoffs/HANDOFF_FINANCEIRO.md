@@ -10598,7 +10598,7 @@ Filial e subsidiária são o mesmo cliente. O cadastro ganhou "+ Adicionar CNPJ"
 ⚠️ **74 pagamentos da ContaMax passam para a California Santander (2026-12-29).** As baixas de 22 a 28/12
 lançadas em 29/12 na "Santander ContaMax California" (72 de PP, 1 avulsa e 1 de juros, R$ 326.483,48) foram
 para a corrente, confirmado pelo Gustavo: nenhum pagamento sai da aplicação automática (decisão 249). Mudou só
-a conta. É o mesmo engano de 08/12 (migration `20261214301001`): a baixa ainda deixa escolher a ContaMax.
+a conta. É o mesmo engano de 08/12 (migration `20261214301001`); a decisão 367 tira a ContaMax da baixa.
 **Migration:** `20261229110001_baixas_de_22_a_28_12_na_conta_certa.sql`. **A conferir:** cinco pagamentos de
 22/12 (R$ 16.900,00) podem estar também na planilha antiga ligada ao banco, contando duas vezes no saldo.
 
@@ -10609,3 +10609,9 @@ a conta. É o mesmo engano de 08/12 (migration `20261214301001`): a baixa ainda 
   data", e o histórico ganha o evento "Condição negociada aprovada em Aprovações" (`condicao_aprovada`). A aprovação
   do financeiro não muda: ele aprova o pagamento e ajusta só a parcela em dia não útil.
 - **Arquivos:** `contas-a-pagar/pp-dossie.tsx`, `lib/data/eventos-da-pp.ts`, `lib/types.ts` (`PPEventoTipo`).
+
+⚠️ **A aplicação automática sai da lista de contas da baixa (2026-12-29), decisão 367.** ContaMax e Rende
+Fácil (conta com `conta_corrente_id`) não aparecem mais na baixa a pagar, a receber, em lote, da guia, da
+avulsa e no recebimento antes da NF; aberta de dentro da aplicação, a baixa vem com a corrente. O rendimento
+continua na própria aplicação. A regra mora em `lib/financeiro/contas-da-baixa.ts`: lista nova de contas de
+baixa passa por ela. A trava é só da tela; no banco, fica para combinar.

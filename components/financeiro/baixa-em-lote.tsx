@@ -55,6 +55,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { contaInicialDaBaixa, contasDaBaixa } from "@/lib/financeiro/contas-da-baixa";
 import { cn } from "@/lib/utils";
 import type { ContaBancaria, PlanoContaSubtipo, PlanoContaTipo } from "@/lib/types";
 import type { CartaoOption } from "@/components/financeiro/forma-pagamento-field";
@@ -613,7 +614,7 @@ type RetencoesDoLote =
 
 // `saldo_inicial_data`: o início da conta no sistema (decisão 270, o aviso da
 // data antes do início).
-type ContaDoLote = Pick<ContaBancaria, "id" | "nome" | "banco" | "ativo" | "saldo_inicial_data" | "controla_por_carga"> & {
+type ContaDoLote = Pick<ContaBancaria, "id" | "nome" | "banco" | "ativo" | "saldo_inicial_data" | "controla_por_carga" | "conta_corrente_id"> & {
   /** A PJ dona da conta — o aviso da guia de imposto de outra PJ. */
   empresa_contabil_id?: string | null;
 };
@@ -738,7 +739,7 @@ function FormularioDoLote({
    *  e não vão de novo. */
   const [concluidas, setConcluidas] = React.useState<Set<string>>(() => new Set());
   const [data, setData] = React.useState<string>(hojeIso);
-  const [conta, setConta] = React.useState<string>(contaPadrao ?? "");
+  const [conta, setConta] = React.useState<string>(() => contaInicialDaBaixa(contas, contaPadrao) ?? "");
   const [forma, setForma] = React.useState<FormaDoLote>("pix");
   // O cartão e a fatura de todos (decisão 197).
   const [cartaoId, setCartaoId] = React.useState<string | null>(null);
@@ -898,7 +899,7 @@ function FormularioDoLote({
     return { retido: r.retido, liquido: r.liquido };
   }
 
-  const contasAtivas = contas.filter((c) => c.ativo);
+  const contasAtivas = contasDaBaixa(contas).filter((c) => c.ativo);
   const contaEscolhida = contasAtivas.find((c) => c.id === conta) ?? null;
 
   // O centro de custo de quem não tem um (protótipo: uma linha para os
