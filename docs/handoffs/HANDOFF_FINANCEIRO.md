@@ -10561,3 +10561,13 @@ Filial e subsidiária são o mesmo cliente. O cadastro ganhou "+ Adicionar CNPJ"
   inclusive na aprovação em lote (decisão 313).
 - **Arquivos:** `contas-a-pagar/datas-negociadas.tsx`, `aprovar-pp-dialog.tsx`, `actions-titulos.ts`
   (`datas_das_parcelas`), `pp-tela.tsx`, `pp-dossie.tsx`, `pedidos-compra-list.tsx`, `dados-dos-titulos.ts`.
+
+## ⚠️ Nota de 2026-12-29 — rejeição da PP-02277 desfeita por migration (exceção)
+
+- **O que mudou:** a PP-02277 (R$ 6.200,00, job AMB-1046/26), rejeitada sem querer em 14/12, voltou para
+  "Em avaliação" para o financeiro aprovar e dar a baixa. Migration `20261229100001_pp_02277_rejeicao_desfeita`:
+  o inverso exato da `rejeitarPedidoCompraFinanceiro` (`status`, `rejeitada_em`, `rejeitada_por` e
+  `motivo_rejeicao`), só nessa PP. A rejeição continua na linha do tempo; a volta aparece como "Reenviada ao
+  financeiro", com o motivo, e há o evento de auditoria `pedido_compra.rejeicao_desfeita`. Realizado sem mudança.
+- **Continua valendo:** não há tela que desfaça rejeição de PP. Foi o primeiro caso; outro pede nova migration
+  (ou uma decisão que crie o "desfazer rejeição").
