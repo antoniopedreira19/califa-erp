@@ -16,6 +16,7 @@ import { carregarEscopoDoMembro, carregarProjetosParaEscopo } from "@/lib/data/c
 import type { ProjetoDoEscopo } from "@/app/(app)/comite/tipos";
 import type { EscopoComite } from "@/lib/types";
 import type { RegraDaDupla } from "@/lib/comite-dupla";
+import type { RegraDaNegociada } from "@/lib/comite-negociada";
 
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -347,6 +348,47 @@ export async function salvarDuplaDoComite(regra: RegraDaDupla): Promise<Result> 
   }
   await logAuditEvent({
     acao: "comite.dupla_alterada",
+    tenantId,
+    entidadeTipo: "comite_config",
+    entidadeId: tenantId,
+    metadata: { ...regra },
+  });
+  revalidatePath("/comite");
+  return { ok: true };
+}
+
+/**
+ * Decisão 366: a PP com condição negociada passa por Aprovações, e só a lista
+ * decide. O banco (`salvar_negociada_do_comite`) confere quem salva e se
+ * quem aprova é membro.
+ */
+export async function salvarNegociadaDoComite(regra: RegraDaNegociada): Promise<Result> {
+  const session = await requireSession();
+  const supabase = createClient();
+  const tenantId = session.activeTenant.id;
+  if (!(await podeDecidir(supabase, tenantId))) {
+    await negar(session, "comite.negociada", null);
+    return { ok: false, message: "Só os membros de Aprovações alteram as regras." };
+  }
+  const { error } = await supabase.rpc("salvar_negociada_do_comite", {
+    p_tenant_id: tenantId,
+    p_ligada: regra.ligada,
+    p_aprovadores: regra.aprovadoresIds,
+  });
+  if (error) {
+    console.error("[comite.negociada.salvar]", error.message);
+    const conhecidas = [
+      "Escolha ao menos uma pessoa para aprovar a condição negociada.",
+      "Quem aprova a condição negociada precisa ser membro de Aprovações.",
+      "Só um membro de Aprovações altera as regras.",
+    ];
+    return {
+      ok: false,
+      message: conhecidas.find((m) => error.message.includes(m)) ?? "Não foi possível salvar a regra da condição negociada.",
+    };
+  }
+  await logAuditEvent({
+    acao: "comite.negociada_alterada",
     tenantId,
     entidadeTipo: "comite_config",
     entidadeId: tenantId,

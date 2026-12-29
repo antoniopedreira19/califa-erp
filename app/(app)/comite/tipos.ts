@@ -63,6 +63,8 @@ export interface CasoDePP extends BaseDoCaso {
   realizadoComAPP: number;
   excesso: number;
   linhaVermelha: boolean;
+  /** Decisão 366: o pedido é de condição negociada com o fornecedor. */
+  negociada: boolean;
 }
 
 export type CasoDoComite = CasoDeVersao | CasoDePP;

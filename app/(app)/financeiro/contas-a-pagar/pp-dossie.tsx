@@ -36,6 +36,7 @@ import {
   ExternalLink,
   FileCheck2,
   FileText,
+  CheckCircle2,
   Handshake,
   Image as ImageIcon,
   Lock,
@@ -444,6 +445,16 @@ export function PPDossie({
                 <p className="text-[11.5px] leading-snug text-muted-foreground">
                   {pp.condicao_negociada_justificativa}
                 </p>
+                {/* Decisão 366: quem aprovou a condição em Aprovações. */}
+                {(() => {
+                  const aprovada = [...pp.eventos].reverse().find((e) => e.evento === "condicao_aprovada");
+                  return aprovada ? (
+                    <p className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      Aprovada em Aprovações por {aprovada.por_nome ?? "—"} · {formatDataEHoraBr(aprovada.em)}
+                    </p>
+                  ) : null;
+                })()}
                 {pp.anexos.some((a) => a.documento_tipo === "negociacao") && (
                   <p className="flex items-center gap-1 text-[11px] font-medium text-california-red">
                     <FileText className="h-3 w-3" />

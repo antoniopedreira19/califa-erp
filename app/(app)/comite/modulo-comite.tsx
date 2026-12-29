@@ -16,6 +16,7 @@ import {
   primeiroNome,
   type DuplaDoPedido,
 } from "@/lib/comite-dupla";
+import type { RegraDaNegociada } from "@/lib/comite-negociada";
 import { Dialog, DialogTitle, FullscreenContent } from "@/components/ui/dialog";
 import {
   BarraDosFiltrosDeColuna,
@@ -471,8 +472,11 @@ function CaixaPPs({ casos, onAbrir }: { casos: CasoDePP[]; onAbrir: (c: CasoDoCo
                   <span className="block text-[11px] text-muted-foreground">plan. {brl(c.planejadoItem)}</span>
                 </td>
                 <td className={cn(TD, "text-right")}>
-                  <span className="block font-mono text-[13px] font-semibold text-red-600">{brl(c.realizadoComAPP)}</span>
-                  <span className="block text-[11px] font-semibold text-red-600">+{brl(c.excesso)} acima</span>
+                  <span className={cn("block font-mono text-[13px] font-semibold", c.excesso > 0 && "text-red-600")}>
+                    {brl(c.realizadoComAPP)}
+                  </span>
+                  {c.excesso > 0 && <span className="block text-[11px] font-semibold text-red-600">+{brl(c.excesso)} acima</span>}
+                  {c.negociada && <span className="block text-[11px] font-semibold text-foreground">Condição negociada</span>}
                 </td>
                 <td className={TD}>
                   <Motivo caso={c} />
@@ -583,6 +587,7 @@ export function ModuloComite({
   ultimaAlteracao,
   souAdministrador,
   dupla,
+  negociada,
 }: {
   aba: Aba;
   casos: CasoDoComite[];
@@ -593,6 +598,8 @@ export function ModuloComite({
   souAdministrador: boolean;
   /** Decisão 354: a regra das duas aprovações nos Pagamentos Atrasados. */
   dupla: DuplaNasConfiguracoes;
+  /** Decisão 366: a PP com condição negociada e quem a aprova. */
+  negociada: RegraDaNegociada;
 }) {
   const router = useRouter();
   const [aberto, setAberto] = React.useState<CasoDoComite | null>(null);
@@ -650,6 +657,7 @@ export function ModuloComite({
           ultimaAlteracao={ultimaAlteracao}
           souAdministrador={souAdministrador}
           dupla={dupla}
+          negociada={negociada}
         />
       ) : aba === "pps" ? (
         <CaixaPPs casos={pps} onAbrir={(c) => setAberto(c)} />

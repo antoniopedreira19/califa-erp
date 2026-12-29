@@ -7,12 +7,14 @@
 // fornecedor e pagamento, urgência só quando é, o serviço e os anexos, que
 // abrem para ver. A decisão é a da barra embaixo.
 import * as React from "react";
-import { AlertTriangle, Eye, FileText, Lock, ShieldAlert, Zap } from "lucide-react";
+import { AlertTriangle, Eye, FileText, Handshake, Lock, ShieldAlert, Zap } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DrawerContent } from "@/components/ui/dialog";
 import { cn, formatCurrency } from "@/lib/utils";
 import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import type { PPAEmitir } from "@/lib/types";
 import { signedUrlAnexoAEmitir } from "@/app/(app)/jobs/[jobId]/realizado/actions-pp";
+import { diaNaoUtil } from "@/lib/calculos/condicao-negociada";
+import { useFeriadosNacionais } from "@/app/(app)/jobs/[jobId]/realizado/prazo-de-envio-pp";
 
 const brl = (n: number) => formatCurrency(n, "BRL");
 const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
@@ -86,6 +88,7 @@ export function ConsultaDaPP({
   const [vendo, setVendo] = React.useState<{ nome: string; url: string | null; erro: string | null } | null>(null);
   const d = aEmitir.dados;
   const parcelas = d.parcelas ?? [];
+  const feriados = useFeriadosNacionais();
   const urgente = d.urgente === true;
   const comAPP = Math.round((item.jaEmPPs + aEmitir.valor) * 100) / 100;
   const excesso = Math.round((comAPP - item.orcado) * 100) / 100;
@@ -150,9 +153,9 @@ export function ConsultaDaPP({
                   <span className="font-mono font-semibold">{brl(item.planejado)}</span>
                 </Campo>
                 <Campo rotulo="Em PPs emitidas">
-                  <span className="flex items-center gap-1.5 font-mono font-semibold text-california-red">
+                  <span className={cn("flex items-center gap-1.5 font-mono font-semibold", excesso > 0 && "text-california-red")}>
                     {brl(comAPP)}
-                    <ShieldAlert aria-label="Acima do orçado" className="h-3.5 w-3.5" />
+                    {excesso > 0 && <ShieldAlert aria-label="Acima do orçado" className="h-3.5 w-3.5" />}
                   </span>
                   <span className="block text-[11px] font-normal text-muted-foreground">
                     com esta PP · já em PPs {brl(item.jaEmPPs)}
@@ -161,12 +164,47 @@ export function ConsultaDaPP({
               </div>
             </div>
 
-            <div className="rounded-xl border border-california-red/30 bg-california-red/5 px-4 py-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-california-red">
-                Acima do orçado em {brl(excesso)} — motivo de {enviadoPor}
-              </p>
-              <p className="mt-1 whitespace-pre-line text-[13px] leading-snug text-foreground">{motivo}</p>
-            </div>
+            {/* Decisão 366: a condição negociada com o fornecedor em decisão. */}
+            {d.condicao_negociada ? (
+              <div className="space-y-3 rounded-xl border border-border bg-muted/30 px-4 py-3">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-foreground">
+                  <Handshake className="h-3.5 w-3.5" />
+                  Condição negociada com o fornecedor — justificativa de {enviadoPor}
+                </p>
+                {excesso > 0 && (
+                  <p className="text-[12px] font-semibold text-california-red">Também passa do orçado em {brl(excesso)}.</p>
+                )}
+                <p className="whitespace-pre-line text-[13px] leading-snug text-foreground">{motivo}</p>
+                <ul className="divide-y divide-border rounded-lg border border-border bg-white">
+                  {parcelas.map((p, i) => {
+                    const nao = diaNaoUtil(p.data_vencimento.slice(0, 10), feriados);
+                    return (
+                      <li key={i} className="grid grid-cols-[36px_1fr_auto] items-center gap-2 px-3 py-2 text-[12.5px]">
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {i + 1}/{parcelas.length}
+                        </span>
+                        <span className="flex items-center gap-1.5 font-mono">
+                          {dataBr(p.data_vencimento)}
+                          {nao && (
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 font-sans text-[10.5px] font-semibold text-amber-800">
+                              {nao} · o financeiro ajusta
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-mono font-semibold">{brl(p.valor)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-california-red/30 bg-california-red/5 px-4 py-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-california-red">
+                  Acima do orçado em {brl(excesso)} — motivo de {enviadoPor}
+                </p>
+                <p className="mt-1 whitespace-pre-line text-[13px] leading-snug text-foreground">{motivo}</p>
+              </div>
+            )}
 
             {urgente && (
               <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
@@ -242,7 +280,11 @@ export function ConsultaDaPP({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{a.arquivo_nome_original}</span>
                         <span className="block text-[11.5px] text-muted-foreground">
-                          {a.documento_tipo === "nota_fiscal" ? "Nota fiscal" : "Outro"}
+                          {a.documento_tipo === "nota_fiscal"
+                            ? "Nota fiscal"
+                            : a.documento_tipo === "negociacao"
+                              ? "Comprovante da negociação"
+                              : "Outro"}
                           {a.documento_numero ? ` · nº ${a.documento_numero}` : ""} ·{" "}
                           {Math.max(1, Math.round(Number(a.arquivo_tamanho_bytes) / 1024))} KB
                         </span>

@@ -36,6 +36,7 @@ import {
   ppPassaDoOrcadoNoComite,
 } from "@/lib/calculos/limites-orcamento";
 import type { ComiteDaPP } from "@/lib/data/comite";
+import { negociadaCobertaPeloComite } from "@/lib/comite-negociada";
 import {
   SolicitarAprovacaoDialog,
   linhasDoMotivoDaPP,
@@ -1080,15 +1081,28 @@ export function GerarPPDrawer({
   // (ou da PP que esta refaz) vale enquanto a PP não ficar mais cara.
   const idDaPPNoComite = aEmitirEditando?.id ?? ppGeradaEditando?.id ?? null;
   const valorAprovadoNoComite = idDaPPNoComite ? (comiteDaPP.valorAprovado[idDaPPNoComite] ?? null) : null;
-  const vaiAoComite =
-    !comiteDaPP.aprovaDireto &&
+  const vaiPeloOrcado =
     ppPassaDoOrcadoNoComite(comiteDaPP.regras, previaEmPPs, valorOrcado, linhaVermelha) &&
     !ppCobertaPeloComite(valorAprovadoNoComite, valorPP);
+  // Decisão 366: a condição negociada também vai a Aprovações antes de gerar.
+  // Aprovada com estas parcelas (ou na PP que esta refaz), gera; mudou data,
+  // valor ou número de parcelas, pede de novo. Na PP gerada, só barra a que
+  // já tinha passado por Aprovações (a do administrador, o servidor decide).
+  const negociadasAprovadas = idDaPPNoComite ? comiteDaPP.negociada.aprovadas[idDaPPNoComite] : undefined;
+  const vaiPelaNegociacao =
+    negociada &&
+    parcelas.length >= 2 &&
+    comiteDaPP.negociada.vale &&
+    (!editandoGerada || negociadasAprovadas !== undefined) &&
+    !negociadaCobertaPeloComite(negociadasAprovadas, parcelasParaEnvio());
+  const vaiAoComite = !comiteDaPP.aprovaDireto && (vaiPeloOrcado || vaiPelaNegociacao);
   const pedidoNoComite = aEmitirEditando ? (comiteDaPP.pedidos[aEmitirEditando.id] ?? null) : null;
   // A PP gerada não vai ao Comitê (o pedido nasce da PP a emitir): a
   // edição que passaria por ele fica barrada.
   const bloqueioLimite = editandoGerada && vaiAoComite
-    ? "Esta edição leva a PP acima do orçado do item sem passar por Aprovações (ou acima do valor aprovado). Para solicitar a aprovação, cancele a PP e refaça-a como PP a emitir."
+    ? vaiPeloOrcado
+      ? "Esta edição leva a PP acima do orçado do item sem passar por Aprovações (ou acima do valor aprovado). Para solicitar a aprovação, cancele a PP e refaça-a como PP a emitir."
+      : "Mudar as datas ou os valores da condição negociada pede Aprovações de novo: cancele a PP e refaça-a como PP a emitir."
     : null;
   const [pedindoComite, setPedindoComite] = React.useState(false);
 
@@ -2449,6 +2463,7 @@ export function GerarPPDrawer({
 
               {parcelas.length > 1 && (
                 <CondicaoNegociadaField
+                  passaPorAprovacoes={comiteDaPP.negociada.vale && !comiteDaPP.aprovaDireto}
                   ligada={negociada}
                   onLigar={mudarNegociada}
                   justificativa={justNegociacao}
@@ -2836,8 +2851,12 @@ export function GerarPPDrawer({
                 (travaDoCadastro ? `${travaDoCadastro} “Salvar” guarda a PP a emitir enquanto isso.` : null) ??
                 (vaiAoComite
                   ? pedidoNoComite?.status === "aprovado"
-                    ? "A PP ficou mais cara que o valor aprovado: “Solicitar aprovação” salva a PP a emitir e a envia de novo."
-                    : "O realizado do item com esta PP passa do orçado: “Solicitar aprovação” salva a PP a emitir e a envia para Aprovações. Aprovada, ela fica liberada para gerar."
+                    ? vaiPeloOrcado
+                      ? "A PP ficou mais cara que o valor aprovado: “Solicitar aprovação” salva a PP a emitir e a envia de novo."
+                      : "A condição negociada mudou depois da aprovação: “Solicitar aprovação” salva a PP a emitir e a envia de novo."
+                    : vaiPeloOrcado
+                      ? "O realizado do item com esta PP passa do orçado: “Solicitar aprovação” salva a PP a emitir e a envia para Aprovações. Aprovada, ela fica liberada para gerar."
+                      : "Condição negociada com o fornecedor: “Solicitar aprovação” salva a PP a emitir e a envia para Aprovações. Aprovada, ela fica liberada para gerar."
                   : "“Salvar” guarda a PP a emitir para editar depois; “Gerar PP” salva e mostra a revisão antes de gerar. O envio ao financeiro é no painel do item.")}
             </p>
           </div>
@@ -2847,15 +2866,37 @@ export function GerarPPDrawer({
         {/* Comitê de Aprovações (decisão 223): o pedido, com o motivo. */}
         <SolicitarAprovacaoDialog
           aberto={pedindoComite}
-          titulo="Solicitar a aprovação da PP?"
-          descricao="O realizado do item com esta PP passa do orçado. A PP fica guardada; aprovada em Aprovações, ela fica liberada para gerar."
-          linhas={linhasDoMotivoDaPP({
-            item: itemDescricao,
-            linhaVermelha,
-            orcado: valorOrcado,
-            realizadoComAPP: previaEmPPs,
-          })}
-          motivoInicial={pedidoNoComite?.status === "devolvido" ? pedidoNoComite.motivo : ""}
+          titulo={vaiPeloOrcado ? "Solicitar a aprovação da PP?" : "Solicitar a aprovação da condição negociada?"}
+          descricao={
+            vaiPeloOrcado
+              ? "O realizado do item com esta PP passa do orçado. A PP fica guardada; aprovada em Aprovações, ela fica liberada para gerar."
+              : "As datas negociadas com o fornecedor passam por Aprovações. A PP fica guardada; aprovada, ela fica liberada para gerar."
+          }
+          linhas={[
+            ...(vaiPeloOrcado
+              ? linhasDoMotivoDaPP({
+                  item: itemDescricao,
+                  linhaVermelha,
+                  orcado: valorOrcado,
+                  realizadoComAPP: previaEmPPs,
+                })
+              : []),
+            ...(vaiPelaNegociacao
+              ? [
+                  {
+                    rotulo: `Condição negociada com o fornecedor · ${parcelas.length} parcelas`,
+                    valor: <>{parcelas.map((p) => isoParaBr(p.data_vencimento)).join(" · ")}</>,
+                  },
+                ]
+              : []),
+          ]}
+          motivoInicial={
+            pedidoNoComite?.status === "devolvido"
+              ? pedidoNoComite.motivo
+              : vaiPelaNegociacao && !vaiPeloOrcado
+                ? justNegociacao
+                : ""
+          }
           placeholder="Ex.: o cliente pediu um painel a mais no palco na reunião de ontem."
           onFechar={() => setPedindoComite(false)}
           onEnviar={salvarESolicitarAprovacao}

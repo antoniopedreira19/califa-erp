@@ -3,7 +3,12 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { bloqueioGeracaoPPPeloComite } from "@/lib/calculos/limites-orcamento";
-import { carregarRegrasDoComiteDoJob, ppAguardandoComite, valorAprovadoNoComite } from "@/lib/data/comite";
+import {
+  carregarRegrasDoComiteDoJob,
+  negociadaPrecisaDoComite,
+  ppAguardandoComite,
+  valorAprovadoNoComite,
+} from "@/lib/data/comite";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/auth/audit";
@@ -1977,6 +1982,22 @@ async function finalizarPedidoCompraImpl(
       metadata: { acao_tentada: "pedido_compra.gerada", motivo: "realizado_acima_do_orcado", realizado: item.total_realizado, valor, orcado: item.total_orcado },
     });
     return { ok: false, message: bloqueioOrcado };
+  }
+
+  // Decisão 366: a condição negociada passa por Aprovações antes de gerar,
+  // menos para quem aprova direto. Aprovada com outras parcelas (mudou data,
+  // valor ou número de parcelas): pede de novo. O banco confere no envio.
+  if (
+    d.condicao_negociada &&
+    !(regrasDoComite.adminDireto && session.activeRole === "administrador") &&
+    (await negociadaPrecisaDoComite(supabase, session.activeTenant.id, pp_id, d.parcelas))
+  ) {
+    await logAuditEvent({
+      acao: "acao_negada", tenantId: session.activeTenant.id,
+      entidadeTipo: "pedido_compra", entidadeId: pp_id,
+      metadata: { acao_tentada: "pedido_compra.gerada", motivo: "condicao_negociada_sem_aprovacao" },
+    });
+    return { ok: false, message: "A condição negociada com o fornecedor passa por Aprovações: salve a PP a emitir e solicite a aprovação." };
   }
 
   // Só para o registro de auditoria: o envio refaz esta conta na hora.
@@ -4561,10 +4582,18 @@ export async function solicitarAprovacaoDaPP(aEmitirId: string, motivo: string):
 
   const { data: linha } = await supabase
     .from("pedidos_compra_a_emitir")
-    .select("id, job_id, item_realizado_id, pp_id, excluida_em, valor")
+    .select("id, job_id, item_realizado_id, pp_id, excluida_em, valor, dados")
     .eq("id", aEmitirId)
     .eq("tenant_id", tenantId)
-    .maybeSingle<{ id: string; job_id: string; item_realizado_id: string; pp_id: string | null; excluida_em: string | null; valor: number | string }>();
+    .maybeSingle<{
+      id: string;
+      job_id: string;
+      item_realizado_id: string;
+      pp_id: string | null;
+      excluida_em: string | null;
+      valor: number | string;
+      dados: { parcelas?: Array<{ data_vencimento: string; valor: number }>; condicao_negociada?: { justificativa: string } | null } | null;
+    }>();
   if (!linha || linha.excluida_em) return { ok: false, message: "PP a emitir não encontrada. Recarregue a página." };
   if (linha.pp_id) return { ok: false, message: "Esta PP a emitir já virou PP. Recarregue a página." };
 
@@ -4585,7 +4614,12 @@ export async function solicitarAprovacaoDaPP(aEmitirId: string, motivo: string):
     valor,
     valorAprovado,
   });
-  if (!precisa) {
+  // Decisão 366: a condição negociada também vai a Aprovações.
+  const precisaPelaNegociacao =
+    !!linha.dados?.condicao_negociada &&
+    !(regrasDoComite.adminDireto && session.activeRole === "administrador") &&
+    (await negociadaPrecisaDoComite(supabase, tenantId, aEmitirId, linha.dados?.parcelas ?? []));
+  if (!precisa && !precisaPelaNegociacao) {
     return { ok: false, message: "Esta PP não precisa passar por Aprovações. Recarregue a página e gere a PP." };
   }
 
@@ -5515,7 +5549,7 @@ async function editarPPGeradaImpl(
     .select(
       "id, codigo, job_id, item_realizado_id, status, pdf_path, created_at, valor, fornecedor_id, " +
         "urgente, urgente_por, urgente_em, pronta_para_envio_em, reembolso_deslocamentos, " +
-        "condicao_negociada, condicao_negociada_por, condicao_negociada_em, " +
+        "condicao_negociada, condicao_negociada_por, condicao_negociada_em, emitida_por, " +
         "parcelas:pedidos_compra_parcelas(id, numero, data_vencimento, valor, pdf_path)",
     )
     .eq("id", ppId)
@@ -5536,6 +5570,7 @@ async function editarPPGeradaImpl(
       condicao_negociada: boolean;
       condicao_negociada_por: string | null;
       condicao_negociada_em: string | null;
+      emitida_por: string | null;
       pronta_para_envio_em: string | null;
       reembolso_deslocamentos: DeslocamentosDoReembolso | null;
       parcelas: Array<{
@@ -5638,6 +5673,36 @@ async function editarPPGeradaImpl(
       metadata: { acao_tentada: "pedido_compra.editada", motivo: "realizado_acima_do_orcado", realizado: item.total_realizado, valor, orcado: item.total_orcado },
     });
     return { ok: false, message: bloqueioOrcado };
+  }
+
+  // Decisão 366: a condição negociada aprovada em Aprovações não muda na
+  // edição (data, valor ou número de parcelas): pede Aprovações de novo,
+  // pela PP refeita. Vale quem gerou, como no gatilho do envio.
+  if (d.condicao_negociada) {
+    const geradaPorAdmin =
+      regrasDoComite.adminDireto &&
+      !!ppRow.emitida_por &&
+      (
+        await supabase
+          .from("tenant_members")
+          .select("user_id", { count: "exact", head: true })
+          .eq("tenant_id", tenantId)
+          .eq("user_id", ppRow.emitida_por)
+          .eq("status", "ativo")
+          .eq("role", "administrador")
+      ).count === 1;
+    if (!geradaPorAdmin && (await negociadaPrecisaDoComite(supabase, tenantId, ppId, d.parcelas))) {
+      await logAuditEvent({
+        acao: "acao_negada", tenantId,
+        entidadeTipo: "pedido_compra", entidadeId: ppId,
+        metadata: { acao_tentada: "pedido_compra.editada", motivo: "condicao_negociada_sem_aprovacao" },
+      });
+      return {
+        ok: false,
+        message:
+          "Mudar as datas ou os valores da condição negociada pede Aprovações de novo: cancele a PP e refaça-a como PP a emitir.",
+      };
+    }
   }
 
   if (!parcelasFecham(d.parcelas.map((p) => p.valor), valor)) {

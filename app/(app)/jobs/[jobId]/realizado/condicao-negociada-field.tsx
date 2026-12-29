@@ -24,6 +24,7 @@ export function CondicaoNegociadaField({
   onArquivo,
   onRemover,
   destacarFalta,
+  passaPorAprovacoes,
   disabled,
 }: {
   ligada: boolean;
@@ -35,6 +36,9 @@ export function CondicaoNegociadaField({
   onArquivo: (arquivo: File) => void;
   onRemover: () => void;
   destacarFalta: boolean;
+  /** Decisão 366: com a regra ligada (e fora o administrador que aprova
+   *  direto), a condição passa por Aprovações; sem ela, pelo financeiro. */
+  passaPorAprovacoes: boolean;
   disabled?: boolean;
 }) {
   const arquivo = React.useRef<HTMLInputElement>(null);
@@ -51,7 +55,8 @@ export function CondicaoNegociadaField({
         <div className="min-w-0">
           <p className="text-[13px] font-semibold">Condição negociada com o fornecedor</p>
           <p className="text-[11px] leading-snug text-muted-foreground">
-            Libera qualquer data nas parcelas. O financeiro aprova a condição.
+            Libera qualquer data nas parcelas.{" "}
+            {passaPorAprovacoes ? "A condição passa por Aprovações antes de gerar." : "O financeiro aprova a condição."}
           </p>
         </div>
         <button

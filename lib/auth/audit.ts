@@ -693,6 +693,8 @@ export type AuditAction =
   // Decisão 354: duas aprovações nos Pagamentos Atrasados (23/12/2026).
   | "comite.pedido_aprovado_parcial"
   | "comite.dupla_alterada"
+  // Decisão 366: a regra da PP com condição negociada e quem a aprova.
+  | "comite.negociada_alterada"
   // Bônus de pessoal (17/12/2026).
   | "rh.bonus.folha.criada"
   // Linhas da folha de bônus — criação, edição e remoção (task 6, 18/12/2026).

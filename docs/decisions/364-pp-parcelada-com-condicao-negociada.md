@@ -1,7 +1,7 @@
 # 364 — PP parcelada com condição negociada com o fornecedor
 
 **Data:** 2026-12-23
-**Status:** aceita e implementada em 23/12/2026. Conferida no Sandbox: a PP-00974 (TES-1001/26) foi gerada pelo GP com 3 parcelas negociadas (15/01, 13/02 num sábado, 15/03/2027), editada, enviada ao financeiro e aprovada pelo admin com a 2ª parcela em 15/02; os 3 títulos nasceram nas datas certas.
+**Status:** aceita e implementada em 23/12/2026. Conferida no Sandbox: a PP-00974 (TES-1001/26) foi gerada pelo GP com 3 parcelas negociadas (15/01, 13/02 num sábado, 15/03/2027), editada, enviada ao financeiro e aprovada pelo admin com a 2ª parcela em 15/02; os 3 títulos nasceram nas datas certas. **Revista pela [366](366-pp-negociada-passa-por-aprovacoes.md) em 29/12/2026:** com a regra ligada em Aprovações, a condição passa antes por Aprovações (§8).
 **Quem decidiu:** Gustavo, em 23/12/2026, com o OK do Tiago (dono do módulo de PP). Protótipo aprovado no mesmo dia (https://claude.ai/artifact/Teh2WnmQndRhBx5VvThQJT), em quatro rodadas.
 **Revê:** a [077](077-o-prazo-da-pp-cai-em-janela-e-a-pp-pode-ser-urgente.md) (prazo e parcelas só em janela), a [157](157-prazo-de-envio-da-pp.md) (data-limite de envio) e a [172](172-quarta-de-excecoes-na-pp-urgente.md) §2 (as parcelas pulam uma janela), **só para a PP com a condição negociada ligada**. A [313](313-aprovar-e-reverter-pps-em-lote.md) (aprovação em lote) não aprova essa PP.
 **Migration:** `20261223993001_pp_condicao_negociada.sql` (aplicada em 23/12/2026 como `pp_condicao_negociada`). O texto dela e dois comentários no banco citam a "decisão 357": o número mudou para 364 porque outras frentes publicaram a 357 e a 358 antes deste push. Os comentários no banco foram corrigidos em 28/12/2026 pela `20261228993001_pp_condicao_negociada_decisao_364.sql`.
@@ -21,7 +21,7 @@ Na PP parcelada, a produção só conseguia lançar as datas nas janelas (08 e 2
 | 5 | Comprovante | Obrigatório para gerar e para enviar: a proposta, o e-mail ou a mensagem do fornecedor. É um anexo da PP do tipo **Negociação** (`negociacao`), que sobe pelo campo da condição e fica fora da lista de documentos. |
 | 6 | Justificativa | Obrigatória, mínimo de 20 caracteres (constraint `pedidos_compra_condicao_negociada_justificada`). |
 | 7 | Prazo de envio | Até 15 dias corridos antes da 1ª parcela; caindo em feriado nacional, o dia anterior. O atalho "Atualizar vencimento" (que oferece janelas) não vale: com o prazo perdido, a produção edita a PP e combina novas datas. |
-| 8 | Aprovação | Pelo financeiro, na aprovação de sempre, com a marca "Condição negociada", a justificativa e o comprovante. Rejeita como sempre. |
+| 8 | Aprovação | Revista pela 366: com a regra ligada, a condição passa antes por Aprovações, e só a lista decide. Pelo financeiro, na aprovação de sempre, com a marca "Condição negociada", a justificativa e o comprovante. Rejeita como sempre. |
 | 9 | Datas na aprovação | Uma data por parcela (`aprovar_pp_negociada`). Só a parcela em dia não útil pede a data de pagamento, e só dia útil entre a anterior e a seguinte; as outras ficam como foram negociadas. A RPC confere tudo de novo. |
 | 10 | Em lote | A PP negociada não é aprovada em lote: `aprovar_pp_com_data` a recusa ("aprove pela tela da PP, parcela a parcela"). Na fila "Seguir para aprovação" ela abre a tela dela, como as outras. |
 

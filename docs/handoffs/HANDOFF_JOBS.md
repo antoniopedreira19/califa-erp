@@ -7204,3 +7204,22 @@ junto: a errata pronta em job já enviado voltou a abrir para o GP.
   `prazo-de-envio-pp.tsx`, `painel-pps-item.tsx`, `job-pps-section.tsx`.
 - **Banco:** migration `20261223993001_pp_condicao_negociada.sql` (colunas, tipo `negociacao`, RPC
   `aprovar_pp_negociada`).
+
+## ⚠️ Nota de 2026-12-29 — a PP com condição negociada passa por Aprovações (decisão 366)
+
+- **O que mudou:** com a regra "Condição negociada com o fornecedor" ligada em Aprovações › Configurações (nasce
+  desligada), a PP negociada não gera direto: o "Gerar PP" vira "Solicitar aprovação" e a PP a emitir vai para
+  Aprovações, com a justificativa como motivo. Só decide quem está na lista da regra (basta um); administrador fora
+  dela vê o pedido sem os botões. O administrador que gera aprova direto. Aprovada, gera e segue ao financeiro como na
+  364. Mudar data, valor ou número de parcelas depois pede de novo (na PP gerada, a edição fica barrada).
+- **Corrige o que está escrito acima:** na nota de 2026-12-23 (decisão 364), "o financeiro aprova a condição" passa a
+  valer só com a regra desligada; a dica da opção no formulário diz qual dos dois vale.
+- **Arquivos:** `lib/comite-negociada.ts` (+ teste), `lib/data/comite.ts` (`ComiteDaPP.negociada`,
+  `PedidoEmDecisao.negociada`, `carregarRegraDaNegociada`, `negociadaPrecisaDoComite`), `realizado/gerar-pp-drawer.tsx`,
+  `painel-pps-item.tsx`, `condicao-negociada-field.tsx`, `actions-pp.ts` (gerar, solicitar, editar),
+  `job-item-realizado-table.tsx`, e em `app/(app)/comite/` as Configurações, a caixa, a barra de decisão e a consulta
+  da PP.
+- **Banco:** migration `20261229993001_pp_negociada_passa_por_aprovacoes.sql` (regra e lista, retrato com as
+  parcelas, gatilho da lista, gatilho do envio, evento `condicao_aprovada`).
+- **Conferido no Sandbox** (PP-01001, TES-1001/26): pedido pelo produtor, admin fora da lista sem botões, aprovado
+  pelo GP, gerada, edição de data barrada, envio ao financeiro aceito.

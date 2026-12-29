@@ -16,6 +16,13 @@ import {
   type DuplaDoPedido,
   type RegraDaDupla,
 } from "@/lib/comite-dupla";
+import {
+  NEGOCIADA_DO_JOB_SEM_REGRA,
+  type NegociadaDoJob,
+  type NegociadaDoPedido,
+  type ParcelaNegociada,
+  type RegraDaNegociada,
+} from "@/lib/comite-negociada";
 
 type Supabase = ReturnType<typeof createClient>;
 
@@ -129,6 +136,68 @@ export async function carregarRegraDaDupla(supabase: Supabase, tenantId: string)
     outrosIds: outros.map((o) => o.user_id),
     nomes,
   };
+}
+
+/* ---- PP com condição negociada (decisão 366) ------------------------------ */
+
+/** A regra da PP negociada, com os nomes de quem aprova (Configurações e barra). */
+export interface RegraDaNegociadaComNomes extends RegraDaNegociada {
+  nomes: Record<string, string>;
+}
+
+export async function carregarRegraDaNegociada(supabase: Supabase, tenantId: string): Promise<RegraDaNegociadaComNomes> {
+  const [configRes, listaRes] = await Promise.all([
+    supabase
+      .from("comite_negociada_config")
+      .select("ligada")
+      .eq("tenant_id", tenantId)
+      .maybeSingle<{ ligada: boolean }>(),
+    supabase
+      .from("comite_negociada_aprovadores")
+      .select("user_id, perfil:profiles!comite_negociada_aprovadores_user_id_fkey(nome)")
+      .eq("tenant_id", tenantId)
+      .order("created_at")
+      .returns<Array<{ user_id: string; perfil: { nome: string } | null }>>(),
+  ]);
+  if (configRes.error) console.error("[comite.negociada.config]", configRes.error.message);
+  if (listaRes.error) console.error("[comite.negociada.lista]", listaRes.error.message);
+  const lista = listaRes.data ?? [];
+  const nomes: Record<string, string> = {};
+  for (const l of lista) nomes[l.user_id] = l.perfil?.nome ?? "—";
+  return { ligada: configRes.data?.ligada ?? false, aprovadoresIds: lista.map((l) => l.user_id), nomes };
+}
+
+/** Quem aprova a PP negociada, com a regra ligada; vazio: a regra não vale. */
+export async function aprovadoresDaNegociada(supabase: Supabase, tenantId: string): Promise<string[]> {
+  const { data, error } = await supabase.rpc("comite_negociada_aprovadores_ids", { p_tenant_id: tenantId });
+  if (error) console.error("[comite.negociada.ids]", error.message);
+  return Array.isArray(data) ? (data as string[]) : [];
+}
+
+/**
+ * A PP negociada precisa de Aprovações? A regra vale e não há pedido aprovado
+ * com estas parcelas para a PP a emitir (ou a que ela refaz). Quem aprova
+ * direto (administrador, com a regra "administrador aprova direto") fica de
+ * fora antes de chamar. Mesma conta do gatilho do envio.
+ */
+export async function negociadaPrecisaDoComite(
+  supabase: Supabase,
+  tenantId: string,
+  aEmitirId: string,
+  parcelas: ReadonlyArray<ParcelaNegociada>,
+): Promise<boolean> {
+  const ids = await aprovadoresDaNegociada(supabase, tenantId);
+  if (ids.length === 0) return false;
+  const { data, error } = await supabase.rpc("comite_pedido_negociado_aprovado", {
+    p_tenant_id: tenantId,
+    p_a_emitir_id: aEmitirId,
+    p_parcelas: parcelas.map((p) => ({ data_vencimento: p.data_vencimento.slice(0, 10), valor: p.valor })),
+  });
+  if (error) {
+    console.error("[comite.negociada.aprovado]", error.message);
+    return true;
+  }
+  return !data;
 }
 
 /** As aprovações embutidas na leitura do pedido. */
@@ -344,6 +413,8 @@ export interface ComiteDaPP {
   aprovaDireto: boolean;
   pedidos: Record<string, PedidoDoComite>;
   valorAprovado: Record<string, number>;
+  /** Decisão 366: a PP com condição negociada passa por Aprovações. */
+  negociada: NegociadaDoJob;
 }
 
 /** Telas que não geram PP (financeiro): nada pede o Comitê nelas. */
@@ -352,6 +423,7 @@ export const COMITE_DA_PP_SEM_ACAO: ComiteDaPP = {
   aprovaDireto: false,
   pedidos: {},
   valorAprovado: {},
+  negociada: NEGOCIADA_DO_JOB_SEM_REGRA,
 };
 
 export async function carregarComiteDaPP(
@@ -360,7 +432,7 @@ export async function carregarComiteDaPP(
   jobId: string,
   aprovaDiretoPeloPapel: boolean,
 ): Promise<ComiteDaPP> {
-  const [regrasDoTenant, pedidosRes, aEmitirRes, regraDaDupla, sobADupla] = await Promise.all([
+  const [regrasDoTenant, pedidosRes, aEmitirRes, regraDaDupla, sobADupla, aprovadoresNegociada] = await Promise.all([
     carregarRegrasDoComite(supabase, tenantId),
     supabase
       .from("comite_pedidos")
@@ -378,35 +450,50 @@ export async function carregarComiteDaPP(
     // Decisão 354: o job de Pagamentos Atrasados pede duas aprovações.
     carregarRegraDaDupla(supabase, tenantId),
     jobNaDupla(supabase, tenantId, jobId),
+    // Decisão 366: a PP com condição negociada passa por Aprovações.
+    aprovadoresDaNegociada(supabase, tenantId),
   ]);
   if (pedidosRes.error) console.error("[comite.pps_do_job]", pedidosRes.error.message);
   const regras = sobADupla ? regrasDoComiteNaDupla(regrasDoTenant) : regrasDoTenant;
   const linhas = (pedidosRes.data ?? []) as unknown as Array<
-    PedidoComNomes & { pp_a_emitir_id: string; snapshot: { valor?: number }; aprovacoes: AprovacaoComNome[] | null }
+    PedidoComNomes & {
+      pp_a_emitir_id: string;
+      snapshot: { valor?: number; parcelas_negociadas?: ParcelaNegociada[] };
+      aprovacoes: AprovacaoComNome[] | null;
+    }
   >;
   const pedidos: Record<string, PedidoDoComite> = {};
   const aprovadoDireto = new Map<string, number>();
+  const negociadaDireto = new Map<string, ParcelaNegociada[][]>();
   for (const l of linhas) {
     // Em ordem de envio: o último sobrescreve.
     pedidos[l.pp_a_emitir_id] = { ...pedidoDaLinha(l), dupla: duplaDoPedido(regraDaDupla, sobADupla, l.aprovacoes, l.status) };
     if (l.status === "aprovado") {
       const v = Number(l.snapshot?.valor ?? 0);
       aprovadoDireto.set(l.pp_a_emitir_id, Math.max(aprovadoDireto.get(l.pp_a_emitir_id) ?? 0, v));
+      const parcelas = l.snapshot?.parcelas_negociadas;
+      if (Array.isArray(parcelas)) {
+        negociadaDireto.set(l.pp_a_emitir_id, [...(negociadaDireto.get(l.pp_a_emitir_id) ?? []), parcelas]);
+      }
     }
   }
   const refaz = new Map<string, string | null>(
     ((aEmitirRes.data ?? []) as { id: string; refaz_pp_id: string | null }[]).map((a) => [a.id, a.refaz_pp_id]),
   );
   const valorAprovado: Record<string, number> = {};
+  const negociadasAprovadas: Record<string, ParcelaNegociada[][]> = {};
   for (const id of refaz.keys()) {
     let atual: string | null = id;
     let maior: number | null = null;
+    const condicoes: ParcelaNegociada[][] = [];
     for (let passo = 0; atual && passo < 30; passo++) {
       const v = aprovadoDireto.get(atual);
       if (v !== undefined) maior = Math.max(maior ?? 0, v);
+      condicoes.push(...(negociadaDireto.get(atual) ?? []));
       atual = refaz.get(atual) ?? null;
     }
     if (maior !== null) valorAprovado[id] = maior;
+    if (condicoes.length > 0) negociadasAprovadas[id] = condicoes;
   }
   return {
     regras,
@@ -414,6 +501,7 @@ export async function carregarComiteDaPP(
     aprovaDireto: aprovaDiretoPeloPapel && regras.adminDireto,
     pedidos,
     valorAprovado,
+    negociada: { vale: aprovadoresNegociada.length > 0, aprovadas: negociadasAprovadas },
   };
 }
 
@@ -468,6 +556,8 @@ export interface PedidoEmDecisao {
   ppAEmitirId: string | null;
   /** Decisão 354: a PP de Pagamentos Atrasados pede duas aprovações. */
   dupla: DuplaDoPedido | null;
+  /** Decisão 366: o pedido da PP negociada, que só a lista decide. Null nos outros. */
+  negociada: NegociadaDoPedido | null;
   /** Quem abriu (`profiles.id`): na dupla, a barra diz se ainda pode decidir. */
   eu: string;
 }
@@ -485,18 +575,19 @@ export async function carregarPedidoEmDecisao(
   euId: string,
 ): Promise<PedidoEmDecisao | null> {
   if (!/^[0-9a-f-]{36}$/i.test(pedidoId)) return null;
-  const [podeRes, pedidoRes, regraDaDupla, naDupla] = await Promise.all([
+  const [podeRes, pedidoRes, regraDaDupla, naDupla, regraDaNegociada] = await Promise.all([
     supabase.rpc("pode_decidir_no_comite", { p_tenant_id: tenantId }),
     supabase
       .from("comite_pedidos")
       .select(
-        `${SELECT_PEDIDO}, tipo, versao_orcamento_id, job_id, item_realizado_id, pp_a_emitir_id, ${SELECT_APROVACOES_DA_DUPLA}`,
+        `${SELECT_PEDIDO}, tipo, versao_orcamento_id, job_id, item_realizado_id, pp_a_emitir_id, snapshot, ${SELECT_APROVACOES_DA_DUPLA}`,
       )
       .eq("id", pedidoId)
       .eq("tenant_id", tenantId)
       .maybeSingle(),
     carregarRegraDaDupla(supabase, tenantId),
     pedidosNaDupla(supabase, tenantId, [pedidoId]),
+    carregarRegraDaNegociada(supabase, tenantId),
   ]);
   if (podeRes.data !== true || !pedidoRes.data) return null;
   const p = pedidoRes.data as unknown as PedidoComNomes & {
@@ -505,6 +596,7 @@ export async function carregarPedidoEmDecisao(
     job_id: string | null;
     item_realizado_id: string | null;
     pp_a_emitir_id: string | null;
+    snapshot: { parcelas_negociadas?: unknown } | null;
     aprovacoes: AprovacaoComNome[] | null;
   };
   const alvo = p.tipo === "versao" ? p.versao_orcamento_id : p.job_id;
@@ -523,6 +615,13 @@ export async function carregarPedidoEmDecisao(
     itemRealizadoId: p.item_realizado_id,
     ppAEmitirId: p.pp_a_emitir_id,
     dupla: p.tipo === "pp" ? duplaDoPedido(regraDaDupla, naDupla.has(p.id), p.aprovacoes, p.status) : null,
+    negociada:
+      p.tipo === "pp" && p.snapshot?.parcelas_negociadas && regraDaNegociada.ligada && regraDaNegociada.aprovadoresIds.length > 0
+        ? {
+            nomes: regraDaNegociada.aprovadoresIds.map((id) => regraDaNegociada.nomes[id] ?? "—"),
+            euNaLista: regraDaNegociada.aprovadoresIds.includes(euId),
+          }
+        : null,
     eu: euId,
   };
 }

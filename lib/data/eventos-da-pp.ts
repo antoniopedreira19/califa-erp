@@ -71,6 +71,8 @@ const ROTULO: Record<PPEventoTipo, string> = {
   emissora_trocada: "Empresa emissora trocada",
   // Decisão 365: o financeiro desfez a rejeição feita sem querer.
   rejeicao_desfeita: "Rejeição desfeita",
+  // Decisão 366: a condição negociada passou por Aprovações antes de gerar.
+  condicao_aprovada: "Condição negociada aprovada em Aprovações",
 };
 
 export function rotuloDoEventoPP(t: PPEventoTipo): string {

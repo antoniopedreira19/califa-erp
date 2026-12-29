@@ -2010,6 +2010,7 @@ function VersaoSelecionada({
           onAbrirMenu={null}
           onAbrirPP={null}
           dupla={null}
+          negociada={null}
           eu={null}
           resumo={
             <>

@@ -111,6 +111,7 @@ import {
 } from "lucide-react";
 import type { ComiteDaPP } from "@/lib/data/comite";
 import { ppCobertaPeloComite, ppPassaDoOrcadoNoComite } from "@/lib/calculos/limites-orcamento";
+import { negociadaCobertaPeloComite } from "@/lib/comite-negociada";
 import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import { cancelarEnvioAoComite } from "@/app/(app)/comite/actions";
 import {
@@ -452,11 +453,16 @@ export function PainelPPsItem({
     const pedido = comiteDaPP.pedidos[a.id] ?? null;
     const realizadoComAPP = Math.round((realizadoDoItem + a.valor) * 100) / 100;
     const valorAprovado = comiteDaPP.valorAprovado[a.id] ?? null;
-    const vai =
-      !comiteDaPP.aprovaDireto &&
+    const peloOrcado =
       ppPassaDoOrcadoNoComite(comiteDaPP.regras, realizadoComAPP, totalOrcado, linhaVermelha) &&
       !ppCobertaPeloComite(valorAprovado, a.valor);
-    return { pedido, realizadoComAPP, valorAprovado, vai, aguardando: pedido?.status === "pendente" };
+    // Decisão 366: a condição negociada também precisa de Aprovações antes de gerar.
+    const pelaNegociacao =
+      !!a.dados.condicao_negociada &&
+      comiteDaPP.negociada.vale &&
+      !negociadaCobertaPeloComite(comiteDaPP.negociada.aprovadas[a.id], a.dados.parcelas ?? []);
+    const vai = !comiteDaPP.aprovaDireto && (peloOrcado || pelaNegociacao);
+    return { pedido, realizadoComAPP, valorAprovado, vai, peloOrcado, aguardando: pedido?.status === "pendente" };
   };
   function cancelarComite(pedidoId: string) {
     setErro(null);
@@ -936,7 +942,11 @@ export function PainelPPsItem({
                 ) : c.vai ? (
                   <span className="flex items-start gap-1.5 text-[11px] font-semibold leading-snug text-california-red">
                     <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
-                    {c.valorAprovado !== null
+                    {!c.peloOrcado
+                      ? c.pedido?.status === "aprovado"
+                        ? "A condição negociada mudou depois da aprovação: precisa de Aprovações de novo antes de gerar."
+                        : "Condição negociada com o fornecedor: precisa de Aprovações antes de gerar."
+                      : c.valorAprovado !== null
                       ? `Ficou mais cara que o valor aprovado pelo Comitê (${formatCurrency(c.valorAprovado, moeda)}): precisa do Comitê de novo antes de gerar.`
                       : `Passa do orçado do item em ${formatCurrency(c.realizadoComAPP - totalOrcado, moeda)}: precisa do Comitê antes de gerar.`}
                   </span>

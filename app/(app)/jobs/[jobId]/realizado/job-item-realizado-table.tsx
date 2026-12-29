@@ -14,6 +14,7 @@ import { ChevronDown, ChevronRight, Lock, Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
 import { cn, formatCurrency } from "@/lib/utils";
+import { isoParaBr } from "@/lib/calculos/janelas-pagamento";
 import { acimaDoOrcado } from "@/lib/calculos/limites-orcamento";
 import { calcularRentabilidade } from "@/lib/calculos/versao-totais";
 import type {
@@ -3331,6 +3332,8 @@ export function JobItemRealizadoTable({
           const valor = aEmitirDoComite?.valor ?? 0;
           const comAPP = Math.round((realizado + valor) * 100) / 100;
           const a = aEmitirDoComite;
+          // Decisão 366: o pedido de condição negociada com o fornecedor.
+          const negociadaNoComite = !!a?.dados.condicao_negociada;
           const fornecedor = !a
             ? "—"
             : a.cartao_corporativo
@@ -3351,6 +3354,8 @@ export function JobItemRealizadoTable({
                 embutido={emDecisaoPP.embutido}
                 // Decisão 354: a PP de Pagamentos Atrasados pede duas aprovações.
                 dupla={emDecisaoPP.dupla}
+                // Decisão 366: a PP negociada só a lista decide.
+                negociada={emDecisaoPP.negociada}
                 eu={emDecisaoPP.eu}
                 ppAberta={consultaDoComite}
                 onAbrirMenu={
@@ -3375,16 +3380,32 @@ export function JobItemRealizadoTable({
                     <strong className="text-foreground">{nomeDoItem}</strong> · {fornecedor}
                   </>
                 }
-                motivoDaRegra={`o realizado do item com esta PP fica em ${formatCurrency(comAPP, "BRL")}, ${formatCurrency(
-                  comAPP - orcado,
-                  "BRL",
-                )} acima do orçado de ${formatCurrency(orcado, "BRL")}`}
-                linhas={linhasDoMotivoDaPP({
-                  item: nomeDoItem,
-                  linhaVermelha: itemDoComite?.linha_vermelha === true,
-                  orcado,
-                  realizadoComAPP: comAPP,
-                })}
+                motivoDaRegra={
+                  negociadaNoComite && comAPP - orcado <= 0
+                    ? "a PP tem condição negociada com o fornecedor"
+                    : `o realizado do item com esta PP fica em ${formatCurrency(comAPP, "BRL")}, ${formatCurrency(
+                        comAPP - orcado,
+                        "BRL",
+                      )} acima do orçado de ${formatCurrency(orcado, "BRL")}${negociadaNoComite ? " e tem condição negociada com o fornecedor" : ""}`
+                }
+                linhas={[
+                  ...(negociadaNoComite && comAPP - orcado <= 0
+                    ? []
+                    : linhasDoMotivoDaPP({
+                        item: nomeDoItem,
+                        linhaVermelha: itemDoComite?.linha_vermelha === true,
+                        orcado,
+                        realizadoComAPP: comAPP,
+                      })),
+                  ...(negociadaNoComite && a
+                    ? [
+                        {
+                          rotulo: `Condição negociada com o fornecedor · ${a.dados.parcelas.length} parcelas`,
+                          valor: <>{a.dados.parcelas.map((p) => isoParaBr(p.data_vencimento.slice(0, 10))).join(" · ")}</>,
+                        },
+                      ]
+                    : []),
+                ]}
               />
               {a && itemDoComite && (
                 <ConsultaDaPP

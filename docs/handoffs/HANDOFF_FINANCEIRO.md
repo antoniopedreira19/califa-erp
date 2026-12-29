@@ -10601,3 +10601,11 @@ para a corrente, confirmado pelo Gustavo: nenhum pagamento sai da aplicação au
 a conta. É o mesmo engano de 08/12 (migration `20261214301001`): a baixa ainda deixa escolher a ContaMax.
 **Migration:** `20261229110001_baixas_de_22_a_28_12_na_conta_certa.sql`. **A conferir:** cinco pagamentos de
 22/12 (R$ 16.900,00) podem estar também na planilha antiga ligada ao banco, contando duas vezes no saldo.
+
+## ⚠️ Nota de 2026-12-29 — quem aprovou a condição negociada (decisão 366)
+
+- **O que mudou:** a PP com condição negociada pode passar por Aprovações antes de gerar (regra ligada em Aprovações ›
+  Configurações). A tela da PP no Contas a Pagar mostra, no quadro da condição, "Aprovada em Aprovações por … ·
+  data", e o histórico ganha o evento "Condição negociada aprovada em Aprovações" (`condicao_aprovada`). A aprovação
+  do financeiro não muda: ele aprova o pagamento e ajusta só a parcela em dia não útil.
+- **Arquivos:** `contas-a-pagar/pp-dossie.tsx`, `lib/data/eventos-da-pp.ts`, `lib/types.ts` (`PPEventoTipo`).

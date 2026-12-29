@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { listActiveMembers } from "@/lib/data/members";
 import {
   carregarRegraDaDupla,
+  carregarRegraDaNegociada,
   carregarRegrasDoComite,
   duplaDoPedido,
   pedidosNaDupla,
@@ -37,7 +38,7 @@ export default async function ComitePage({
   const abaPedida = Array.isArray(searchParams?.aba) ? searchParams?.aba[0] : searchParams?.aba;
   const aba: Aba = abaPedida === "pps" || abaPedida === "config" ? abaPedida : "jobs";
 
-  const [podeRes, regras, versoesRes, ppsRes, membrosRes, configRes, ativos, regraDaDupla, projetosDePagamentosRes] =
+  const [podeRes, regras, versoesRes, ppsRes, membrosRes, configRes, ativos, regraDaDupla, regraDaNegociada, projetosDePagamentosRes] =
     await Promise.all([
     supabase.rpc("pode_decidir_no_comite", { p_tenant_id: tenantId }),
     carregarRegrasDoComite(supabase, tenantId),
@@ -90,6 +91,8 @@ export default async function ComitePage({
     listActiveMembers(tenantId),
     // Decisão 354: a regra das duas aprovações nos Pagamentos Atrasados.
     carregarRegraDaDupla(supabase, tenantId),
+    // Decisão 366: a PP com condição negociada e quem a aprova.
+    carregarRegraDaNegociada(supabase, tenantId),
     // Os projetos unificados com jobs de pagamentos, para a regra (só em Configurações).
     aba === "config"
       ? supabase
@@ -238,6 +241,7 @@ export default async function ComitePage({
       realizadoComAPP: num(p.snapshot.realizado) ?? 0,
       excesso: num(p.snapshot.excesso) ?? 0,
       linhaVermelha: p.snapshot.linha_vermelha === true,
+      negociada: Array.isArray(p.snapshot.parcelas_negociadas),
       dupla: duplaDoPedido(regraDaDupla, naDupla.has(p.id), p.aprovacoes, p.status),
     });
   }
@@ -286,6 +290,7 @@ export default async function ComitePage({
       }
       souAdministrador={session.activeRole === "administrador"}
       dupla={dupla}
+      negociada={{ ligada: regraDaNegociada.ligada, aprovadoresIds: regraDaNegociada.aprovadoresIds }}
     />
   );
 }

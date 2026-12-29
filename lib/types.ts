@@ -2499,7 +2499,10 @@ export type PPEventoTipo =
   | "emissora_trocada"
   // Decisão 365 (29/12/2026): o financeiro desfez a rejeição; a PP voltou
   // para avaliação. O `motivo` diz por quê.
-  | "rejeicao_desfeita";
+  | "rejeicao_desfeita"
+  // Decisão 366 (29/12/2026): a condição negociada foi aprovada em
+  // Aprovações antes de gerar. `por` e `em` são de quem decidiu.
+  | "condicao_aprovada";
 
 /**
  * Um evento do histórico da PP (decisão 136): quem fez o quê e quando.

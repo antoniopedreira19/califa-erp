@@ -24,6 +24,7 @@ import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import { aprovarPedidoDoComite, devolverPedidoDoComite } from "../actions";
 import { MENSAGEM_DECIDIDO } from "../tipos";
 import { MotivoDoCaso, type LinhaDoMotivo } from "./motivo-do-caso";
+import { listaDeNomes, type NegociadaDoPedido } from "@/lib/comite-negociada";
 
 type Acao = "aprovar" | "devolver";
 
@@ -158,10 +159,13 @@ export function BarraDeDecisaoDoComite({
   onAbrirMenu,
   onAbrirPP,
   dupla,
+  negociada,
   eu,
 }: {
   /** Decisão 354: a PP de Pagamentos Atrasados pede duas aprovações. Null nos outros. */
   dupla: DuplaDoPedido | null;
+  /** Decisão 366: a PP negociada, que só a lista decide. Null nos outros. */
+  negociada: NegociadaDoPedido | null;
   /** Quem está vendo (`profiles.id`): na dupla, diz se ainda pode decidir. */
   eu: string | null;
   pedido: PedidoNaBarra;
@@ -183,8 +187,10 @@ export function BarraDeDecisaoDoComite({
   const [acao, setAcao] = React.useState<Acao | null>(null);
   const versao = pedido.tipo === "versao";
   const pendente = pedido.situacao === "pendente";
-  const podeAprovar = !dupla || podeAprovarNaDupla(dupla, eu);
-  const podeDevolver = !dupla || podeDevolverNaDupla(dupla, eu);
+  // Decisão 366: na condição negociada, só quem está na lista decide.
+  const naLista = !negociada || negociada.euNaLista;
+  const podeAprovar = naLista && (!dupla || podeAprovarNaDupla(dupla, eu));
+  const podeDevolver = naLista && (!dupla || podeDevolverNaDupla(dupla, eu));
   const jaAprovei = !!dupla && !!eu && dupla.aprovacoes.some((a) => a.porId === eu);
 
   async function decidir(comentario: string): Promise<string | null> {
@@ -220,6 +226,11 @@ export function BarraDeDecisaoDoComite({
             </span>
           ) : null}
           {dupla && <LinhaDaDupla dupla={dupla} />}
+          {negociada && pendente && (
+            <span className="truncate text-xs text-muted-foreground">
+              Condição negociada · aprova um entre {listaDeNomes(negociada.nomes, "e")}
+            </span>
+          )}
           {pendente ? null : (
             <span className="truncate text-xs text-muted-foreground">
               <strong
@@ -260,7 +271,12 @@ export function BarraDeDecisaoDoComite({
               Abrir PP
             </button>
           )}
-          {pendente && (versao || ppAberta) && dupla && !podeAprovar && (
+          {pendente && (versao || ppAberta) && negociada && !negociada.euNaLista && (
+            <span className="max-w-[320px] text-right text-[12px] font-medium text-muted-foreground">
+              Só quem está na lista da condição negociada aprova: {listaDeNomes(negociada.nomes, "ou")}.
+            </span>
+          )}
+          {pendente && (versao || ppAberta) && naLista && dupla && !podeAprovar && (
             <span className="max-w-[300px] text-right text-[12px] font-medium text-muted-foreground">
               {jaAprovei
                 ? `Você já aprovou. Falta ${faltaNaDupla(dupla).join(" e ")}.`

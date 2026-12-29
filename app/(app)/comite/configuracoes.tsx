@@ -10,12 +10,13 @@ import { AlertTriangle, Info, Plus, Trash2 } from "lucide-react";
 import { Combobox } from "@/components/ui/combobox";
 import { MultiSelect } from "@/components/ui/multi-select";
 import type { RegraDaDupla } from "@/lib/comite-dupla";
+import type { RegraDaNegociada } from "@/lib/comite-negociada";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn, initials } from "@/lib/utils";
 import { formatDataAsHoraBr } from "@/lib/formatar-data-hora";
 import { REGRAS_PADRAO_DO_COMITE, type RegrasDoComite } from "@/lib/calculos/limites-orcamento";
 import { roleLabel, type AppRole } from "@/lib/types";
-import { removerMembroDoComite, salvarDuplaDoComite, salvarRegrasDoComite } from "./actions";
+import { removerMembroDoComite, salvarDuplaDoComite, salvarNegociadaDoComite, salvarRegrasDoComite } from "./actions";
 import { DialogEditarEscopo } from "./_componentes/dialog-editar-escopo";
 import { DialogAdicionarMembro } from "./_componentes/dialog-adicionar-membro";
 import type { DuplaNasConfiguracoes, MembroDoComite, UsuarioParaComite } from "./tipos";
@@ -127,9 +128,11 @@ interface Rascunho {
   membros: string[];
   /** Decisão 354: a regra das duas aprovações nos Pagamentos Atrasados. */
   dupla: RegraDaDupla;
+  /** Decisão 366: a PP com condição negociada e quem a aprova. */
+  negociada: RegraDaNegociada;
 }
 
-function rascunhoDe(r: RegrasDoComite, membros: string[], dupla: RegraDaDupla): Rascunho {
+function rascunhoDe(r: RegrasDoComite, membros: string[], dupla: RegraDaDupla, negociada: RegraDaNegociada): Rascunho {
   return {
     resultadoLigado: r.resultadoLigado,
     resultadoMinimo: numeroParaTexto(r.resultadoMinimo),
@@ -143,6 +146,7 @@ function rascunhoDe(r: RegrasDoComite, membros: string[], dupla: RegraDaDupla): 
     excecaoLigada: r.excecaoLigada,
     membros: [...membros].sort(),
     dupla: { ...dupla, outrosIds: [...dupla.outrosIds] },
+    negociada: { ligada: negociada.ligada, aprovadoresIds: [...negociada.aprovadoresIds] },
   };
 }
 
@@ -162,6 +166,7 @@ export function Configuracoes({
   ultimaAlteracao,
   souAdministrador,
   dupla,
+  negociada,
 }: {
   regras: RegrasDoComite;
   membros: MembroDoComite[];
@@ -169,11 +174,12 @@ export function Configuracoes({
   ultimaAlteracao: { por: string | null; em: string } | null;
   souAdministrador: boolean;
   dupla: DuplaNasConfiguracoes;
+  negociada: RegraDaNegociada;
 }) {
   const router = useRouter();
   const salvo = React.useMemo(
-    () => rascunhoDe(regras, membros.map((m) => m.userId), dupla.regra),
-    [regras, membros, dupla.regra],
+    () => rascunhoDe(regras, membros.map((m) => m.userId), dupla.regra, negociada),
+    [regras, membros, dupla.regra, negociada],
   );
   const [c, setC] = React.useState<Rascunho>(salvo);
   React.useEffect(() => setC(salvo), [salvo]);
@@ -216,6 +222,13 @@ export function Configuracoes({
       if (!c.dupla.obrigatorioId) return setErro("Escolha quem aprova obrigatoriamente nos Pagamentos Atrasados.");
       if (c.dupla.outrosIds.length === 0) return setErro("Escolha ao menos um membro para a segunda aprovação.");
     }
+    const negociadaMudou = JSON.stringify(c.negociada) !== JSON.stringify(salvo.negociada);
+    if (negociadaMudou && c.negociada.ligada && c.negociada.aprovadoresIds.length === 0) {
+      return setErro("Escolha ao menos uma pessoa para aprovar a condição negociada.");
+    }
+    if (c.negociada.ligada && saem.some((id) => c.negociada.aprovadoresIds.includes(id))) {
+      return setErro("Tire a pessoa da lista da condição negociada antes de tirá-la de Aprovações.");
+    }
     // Quem sai de Aprovações não pode continuar aprovando os Pagamentos Atrasados.
     const naDupla = [c.dupla.obrigatorioId, ...c.dupla.outrosIds];
     if (c.dupla.ligada && saem.some((id) => naDupla.includes(id))) {
@@ -227,6 +240,10 @@ export function Configuracoes({
       if (duplaMudou) {
         const d = await salvarDuplaDoComite(c.dupla);
         if (!d.ok) return setErro(d.message);
+      }
+      if (negociadaMudou) {
+        const n = await salvarNegociadaDoComite(c.negociada);
+        if (!n.ok) return setErro(n.message);
       }
       for (const id of saem) {
         const m = await removerMembroDoComite(id);
@@ -326,6 +343,27 @@ export function Configuracoes({
             />
             do orçado do item
           </span>
+        </Regra>
+        {/* Decisão 366: a PP com condição negociada com o fornecedor. */}
+        <Regra
+          titulo="Condição negociada com o fornecedor"
+          descricao="A PP parcelada com datas negociadas com o fornecedor vem para cá antes de gerar. Aprova um dos membros abaixo; o administrador fora da lista não aprova."
+          ligada={c.negociada.ligada}
+          onLigar={(v) => set("negociada", { ...c.negociada, ligada: v })}
+        >
+          <div className="max-w-md">
+            <span className="mb-1.5 block text-[12.5px] font-semibold">Quem aprova (basta um)</span>
+            <MultiSelect
+              items={listaDeMembros.map((m) => ({ value: m.id, label: m.nome }))}
+              value={c.negociada.aprovadoresIds}
+              onChange={(v) => set("negociada", { ...c.negociada, aprovadoresIds: v })}
+              placeholder="Escolha os membros"
+              vazio="Nenhum membro em Aprovações."
+            />
+          </div>
+          {c.negociada.ligada && c.negociada.aprovadoresIds.length === 0 && (
+            <p className="mt-2 text-[12px] font-medium text-california-red">Escolha ao menos um membro.</p>
+          )}
         </Regra>
       </section>
 
@@ -506,7 +544,7 @@ export function Configuracoes({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setC({ ...rascunhoDe(REGRAS_PADRAO_DO_COMITE, c.membros, c.dupla) })}
+            onClick={() => setC({ ...rascunhoDe(REGRAS_PADRAO_DO_COMITE, c.membros, c.dupla, c.negociada) })}
             disabled={salvando}
             className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground"
           >
