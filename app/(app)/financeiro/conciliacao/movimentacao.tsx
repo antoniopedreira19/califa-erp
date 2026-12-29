@@ -32,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-movimentacao";
 import { BaixaDaLinhaDialogos, CancelarBaixaDaLinhaDialog, type BaixaAberta } from "./baixa-da-linha";
+import { semCifrao, sugestaoDaConta } from "./leitura-da-comparacao";
 import { carregarDocumentoDaLinha, DocumentoDaLinha, type DocumentoAberto } from "./documento-da-linha";
 import {
   OPCOES_POR_PAGINA,
@@ -49,19 +50,19 @@ import {
  *  (realizado + previsto). */
 const GRADE: Array<[string, number | null]> = [
   ["data", 104],
-  ["situacao", 120],
+  ["situacao", 132],
   ["valor", 120],
   ["saldo", 128],
   ["saldo_previsto", 128],
   ["descricao", null],
-  ["contraparte", 200],
+  ["contraparte", 180],
   ["job", 104],
-  ["centro", 176],
-  ["tri", 58],
-  ["empresa", 130],
-  ["reg", 64],
-  // "Baixar" no previsto, ⇄ e ⓘ: os três cabem (proposta B5).
-  ["acao", 140],
+  ["centro", 150],
+  ["tri", 50],
+  ["empresa", 134],
+  ["reg", 52],
+  // "Baixar" e ⓘ: a troca da conta fica na Situação (decisão 368).
+  ["acao", 116],
 ];
 
 const SITUACAO: Record<SituacaoDaLinha, { rotulo: string; filtro: string; selo: string; linha: string }> = {
@@ -101,6 +102,7 @@ export function AbaMovimentacao({
   contas,
   padrao,
   erro,
+  comoLivroCaixa = false,
 }: {
   contaId: string;
   contaNome: string;
@@ -114,6 +116,9 @@ export function AbaMovimentacao({
   padrao: { entrada: string | null; saida: string | null };
   /** A leitura falhou: a tela diz, em vez de parecer vazia. */
   erro: string | null;
+  /** Os saldos vão para o rodapé, e a tabela abre com o saldo anterior e
+   *  fecha cada dia com o saldo dele. */
+  comoLivroCaixa?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -219,11 +224,18 @@ export function AbaMovimentacao({
     resumo.previstosAntes !== 0 && `${formatCurrency(resumo.previstosAntes)} em previstos`,
   ].filter(Boolean);
   const paginas = Math.max(1, Math.ceil(resumo.total / filtros.porPagina));
+  // Com filtro ou busca, o saldo do dia não fecha com as linhas à vista.
+  const semFiltro = filtros.situacao === "todas" && filtros.tipo === "todos" && !filtros.busca;
+  const comSaldos = comoLivroCaixa && semFiltro;
+  // Dia de um lançamento só: a linha dele já mostra o saldo.
+  const fechaODia = (i: number) =>
+    comSaldos && linhas[i - 1]?.data === linhas[i].data && (linhas[i + 1] ? linhas[i + 1].data !== linhas[i].data : filtros.pagina >= paginas);
   const inicio = resumo.total === 0 ? 0 : (filtros.pagina - 1) * filtros.porPagina + 1;
   const fim = Math.min(resumo.total, filtros.pagina * filtros.porPagina);
 
   return (
     <div className="space-y-4">
+      {!comoLivroCaixa && (
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Cartao
           rotulo="Saldo anterior"
@@ -256,6 +268,7 @@ export function AbaMovimentacao({
           detalhe="Realizado + previsto até o fim do período"
         />
       </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         {(["todas", "conciliado", "a_conciliar", "previsto", "atrasado"] as FiltroDeSituacao[]).map((k) => (
@@ -280,7 +293,7 @@ export function AbaMovimentacao({
           </Chip>
         ))}
         <span className="ml-auto text-[11px] text-muted-foreground">
-          Duplo clique concilia ou desfaz
+          Valores em reais · Duplo clique concilia ou desfaz
         </span>
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -381,15 +394,23 @@ export function AbaMovimentacao({
                 </td>
               </tr>
             )}
-            {linhas.map((l) => {
+            {comSaldos && filtros.pagina === 1 && (
+              <LinhaDeSaldo
+                rotulo="Saldo anterior"
+                saldo={resumo.saldoAnterior}
+                previsto={resumo.saldoAnterior + emAbertoAntes}
+                nota={detalheDoAnterior.length ? "O previsto inclui o que venceu antes do período e não foi pago" : undefined}
+              />
+            )}
+            {linhas.map((l, i) => {
               const s = SITUACAO[l.situacao];
               const prevista = l.situacao === "previsto" || l.situacao === "atrasado";
               // Só o lançamento do sistema concilia na mão (a linha da
               // planilha antiga, não).
               const naMao = !prevista && l.conciliadoComo !== "extrato" && l.chave.startsWith("lancamento:");
               return (
+                <React.Fragment key={l.chave}>
                 <tr
-                  key={l.chave}
                   onDoubleClick={() => alternarConciliado(l)}
                   // O duplo clique não seleciona o texto da linha.
                   onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
@@ -421,8 +442,25 @@ export function AbaMovimentacao({
                         {s.rotulo}
                       </span>
                     </Dica>
-                    {prevista && l.contaDoPrevisto === "financeiro" && (
-                      <span className="mt-0.5 block text-[10.5px] text-muted-foreground">conta escolhida</span>
+                    {prevista && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Conta prevista: ${contaNome}. Trocar`}
+                            onClick={() => {
+                              setFeito(null);
+                              setTrocando(l);
+                            }}
+                            onDoubleClick={(e) => e.stopPropagation()}
+                            className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded text-left text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          >
+                            <ArrowLeftRight className="h-3 w-3 shrink-0" />
+                            {l.contaDoPrevisto === "financeiro" ? <span className="font-semibold text-foreground">conta escolhida</span> : "conta sugerida"}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-[260px]">{dicaDaConta(l, contaNome, padrao)}</TooltipContent>
+                      </Tooltip>
                     )}
                   </td>
                   <td
@@ -431,10 +469,10 @@ export function AbaMovimentacao({
                       l.credito > 0 ? "text-emerald-700" : "text-california-red",
                     )}
                   >
-                    {l.credito > 0 ? formatCurrency(l.credito) : formatCurrency(-l.debito)}
+                    {semCifrao(l.credito > 0 ? l.credito : -l.debito)}
                   </td>
                   <td className={cn("whitespace-nowrap px-3 py-2 text-right font-mono text-xs font-semibold", l.saldoRealizado < 0 && "text-california-red")}>
-                    {formatCurrency(l.saldoRealizado)}
+                    {semCifrao(l.saldoRealizado)}
                   </td>
                   <td
                     className={cn(
@@ -442,7 +480,7 @@ export function AbaMovimentacao({
                       l.saldo < 0 ? "text-california-red" : "text-violet-700",
                     )}
                   >
-                    {formatCurrency(l.saldo)}
+                    {semCifrao(l.saldo)}
                   </td>
                   <td className="px-3 py-2 text-xs">
                     <TruncateTooltip text={l.descricao} linhas={2} />
@@ -503,21 +541,6 @@ export function AbaMovimentacao({
                           <TooltipContent>Dar baixa: o dinheiro sai ou entra nesta conta</TooltipContent>
                         </Tooltip>
                       )}
-                      {prevista && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              type="button"
-                              aria-label="Trocar a conta prevista"
-                              onClick={() => setTrocando(l)}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-california-red"
-                            >
-                              <ArrowLeftRight className="h-3.5 w-3.5" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>Trocar a conta prevista</TooltipContent>
-                        </Tooltip>
-                      )}
                       {(l.editar?.tipo === "avulsa" || l.editar?.tipo === "desembolso") && (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -560,6 +583,8 @@ export function AbaMovimentacao({
                     </div>
                   </td>
                 </tr>
+                {fechaODia(i) && <LinhaDeSaldo rotulo={`Saldo em ${formatDate(l.data).slice(0, 5)}`} saldo={l.saldoRealizado} previsto={l.saldo} />}
+                </React.Fragment>
               );
             })}
           </tbody>
@@ -628,9 +653,9 @@ export function AbaMovimentacao({
         contas={contas}
         padrao={padrao}
         onFechar={() => setTrocando(null)}
-        onTrocou={() => {
+        onTrocou={(nome) => {
           setTrocando(null);
-          router.refresh();
+          concluido(`Conta prevista trocada: o título agora aparece em ${nome}.`);
         }}
       />
 
@@ -662,7 +687,7 @@ function TrocarContaDialog({
   contas: Array<{ id: string; nome: string }>;
   padrao: { entrada: string | null; saida: string | null };
   onFechar: () => void;
-  onTrocou: () => void;
+  onTrocou: (contaNova: string) => void;
 }) {
   const [escolhida, setEscolhida] = React.useState<string>(contaId);
   const [erro, setErro] = React.useState<string | null>(null);
@@ -673,7 +698,8 @@ function TrocarContaDialog({
   }, [linha, contaId]);
   if (!linha) return null;
   const entrada = linha.credito > 0;
-  const nomeDoPadrao = entrada ? padrao.entrada : padrao.saida;
+  const sugestao = sugestaoDaConta(linha, contaNome, padrao);
+  const nomeDoPadrao = sugestao.conta;
 
   async function salvar() {
     if (!linha) return;
@@ -682,7 +708,7 @@ function TrocarContaDialog({
     const r = await trocarContaPrevista({ documento: linha.chave, contaId: escolhida });
     setSalvando(false);
     if (!r.ok) return setErro(r.erro);
-    onTrocou();
+    onTrocou(contas.find((c) => c.id === escolhida)?.nome ?? "");
   }
 
   async function voltarAoPadrao() {
@@ -692,7 +718,7 @@ function TrocarContaDialog({
     const r = await trocarContaPrevista({ documento: linha.chave, contaId: null });
     setSalvando(false);
     if (!r.ok) return setErro(r.erro);
-    onTrocou();
+    onTrocou(nomeDoPadrao ?? "");
   }
 
   return (
@@ -720,14 +746,17 @@ function TrocarContaDialog({
               {contas.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.nome}
-                  {c.nome === nomeDoPadrao ? " (padrão)" : ""}
+                  {c.nome === nomeDoPadrao ? " (sugerida)" : ""}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          {linha.contaDoPrevisto === "padrao" && (
+            <p className="text-xs text-muted-foreground">{sugestao.motivo}</p>
+          )}
           {linha.contaDoPrevisto === "financeiro" && (
             <p className="text-xs text-muted-foreground">
-              Hoje em {contaNome}, escolhida pelo Financeiro.{nomeDoPadrao ? ` O padrão é ${nomeDoPadrao}.` : ""}
+              Hoje em {contaNome}, escolhida pelo Financeiro.{nomeDoPadrao ? ` A sugestão do sistema é ${nomeDoPadrao}.` : ""}
             </p>
           )}
           {erro && <p className="text-xs font-medium text-california-red">{erro}</p>}
@@ -735,7 +764,7 @@ function TrocarContaDialog({
         <DialogFooter className="gap-2 sm:justify-between">
           {linha.contaDoPrevisto === "financeiro" ? (
             <Button variant="ghost" size="sm" onClick={voltarAoPadrao} disabled={salvando}>
-              Voltar ao padrão
+              Voltar à sugerida
             </Button>
           ) : (
             <span />
@@ -813,5 +842,32 @@ function Cartao({
         </Dica>
       )}
     </div>
+  );
+}
+
+function dicaDaConta(l: LinhaDaMovimentacao, contaNome: string, padrao: { entrada: string | null; saida: string | null }) {
+  const { conta, motivo } = sugestaoDaConta(l, contaNome, padrao);
+  if (l.contaDoPrevisto !== "financeiro") return `${contaNome}. ${motivo} Clique para trocar.`;
+  return `${contaNome}. Escolhida pelo Financeiro.${conta ? ` A sugestão do sistema era ${conta}.` : ""} Clique para trocar.`;
+}
+
+/** O saldo anterior e o saldo de cada dia, no meio dos lançamentos. */
+function LinhaDeSaldo({ rotulo, saldo, previsto, nota }: { rotulo: string; saldo: number; previsto: number; nota?: string }) {
+  const celula = "whitespace-nowrap px-3 py-2 text-right font-mono text-xs font-bold";
+  return (
+    <tr className="border-b border-border bg-[#f3f2ee]">
+      <td colSpan={3} className="px-3 py-2 text-xs font-bold">
+        {rotulo}
+      </td>
+      <td className={cn(celula, saldo < 0 && "text-california-red")}>
+        {semCifrao(saldo)}
+      </td>
+      <td className={cn(celula, previsto < 0 ? "text-california-red" : "text-violet-700")}>
+        {semCifrao(previsto)}
+      </td>
+      <td colSpan={8} className="truncate px-3 py-2 text-[11px] text-muted-foreground">
+        {nota}
+      </td>
+    </tr>
   );
 }

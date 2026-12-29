@@ -367,6 +367,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 365 | [Desfazer a rejeição da PP no Contas a Pagar](365-desfazer-rejeicao-da-pp.md) | 2026-12-29 |
 | 366 | [A PP com condição negociada passa por Aprovações](366-pp-negociada-passa-por-aprovacoes.md) | 2026-12-29 |
 | 367 | [A aplicação automática sai da lista de contas da baixa](367-aplicacao-automatica-fora-da-baixa.md) | 2026-12-29 |
+| 368 | [Movimentação: o que é do sistema e o que é do banco](368-movimentacao-sistema-e-banco-separados.md) | 2026-12-29 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

@@ -143,6 +143,8 @@ export default async function ConciliacaoPage({
   const dataDe = searchParams.de ?? `${hojeBr.slice(0, 8)}01`;
   const dataAte = searchParams.ate ?? fimDoMes(hojeBr);
 
+  const hojeForaDoPeriodo = dataAte < hojeBr || dataDe > hojeBr;
+
   const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio, saldosDoBanco, movimentacao, conferencia] = await Promise.all([
     supabase
       .from("contas_bancarias")
@@ -161,8 +163,9 @@ export default async function ConciliacaoPage({
       ? carregarTitulosDaConciliacao(supabase, session.activeTenant.id)
       : Promise.resolve(null),
     // O saldo da conta no fim de hoje: o ponto de partida do saldo previsto
-    // da aba Títulos (decisão 195).
-    aba === "titulos"
+    // da aba Títulos (decisão 195). Na Movimentação, só quando o período não
+    // inclui hoje: incluindo, o resumo dela já traz o saldo (decisão 368).
+    aba === "titulos" || (aba === "movimentacao" && hojeForaDoPeriodo)
       ? calcularSaldoAnterior(supabase, {
           tenantId: session.activeTenant.id,
           contaId,
@@ -356,6 +359,8 @@ export default async function ConciliacaoPage({
 
   const saldoFinal = saldoAnterior + creditos - debitos;
   const contaAberta = listaContas.find((c) => c.id === contaId);
+  const peDaConferencia =
+    aba === "movimentacao" && !!contaAberta && contaAberta.tipo !== "investimento" && (contaAberta.tipo as string) !== "cartao_credito";
   // Decisão 336: a conta de aplicação sem extrato mostra o saldo informado
   // pelo banco no lugar do "Nenhum extrato importado". Só nela: uma leitura a
   // mais, depois do lote, porque o tipo da conta e a falta de extrato só se
@@ -396,16 +401,10 @@ export default async function ConciliacaoPage({
       />
 
       {/* Decisão 290: o saldo do banco e o conciliado, iguais nas três abas. */}
-      {/* Decisão 358: na Movimentação da conta corrente, a conferência pelo
-          saldo informado no lugar da faixa do extrato importado. */}
-      {contaId && aba === "movimentacao" && contaAberta && contaAberta.tipo !== "investimento" && (contaAberta.tipo as string) !== "cartao_credito" ? (
-        <FaixaDaConferencia
-          conta={{ id: contaAberta.id, nome: contaAberta.nome, banco: contaAberta.banco }}
-          tenantId={session.activeTenant.id}
-          conferencia={conferencia}
-        />
-      ) : (
-        contaId && <FaixaDosSaldos s={saldosDoBanco.get(contaId) ?? null} conta={contaAberta ?? null} informado={saldoInformado} />
+      {/* Decisões 358 e 368: na Movimentação da conta corrente, a conferência
+          pelo saldo informado fica no pé da aba, no lugar desta faixa. */}
+      {contaId && !peDaConferencia && (
+        <FaixaDosSaldos s={saldosDoBanco.get(contaId) ?? null} conta={contaAberta ?? null} informado={saldoInformado} />
       )}
 
       {/* Decisão 262: na Conciliação automática, o fechamento fica na linha dos meses. */}
@@ -435,20 +434,33 @@ export default async function ConciliacaoPage({
           }
         >
           {aba === "movimentacao" && movimentacao ? (
-            <AbaMovimentacao
-              key={contaId}
-              contaId={contaId}
-              contaNome={contaAberta?.nome ?? "Conta"}
-              linhas={movimentacao.linhas}
-              resumo={movimentacao.resumo}
-              filtros={filtrosDaMovimentacao}
-              dataAte={dataAte}
-              contas={listaContas
-                .filter((c) => c.ativo && (c.tipo as string) !== "cartao_credito")
-                .map((c) => ({ id: c.id, nome: c.nome }))}
-              padrao={movimentacao.padrao}
-              erro={movimentacao.erro}
-            />
+            <>
+              <AbaMovimentacao
+                key={contaId}
+                comoLivroCaixa={peDaConferencia}
+                contaId={contaId}
+                contaNome={contaAberta?.nome ?? "Conta"}
+                linhas={movimentacao.linhas}
+                resumo={movimentacao.resumo}
+                filtros={filtrosDaMovimentacao}
+                dataAte={dataAte}
+                contas={listaContas
+                  .filter((c) => c.ativo && (c.tipo as string) !== "cartao_credito")
+                  .map((c) => ({ id: c.id, nome: c.nome }))}
+                padrao={movimentacao.padrao}
+                erro={movimentacao.erro}
+              />
+              {/* Sem a leitura da movimentação, o pé diria zero: não aparece. */}
+              {peDaConferencia && contaAberta && !movimentacao.erro && (
+                <FaixaDaConferencia
+                  key={`pe-${contaId}`}
+                  conta={{ id: contaAberta.id, nome: contaAberta.nome, banco: contaAberta.banco }}
+                  tenantId={session.activeTenant.id}
+                  conferencia={conferencia}
+                  rodape={{ de: dataDe, ate: dataAte, resumo: movimentacao.resumo, saldoHoje: hojeForaDoPeriodo ? saldoDeHoje : null }}
+                />
+              )}
+            </>
           ) : aba === "banco" && dadosTitulos && typeof dadosBanco === "object" ? (
             <AbaBanco
               banco={dadosBanco}

@@ -10615,3 +10615,9 @@ Fácil (conta com `conta_corrente_id`) não aparecem mais na baixa a pagar, a re
 avulsa e no recebimento antes da NF; aberta de dentro da aplicação, a baixa vem com a corrente. O rendimento
 continua na própria aplicação. A regra mora em `lib/financeiro/contas-da-baixa.ts`: lista nova de contas de
 baixa passa por ela. A trava é só da tela; no banco, fica para combinar.
+
+⚠️ **Movimentação: sistema e banco separados (2026-12-29), decisão 368.** Na conta corrente, os saldos
+saíram do topo para um pé fixo com os selos Sistema e Banco, e "Mais informações" explica a conta e a
+diferença. A tabela mostra os números sem "R$" e o saldo de cada dia. O título em aberto diz "conta
+sugerida" ou "conta escolhida", e a troca é ali. Sem migration e sem mudança de regra. Pendente: a
+sugestão por empresa (hoje é a conta padrão do grupo).

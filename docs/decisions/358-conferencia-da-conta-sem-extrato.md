@@ -32,3 +32,5 @@ Sem a Conciliação automática, a conta corrente não tinha como dizer "o saldo
 ## Na produção, hoje
 
 Nenhum saldo informado em conta corrente. A California Santander tem 8 lançamentos a conciliar; as outras contas correntes, nenhum.
+
+⚠️ **A conferência foi para o pé da tela (2026-12-29).** A faixa do topo virou o pé fixo da decisão 368, com os selos Sistema e Banco. As regras do saldo informado e do fechamento não mudaram.

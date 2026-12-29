@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Decisão 358: a faixa da conferência na Movimentação, no lugar da faixa do
+ * Decisões 358 e 368: a conferência no pé da Movimentação, no lugar da faixa do
  * extrato importado. O saldo que o banco mostrou num dia (informado pelo
  * financeiro, com o comprovante), o saldo do sistema no mesmo dia, a
  * diferença, e os botões "Informar saldo do banco" e "Fechar até dd/mm".
@@ -26,6 +26,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn, formatCurrency } from "@/lib/utils";
 import { fecharPeloSaldo, informarSaldoDaConta } from "./actions-conferencia";
 import { previaDoSaldoInformado, urlDoComprovanteDoSaldo } from "./actions-saldo-informado";
+import { RodapeSistemaBanco, type SaldosDoRodape } from "./rodape-sistema-banco";
 import { motivoParaNaoFechar, type ConferenciaDaConta } from "./conferencia-dados";
 
 const BUCKET = "contas-avulsas";
@@ -48,10 +49,12 @@ export function FaixaDaConferencia({
   conta,
   tenantId,
   conferencia,
+  rodape,
 }: {
   conta: { id: string; nome: string; banco: string };
   tenantId: string;
   conferencia: ConferenciaDaConta | null;
+  rodape: SaldosDoRodape;
 }) {
   const router = useRouter();
   const [informando, setInformando] = React.useState(false);
@@ -97,86 +100,16 @@ export function FaixaDaConferencia({
   }
 
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-[1fr_1fr_1fr_auto] divide-x divide-border rounded-xl border border-border bg-card">
-        <div className="min-w-0 px-5 py-3">
-          <p className={rotulo}>Saldo no banco{u ? ` · ${ddmm(u.data)}` : ""}</p>
-          <p className="mt-0.5 font-mono text-lg font-semibold">{u ? formatCurrency(u.valor) : "—"}</p>
-          <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
-            {u ? (
-              <>
-                Informado{u.informadoPor ? ` por ${u.informadoPor}` : ""} ·{" "}
-                <button type="button" onClick={abrirComprovante} className="font-medium text-foreground underline-offset-2 hover:underline">
-                  comprovante
-                </button>
-              </>
-            ) : (
-              "Nenhum saldo informado nesta conta"
-            )}
-          </div>
-        </div>
-        <div className="min-w-0 px-5 py-3">
-          <p className={rotulo}>Saldo no sistema{u ? ` · ${ddmm(u.data)}` : ""}</p>
-          <p className={cn("mt-0.5 font-mono text-lg font-semibold", u && u.sistema < 0 && "text-california-red")}>
-            {u ? formatCurrency(u.sistema) : "—"}
-          </p>
-          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">Tudo o que foi lançado na conta até o dia</p>
-        </div>
-        <div className="min-w-0 px-5 py-3">
-          <p className={rotulo}>Diferença</p>
-          {u ? (
-            bate(u.diferenca) ? (
-              <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-lg font-semibold text-emerald-700">
-                <Check className="h-4 w-4" /> Bate
-              </p>
-            ) : (
-              <p className="mt-0.5 font-mono text-lg font-semibold text-california-red">{formatCurrency(u.diferenca)}</p>
-            )
-          ) : (
-            <p className="mt-0.5 font-mono text-lg font-semibold">—</p>
-          )}
-          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-            {u
-              ? u.aConciliar.n > 0
-                ? `${plural(u.aConciliar.n, "lançamento", "lançamentos")} a conciliar até ${ddmm(u.data)}`
-                : `Tudo conciliado até ${ddmm(u.data)}`
-              : c.aConciliarHoje.n > 0
-                ? `${plural(c.aConciliarHoje.n, "lançamento", "lançamentos")} a conciliar até hoje`
-                : "Tudo conciliado até hoje"}
-          </p>
-        </div>
-        <div className="flex flex-col justify-center gap-1.5 px-4 py-3">
-          <Button size="sm" variant="secondary" onClick={() => setInformando(true)}>
-            Informar saldo do banco
-          </Button>
-          {/* O motivo de não fechar na dica (o botão desligado não recebe o
-              mouse: o span recebe). */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="block" tabIndex={motivo ? 0 : -1}>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full"
-                  disabled={!!motivo || fechando}
-                  onClick={() => setConfirmandoFechar(true)}
-                >
-                  <Lock className="mr-1.5 h-3.5 w-3.5" />
-                  {dia ? `Fechar até ${ddmm(dia)}` : "Fechar a conta"}
-                </Button>
-              </span>
-            </TooltipTrigger>
-            {motivo && <TooltipContent className="max-w-[260px]">{motivo}</TooltipContent>}
-          </Tooltip>
-        </div>
-      </div>
-
-      {c.fechadoAte && (
-        <p className="text-[11px] text-muted-foreground">
-          <Lock className="mr-1 inline h-3 w-3" />
-          Conta fechada até {ddmm(c.fechadoAte)}: os lançamentos até esse dia não mudam sem reabrir.
-        </p>
-      )}
+    <div className="sticky bottom-0 z-20 space-y-2 bg-background pb-4 pt-2">
+      <RodapeSistemaBanco
+        s={rodape}
+        c={c}
+        motivo={motivo}
+        fechando={fechando}
+        onInformar={() => setInformando(true)}
+        onFechar={() => setConfirmandoFechar(true)}
+        onComprovante={abrirComprovante}
+      />
 
       {aviso && (
         <div
