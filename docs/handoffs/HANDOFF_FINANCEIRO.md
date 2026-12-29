@@ -10594,3 +10594,10 @@ Filial e subsidiária são o mesmo cliente. O cadastro ganhou "+ Adicionar CNPJ"
 - **Conferido no Sandbox** (PP-00989, job TES-1048/26): rejeitada e desfeita duas vezes pela tela como admin; a
   tela passa para "Em avaliação" e o histórico mostra as duas rejeições e os dois "Rejeição desfeita". Como GP, a
   linha do tempo do job mostra os mesmos passos, sem botão. A PP ficou em avaliação, como estava.
+
+⚠️ **74 pagamentos da ContaMax passam para a California Santander (2026-12-29).** As baixas de 22 a 28/12
+lançadas em 29/12 na "Santander ContaMax California" (72 de PP, 1 avulsa e 1 de juros, R$ 326.483,48) foram
+para a corrente, confirmado pelo Gustavo: nenhum pagamento sai da aplicação automática (decisão 249). Mudou só
+a conta. É o mesmo engano de 08/12 (migration `20261214301001`): a baixa ainda deixa escolher a ContaMax.
+**Migration:** `20261229110001_baixas_de_22_a_28_12_na_conta_certa.sql`. **A conferir:** cinco pagamentos de
+22/12 (R$ 16.900,00) podem estar também na planilha antiga ligada ao banco, contando duas vezes no saldo.
