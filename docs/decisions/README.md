@@ -364,6 +364,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 360 | [Uma liberação só para a errata e o save do mesmo job](360-liberacao-unica-da-errata-e-do-save.md) | 2026-12-24 |
 | 361 | [INSS retido de fornecedores: do registro à Apuração e ao pagamento](361-inss-retido-de-fornecedores.md) | 2026-12-24 |
 | 364 | [PP parcelada com condição negociada com o fornecedor](364-pp-parcelada-com-condicao-negociada.md) | 2026-12-23 |
+| 365 | [Desfazer a rejeição da PP no Contas a Pagar](365-desfazer-rejeicao-da-pp.md) | 2026-12-29 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

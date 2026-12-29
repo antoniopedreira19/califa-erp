@@ -10567,7 +10567,30 @@ Filial e subsidiária são o mesmo cliente. O cadastro ganhou "+ Adicionar CNPJ"
 - **O que mudou:** a PP-02277 (R$ 6.200,00, job AMB-1046/26), rejeitada sem querer em 14/12, voltou para
   "Em avaliação" para o financeiro aprovar e dar a baixa. Migration `20261229100001_pp_02277_rejeicao_desfeita`:
   o inverso exato da `rejeitarPedidoCompraFinanceiro` (`status`, `rejeitada_em`, `rejeitada_por` e
-  `motivo_rejeicao`), só nessa PP. A rejeição continua na linha do tempo; a volta aparece como "Reenviada ao
-  financeiro", com o motivo, e há o evento de auditoria `pedido_compra.rejeicao_desfeita`. Realizado sem mudança.
-- **Continua valendo:** não há tela que desfaça rejeição de PP. Foi o primeiro caso; outro pede nova migration
-  (ou uma decisão que crie o "desfazer rejeição").
+  `motivo_rejeicao`), só nessa PP. A rejeição continua na linha do tempo; a volta aparece como "Rejeição desfeita", com o motivo
+  (era "Reenviada ao financeiro" até a `20261229100004`), e há o evento de auditoria
+  `pedido_compra.rejeicao_desfeita`. Realizado sem mudança.
+- **Segundo caso, no mesmo dia:** PP-02481 (R$ 1.200,00, job AMB-1042/26, rejeitada em 15/12 com "PP e NF não
+  batem"), pela `20261229100002_pp_02481_rejeicao_desfeita`, no mesmo molde, com uma trava a mais: recusa se a
+  PP já tiver reemissão em `pedidos_compra_a_emitir`.
+- **Depois:** o próprio financeiro desfaz a rejeição pela tela da PP (decisão 365, nota abaixo).
+
+## ⚠️ Nota de 2026-12-29 — "Desfazer rejeição" da PP no Contas a Pagar (decisão 365)
+
+- **O que mudou:** na tela da PP rejeitada, o financeiro (ou o admin) tem o botão "Desfazer rejeição" no rodapé,
+  com motivo obrigatório (10 a 500 caracteres). A PP volta para "Em avaliação" e a tela continua aberta, com
+  "Rejeitar" e "Seguir para a aprovação". Vale para a rejeitada na avaliação e para a reprovada depois de aprovada.
+  Depois que a produção reemite (o que cancela a rejeitada), o botão some.
+- **Histórico:** evento novo `rejeicao_desfeita` ("Rejeição desfeita"; na linha do tempo da produção, "Rejeição
+  desfeita pelo financeiro"), com o motivo. As PP-02277 e PP-02481 passaram de "Reenviada ao financeiro" para ele
+  (`20261229100004`).
+- **Corrige o que está escrito acima:** "não há tela que desfaça rejeição de PP" deixou de valer.
+- **Também mudou:** a lista de PPs do Contas a Pagar passa à tela a versão recarregada da PP aberta, e não mais a
+  cópia guardada no clique. Antes, uma ação que deixava a tela aberta continuava mostrando o estado antigo.
+- **Banco:** `desfazer_rejeicao_pp(p_pp_id, p_motivo)` (`20261229100003`), `security definer`, EXECUTE só para
+  `authenticated`.
+- **Arquivos:** `contas-a-pagar/actions-desfazer-rejeicao.ts` (novo), `pp-tela.tsx`, `pedidos-compra-list.tsx`,
+  `jobs/[jobId]/pps/ver-pp-drawer.tsx`, `lib/data/eventos-da-pp.ts`, `lib/types.ts`, `lib/auth/audit.ts`.
+- **Conferido no Sandbox** (PP-00989, job TES-1048/26): rejeitada e desfeita duas vezes pela tela como admin; a
+  tela passa para "Em avaliação" e o histórico mostra as duas rejeições e os dois "Rejeição desfeita". Como GP, a
+  linha do tempo do job mostra os mesmos passos, sem botão. A PP ficou em avaliação, como estava.

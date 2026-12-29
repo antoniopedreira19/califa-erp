@@ -2496,7 +2496,10 @@ export type PPEventoTipo =
   | "editada"
   // Revisão da decisão 156 (16/10/2026): a empresa emissora mudou — pelo
   // documento ou na edição. O `motivo` diz de qual para qual.
-  | "emissora_trocada";
+  | "emissora_trocada"
+  // Decisão 365 (29/12/2026): o financeiro desfez a rejeição; a PP voltou
+  // para avaliação. O `motivo` diz por quê.
+  | "rejeicao_desfeita";
 
 /**
  * Um evento do histórico da PP (decisão 136): quem fez o quê e quando.

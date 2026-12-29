@@ -225,6 +225,9 @@ function passosDaPP(pp: PedidoCompraNaLista): Passo[] {
         return { ...base, titulo: "Reprovada pelo financeiro", motivo: e.motivo, estado: "negado" };
       case "aprovacao_desfeita":
         return { ...base, titulo: "Aprovação desfeita pelo financeiro", motivo: e.motivo, estado: "feito" };
+      // Decisão 365: a rejeição feita sem querer, desfeita pelo financeiro.
+      case "rejeicao_desfeita":
+        return { ...base, titulo: "Rejeição desfeita pelo financeiro", motivo: e.motivo, estado: "feito" };
       case "aprovada":
         return {
           ...base,

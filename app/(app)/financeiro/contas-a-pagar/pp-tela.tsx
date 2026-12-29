@@ -96,6 +96,7 @@ import { usePagoDasPPs } from "@/components/financeiro/pago-da-pp";
 import { verbaPaga } from "@/lib/financeiro/diferenca-na-baixa";
 import { rejeitarPedidoCompraFinanceiro } from "./actions";
 import { ReverterAprovacaoDialog } from "./reverter-aprovacao-dialog";
+import { desfazerRejeicaoPP } from "./actions-desfazer-rejeicao";
 import { SeloDaPPAtrasadaNaTela } from "@/app/(app)/_pagamentos-atrasados/componentes";
 import {
   signedUrlPdf,
@@ -191,6 +192,8 @@ export function PPTela(
   // Reverter a aprovação da PP (decisão 253, no lugar do "Reprovar PP" da
   // 083): volta para avaliação ou rejeita, com motivo.
   const [revertendo, setRevertendo] = React.useState(false);
+  // Desfazer a rejeição feita sem querer (decisão 365): volta para avaliação.
+  const [askDesfazer, setAskDesfazer] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
   // Módulo fiscal: as NFs do fornecedor em conferência, uma por anexo do
   // tipo NF (decisão 152). Moram aqui, e não no dossiê nem no pop-up,
@@ -333,6 +336,7 @@ export function PPTela(
 
   const emAvaliacao = pp.status === "em_avaliacao";
   const aprovada = pp.status === "aprovada";
+  const rejeitada = pp.status === "rejeitada";
   const situacao = situacaoDaVerba(pp);
   const prestacaoEmAvaliacao =
     (pp.verba_producao || pp.sem_nf_na_auditoria) && pp.prestacao?.status === "em_avaliacao";
@@ -460,6 +464,22 @@ export function PPTela(
       setToast(`Prestação de ${res.codigo} reprovada — voltou para a produção corrigir.`);
       router.refresh();
       setTimeout(() => onOpenChange(false), 1200);
+    });
+  }
+
+  function handleConfirmarDesfazer() {
+    if (!pp) return;
+    startTransition(async () => {
+      const res = await desfazerRejeicaoPP({ pp_id: pp.id, motivo });
+      if (!res.ok) {
+        setErro(res.message);
+        setAskDesfazer(false);
+        return;
+      }
+      setAskDesfazer(false);
+      setMotivo("");
+      setToast(`Rejeição de ${pp.codigo} desfeita: voltou para Em avaliação.`);
+      router.refresh();
     });
   }
 
@@ -804,6 +824,25 @@ export function PPTela(
             </div>
           )}
 
+          {/* Decisão 365: enquanto a produção não reemite (o que cancela a
+              rejeitada), o financeiro desfaz a rejeição feita sem querer. */}
+          {financeiro && rejeitada && (
+            <div className="flex flex-none flex-wrap items-center gap-2.5 pt-3">
+              <span className="mr-auto text-xs text-white/70">
+                Rejeitada, com a produção para corrigir. Rejeitou sem querer? Desfaça enquanto a produção não refizer.
+              </span>
+              <button
+                type="button"
+                onClick={() => setAskDesfazer(true)}
+                disabled={pending}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/30 bg-white px-3.5 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-white/90 disabled:opacity-50"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Desfazer rejeição
+              </button>
+            </div>
+          )}
+
           {financeiro && prestacaoEmAvaliacao && pp.prestacao && (
             <div className="flex flex-none flex-wrap items-center gap-2.5 pt-3">
               <span className="mr-auto text-xs text-white/70">
@@ -1036,6 +1075,50 @@ export function PPTela(
                 : undefined
             }
             onConfirm={handleConfirmarReprovar}
+          />
+
+          {/* Desfazer a rejeição (decisão 365). */}
+          <ConfirmDialog
+            contentClassName="z-[60]"
+            overlayClassName="z-[60]"
+            open={askDesfazer}
+            onOpenChange={(o) => {
+              setAskDesfazer(o);
+              if (!o) setMotivo("");
+            }}
+            title={`Desfazer a rejeição de ${pp.codigo}?`}
+            description={
+              <div className="space-y-3">
+                <p>
+                  A PP volta para Em avaliação, para aprovar ou rejeitar de novo.
+                  A rejeição continua no histórico.
+                </p>
+                <div>
+                  <label htmlFor="pp-tela-motivo-desfazer" className="text-xs font-medium">
+                    Motivo * (mín. 10 caracteres)
+                  </label>
+                  <textarea
+                    id="pp-tela-motivo-desfazer"
+                    value={motivo}
+                    onChange={(e) => setMotivo(e.target.value)}
+                    maxLength={500}
+                    rows={3}
+                    className="mt-1 w-full rounded border border-border p-2 text-sm"
+                    placeholder="Ex: rejeitada sem querer; o pagamento já estava combinado."
+                  />
+                </div>
+              </div>
+            }
+            confirmLabel="Desfazer rejeição"
+            variant="primary"
+            pending={pending}
+            confirmDisabled={motivo.trim().length < 10}
+            confirmDisabledReason={
+              motivo.trim().length < 10
+                ? "Escreva o motivo (mín. 10 caracteres) para desfazer a rejeição."
+                : undefined
+            }
+            onConfirm={handleConfirmarDesfazer}
           />
 
           {/* Reverter a aprovação (decisão 253). */}

@@ -309,6 +309,8 @@ export type AuditAction =
   | "pedido_compra.reprovada"
   // Decisão 253: "Reverter aprovação" no Contas a Pagar (avaliação ou rejeitar).
   | "pedido_compra.aprovacao_revertida"
+  // Decisão 365: "Desfazer rejeição" da PP no Contas a Pagar.
+  | "pedido_compra.rejeicao_desfeita"
   // 07/10/2026 (decisão 153): a PP a emitir, antes de gerar a PP.
   | "pedido_compra.a_emitir.salva"
   | "pedido_compra.a_emitir.editada"

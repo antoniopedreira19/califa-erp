@@ -69,6 +69,8 @@ const ROTULO: Record<PPEventoTipo, string> = {
   editada: "Editada",
   // Revisão da 156: a empresa emissora seguiu o documento (ou foi trocada).
   emissora_trocada: "Empresa emissora trocada",
+  // Decisão 365: o financeiro desfez a rejeição feita sem querer.
+  rejeicao_desfeita: "Rejeição desfeita",
 };
 
 export function rotuloDoEventoPP(t: PPEventoTipo): string {
@@ -83,6 +85,7 @@ export function eventoPPMostraMotivo(t: PPEventoTipo): boolean {
     t === "rejeitada" ||
     t === "reprovada" ||
     t === "aprovacao_desfeita" ||
+    t === "rejeicao_desfeita" ||
     t === "cancelada" ||
     t === "prestacao_reprovada" ||
     // O que mudou na nota (revisão da decisão 152).

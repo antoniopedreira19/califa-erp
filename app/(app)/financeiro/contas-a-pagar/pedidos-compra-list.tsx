@@ -1508,7 +1508,9 @@ export function PedidosCompraList({
           conferência num segundo passo (10/09/2026). Vale para qualquer
           status: ver o documento de uma PP paga é pedido corriqueiro. */}
       <PPTela
-        pp={ppSelecionada}
+        // A PP aberta lida de `rows`: depois do refresh, a tela mostra o estado
+        // novo da mesma PP (o "Desfazer rejeição" da decisão 365 a deixa aberta).
+        pp={ppSelecionada ? (rows.find((r) => r.id === ppSelecionada.id) ?? ppSelecionada) : null}
         open={ppSelecionada !== null}
         onOpenChange={(open) => {
           if (!open) {
