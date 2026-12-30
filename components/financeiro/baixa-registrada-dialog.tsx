@@ -728,8 +728,8 @@ function FormCancelamento({
       {conciliada && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
           Esta baixa está conciliada com a linha do extrato do banco de {formatarDia(conciliada.data)} (
-          {formatCurrency(conciliada.valor, "BRL")}). Cancelar desfaz a conciliação: a linha volta para a
-          Conciliação automática da conta e não se resolve mais sozinha.
+          {formatCurrency(conciliada.valor, "BRL")}). Cancelar desfaz a conciliação: a linha volta para o
+          OFX da conta e não se resolve mais sozinha.
         </p>
       )}
       <label className="text-xs font-semibold">

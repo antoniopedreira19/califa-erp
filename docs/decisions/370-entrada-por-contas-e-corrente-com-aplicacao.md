@@ -12,7 +12,7 @@
 
 ## Decisão
 
-1. **Duas telas, com a troca no topo:** Contas e Movimentação. A Movimentação volta para a última conta aberta.
+1. **Duas telas, com a troca no topo:** Contas e Movimentação. A Movimentação volta para a última conta aberta. *(Desde 30/12/2026 são três, com o OFX como principal: decisão [375](375-ofx-e-a-tela-principal-de-conciliar.md).)*
 2. **Contas** agrupa por empresa. As contas de pagamentos e de recebimentos do grupo vêm primeiro; depois, a ordem é divergência, pendência, sem saldo e em dia. Conta inativa só aparece no filtro dela.
 3. **O saldo do banco é o mais recente** entre o do extrato e o informado. Sem nenhum, a tela diz "sem saldo", nunca R$ 0,00.
 4. **Os valores abrem ocultos** nas duas telas, e o olho mostra. A escolha vale para a aba do navegador.

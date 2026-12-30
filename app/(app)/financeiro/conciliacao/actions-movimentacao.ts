@@ -48,9 +48,10 @@ async function gate() {
   return { ok: true as const, supabase: createClient() };
 }
 
-/** A mensagem do banco quando é frase para o usuário; senão, a genérica. */
+/** A mensagem do banco quando é frase para o usuário; senão, a genérica. O
+ *  banco ainda chama o OFX de Conciliação automática (decisão 375). */
 function mensagemDoBanco(msg: string, generica: string): string {
-  const limpa = msg.replace(/^.*?(?:ERROR|erro):\s*/i, "").trim();
+  const limpa = msg.replace(/^.*?(?:ERROR|erro):\s*/i, "").replace("na Conciliação automática", "no OFX").trim();
   if (limpa && !/["]|\b[a-z]+_[a-z_]+\b/.test(limpa)) return limpa;
   return generica;
 }

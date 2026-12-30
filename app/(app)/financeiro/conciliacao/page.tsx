@@ -24,7 +24,7 @@ import {
 } from "@/lib/calculos/saldo-conta";
 import { FiltrosConta } from "./filtros-conta";
 import { ConciliacaoList } from "./conciliacao-list";
-import { hrefExtrato, lerPeriodo } from "./hub-periodo";
+import { hrefExtrato, hrefOfx, lerPeriodo } from "./hub-periodo";
 import { EntradaDaConciliacao } from "./entrada";
 import { carregarEntrada, carregarPrincipais } from "./entrada-dados";
 import { aplicacaoDa } from "./entrada-regras";
@@ -129,10 +129,10 @@ export default async function ConciliacaoPage({
     );
   }
 
-  // A tela da conta é a Movimentação (decisão 369). O Extrato, os Títulos e
-  // a Conciliação automática ficaram ocultos, não apagados: a barra não
-  // aparece, e cada um só abre pelo endereço (`&aba=extrato`, `&aba=titulos`,
-  // `&aba=banco`).
+  // Conciliar é no OFX (`&aba=banco`, a Conciliação automática), e a
+  // Movimentação é o plano B, à mão (decisão 375). Sem `aba`, a URL segue na
+  // Movimentação, pelos links que já existem. O Extrato e os Títulos continuam
+  // ocultos (decisão 369): só abrem por `&aba=extrato` e `&aba=titulos`.
   //
   // As abas da conta (pedido do Tiago em 02/10/2026): o Extrato, de
   // sempre, os Títulos — tudo que aguarda baixa, igual para todas as
@@ -149,6 +149,8 @@ export default async function ConciliacaoPage({
         : searchParams.aba === "extrato"
           ? "extrato"
           : "movimentacao";
+  /** As duas telas do cabeçalho novo; as ocultas seguem com o antigo. */
+  const comTopo = aba === "movimentacao" || aba === "banco";
   const filtrosDaMovimentacao = lerFiltrosDaMovimentacao(searchParams);
 
   // "Hoje" é o dia de Brasília (o servidor e o banco rodam em UTC).
@@ -243,11 +245,11 @@ export default async function ConciliacaoPage({
       : Promise.resolve(null),
     // A conferência sem extrato (decisão 358): a faixa da Movimentação.
     aba === "movimentacao" && contaId ? carregarConferencia(supabase, contaId) : Promise.resolve(null),
-    // O seletor de contas da Movimentação, por empresa (decisão 370).
-    aba === "movimentacao"
+    // O seletor de contas do topo, por empresa (decisão 370).
+    comTopo
       ? supabase.from("empresas_contabeis").select("id, razao_social, nome_fantasia").eq("tenant_id", session.activeTenant.id)
       : Promise.resolve(null),
-    aba === "movimentacao" ? carregarPrincipais(supabase, session.activeTenant.id) : Promise.resolve(null),
+    comTopo ? carregarPrincipais(supabase, session.activeTenant.id) : Promise.resolve(null),
   ]);
 
   // O período escolhido tem dias antes de a conta começar, e a conta começou
@@ -435,9 +437,10 @@ export default async function ConciliacaoPage({
     ((contabeis?.data ?? []) as Array<{ id: string; razao_social: string; nome_fantasia: string | null }>).map((e) => [e.id, e.nome_fantasia ?? e.razao_social]),
   );
   const contasDoTopo: ContaDoTopo[] =
-    aba === "movimentacao"
+    comTopo
       ? listaContas
-          .filter((c) => !eParte(c))
+          // O extrato OFX é de cada conta: lá a aplicação também se escolhe.
+          .filter((c) => aba === "banco" || !eParte(c))
           .map((c) => ({
             id: c.id,
             nome: c.nome,
@@ -448,19 +451,37 @@ export default async function ConciliacaoPage({
           }))
       : [];
   const contaDoTopo = contasDoTopo.find((c) => c.id === contaId);
+  const pendentesNoBanco =
+    typeof dadosBanco !== "object"
+      ? dadosBanco
+      : dadosBanco.ultima
+        ? dadosBanco.linhas.filter((l) => !l.conciliada && !l.ignorada).length
+        : ("novo" as const);
 
   return (
     <ProvedorValoresOcultos>
     <div className="space-y-6">
-      {aba === "movimentacao" ? (
+      {comTopo ? (
         <>
           <CabecalhoDaConciliacao
-            tela="movimentacao"
+            tela={aba === "banco" ? "ofx" : "movimentacao"}
             conta={contaAberta ?? null}
             pendencias={conferencia?.aConciliarHoje.n ?? 0}
+            pendentesNoBanco={typeof pendentesNoBanco === "number" ? pendentesNoBanco : 0}
+            hrefDoOfx={hrefOfx(contaId, dataDe, dataAte)}
             hrefDaMovimentacao={hrefExtrato(contaId, dataDe, dataAte)}
           />
-          {contaDoTopo && <TopoDaMovimentacao key={`${contaId}|${dataDe}|${dataAte}`} contas={contasDoTopo} conta={contaDoTopo} de={dataDe} ate={dataAte} />}
+          {contaDoTopo && (
+            <TopoDaMovimentacao
+              key={`${contaId}|${dataDe}|${dataAte}`}
+              contas={contasDoTopo}
+              conta={contaDoTopo}
+              contaALembrar={(pedida && eParte(pedida) && pedida.conta_corrente_id) || contaId}
+              comPeriodo={aba === "movimentacao"}
+              de={dataDe}
+              ate={dataAte}
+            />
+          )}
         </>
       ) : (
       <>
@@ -508,13 +529,7 @@ export default async function ConciliacaoPage({
               ? dadosTitulos.aPagar.length + dadosTitulos.aReceber.length + dadosTitulos.impostos.length
               : null
           }
-          pendentesNoBanco={
-            typeof dadosBanco !== "object"
-              ? dadosBanco
-              : dadosBanco.ultima
-                ? dadosBanco.linhas.filter((l) => !l.conciliada && !l.ignorada).length
-                : "novo"
-          }
+          pendentesNoBanco={pendentesNoBanco}
         >
           {aba === "movimentacao" && movimentacao ? (
             <>

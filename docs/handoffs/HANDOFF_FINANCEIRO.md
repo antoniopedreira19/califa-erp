@@ -10627,11 +10627,12 @@ financeiro › Contas por empresa se escolhe por onde cada empresa paga e recebe
 da mudança em diante (`movimentacao_contas_da_empresa`, uma linha por vigência). A conta abre direto na
 Movimentação, com o "Novo lançamento" nela. Extrato, Títulos e Conciliação automática ficaram ocultos, não
 apagados: abrem pelo endereço, com `&aba=extrato`, `&aba=titulos` ou `&aba=banco`. A Remessa Santander está
-na aba Títulos, também oculta. Link novo para a conta não leva `aba`: sem ela, é a Movimentação.
+na aba Títulos, também oculta. Link novo para a conta não leva `aba`: sem ela, é a Movimentação. (A Conciliação
+automática voltou como "OFX" em 30/12/2026, decisão 375.)
 
 ⚠️ **A Conciliação em duas telas, e a corrente com a aplicação numa conta só (2026-12-29), decisão 370.** A
-entrada é Contas (por empresa, com pendências, saldo do sistema, do banco e diferença), e "Conciliar" abre a
-Movimentação. Os valores abrem ocultos. A corrente com aplicação automática (`conta_corrente_id`: ContaMax e
+entrada é Contas (por empresa, com pendências, saldo do sistema, do banco e diferença), e "Conciliar" abre o OFX
+(até 30/12/2026 abria a Movimentação, decisão 375). Os valores abrem ocultos. A corrente com aplicação automática (`conta_corrente_id`: ContaMax e
 Rende Fácil) aparece somada, e o movimento entre as duas fica recolhido. "Informar saldo" pede os dois saldos:
 se a soma bate ou sobra até 2%, o banco lança a transferência automática e o rendimento (ou o "Complemento do
 rendimento", do segundo em diante no mês); acima disso só registra, e a conta não fecha. Fechar e reabrir valem
@@ -10675,3 +10676,9 @@ modelo do Excel sai com as listas do cadastro, e a prévia mostra se cada linha 
 dá baixa num título em aberto ou já está lançada. Grava tudo ou nada, até 300 linhas por vez, já conciliado por
 padrão. Título com imposto retido, desembolso e fatura continuam só pela tela. Só casa com título sugerido para a
 conta aberta. Migration `20261230120001_importar_movimentacoes.sql`, só uma função.
+
+⚠️ **O OFX é a tela principal de conciliar (2026-12-30), decisão 375.** A Conciliação automática voltou com o nome
+"OFX", entre Contas e Movimentação, e é ela que abre pelo clique na conta e pelo "Conciliar". A Movimentação fica como
+plano B, à mão. Só a tela mudou, sem migration. Extrato e Títulos seguem ocultos. **Atenção ao usar as duas na mesma
+conta:** a transferência automática lançada pelo "Informar saldo" só é reaproveitada pelo OFX com o mesmo dia e valor;
+senão, a regra do extrato cria outra.

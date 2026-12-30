@@ -4,7 +4,7 @@
  * As abas da conciliação de uma conta (pedido do Tiago em 02/10/2026):
  * **Extrato** — os cartões de saldo e o extrato de sempre —, **Títulos** —
  * tudo que aguarda baixa no financeiro, igual para todas as contas — e
- * **Conciliação automática** — o extrato importado do banco, linha a linha,
+ * **OFX** (a Conciliação automática) — o extrato importado do banco, linha a linha,
  * com o que o sistema tem para cada uma (task 029, fase 3).
  *
  * A aba vive na URL (`&aba=extrato`, `&aba=titulos`, `&aba=banco`; a
@@ -63,9 +63,10 @@ export function AbasDaConta({
     });
   }
 
-  // Decisão 369: a Movimentação é a tela da conta, sem barra de abas. As
-  // outras seguem no código, e a barra só volta em quem as abrir pelo endereço.
-  if (aba === "movimentacao" && pedida === "movimentacao") return <div className="space-y-6">{children}</div>;
+  // Decisões 369 e 375: o OFX e a Movimentação se trocam no cabeçalho, sem
+  // esta barra. O Extrato e os Títulos seguem no código, e a barra só volta em
+  // quem os abrir pelo endereço.
+  if (aba === "movimentacao" || aba === "banco") return <div className="space-y-6">{children}</div>;
 
   return (
     <>
@@ -93,7 +94,7 @@ export function AbasDaConta({
           onClick={() => irPara("banco")}
           count={typeof pendentesNoBanco === "number" ? pendentesNoBanco : undefined}
         >
-          Conciliação automática
+          OFX
           {pendentesNoBanco === "novo" && (
             <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-violet-700">
               novo

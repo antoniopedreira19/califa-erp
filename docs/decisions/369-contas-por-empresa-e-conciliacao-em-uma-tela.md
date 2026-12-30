@@ -16,7 +16,7 @@
 2. **A mudança vale para o que vence do dia dela em diante.** O título vencido antes continua na conta que valia no vencimento dele, e o pago não muda. Uma nova mudança segue a mesma regra, a partir do seu dia.
 3. **Ordem da sugestão:** a conta que o Financeiro escolheu no título; a informada no lançamento avulso; a da empresa; a do grupo. A tela diz qual foi.
 4. É só sugestão: a baixa continua escolhendo a conta real. Cartão, conta inativa e aplicação automática não entram na lista. Conta inativada depois devolve o título à do grupo.
-5. **A conta abre direto na Movimentação, sem barra de abas.** Extrato, Títulos e Conciliação automática ficam ocultos, não apagados: abrem pelo endereço, com `&aba=extrato`, `&aba=titulos` e `&aba=banco`.
+5. **A conta abre direto na Movimentação, sem barra de abas.** Extrato, Títulos e Conciliação automática ficam ocultos, não apagados: abrem pelo endereço, com `&aba=extrato`, `&aba=titulos` e `&aba=banco`. *(A Conciliação automática voltou à tela em 30/12/2026, como "OFX": decisão [375](375-ofx-e-a-tela-principal-de-conciliar.md).)*
 6. **"Novo lançamento" passa para a Movimentação.** No "Criar e dar baixa", a baixa abre em seguida com a conta da tela. A guia de imposto se paga em Fiscal › Impostos a Pagar.
 7. A Remessa Santander fica oculta junto com a aba Títulos.
 

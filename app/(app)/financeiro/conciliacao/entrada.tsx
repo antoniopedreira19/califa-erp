@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Valor } from "@/components/valores-ocultos";
 import { cn, formatCurrency } from "@/lib/utils";
-import { faixaDoPeriodo, hrefExtrato, PERIODOS, type PeriodoChave } from "./hub-periodo";
+import { faixaDoPeriodo, hrefExtrato, hrefOfx, PERIODOS, type PeriodoChave } from "./hub-periodo";
 import { CabecalhoDaConciliacao } from "./cabecalho";
 import { montarLinhas, naBusca, noChip, porUrgencia, type Chip, type ContaDaEntrada, type LinhaDaEntrada } from "./entrada-regras";
 
@@ -42,7 +42,7 @@ export function EntradaDaConciliacao({
   periodoInicial,
 }: {
   contas: ContaDaEntrada[];
-  /** A conta que a aba Movimentação abre: a última aberta. */
+  /** A conta que o OFX e a Movimentação abrem: a última aberta. */
   ultimaContaId: string | null;
   periodoInicial: PeriodoChave;
 }) {
@@ -78,6 +78,7 @@ export function EntradaDaConciliacao({
         tela="contas"
         conta={daAba?.conta ?? null}
         pendencias={daAba?.pendencias ?? 0}
+        hrefDoOfx={daAba && hrefOfx(daAba.conta.id, faixa.de, faixa.ate)}
         hrefDaMovimentacao={daAba && hrefExtrato(daAba.conta.id, faixa.de, faixa.ate)}
         direita={
           <div className="flex shrink-0 flex-col items-end gap-2">
@@ -333,11 +334,10 @@ function produto(corrente: ContaDaEntrada, aplicacao: ContaDaEntrada): string {
 }
 
 function acoesDa(l: LinhaDaEntrada, de: string, ate: string): Array<{ rotulo: string; href: string; forte?: boolean }> {
-  const conta = `${hrefExtrato(l.conta.id, de, ate)}`;
   if (l.conta.ponte) return [{ rotulo: "Ver repasses", href: "/financeiro/contas-a-pagar?carteira=flash" }];
   if (!l.conta.ativa) return [];
-  const conciliar = l.pendencias > 0 || l.situacao === "divergencia" ? [{ rotulo: "Conciliar", href: conta, forte: true }] : [];
-  const informar = l.situacao === "sem_banco" ? [{ rotulo: "Informar saldo", href: `${conta}&informar=1` }] : [];
+  const conciliar = l.pendencias > 0 || l.situacao === "divergencia" ? [{ rotulo: "Conciliar", href: hrefOfx(l.conta.id, de, ate), forte: true }] : [];
+  const informar = l.situacao === "sem_banco" ? [{ rotulo: "Informar saldo", href: `${hrefExtrato(l.conta.id, de, ate)}&informar=1` }] : [];
   return [...conciliar, ...informar];
 }
 
@@ -346,14 +346,14 @@ function Linha({ l, de, ate }: { l: LinhaDaEntrada; de: string; ate: string }) {
   const [aberto, setAberto] = React.useState(false);
   const c = l.conta;
   const r = l.leitura;
-  const abrir = (id: string) => router.push(`${hrefExtrato(id, de, ate)}`);
+  const abrir = (id: string) => router.push(hrefOfx(id, de, ate));
   const Seta = aberto ? ChevronUp : ChevronDown;
   const agencia = c.agenciaConta?.split("/")[0].trim();
   return (
     <>
       <tr onClick={() => abrir(c.id)} className={cn("group h-[54px] cursor-pointer border-b border-border transition-colors last:border-b-0 hover:bg-muted/40", !c.ativa && "text-muted-foreground")}>
         <td className="px-5 py-2">
-          <Link href={`${hrefExtrato(c.id, de, ate)}`} prefetch={false} onClick={(e) => e.stopPropagation()} title={c.nome} className={cn("block truncate rounded font-medium group-hover:text-california-red", FOCO)}>
+          <Link href={hrefOfx(c.id, de, ate)} prefetch={false} onClick={(e) => e.stopPropagation()} title={c.nome} className={cn("block truncate rounded font-medium group-hover:text-california-red", FOCO)}>
             {c.nome}
           </Link>
           {l.aplicacao && (

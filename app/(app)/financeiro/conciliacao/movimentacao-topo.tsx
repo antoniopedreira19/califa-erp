@@ -1,7 +1,8 @@
 "use client";
 
 /** Decisão 370: a conta e o período da Movimentação. A aplicação automática
- *  não aparece na lista: ela é parte da corrente. */
+ *  não aparece na lista: ela é parte da corrente. No OFX (decisão 375) vai só a
+ *  conta, com as aplicações: o extrato é de cada uma, e o dia se escolhe lá. */
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
@@ -53,14 +54,29 @@ function periodos(): Array<{ chave: string; rotulo: string; de: string; ate: str
   ];
 }
 
-export function TopoDaMovimentacao({ contas, conta, de, ate }: { contas: ContaDoTopo[]; conta: ContaDoTopo; de: string; ate: string }) {
+export function TopoDaMovimentacao({
+  contas,
+  conta,
+  contaALembrar,
+  comPeriodo,
+  de,
+  ate,
+}: {
+  contas: ContaDoTopo[];
+  conta: ContaDoTopo;
+  /** A corrente, quando a conta aberta é a aplicação automática dela. */
+  contaALembrar: string;
+  comPeriodo: boolean;
+  de: string;
+  ate: string;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const [isPending, startTransition] = React.useTransition();
   const opcoes = periodos();
   const doPeriodo = opcoes.find((p) => p.de === de && p.ate === ate)?.chave ?? "datas";
-  // A entrada reabre a Movimentação nesta conta.
-  React.useEffect(() => lembrarConta(conta.id), [conta.id]);
+  // A entrada reabre o OFX e a Movimentação nesta conta.
+  React.useEffect(() => lembrarConta(contaALembrar), [contaALembrar]);
   const [datas, setDatas] = React.useState(doPeriodo === "datas");
   const escolhido = datas ? "datas" : doPeriodo;
 
@@ -86,6 +102,7 @@ export function TopoDaMovimentacao({ contas, conta, de, ate }: { contas: ContaDo
         <span className="block text-xs text-muted-foreground">Conta</span>
         <Combobox items={itens} value={conta.id} onChange={(v) => v && ir({ conta: v })} ariaLabel="Conta" buscaPlaceholder="Buscar conta ou banco" className="h-10 border-border font-medium" />
       </div>
+      {comPeriodo && (
       <div className="w-[190px] space-y-1">
         <span className="block text-xs text-muted-foreground">Período</span>
         <Select
@@ -109,7 +126,8 @@ export function TopoDaMovimentacao({ contas, conta, de, ate }: { contas: ContaDo
           </SelectContent>
         </Select>
       </div>
-      {escolhido === "datas" && (
+      )}
+      {comPeriodo && escolhido === "datas" && (
         <>
           <div className="space-y-1">
             <span className="block text-xs text-muted-foreground">De</span>

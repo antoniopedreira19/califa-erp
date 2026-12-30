@@ -77,6 +77,11 @@ export function hrefExtrato(contaId: string, de: string, ate: string): string {
   return `/financeiro/conciliacao?conta=${contaId}&de=${de}&ate=${ate}`;
 }
 
+/** O OFX da conta, a tela principal de conciliar (decisão 375). */
+export function hrefOfx(contaId: string, de: string, ate: string): string {
+  return `${hrefExtrato(contaId, de, ate)}&aba=banco`;
+}
+
 /** Uma conta na página inicial, com os agregados que a RPC devolve. */
 export type ContaResumo = {
   id: string;

@@ -1,26 +1,38 @@
 "use client";
 
-/** Decisão 370: o topo das duas telas da Conciliação, Contas e Movimentação. */
+/** Decisões 370 e 375: o topo das telas da Conciliação: Contas, OFX (a
+ *  principal) e Movimentação (o plano B, à mão). */
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeftRight, Landmark } from "lucide-react";
+import { ArrowLeftRight, FileUp, Landmark } from "lucide-react";
 import { BotaoValoresOcultos } from "@/components/valores-ocultos";
 import { cn } from "@/lib/utils";
 
-export type TelaDaConciliacao = "contas" | "movimentacao";
+export type TelaDaConciliacao = "contas" | "ofx" | "movimentacao";
+
+const DESCRICAO: Record<TelaDaConciliacao, string> = {
+  contas: "As contas de cada empresa e o saldo de hoje. Selecione uma conta para conciliar.",
+  ofx: "Importe o extrato do banco e concilie linha a linha.",
+  movimentacao: "Confira cada lançamento com o banco. Duplo clique na linha concilia ou desfaz.",
+};
 
 export function CabecalhoDaConciliacao({
   tela,
   conta,
   pendencias,
+  pendentesNoBanco = 0,
+  hrefDoOfx,
   hrefDaMovimentacao,
   direita,
 }: {
   tela: TelaDaConciliacao;
-  /** A conta que a aba Movimentação mostra (ou vai abrir). */
+  /** A conta que o OFX e a Movimentação mostram (ou vão abrir). */
   conta: { nome: string } | null;
   /** Com a aplicação automática junto, quando a conta tem. */
   pendencias: number;
+  /** As linhas do extrato importado ainda sem solução. */
+  pendentesNoBanco?: number;
+  hrefDoOfx: string | null;
   hrefDaMovimentacao: string | null;
   direita?: React.ReactNode;
 }) {
@@ -44,7 +56,7 @@ export function CabecalhoDaConciliacao({
           </nav>
           <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-foreground">Conciliação Bancária</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            {tela === "contas" ? "As contas de cada empresa e o saldo de hoje. Selecione uma conta para conciliar." : "Confira cada lançamento com o banco. Duplo clique na linha concilia ou desfaz."}
+            {DESCRICAO[tela]}
           </p>
         </div>
         {direita}
@@ -55,19 +67,27 @@ export function CabecalhoDaConciliacao({
             <Landmark className="h-4 w-4" aria-hidden />
             Contas
           </Link>
-          {conta && hrefDaMovimentacao && (
+          {conta && hrefDoOfx && hrefDaMovimentacao && (
           <>
+          <span className="h-5 w-px bg-border" aria-hidden />
+          <Link href={hrefDoOfx} prefetch={false} aria-current={tela === "ofx" ? "page" : undefined} className={aba(tela === "ofx")}>
+            <FileUp className="h-4 w-4" aria-hidden />
+            OFX
+            {tela !== "movimentacao" && <span className="font-normal text-muted-foreground">{conta.nome}</span>}
+            {pendentesNoBanco > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{pendentesNoBanco} no extrato</span>}
+          </Link>
           <span className="h-5 w-px bg-border" aria-hidden />
           <Link href={hrefDaMovimentacao} prefetch={false} aria-current={tela === "movimentacao" ? "page" : undefined} className={aba(tela === "movimentacao")}>
             <ArrowLeftRight className="h-4 w-4" aria-hidden />
             Movimentação
-            <span className="font-normal text-muted-foreground">{conta.nome}</span>
+            {tela === "movimentacao" && <span className="font-normal text-muted-foreground">{conta.nome}</span>}
             {pendencias > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{pendencias} a conciliar</span>}
           </Link>
           </>
           )}
         </nav>
-        <BotaoValoresOcultos soIcone className="mb-1.5 shadow-none" />
+        {/* O OFX mostra sempre os valores: lá o olho não teria efeito. */}
+        {tela !== "ofx" && <BotaoValoresOcultos soIcone className="mb-1.5 shadow-none" />}
       </div>
     </header>
   );

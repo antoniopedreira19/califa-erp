@@ -343,7 +343,7 @@ export function AbaTitulos({
       setToast(
         lig?.ok
           ? `${texto} A linha do extrato do banco de ${formatDate(r.mov.data)} ficou conciliada.`
-          : `${texto} A linha do extrato do banco ficou sem conciliar: concilie-a na aba Conciliação automática.`,
+          : `${texto} A linha do extrato do banco ficou sem conciliar: concilie-a na tela OFX.`,
       );
     } else {
       setToast(texto);
