@@ -115,7 +115,7 @@ Rentabilidade: 2.738 jobs de 2023 a 2026. As abas de 2021 e 2022 ficam de fora, 
 | DIV-076 | NFs da Fin · Notas da Nacional Gás sem job na Fin (6528, 6529, 6530, 6629 e 6630) | Omissão da planilha com prova | R$ 11.179,53 em cinco notas | Presas ao job da planilha (decisão 276); aguarda o financeiro abrir o job e a planilha pôr o nome |
 | DIV-077 | Conciliação de outubro · Carrinho do Trident lançado no job Boca Rosa na Fin | Omissão da planilha com prova | R$ 6.000,00 de custo no job errado | Vale o job da PP (HOU-1001); aguarda o financeiro trocar o job da linha |
 | DIV-078 | Conciliação de outubro · Tarifa bancária da Fin sem débito no extrato (30/10) | Omissão da planilha com prova | R$ 35,64 | No só DRE (01/12, Tiago); se o extrato não mostrar a cobrança, sai do DRE no relatório final |
-| DIV-079 | Conciliação de outubro · Rendimento lançado na conta corrente do BB, que entrou na aplicação | Omissão da planilha com prova | R$ 21,17 | No só DRE (01/12, Tiago); o financeiro lança o rendimento na aba da aplicação |
+| DIV-079 | Conciliação de outubro · Rendimento lançado na conta corrente do BB, que entrou na aplicação | Omissão da planilha com prova | R$ 21,17 | No só DRE (01/12, Tiago); resolvida em 29/12: entrou no saldo inicial do Rende Fácil |
 | DIV-080 | Extrato · Saldo de setembro da Santander California acima do movimento na Fin de 29/11 | Omissão da planilha com prova | R$ 12.369,61 no saldo de 30/09 | Corrigido na Fin de 01/12; recarregar o 3T com ela é decisão do Tiago |
 | DIV-081 | Fechamento 2025 · Gastos fixos da Hitlab no 2T, 3T e 4T | Omissão da planilha com prova | R$ 181.302,45 a menos de gastos fixos no ano (lucro da Hitlab maior na consolidada) | Vale o sistema (a DRE HIT); aguarda a correção na planilha, por quem a mantém |
 | DIV-082 | Conciliação de novembro · Retenção destacada na NF e não descontada no pagamento (5 NFs) | Pendência de conciliação | R$ 1.239,15 de imposto ainda a recolher | Vale o pagamento cheio (planilha, sistema e banco batem); a guia entra como avulso quando chegar (Tiago, 14/12) |
@@ -956,7 +956,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Na Fin de 29/11:** a linha 44266 do BB California lança R$ 21,17 de rendimento de aplicação em 31/10, na conta corrente.
 - **No extrato:** o BB California não tem esse crédito em outubro nem em novembro. O rendimento é da aplicação (BB Rende Fácil California), que está no sistema sem extrato.
 - **Sistema:** a linha foi para o só DRE (01/12, Tiago): o rendimento fica no resultado, e o saldo do BB fecha outubro com o banco.
-- **Para zerar:** o financeiro lança o rendimento na aba da aplicação. Quando a aplicação tiver extrato no sistema, o rendimento vai para ela.
+- **Resolvida em 29/12/2026 (Gustavo, com o acordo do Tiago):** os R$ 21,17 entraram no saldo inicial do Rende Fácil em 03/11, que passou de R$ 595.978,67 para R$ 595.999,84 (migration `20261229140001`). Não lançar o rendimento: ele já conta no DRE.
 
 ### DIV-080 · Saldo de setembro da Santander California acima do movimento na Fin de 29/11 (corrigido na de 01/12)
 

@@ -10637,3 +10637,8 @@ se a soma bate ou sobra até 2%, o banco lança a transferência automática e o
 rendimento", do segundo em diante no mês); acima disso só registra, e a conta não fecha. Fechar e reabrir valem
 para as duas. Migration `20261229130001`, só funções. `hub.tsx`, `hub-tabela.tsx` e `hub-resumo.tsx` ficaram
 sem uso. **A conferir em produção:** a soma da California Santander com a ContaMax está negativa no sistema.
+
+⚠️ **O rendimento de outubro entra no saldo inicial do Rende Fácil (2026-12-29), DIV-079.** O BB Rende Fácil
+California começa em 03/11 com R$ 595.999,84 (era R$ 595.978,67): faltavam os R$ 21,17 de rendimento de
+31/10, que já contavam no DRE e não no saldo. A corrente não mudou. Migration
+`20261229140001_rende_facil_rendimento_de_outubro_no_saldo_inicial.sql`, com o OK do Gustavo e do Tiago.
