@@ -88,8 +88,7 @@ export function PorQueDaDiferenca({ s }: { s: SaldosDoBanco }) {
           )}
           {s.semLinha.n > 0 && (
             <span className="block">
-              <b>{formatCurrency(-s.semLinha.soma)}</b>: {plural(s.semLinha.n, "baixa do sistema ainda sem linha no banco", "baixas do sistema ainda sem linha no banco")}. Elas
-              aparecem em “Só no sistema”, na Conciliação automática.
+              <b>{formatCurrency(-s.semLinha.soma)}</b>: {plural(s.semLinha.n, "baixa do sistema ainda sem linha no banco", "baixas do sistema ainda sem linha no banco")}.
             </span>
           )}
           {s.aplicacao && !bate(c.difAplicacao) && (

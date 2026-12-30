@@ -368,7 +368,7 @@ export function AbaTitulos({
     }));
     gravarPrevia(contaId, previstas);
     const params = new URLSearchParams(searchParams.toString());
-    params.delete("aba");
+    params.set("aba", "extrato");
     params.delete("highlight");
     router.replace(`/financeiro/conciliacao?${params.toString()}`, { scroll: false });
   }

@@ -233,11 +233,12 @@ const NOMES: Array<[RegExp, string | ((url: string) => string)]> = [
   [new RegExp(`^/financeiro/abertura-de-job/${ID}$`), "a abertura do job"],
   [/^\/financeiro\/cadastros$/, "Cadastros do financeiro"],
   [/^\/financeiro\/cadastros\/contas-bancarias$/, "Contas bancárias"],
+  [/^\/financeiro\/cadastros\/contas-por-empresa$/, "Contas por empresa"],
   [/^\/financeiro\/cadastros\/cartoes-credito$/, "Cartões de crédito"],
   [/^\/financeiro\/cadastros\/plano-de-contas$/, "Plano de contas"],
   [
     /^\/financeiro\/conciliacao$/,
-    (url) => (parametrosDe(url).get("conta") ? "o extrato da conta" : "Conciliação"),
+    (url) => (parametrosDe(url).get("conta") ? "a movimentação da conta" : "Conciliação"),
   ],
   [/^\/financeiro\/contas-a-pagar$/, "Contas a Pagar"],
   [new RegExp(`^/financeiro/contas-a-pagar/avulsa/${ID}$`), "a conta avulsa"],

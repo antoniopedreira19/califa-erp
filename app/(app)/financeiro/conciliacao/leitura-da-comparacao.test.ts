@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contaDoSistema, lerComparacao, semCifrao, sugestaoDaConta } from "./leitura-da-comparacao";
+import { contaDoSistema, lerComparacao, semCifrao, motivoDaSugestao } from "./leitura-da-comparacao";
 import type { ConferenciaDaConta } from "./conferencia-dados";
 
 const base = (u: Partial<NonNullable<ConferenciaDaConta["ultimo"]>> | null, x: Partial<ConferenciaDaConta> = {}): ConferenciaDaConta => ({
@@ -39,9 +39,9 @@ test("igual e conciliado pode fechar; fechada diz que está; sem saldo pede um",
   assert.match(lerComparacao(base(null)).texto, /Informar saldo/);
 });
 
-test("a sugestão é a conta padrão do lado, ou a do próprio lançamento", () => {
-  const padrao = { entrada: "BB", saida: "Santander" };
-  assert.match(sugestaoDaConta({ credito: 0, contaDoPrevisto: "padrao" }, "Santander", padrao).motivo, /padrão de pagamentos/);
-  assert.equal(sugestaoDaConta({ credito: 5, contaDoPrevisto: "financeiro" }, "Santander", padrao).conta, "BB");
-  assert.match(sugestaoDaConta({ credito: 5, contaDoPrevisto: "padrao" }, "XP", padrao).motivo, /próprio lançamento/);
+test("a sugestão diz de onde a conta vem", () => {
+  assert.match(motivoDaSugestao({ credito: 0, empresa: "CCH", sugestaoDe: "empresa" }), /CCH paga por esta conta/);
+  assert.match(motivoDaSugestao({ credito: 5, empresa: "CCH", sugestaoDe: "empresa" }), /CCH recebe nesta conta/);
+  assert.match(motivoDaSugestao({ credito: 0, empresa: "CCH", sugestaoDe: "grupo" }), /padrão de pagamentos do grupo/);
+  assert.match(motivoDaSugestao({ credito: 5, empresa: null, sugestaoDe: "lancamento" }), /próprio lançamento/);
 });

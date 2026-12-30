@@ -60,6 +60,8 @@ type LinhaDoBanco = {
   regional: string | null;
   rateada: boolean;
   conta_do_previsto: "padrao" | "financeiro" | null;
+  conta_sugerida: string | null;
+  sugestao_de: "empresa" | "grupo" | "lancamento" | null;
   conciliado_como: "extrato" | "manual" | null;
   conciliado_por: string | null;
   estornada: boolean;
@@ -81,43 +83,30 @@ type Resposta = {
 export type DadosDaMovimentacao = {
   linhas: LinhaDaMovimentacao[];
   resumo: ResumoDaMovimentacao;
-  /** O nome das contas padrão do previsto (o diálogo de trocar a conta). */
-  padrao: { entrada: string | null; saida: string | null };
   erro: string | null;
 };
 
 export async function carregarMovimentacao(
   supabase: SupabaseClient,
-  args: { tenantId: string; contaId: string; dataDe: string; dataAte: string; filtros: FiltrosDaMovimentacao },
+  args: { contaId: string; dataDe: string; dataAte: string; filtros: FiltrosDaMovimentacao },
 ): Promise<DadosDaMovimentacao> {
   const { filtros } = args;
-  const [{ data, error }, { data: padrao }] = await Promise.all([
-    supabase.rpc("movimentacao_da_conta", {
-      p_conta_id: args.contaId,
-      p_de: args.dataDe,
-      p_ate: args.dataAte,
-      p_situacao: filtros.situacao,
-      p_tipo: filtros.tipo,
-      p_busca: filtros.busca || null,
-      p_limite: filtros.porPagina,
-      p_offset: (filtros.pagina - 1) * filtros.porPagina,
-    }),
-    supabase
-      .from("movimentacao_contas_padrao")
-      .select("entrada:contas_bancarias!conta_entrada_id(nome), saida:contas_bancarias!conta_saida_id(nome)")
-      .eq("tenant_id", args.tenantId)
-      .maybeSingle(),
-  ]);
-
-  const p = padrao as unknown as { entrada: { nome: string } | null; saida: { nome: string } | null } | null;
-  const nomesDoPadrao = { entrada: p?.entrada?.nome ?? null, saida: p?.saida?.nome ?? null };
+  const { data, error } = await supabase.rpc("movimentacao_da_conta", {
+    p_conta_id: args.contaId,
+    p_de: args.dataDe,
+    p_ate: args.dataAte,
+    p_situacao: filtros.situacao,
+    p_tipo: filtros.tipo,
+    p_busca: filtros.busca || null,
+    p_limite: filtros.porPagina,
+    p_offset: (filtros.pagina - 1) * filtros.porPagina,
+  });
 
   if (error || !data) {
     if (error) console.error("[conciliacao.movimentacao]", error.message);
     return {
       linhas: [],
       resumo: resumoVazio(),
-      padrao: nomesDoPadrao,
       erro: "Não foi possível ler a movimentação da conta. Recarregue a página.",
     };
   }
@@ -137,7 +126,6 @@ export async function carregarMovimentacao(
       contagem: r.contagem,
       total: r.total,
     },
-    padrao: nomesDoPadrao,
     erro: null,
   };
 }
@@ -191,6 +179,8 @@ function paraLinha(l: LinhaDoBanco, cancelaveis: Set<string>): LinhaDaMovimentac
     // O rateio entre regionais é "TD" (decisão 195).
     reg: l.rateada ? "TD" : l.regional ? siglaDaRegional(l.regional) : null,
     contaDoPrevisto: previsto ? (l.conta_do_previsto ?? "padrao") : null,
+    contaSugerida: l.conta_sugerida,
+    sugestaoDe: l.sugestao_de,
     conciliadoComo: l.conciliado_como,
     conciliadoPor: l.conciliado_por,
     estornada: l.estornada,

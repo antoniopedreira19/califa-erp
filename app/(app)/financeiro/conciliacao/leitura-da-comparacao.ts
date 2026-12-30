@@ -4,7 +4,7 @@
  */
 import { formatCurrency } from "@/lib/utils";
 import { motivoParaNaoFechar, type ConferenciaDaConta } from "./conferencia-dados";
-import type { ResumoDaMovimentacao } from "./movimentacao-tipos";
+import type { LinhaDaMovimentacao, ResumoDaMovimentacao } from "./movimentacao-tipos";
 
 const r2 = (v: number) => Math.round(v * 100) / 100 || 0;
 export const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -45,16 +45,11 @@ export function lerComparacao(c: ConferenciaDaConta): { tom: "ok" | "alerta"; te
   return motivo ? { tom: "alerta", texto: motivo } : { tom: "ok", texto: `Os saldos são iguais e tudo está conciliado: já pode fechar até ${ddmm(u.data)}.` };
 }
 
-/** A conta que o sistema supôs para o título em aberto, e de onde ela vem. */
-export function sugestaoDaConta(
-  l: { credito: number; contaDoPrevisto: "padrao" | "financeiro" | null },
-  contaAberta: string,
-  padrao: { entrada: string | null; saida: string | null },
-): { conta: string | null; motivo: string } {
-  const entrada = l.credito > 0;
-  const doGrupo = entrada ? padrao.entrada : padrao.saida;
-  // Fora da conta padrão sem ninguém ter escolhido: o lançamento já veio com
-  // a conta (o rendimento de aplicação).
-  if (l.contaDoPrevisto === "padrao" && doGrupo !== contaAberta) return { conta: contaAberta, motivo: "É a conta informada no próprio lançamento." };
-  return { conta: doGrupo, motivo: `Sugerida pelo sistema: é a conta padrão de ${entrada ? "recebimentos" : "pagamentos"} do grupo.` };
+/** De onde vem a conta que o sistema sugere para o título em aberto. */
+export function motivoDaSugestao(l: Pick<LinhaDaMovimentacao, "credito" | "empresa" | "sugestaoDe">): string {
+  if (l.sugestaoDe === "lancamento") return "É a conta informada no próprio lançamento.";
+  if (l.sugestaoDe === "empresa") {
+    return `Sugerida pelo sistema: ${l.empresa ?? "a empresa"} ${l.credito > 0 ? "recebe nesta conta" : "paga por esta conta"}.`;
+  }
+  return `Sugerida pelo sistema: é a conta padrão de ${l.credito > 0 ? "recebimentos" : "pagamentos"} do grupo.`;
 }

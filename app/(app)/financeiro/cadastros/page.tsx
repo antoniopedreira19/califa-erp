@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Wallet, ListTree, CreditCard, FolderKanban, Scale, Car, History, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Wallet, ListTree, CreditCard, FolderKanban, Scale, Car, History, type LucideIcon } from "lucide-react";
 import { requireSession } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
@@ -94,6 +94,13 @@ export default async function CadastrosFinanceiroPage() {
           title="Contas bancárias"
           description="Contas onde os pagamentos entram e saem, com saldo inicial. Cada conta serve a qualquer empresa."
           count={contasBancariasRes.count ?? 0}
+        />
+        <CadastroCard
+          href="/financeiro/cadastros/contas-por-empresa"
+          icon={ArrowLeftRight}
+          title="Contas por empresa"
+          description="Por qual conta cada empresa costuma pagar e receber. A Conciliação sugere a conta do título em aberto por aqui."
+          resumo="Pagamentos e recebimentos"
         />
         <CadastroCard
           href="/financeiro/cadastros/plano-de-contas"

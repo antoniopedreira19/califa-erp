@@ -111,6 +111,11 @@ export default async function ConciliacaoPage({
     );
   }
 
+  // A tela da conta é a Movimentação (decisão 369). O Extrato, os Títulos e
+  // a Conciliação automática ficaram ocultos, não apagados: a barra não
+  // aparece, e cada um só abre pelo endereço (`&aba=extrato`, `&aba=titulos`,
+  // `&aba=banco`).
+  //
   // As abas da conta (pedido do Tiago em 02/10/2026): o Extrato, de
   // sempre, os Títulos — tudo que aguarda baixa, igual para todas as
   // contas — e a Conciliação automática, com o extrato importado do banco
@@ -123,9 +128,9 @@ export default async function ConciliacaoPage({
       ? "titulos"
       : searchParams.aba === "banco"
         ? "banco"
-        : searchParams.aba === "movimentacao"
-          ? "movimentacao"
-          : "extrato";
+        : searchParams.aba === "extrato"
+          ? "extrato"
+          : "movimentacao";
   const filtrosDaMovimentacao = lerFiltrosDaMovimentacao(searchParams);
 
   // "Hoje" é o dia de Brasília (o servidor e o banco rodam em UTC).
@@ -212,7 +217,6 @@ export default async function ConciliacaoPage({
     // A Movimentação (decisão 299): uma chamada, filtrada e paginada no banco.
     aba === "movimentacao"
       ? carregarMovimentacao(supabase, {
-          tenantId: session.activeTenant.id,
           contaId,
           dataDe,
           dataAte,
@@ -389,7 +393,7 @@ export default async function ConciliacaoPage({
       <PageHeader
         eyebrow="FINANCEIRO"
         title="Conciliação"
-        description="Extrato por conta bancária — base pra bater com o extrato do banco e alimentar o DRE."
+        description="O que entrou, o que saiu e o que está previsto em cada conta, para conferir com o banco."
         icon={Receipt}
       />
 
@@ -447,7 +451,6 @@ export default async function ConciliacaoPage({
                 contas={listaContas
                   .filter((c) => c.ativo && (c.tipo as string) !== "cartao_credito")
                   .map((c) => ({ id: c.id, nome: c.nome }))}
-                padrao={movimentacao.padrao}
                 erro={movimentacao.erro}
               />
               {/* Sem a leitura da movimentação, o pé diria zero: não aparece. */}

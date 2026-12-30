@@ -40,6 +40,10 @@ export interface LinhaDaMovimentacao {
   reg: string | null;
   /** Só no previsto: a conta é a padrão ou foi escolhida pelo Financeiro. */
   contaDoPrevisto: "padrao" | "financeiro" | null;
+  /** Só no previsto: a conta que o sistema sugere e de onde ela vem — a da
+   *  empresa (decisão 369), a do grupo ou a informada no lançamento. */
+  contaSugerida: string | null;
+  sugestaoDe: "empresa" | "grupo" | "lancamento" | null;
   /** Só no conciliado: ligado a uma linha do extrato do banco, ou marcado
    *  na mão pelo Financeiro (duplo clique, sem extrato). */
   conciliadoComo: "extrato" | "manual" | null;

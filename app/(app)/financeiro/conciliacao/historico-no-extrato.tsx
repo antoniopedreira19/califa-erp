@@ -127,14 +127,14 @@ export function AvisoDoHistorico({ historico, contaId }: { historico: HistoricoD
         sistema em {formatDiaBr(corte)}.
       </span>
       <Link
-        href={`/financeiro/conciliacao?conta=${contaId}&de=${primeiro.de}&ate=${primeiro.ate}`}
+        href={`/financeiro/conciliacao?conta=${contaId}&aba=extrato&de=${primeiro.de}&ate=${primeiro.ate}`}
         prefetch={false}
         className="font-semibold text-california-red hover:underline"
       >
         Ver o primeiro mês
       </Link>
       <Link
-        href={`/financeiro/conciliacao?conta=${contaId}&de=${ultimo.de}&ate=${ultimo.ate}`}
+        href={`/financeiro/conciliacao?conta=${contaId}&aba=extrato&de=${ultimo.de}&ate=${ultimo.ate}`}
         prefetch={false}
         className="font-semibold text-california-red hover:underline"
       >

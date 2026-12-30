@@ -7,8 +7,8 @@
  * **Conciliação automática** — o extrato importado do banco, linha a linha,
  * com o que o sistema tem para cada uma (task 029, fase 3).
  *
- * A aba vive na URL (`&aba=titulos`, `&aba=banco`; o Extrato é a URL sem
- * `aba`) e cada
+ * A aba vive na URL (`&aba=extrato`, `&aba=titulos`, `&aba=banco`; a
+ * Movimentação é a URL sem `aba`, decisão 369) e cada
  * uma é lida no servidor só quando está aberta: o Extrato não paga pela
  * leitura dos títulos. Por isso trocar de aba vai ao servidor; a aba
  * clicada acende na hora e o conteúdo fica esmaecido até ele responder,
@@ -54,7 +54,7 @@ export function AbasDaConta({
     if (proxima === pedida) return;
     setPedida(proxima);
     const params = new URLSearchParams(searchParams.toString());
-    if (proxima === "extrato") params.delete("aba");
+    if (proxima === "movimentacao") params.delete("aba");
     else params.set("aba", proxima);
     // O destaque é de uma linha do extrato: não atravessa a troca de aba.
     params.delete("highlight");
@@ -62,6 +62,10 @@ export function AbasDaConta({
       router.replace(`/financeiro/conciliacao?${params.toString()}`, { scroll: false });
     });
   }
+
+  // Decisão 369: a Movimentação é a tela da conta, sem barra de abas. As
+  // outras seguem no código, e a barra só volta em quem as abrir pelo endereço.
+  if (aba === "movimentacao" && pedida === "movimentacao") return <div className="space-y-6">{children}</div>;
 
   return (
     <>

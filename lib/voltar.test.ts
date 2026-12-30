@@ -146,7 +146,7 @@ test("página redirecionada ao abrir é trocada pela de destino (substituirAtual
 test("nome da página no balão", () => {
   assert.equal(nomeDaPagina("/financeiro/contas-a-pagar?tab=titulos", {}), "Contas a Pagar");
   assert.equal(nomeDaPagina("/financeiro/abertura-de-job?aba=calendario", {}), "Calendário de Jobs");
-  assert.equal(nomeDaPagina("/financeiro/conciliacao?conta=c1", {}), "o extrato da conta");
+  assert.equal(nomeDaPagina("/financeiro/conciliacao?conta=c1", {}), "a movimentação da conta");
   assert.equal(nomeDaPagina("/orcamentos/p1/agregado", {}), "Visão agregada");
   assert.equal(nomeDaPagina("/orcamentos/categorias", {}), "Categorias");
   assert.equal(nomeDaPagina("/rh/colaboradores/niveis", {}), "Níveis");

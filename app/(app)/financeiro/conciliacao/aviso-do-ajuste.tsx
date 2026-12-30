@@ -47,7 +47,7 @@ export function AvisoDoAjusteDeAbertura({ antes, contaId }: { antes: ExtratoAnte
                 {" "}
                 (
                 <Link
-                  href={`/financeiro/conciliacao?conta=${contaId}&de=${mes.de}&ate=${mes.ate}`}
+                  href={`/financeiro/conciliacao?conta=${contaId}&aba=extrato&de=${mes.de}&ate=${mes.ate}`}
                   prefetch={false}
                   className="font-semibold text-california-red hover:underline"
                 >

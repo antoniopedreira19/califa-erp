@@ -30,9 +30,10 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
+import { MenuNovoLancamento } from "./menu-novo-lancamento";
 import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-movimentacao";
 import { BaixaDaLinhaDialogos, CancelarBaixaDaLinhaDialog, type BaixaAberta } from "./baixa-da-linha";
-import { semCifrao, sugestaoDaConta } from "./leitura-da-comparacao";
+import { motivoDaSugestao, semCifrao } from "./leitura-da-comparacao";
 import { carregarDocumentoDaLinha, DocumentoDaLinha, type DocumentoAberto } from "./documento-da-linha";
 import {
   OPCOES_POR_PAGINA,
@@ -100,7 +101,6 @@ export function AbaMovimentacao({
   filtros,
   dataAte,
   contas,
-  padrao,
   erro,
   comoLivroCaixa = false,
 }: {
@@ -112,8 +112,6 @@ export function AbaMovimentacao({
   dataAte: string;
   /** As contas correntes ativas, para onde o previsto pode ir. */
   contas: Array<{ id: string; nome: string }>;
-  /** O nome das contas padrão, para o diálogo (nulo: tenant sem padrão). */
-  padrao: { entrada: string | null; saida: string | null };
   /** A leitura falhou: a tela diz, em vez de parecer vazia. */
   erro: string | null;
   /** Os saldos vão para o rodapé, e a tabela abre com o saldo anterior e
@@ -151,7 +149,7 @@ export function AbaMovimentacao({
 
   /** "Baixar": lê o título no formato da lista real e abre a mesma baixa
    *  da aba Títulos, com esta conta escolhida. */
-  async function abrirBaixa(l: LinhaDaMovimentacao) {
+  async function abrirBaixa(l: { chave: string }) {
     if (abrindoBaixa) return;
     setAbrindoBaixa(l.chave);
     setAviso(null);
@@ -160,6 +158,16 @@ export function AbaMovimentacao({
     setAbrindoBaixa(null);
     if (!r.ok) return setAviso(r.erro);
     setBaixa(r);
+  }
+
+  /** "Novo lançamento": o aviso, e a baixa no "Criar e dar baixa". A guia
+   *  de imposto se paga na tela dela. */
+  async function criado(mensagem: string, paraBaixar: { lado: "pagar" | "receber" | "imposto"; id: string } | null) {
+    if (paraBaixar && paraBaixar.lado !== "imposto") {
+      await abrirBaixa({ chave: `avulsa:${paraBaixar.id}` });
+    }
+    setFeito(paraBaixar?.lado === "imposto" ? `${mensagem} Dê a baixa em Fiscal › Impostos a Pagar.` : mensagem);
+    router.refresh();
   }
 
   function concluido(mensagem: string) {
@@ -172,7 +180,7 @@ export function AbaMovimentacao({
 
   // Duplo clique no lançamento realizado: concilia na mão, ou desfaz a
   // conciliação feita na mão. A ligada ao extrato se desfaz na Conciliação
-  // automática; o previsto ainda não passou na conta.
+  // automática (oculta, decisão 369); o previsto ainda não passou na conta.
   async function alternarConciliado(l: LinhaDaMovimentacao) {
     if (marcando) return;
     if (l.situacao === "previsto" || l.situacao === "atrasado") {
@@ -180,11 +188,11 @@ export function AbaMovimentacao({
       return;
     }
     if (l.conciliadoComo === "extrato") {
-      setAviso("Este lançamento está ligado ao extrato do banco: desfaça na Conciliação automática.");
+      setAviso("Este lançamento foi conciliado com o extrato importado do banco: a conciliação dele não se desfaz por aqui.");
       return;
     }
     if (!l.chave.startsWith("lancamento:")) {
-      setAviso("Esta linha é da planilha antiga: concilie na Conciliação automática.");
+      setAviso("Esta linha é da planilha antiga e não se concilia por aqui.");
       return;
     }
     setMarcando(l.chave);
@@ -295,6 +303,7 @@ export function AbaMovimentacao({
         <span className="ml-auto text-[11px] text-muted-foreground">
           Valores em reais · Duplo clique concilia ou desfaz
         </span>
+        <MenuNovoLancamento onCriado={criado} />
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -459,7 +468,7 @@ export function AbaMovimentacao({
                             {l.contaDoPrevisto === "financeiro" ? <span className="font-semibold text-foreground">conta escolhida</span> : "conta sugerida"}
                           </button>
                         </TooltipTrigger>
-                        <TooltipContent className="max-w-[260px]">{dicaDaConta(l, contaNome, padrao)}</TooltipContent>
+                        <TooltipContent className="max-w-[260px]">{dicaDaConta(l, contaNome)}</TooltipContent>
                       </Tooltip>
                     )}
                   </td>
@@ -651,7 +660,6 @@ export function AbaMovimentacao({
         contaId={contaId}
         contaNome={contaNome}
         contas={contas}
-        padrao={padrao}
         onFechar={() => setTrocando(null)}
         onTrocou={(nome) => {
           setTrocando(null);
@@ -677,7 +685,6 @@ function TrocarContaDialog({
   contaId,
   contaNome,
   contas,
-  padrao,
   onFechar,
   onTrocou,
 }: {
@@ -685,7 +692,6 @@ function TrocarContaDialog({
   contaId: string;
   contaNome: string;
   contas: Array<{ id: string; nome: string }>;
-  padrao: { entrada: string | null; saida: string | null };
   onFechar: () => void;
   onTrocou: (contaNova: string) => void;
 }) {
@@ -698,8 +704,7 @@ function TrocarContaDialog({
   }, [linha, contaId]);
   if (!linha) return null;
   const entrada = linha.credito > 0;
-  const sugestao = sugestaoDaConta(linha, contaNome, padrao);
-  const nomeDoPadrao = sugestao.conta;
+  const nomeDoPadrao = linha.contaSugerida;
 
   async function salvar() {
     if (!linha) return;
@@ -752,7 +757,7 @@ function TrocarContaDialog({
             </SelectContent>
           </Select>
           {linha.contaDoPrevisto === "padrao" && (
-            <p className="text-xs text-muted-foreground">{sugestao.motivo}</p>
+            <p className="text-xs text-muted-foreground">{motivoDaSugestao(linha)}</p>
           )}
           {linha.contaDoPrevisto === "financeiro" && (
             <p className="text-xs text-muted-foreground">
@@ -845,10 +850,9 @@ function Cartao({
   );
 }
 
-function dicaDaConta(l: LinhaDaMovimentacao, contaNome: string, padrao: { entrada: string | null; saida: string | null }) {
-  const { conta, motivo } = sugestaoDaConta(l, contaNome, padrao);
-  if (l.contaDoPrevisto !== "financeiro") return `${contaNome}. ${motivo} Clique para trocar.`;
-  return `${contaNome}. Escolhida pelo Financeiro.${conta ? ` A sugestão do sistema era ${conta}.` : ""} Clique para trocar.`;
+function dicaDaConta(l: LinhaDaMovimentacao, contaNome: string) {
+  if (l.contaDoPrevisto !== "financeiro") return `${contaNome}. ${motivoDaSugestao(l)} Clique para trocar.`;
+  return `${contaNome}. Escolhida pelo Financeiro.${l.contaSugerida ? ` A sugestão do sistema era ${l.contaSugerida}.` : ""} Clique para trocar.`;
 }
 
 /** O saldo anterior e o saldo de cada dia, no meio dos lançamentos. */

@@ -224,8 +224,8 @@ export function FaixaDoFechamento({
               key={m}
               title={
                 r
-                  ? `${maiuscula(nomeDoMes(m))} reaberto em ${formatDiaBr(String(r.reabertoEm))}${r.reabertoPor ? ` por ${r.reabertoPor}` : ""}: “${semPontoFinal(r.motivo)}”. Feche de novo pela Conciliação automática.`
-                  : `${maiuscula(nomeDoMes(m))} de ${m.slice(0, 4)} ainda aberto: fecha pela Conciliação automática quando todos os dias estiverem conciliados.`
+                  ? `${maiuscula(nomeDoMes(m))} reaberto em ${formatDiaBr(String(r.reabertoEm))}${r.reabertoPor ? ` por ${r.reabertoPor}` : ""}: “${semPontoFinal(r.motivo)}”. Feche de novo quando tudo estiver conciliado e o saldo bater.`
+                  : `${maiuscula(nomeDoMes(m))} de ${m.slice(0, 4)} ainda aberto: fecha quando tudo estiver conciliado e o saldo bater com o do banco.`
               }
               className={cn(
                 "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold",

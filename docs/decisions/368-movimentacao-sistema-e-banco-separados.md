@@ -24,8 +24,8 @@ O "saldo conciliado" saiu da faixa: no lugar, a quantidade de lançamentos a con
 
 ## O que falta
 
-- **Sugestão por empresa.** Aprovada, mas depende de saber de quais contas cada empresa paga e recebe. Até lá, a sugestão é a conta padrão do grupo (decisão 299).
-- **Corrente e aplicação automática numa conta só.** Depende do acordo do Tiago (249, 336 e 340).
+- ~~Sugestão por empresa.~~ Entregue na [369](369-contas-por-empresa-e-conciliacao-em-uma-tela.md).
+- **Corrente e aplicação automática numa conta só.** O Tiago concordou em 29/12/2026; falta implementar (249, 336 e 340).
 
 ## Onde está
 

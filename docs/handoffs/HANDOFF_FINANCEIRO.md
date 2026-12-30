@@ -10619,5 +10619,12 @@ baixa passa por ela. A trava é só da tela; no banco, fica para combinar.
 ⚠️ **Movimentação: sistema e banco separados (2026-12-29), decisão 368.** Na conta corrente, os saldos
 saíram do topo para um pé fixo com os selos Sistema e Banco, e "Mais informações" explica a conta e a
 diferença. A tabela mostra os números sem "R$" e o saldo de cada dia. O título em aberto diz "conta
-sugerida" ou "conta escolhida", e a troca é ali. Sem migration e sem mudança de regra. Pendente: a
-sugestão por empresa (hoje é a conta padrão do grupo).
+sugerida" ou "conta escolhida", e a troca é ali. Sem migration e sem mudança de regra. A sugestão
+por empresa veio na decisão 369.
+
+⚠️ **Conta por empresa e a Conciliação sem as outras abas (2026-12-29), decisão 369.** Em Cadastros do
+financeiro › Contas por empresa se escolhe por onde cada empresa paga e recebe. Vale para o que vence do dia
+da mudança em diante (`movimentacao_contas_da_empresa`, uma linha por vigência). A conta abre direto na
+Movimentação, com o "Novo lançamento" nela. Extrato, Títulos e Conciliação automática ficaram ocultos, não
+apagados: abrem pelo endereço, com `&aba=extrato`, `&aba=titulos` ou `&aba=banco`. A Remessa Santander está
+na aba Títulos, também oculta. Link novo para a conta não leva `aba`: sem ela, é a Movimentação.
