@@ -2,7 +2,7 @@
 
 /**
  * As ações da aba Movimentação (decisão 299). Gravam pelas funções do banco
- * `trocar_conta_prevista` e `conciliar_na_mao`, que conferem o papel (admin
+ * `trocar_conta_prevista` (e a em lote, decisão 371) e `conciliar_na_mao`, que conferem o papel (admin
  * ou financeiro), o tenant e o período fechado, e auditam.
  *
  * A baixa e o cancelamento na própria linha (decisão 356) não gravam nada
@@ -36,6 +36,8 @@ import {
 type Resultado = { ok: true } | { ok: false; erro: string };
 
 const UUID = z.string().uuid();
+/** O mesmo teto da função do banco. */
+const TETO_DO_LOTE = 500;
 const ORIGENS = ["pp", "avulsa", "recorrente", "desembolso", "titulo", "fatura_cartao", "pp_devolucao_verba"] as const;
 
 async function gate() {
@@ -77,6 +79,24 @@ export async function trocarContaPrevista(entrada: { documento: string; contaId:
   if (error) {
     console.error("[conciliacao.trocar_conta_prevista]", error.message);
     return { ok: false, erro: mensagemDoBanco(error.message, "Não foi possível trocar a conta prevista.") };
+  }
+  revalidatePath("/financeiro/conciliacao");
+  return { ok: true };
+}
+
+/** A mesma troca para os previstos marcados na tela: ou todos, ou nenhum. */
+export async function trocarContaPrevistaEmLote(entrada: { documentos: string[]; contaId: string | null }): Promise<Resultado> {
+  if (!Array.isArray(entrada.documentos) || entrada.documentos.length === 0) return { ok: false, erro: "Selecione ao menos um lançamento." };
+  if (entrada.documentos.length > TETO_DO_LOTE) return { ok: false, erro: `Troque no máximo ${TETO_DO_LOTE} lançamentos por vez.` };
+  const docs = entrada.documentos.map((d) => separar(String(d)));
+  if (docs.some((d) => !d || !(ORIGENS as readonly string[]).includes(d.origem))) return { ok: false, erro: "Título inválido." };
+  if (entrada.contaId !== null && !UUID.safeParse(entrada.contaId).success) return { ok: false, erro: "Conta inválida." };
+  const g = await gate();
+  if (!g.ok) return g;
+  const { error } = await g.supabase.rpc("trocar_conta_prevista_em_lote", { p_documentos: docs, p_conta_id: entrada.contaId });
+  if (error) {
+    console.error("[conciliacao.trocar_conta_prevista_em_lote]", error.message);
+    return { ok: false, erro: mensagemDoBanco(error.message, "Não foi possível trocar a conta dos lançamentos.") };
   }
   revalidatePath("/financeiro/conciliacao");
   return { ok: true };

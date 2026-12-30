@@ -34,6 +34,7 @@ import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { MenuNovoLancamento } from "./menu-novo-lancamento";
 import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-movimentacao";
 import { BaixaDaLinhaDialogos, CancelarBaixaDaLinhaDialog, type BaixaAberta } from "./baixa-da-linha";
+import { BarraDaConta, Caixa, TrocarContaEmLoteDialog, useLinhasMarcadas } from "./conta-em-lote";
 import { motivoDaSugestao, semCifrao } from "./leitura-da-comparacao";
 import { carregarDocumentoDaLinha, DocumentoDaLinha, type DocumentoAberto } from "./documento-da-linha";
 import {
@@ -134,6 +135,12 @@ export function AbaMovimentacao({
   const [busca, setBusca] = React.useState(filtros.busca);
   React.useEffect(() => setBusca(filtros.busca), [filtros.busca]);
   const [trocando, setTrocando] = React.useState<LinhaDaMovimentacao | null>(null);
+  // Trocar a conta de vários previstos de uma vez (decisão 371).
+  const marcadas = useLinhasMarcadas(linhas);
+  const [trocandoLote, setTrocandoLote] = React.useState(false);
+  // Sem previsto na página não há o que marcar: a coluna some.
+  const comCaixa = marcadas.possiveis > 0;
+  const colunas = GRADE.length + (comCaixa ? 1 : 0);
   const [marcando, setMarcando] = React.useState<string | null>(null);
   const [aviso, setAviso] = React.useState<string | null>(null);
   // A baixa e o cancelamento na própria linha (propostas B5 e B8).
@@ -181,6 +188,7 @@ export function AbaMovimentacao({
   }
 
   function concluido(mensagem: string) {
+    marcadas.limpar();
     setBaixa(null);
     setCancelando(null);
     setAviso(null);
@@ -384,12 +392,18 @@ export function AbaMovimentacao({
       >
         <table className="w-full min-w-[1584px] table-fixed text-sm">
           <colgroup>
+            {comCaixa && <col style={{ width: 40 }} />}
             {GRADE.map(([k, w]) => (
               <col key={k} style={w ? { width: w } : undefined} />
             ))}
           </colgroup>
           <thead className="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
             <tr>
+              {comCaixa && (
+                <th className="px-0 py-0.5">
+                  <Caixa marcada={marcadas.todas} parcial={marcadas.algumas} rotulo={marcadas.todas ? "Tirar os desta página da seleção" : "Selecionar todos os em aberto desta página"} onAlternar={marcadas.alternarTodas} />
+                </th>
+              )}
               <th className="px-3 py-3 text-left font-semibold">Data</th>
               <th className="px-3 py-3 text-left font-semibold">Situação</th>
               <th className="px-3 py-3 text-right font-semibold">Valor</th>
@@ -418,7 +432,7 @@ export function AbaMovimentacao({
           <tbody>
             {linhas.length === 0 && (
               <tr>
-                <td colSpan={GRADE.length} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                <td colSpan={colunas} className="px-3 py-10 text-center text-sm text-muted-foreground">
                   {filtros.situacao === "todas" && filtros.tipo === "todos" && !filtros.busca
                     ? "Nenhuma movimentação nesta conta no período."
                     : "Nenhuma movimentação com esse filtro."}
@@ -427,6 +441,7 @@ export function AbaMovimentacao({
             )}
             {comSaldos && filtros.pagina === 1 && (
               <LinhaDeSaldo
+                comCaixa={comCaixa}
                 rotulo="Saldo anterior"
                 saldo={resumo.saldoAnterior}
                 previsto={resumo.saldoAnterior + emAbertoAntes}
@@ -437,8 +452,8 @@ export function AbaMovimentacao({
               if (l.interna) {
                 return (
                   <React.Fragment key={l.chave}>
-                    <LinhaInterna l={l} />
-                    {fechaODia(i) && <LinhaDeSaldo rotulo={`Saldo em ${formatDate(l.data).slice(0, 5)}`} saldo={l.saldoRealizado} previsto={l.saldo} />}
+                    <LinhaInterna l={l} comCaixa={comCaixa} />
+                    {fechaODia(i) && <LinhaDeSaldo comCaixa={comCaixa} rotulo={`Saldo em ${formatDate(l.data).slice(0, 5)}`} saldo={l.saldoRealizado} previsto={l.saldo} />}
                   </React.Fragment>
                 );
               }
@@ -466,8 +481,14 @@ export function AbaMovimentacao({
                     naMao && "cursor-pointer hover:bg-muted/40",
                     l.estornada && "text-muted-foreground line-through",
                     marcando === l.chave && "opacity-50",
+                    marcadas.tem(l.chave) && "bg-california-red/[0.07]",
                   )}
                 >
+                  {comCaixa && (
+                    <td className="p-0">
+                      {prevista && <Caixa marcada={marcadas.tem(l.chave)} rotulo={marcadas.tem(l.chave) ? "Tirar da seleção" : "Selecionar para trocar a conta"} onAlternar={() => marcadas.alternar(l)} />}
+                    </td>
+                  )}
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{formatDate(l.data)}</td>
                   <td className="px-3 py-2">
                     {/* Toda conciliação é feita na mão, por ora (decisão
@@ -623,7 +644,7 @@ export function AbaMovimentacao({
                     </div>
                   </td>
                 </tr>
-                {fechaODia(i) && <LinhaDeSaldo rotulo={`Saldo em ${formatDate(l.data).slice(0, 5)}`} saldo={l.saldoRealizado} previsto={l.saldo} />}
+                {fechaODia(i) && <LinhaDeSaldo comCaixa={comCaixa} rotulo={`Saldo em ${formatDate(l.data).slice(0, 5)}`} saldo={l.saldoRealizado} previsto={l.saldo} />}
                 </React.Fragment>
               );
             })}
@@ -685,6 +706,21 @@ export function AbaMovimentacao({
         )}
         </div>
       </div>
+
+      <BarraDaConta linhas={marcadas.linhas} onLimpar={marcadas.limpar} onTrocar={() => { setFeito(null); setTrocandoLote(true); }} />
+      {trocandoLote && (
+        <TrocarContaEmLoteDialog
+          linhas={marcadas.linhas}
+          contaId={contaId}
+          contaNome={contaNome}
+          contas={contas}
+          onFechar={() => setTrocandoLote(false)}
+          onTrocou={(mensagem) => {
+            setTrocandoLote(false);
+            concluido(mensagem);
+          }}
+        />
+      )}
 
       <TrocarContaDialog
         linha={trocando}
@@ -887,10 +923,11 @@ function dicaDaConta(l: LinhaDaMovimentacao, contaNome: string) {
 }
 
 /** Da corrente para a aplicação, ou de volta: aparece, mas o saldo é o mesmo. */
-function LinhaInterna({ l }: { l: LinhaDaMovimentacao }) {
+function LinhaInterna({ l, comCaixa }: { l: LinhaDaMovimentacao; comCaixa: boolean }) {
   const celula = "whitespace-nowrap px-3 py-2 text-right font-mono text-xs";
   return (
     <tr className="border-b border-border/60 bg-muted/20 text-muted-foreground">
+      {comCaixa && <td />}
       <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{formatDate(l.data)}</td>
       <td className="px-3 py-2 text-[11px]">Automático</td>
       <td className={celula}>
@@ -910,11 +947,11 @@ function LinhaInterna({ l }: { l: LinhaDaMovimentacao }) {
 }
 
 /** O saldo anterior e o saldo de cada dia, no meio dos lançamentos. */
-function LinhaDeSaldo({ rotulo, saldo, previsto, nota }: { rotulo: string; saldo: number; previsto: number; nota?: string }) {
+function LinhaDeSaldo({ rotulo, saldo, previsto, nota, comCaixa }: { comCaixa: boolean; rotulo: string; saldo: number; previsto: number; nota?: string }) {
   const celula = "whitespace-nowrap px-3 py-2 text-right font-mono text-xs font-bold";
   return (
     <tr className="border-b border-border bg-[#f3f2ee]">
-      <td colSpan={3} className="px-3 py-2 text-xs font-bold">
+      <td colSpan={comCaixa ? 4 : 3} className="px-3 py-2 text-xs font-bold">
         {rotulo}
       </td>
       <td className={cn(celula, saldo < 0 && "text-california-red")}>

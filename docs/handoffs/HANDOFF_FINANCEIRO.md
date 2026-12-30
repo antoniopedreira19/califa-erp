@@ -10647,3 +10647,9 @@ California começa em 03/11 com R$ 595.999,84 (era R$ 595.978,67): faltavam os R
 atrasados caíam nela pela conta padrão de recebimentos do grupo (decisão 299). A conta sugerida de 23 deles
 (22 títulos e 1 avulso, R$ 1.162.185,65) passou para a California Santander, como o ⇄ da linha faz. Valor, datas e
 saldo não mudaram. Migration `20261229150001_recebimentos_de_18_a_20_12_saem_da_bb.sql`, com o OK do Gustavo.
+
+⚠️ **Trocar a conta prevista em lote (2026-12-29), decisão 371.** Na Movimentação, os lançamentos previstos e
+atrasados têm caixa de seleção, e a barra escura leva todos para outra conta de uma vez, ou de volta à sugerida.
+A seleção vale entre páginas e filtros da mesma conta. Troca todos ou nenhum, até 500, com auditoria de cada um.
+Migration `20261229160001_trocar_conta_prevista_em_lote.sql`, só uma função. A barra se apoia na altura do pé
+fixo pelo id `pe-da-conciliacao`: quem mexer no pé precisa manter o id.

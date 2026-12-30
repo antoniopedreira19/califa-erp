@@ -103,7 +103,7 @@ export function FaixaDaConferencia({
   }
 
   return (
-    <div className="sticky bottom-0 z-20 space-y-2 bg-background pb-4 pt-2">
+    <div id="pe-da-conciliacao" className="sticky bottom-0 z-20 space-y-2 bg-background pb-4 pt-2">
       <RodapeSistemaBanco
         s={rodape}
         c={c}

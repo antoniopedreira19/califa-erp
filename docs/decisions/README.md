@@ -370,6 +370,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 368 | [Movimentação: o que é do sistema e o que é do banco](368-movimentacao-sistema-e-banco-separados.md) | 2026-12-29 |
 | 369 | [Conta por empresa e a Conciliação sem as outras abas](369-contas-por-empresa-e-conciliacao-em-uma-tela.md) | 2026-12-29 |
 | 370 | [A Conciliação em duas telas, e a corrente com a aplicação automática numa conta só](370-entrada-por-contas-e-corrente-com-aplicacao.md) | 2026-12-29 |
+| 371 | [Trocar a conta prevista de vários lançamentos de uma vez](371-trocar-a-conta-prevista-em-lote.md) | 2026-12-29 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a
