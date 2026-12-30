@@ -10653,3 +10653,8 @@ atrasados têm caixa de seleção, e a barra escura leva todos para outra conta 
 A seleção vale entre páginas e filtros da mesma conta. Troca todos ou nenhum, até 500, com auditoria de cada um.
 Migration `20261229160001_trocar_conta_prevista_em_lote.sql`, só uma função. A barra se apoia na altura do pé
 fixo pelo id `pe-da-conciliacao`: quem mexer no pé precisa manter o id.
+
+⚠️ **Data prevista em lote na Movimentação (2026-12-29), decisão 372.** A barra da seleção ganhou "Alterar data":
+uma data para todos os marcados, a pagar e a receber juntos. Cada um passa pela action do lápis dele
+(`repactuarDataPagamento` ou `repactuarPrevisaoRecebimento`), com a auditoria de sempre. Desembolso, devolução de
+verba e fatura de cartão não mudam e ficam na lista com o motivo. Sem migration.

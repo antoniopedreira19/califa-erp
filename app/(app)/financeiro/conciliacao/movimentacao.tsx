@@ -35,6 +35,7 @@ import { MenuNovoLancamento } from "./menu-novo-lancamento";
 import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-movimentacao";
 import { BaixaDaLinhaDialogos, CancelarBaixaDaLinhaDialog, type BaixaAberta } from "./baixa-da-linha";
 import { BarraDaConta, Caixa, TrocarContaEmLoteDialog, useLinhasMarcadas } from "./conta-em-lote";
+import { AlterarDataEmLoteDialog } from "./data-em-lote";
 import { motivoDaSugestao, semCifrao } from "./leitura-da-comparacao";
 import { carregarDocumentoDaLinha, DocumentoDaLinha, type DocumentoAberto } from "./documento-da-linha";
 import {
@@ -138,6 +139,7 @@ export function AbaMovimentacao({
   // Trocar a conta de vários previstos de uma vez (decisão 371).
   const marcadas = useLinhasMarcadas(linhas);
   const [trocandoLote, setTrocandoLote] = React.useState(false);
+  const [datando, setDatando] = React.useState(false);
   // Sem previsto na página não há o que marcar: a coluna some.
   const comCaixa = marcadas.possiveis > 0;
   const colunas = GRADE.length + (comCaixa ? 1 : 0);
@@ -486,7 +488,7 @@ export function AbaMovimentacao({
                 >
                   {comCaixa && (
                     <td className="p-0">
-                      {prevista && <Caixa marcada={marcadas.tem(l.chave)} rotulo={marcadas.tem(l.chave) ? "Tirar da seleção" : "Selecionar para trocar a conta"} onAlternar={() => marcadas.alternar(l)} />}
+                      {prevista && <Caixa marcada={marcadas.tem(l.chave)} rotulo={marcadas.tem(l.chave) ? "Tirar da seleção" : "Selecionar"} onAlternar={() => marcadas.alternar(l)} />}
                     </td>
                   )}
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{formatDate(l.data)}</td>
@@ -707,7 +709,24 @@ export function AbaMovimentacao({
         </div>
       </div>
 
-      <BarraDaConta linhas={marcadas.linhas} onLimpar={marcadas.limpar} onTrocar={() => { setFeito(null); setTrocandoLote(true); }} />
+      <BarraDaConta linhas={marcadas.linhas} onLimpar={marcadas.limpar} onTrocar={() => { setFeito(null); setTrocandoLote(true); }} onAlterarData={() => { setFeito(null); setDatando(true); }} />
+      {datando && (
+        <AlterarDataEmLoteDialog
+          linhas={marcadas.linhas}
+          onFechar={() => setDatando(false)}
+          onAlterou={(chaves, data, todos) => {
+            if (chaves.length === 0) return;
+            // Quem falhou continua marcado, no pop-up, com o motivo.
+            if (todos) {
+              setDatando(false);
+              concluido(`Data prevista de ${chaves.length} ${chaves.length === 1 ? "lançamento alterada" : "lançamentos alterada"} para ${formatDate(data)}.${data > dataAte ? " Fora do período da tela." : ""}`);
+            } else {
+              marcadas.tirar(chaves);
+              router.refresh();
+            }
+          }}
+        />
+      )}
       {trocandoLote && (
         <TrocarContaEmLoteDialog
           linhas={marcadas.linhas}
