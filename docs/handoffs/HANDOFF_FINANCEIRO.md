@@ -10642,3 +10642,8 @@ sem uso. **A conferir em produção:** a soma da California Santander com a Cont
 California começa em 03/11 com R$ 595.999,84 (era R$ 595.978,67): faltavam os R$ 21,17 de rendimento de
 31/10, que já contavam no DRE e não no saldo. A corrente não mudou. Migration
 `20261229140001_rende_facil_rendimento_de_outubro_no_saldo_inicial.sql`, com o OK do Gustavo e do Tiago.
+
+⚠️ **Recebimentos de 18 a 20/12 saem da BB California (2026-12-29).** A BB não teve movimento nesses dias; os
+atrasados caíam nela pela conta padrão de recebimentos do grupo (decisão 299). A conta sugerida de 23 deles
+(22 títulos e 1 avulso, R$ 1.162.185,65) passou para a California Santander, como o ⇄ da linha faz. Valor, datas e
+saldo não mudaram. Migration `20261229150001_recebimentos_de_18_a_20_12_saem_da_bb.sql`, com o OK do Gustavo.
