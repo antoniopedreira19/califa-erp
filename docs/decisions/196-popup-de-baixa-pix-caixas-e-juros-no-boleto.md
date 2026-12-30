@@ -34,7 +34,9 @@ parcial e da retenção viram caixas de marcar).
 3. **Caixas de marcar** no lugar das chaves: "Baixa parcial" e "Reter
    impostos na fonte" (ou "O cliente reteve impostos na fonte", no
    recebimento). Vale para pagar e para receber (`valor-da-baixa.tsx`).
-4. **"+ Juros e multa" só no boleto** de PP, avulso e recorrência — o banco
+4. *(Revisto pela [373](373-juros-e-multa-no-pix-e-na-transferencia.md), 30/12/2026: vale também
+   no PIX e na transferência; o cartão continua fora.)*
+   **"+ Juros e multa" só no boleto** de PP, avulso e recorrência — o banco
    calcula os encargos no próprio pagamento. No PIX e na TED o valor é o que
    a agência manda; a fatura do cartão e a conta de consumo cobram o atraso
    na seguinte. O link fica embaixo das caixas; ao lado, discreta, a dica

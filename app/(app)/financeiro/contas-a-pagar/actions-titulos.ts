@@ -16,6 +16,7 @@
  */
 
 import { z } from "zod";
+import { formaAceitaJuros } from "@/lib/financeiro/juros-na-baixa";
 import { valorDaBaixaSchema } from "@/lib/validations/baixa-parcial";
 // A Conciliação automática relê a página sozinha, uma vez por gesto (`lib/releitura.ts`);
 // para as outras telas, é o `revalidatePath` de sempre.
@@ -715,10 +716,9 @@ const baixaSchema = z
     // recorrência e folha levam isto ao banco; as demais origens baixam
     // sempre o valor inteiro, e quem recusa o que não cabe é o banco.
     ...valorDaBaixaSchema,
-    // Juros e multa (decisão 196): um lançamento à parte em 11 · Despesa
-    // com Juros, que não quita o título. Só no boleto de PP, avulso e
-    // recorrência — o banco cobra o atraso no próprio pagamento. A fase 3
-    // (conciliação) abre a exceção da linha do banco que pagou mais.
+    // Juros e multa (decisão 196): um lançamento à parte, no centro do título
+    // (decisão 309), que não o quita. Só em PP, avulso e recorrência, em
+    // toda forma menos o cartão (decisão 373).
     juros: z.number().min(0, "Juros e multa não podem ser negativos.").default(0),
     // A fatura escolhida na baixa no cartão (decisão 197): o dia 1 da
     // competência. Nula, vale a da data do pagamento.
@@ -767,10 +767,10 @@ const baixaSchema = z
           message: "Juros e multa só na baixa de PP, avulso ou recorrência.",
           path: ["juros"],
         });
-      } else if (data.forma_pagamento !== "boleto") {
+      } else if (!formaAceitaJuros(data.forma_pagamento)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Juros e multa só no pagamento por boleto.",
+          message: "No cartão não há juros e multa na baixa: a fatura cobra o atraso.",
           path: ["juros"],
         });
       }

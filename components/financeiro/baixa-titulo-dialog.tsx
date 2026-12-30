@@ -40,8 +40,8 @@
  *   banco (`linhaDoBanco`, fase 3), em que o histórico diz a forma;
  * - o resumo do topo traz as três datas com os nomes certos: Vencimento (do
  *   documento, nunca muda) e Data prevista; a Data do pagamento é o campo;
- * - "+ Juros e multa" só no boleto (o banco cobra o atraso no próprio
- *   pagamento), com a dica do atraso contado do primeiro dia útil. Os juros
+ * - "+ Juros e multa" no PIX, na transferência e no boleto (decisão 373;
+ *   antes, só no boleto), com a dica do atraso contado do primeiro dia útil. Os juros
  *   vão num lançamento à parte, no centro do título (decisão 309), e não quitam o
  *   título;
  * - no cartão, o campo Fatura: vem a da data do pagamento, e dá para trocar
@@ -80,6 +80,7 @@ import {
   type PlanoContaSubtipo,
   type RetencaoDaBaixa,
 } from "@/lib/types";
+import { formaAceitaJuros } from "@/lib/financeiro/juros-na-baixa";
 import { contaInicialDaBaixa, contasDaBaixa } from "@/lib/financeiro/contas-da-baixa";
 import { cn, formatCurrency } from "@/lib/utils";
 import { atrasoDoPagamento, textoDoAtraso } from "@/lib/financeiro/atraso-do-pagamento";
@@ -144,8 +145,8 @@ export interface BaixaTituloAlvo {
   retencao: { mostra: false } | { mostra: true; motivo: string | null };
   /** A última retenção do mesmo fornecedor, para o "Repetir as alíquotas". */
   ultimaRetencao: UltimaRetencao | null;
-  /** "+ Juros e multa" (decisão 196): PP, avulso e recorrência. O link só
-   *  aparece com a forma boleto. */
+  /** "+ Juros e multa" (decisão 196): PP, avulso e recorrência. O link
+   *  some só no cartão (decisão 373). */
   aceitaJuros: boolean;
   /** Decisão 308: a PP de verba — o desconto vira "Verba paga a menos" e a
    *  prestação de contas passa a ser sobre o pago. */
@@ -457,11 +458,10 @@ function FormularioDaBaixa({
     destino;
   const foraDaData = !!faturaAlvo && !!destino && faturaAlvo.competencia !== destino.competencia;
 
-  // Juros e multa só onde o atraso é cobrado no próprio pagamento: o
-  // boleto (o banco calcula os encargos na hora). No PIX e na TED o valor é
-  // o que a agência manda; a fatura do cartão e a conta de consumo cobram o
-  // atraso na seguinte. A exceção é a linha do banco que pagou mais.
-  const jurosDisponivel = alvo.aceitaJuros && !noCartao && (jurosDoBanco > 0.004 || forma === "boleto");
+  // Juros e multa em toda forma que sai da conta (decisão 373): o fornecedor
+  // também cobra o atraso no PIX e na transferência. A fatura do cartão cobra
+  // o dela na seguinte.
+  const jurosDisponivel = alvo.aceitaJuros && formaAceitaJuros(forma);
   const atraso = atrasoDoPagamento(pagoEm, alvo.vencimento);
   const jurosDaBaixa = jurosDisponivel && comJuros ? Math.round((juros ?? 0) * 100) / 100 : 0;
 
@@ -872,7 +872,7 @@ function FormularioDaBaixa({
                     ) : atraso.fimDeSemana && alvo.vencimento && atraso.vencimentoUtil && pagoEm > alvo.vencimento ? (
                       `O vencimento caiu num ${atraso.fimDeSemana} e passou para ${formatarData(atraso.vencimentoUtil)}: pago em dia, sem atraso.`
                     ) : (
-                      "Só quando o boleto vier com acréscimo. Entra no centro de custo do título."
+                      "Só quando o pagamento tiver acréscimo. Entra no centro de custo do título."
                     )}
                   </p>
                 </div>

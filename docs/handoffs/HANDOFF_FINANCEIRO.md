@@ -10658,3 +10658,9 @@ fixo pelo id `pe-da-conciliacao`: quem mexer no pé precisa manter o id.
 uma data para todos os marcados, a pagar e a receber juntos. Cada um passa pela action do lápis dele
 (`repactuarDataPagamento` ou `repactuarPrevisaoRecebimento`), com a auditoria de sempre. Desembolso, devolução de
 verba e fatura de cartão não mudam e ficam na lista com o motivo. Sem migration.
+
+⚠️ **Juros e multa na baixa por PIX e transferência (2026-12-30), decisão 373.** "+ Juros e multa" aparecia só no
+boleto; agora aparece também no PIX e na transferência, em PP, avulso e recorrência. No cartão continua fora. A regra
+mora em `lib/financeiro/juros-na-baixa.ts`, lida pela tela e pela action. Sem migration. Os juros seguem no centro do
+título (decisão 309). **Em aberto:** como entram na DRE, que o Gustavo valida com o Tiago; e a correção de baixa pela
+Conciliação, em que o banco ainda só transforma a diferença em juros no boleto (decisão 200).

@@ -122,7 +122,7 @@ export function alvoDaBaixaAPagar(
           }
         : { mostra: false },
     ultimaRetencao: baixando.parte_id ? ultimasRetencoes[baixando.parte_id] ?? null : null,
-    // Juros e multa no boleto (decisão 196): PP, avulso e recorrência. A
+    // Juros e multa (decisões 196 e 373): PP, avulso e recorrência. A
     // folha, o desembolso, a fatura e a devolução de verba não.
     aceitaJuros:
       baixando.origem === "pp" || baixando.origem === "avulso" || baixando.origem === "recorrencia",
