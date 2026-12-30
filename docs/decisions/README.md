@@ -373,6 +373,7 @@ pela 024, 025, 026 e 027), e mover a raiz arrasta todas.
 | 371 | [Trocar a conta prevista de vários lançamentos de uma vez](371-trocar-a-conta-prevista-em-lote.md) | 2026-12-29 |
 | 372 | [Alterar a data prevista em lote na Movimentação](372-alterar-a-data-prevista-em-lote-na-movimentacao.md) | 2026-12-29 |
 | 373 | [Juros e multa também na baixa por PIX e por transferência](373-juros-e-multa-no-pix-e-na-transferencia.md) | 2026-12-30 |
+| 374 | [Importar a planilha de movimentações](374-importar-planilha-de-movimentacoes.md) | 2026-12-30 |
 
 > A 028 é de 24/08 e vem depois da 027, de 26/08: ela nasceu como 023, em
 > paralelo à das versões em abas, e foi renumerada em 27/08/2026 — a

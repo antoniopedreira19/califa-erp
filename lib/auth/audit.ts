@@ -343,6 +343,7 @@ export type AuditAction =
   | "custo_c.utilizado"
   | "conta_bancaria.criada"
   | "conta_bancaria.atualizada"
+  | "movimentacao.planilha_importada"
   | "conta_bancaria.inativada"
   | "conta_bancaria.reativada"
   | "conta_bancaria.config_cnab_editada"

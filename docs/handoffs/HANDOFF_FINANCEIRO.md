@@ -10669,3 +10669,9 @@ Conciliação, em que o banco ainda só transforma a diferença em juros no bole
 R$ 413.479,15 (era R$ 414.229,23, R$ 750,08 a menos), valor informado pelo Gustavo, com o acordo do Tiago. A corrente
 continua começando em R$ 0,00. O valor antigo batia com a Fin de 01/12, e não há no sistema movimento de R$ 750,08 que
 explique a diferença. Migration `20261230130001_contamax_saldo_inicial_corrigido.sql`.
+
+⚠️ **Importar a planilha de movimentações (2026-12-30), decisão 374.** A Movimentação ganhou "Importar planilha": o
+modelo do Excel sai com as listas do cadastro, e a prévia mostra se cada linha cria um lançamento já pago, transfere,
+dá baixa num título em aberto ou já está lançada. Grava tudo ou nada, até 300 linhas por vez, já conciliado por
+padrão. Título com imposto retido, desembolso e fatura continuam só pela tela. Só casa com título sugerido para a
+conta aberta. Migration `20261230120001_importar_movimentacoes.sql`, só uma função.

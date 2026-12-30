@@ -36,6 +36,7 @@ import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-
 import { BaixaDaLinhaDialogos, CancelarBaixaDaLinhaDialog, type BaixaAberta } from "./baixa-da-linha";
 import { BarraDaConta, Caixa, TrocarContaEmLoteDialog, useLinhasMarcadas } from "./conta-em-lote";
 import { AlterarDataEmLoteDialog } from "./data-em-lote";
+import { BotaoImportar, ImportarPlanilhaDialog } from "./importar-planilha";
 import { motivoDaSugestao, semCifrao } from "./leitura-da-comparacao";
 import { carregarDocumentoDaLinha, DocumentoDaLinha, type DocumentoAberto } from "./documento-da-linha";
 import {
@@ -140,6 +141,8 @@ export function AbaMovimentacao({
   const marcadas = useLinhasMarcadas(linhas);
   const [trocandoLote, setTrocandoLote] = React.useState(false);
   const [datando, setDatando] = React.useState(false);
+  // Importar a planilha de movimentações (decisão 374).
+  const [importando, setImportando] = React.useState(false);
   // Sem previsto na página não há o que marcar: a coluna some.
   const comCaixa = marcadas.possiveis > 0;
   const colunas = GRADE.length + (comCaixa ? 1 : 0);
@@ -335,6 +338,7 @@ export function AbaMovimentacao({
         <span className="ml-auto text-[11px] text-muted-foreground">
           Valores em reais · Duplo clique concilia ou desfaz
         </span>
+        <BotaoImportar onClick={() => { setAviso(null); setFeito(null); setImportando(true); }} />
         <MenuNovoLancamento onCriado={criado} />
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -710,6 +714,17 @@ export function AbaMovimentacao({
       </div>
 
       <BarraDaConta linhas={marcadas.linhas} onLimpar={marcadas.limpar} onTrocar={() => { setFeito(null); setTrocandoLote(true); }} onAlterarData={() => { setFeito(null); setDatando(true); }} />
+      {importando && (
+        <ImportarPlanilhaDialog
+          contaId={contaId}
+          contaNome={contaNome}
+          onFechar={() => setImportando(false)}
+          onImportou={(mensagem) => {
+            setImportando(false);
+            concluido(mensagem);
+          }}
+        />
+      )}
       {datando && (
         <AlterarDataEmLoteDialog
           linhas={marcadas.linhas}
