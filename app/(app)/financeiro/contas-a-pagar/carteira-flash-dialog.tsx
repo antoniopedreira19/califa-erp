@@ -6,6 +6,7 @@
  * parte. As cargas são lidas ao abrir, não a cada visita da página.
  */
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronRight, Loader2, Plus, Wallet } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TruncateTooltip } from "@/components/ui/truncate-tooltip";
@@ -15,7 +16,9 @@ import { lerCarteiraFlash } from "./actions-carga-flash";
 import { br, moeda } from "./carga-flash-dialog";
 
 export function BotaoCarteiraFlash({ onNovaCarga }: { onNovaCarga: () => void }) {
-  const [aberto, setAberto] = React.useState(false);
+  // `?carteira=flash`: o "Ver repasses" da entrada da Conciliação (decisão 370).
+  const pedida = useSearchParams().get("carteira") === "flash";
+  const [aberto, setAberto] = React.useState(pedida);
   return (
     <>
       <button

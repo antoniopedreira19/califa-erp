@@ -4,7 +4,7 @@
  * Ocultar os valores em R$ (o "olhinho"): o estado, o botão e a máscara.
  *
  * Começa oculto toda vez que o sistema é aberto numa aba nova. Dentro da aba,
- * a escolha vale para a Home e para a Central e sobrevive ao recarregar
+ * a escolha vale para a Home, a Central e a Conciliação e sobrevive ao recarregar
  * (`sessionStorage`). O valor oculto não vai para a página: nem no texto, nem
  * em `title` ou `aria-label`, e a cópia não o leva.
  *
@@ -51,17 +51,17 @@ export function useValoresOcultos(): boolean {
 export const MASCARA = "R$ ••••••";
 
 /** Um valor em R$ já formatado. Oculto, vira a máscara, sem o número no HTML. */
-export function Valor({ texto, className }: { texto: string; className?: string }) {
+export function Valor({ texto, className, mascara = MASCARA }: { texto: string; className?: string; mascara?: string }) {
   const ocultos = useValoresOcultos();
   if (!ocultos) return <span className={className}>{texto}</span>;
   return (
     <span className={cn("select-none whitespace-nowrap tracking-wider", className)} aria-label="Valor oculto">
-      {MASCARA}
+      {mascara}
     </span>
   );
 }
 
-export function BotaoValoresOcultos({ className }: { className?: string }) {
+export function BotaoValoresOcultos({ className, soIcone = false }: { className?: string; soIcone?: boolean }) {
   const estado = React.useContext(Contexto);
   if (!estado) return null;
   const { ocultos, alternar } = estado;
@@ -76,11 +76,12 @@ export function BotaoValoresOcultos({ className }: { className?: string }) {
       title={rotulo}
       className={cn(
         "inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground shadow-soft transition-colors hover:border-california-red/40 hover:text-california-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-california-red/40",
+        soIcone && "w-9 justify-center px-0",
         className,
       )}
     >
       <Icone className="h-4 w-4" />
-      {rotulo}
+      {!soIcone && rotulo}
     </button>
   );
 }

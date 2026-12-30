@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Valor } from "@/components/valores-ocultos";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { MenuNovoLancamento } from "./menu-novo-lancamento";
 import { conciliarNaMao, lerBaixaDaLinha, trocarContaPrevista } from "./actions-movimentacao";
@@ -65,6 +66,11 @@ const GRADE: Array<[string, number | null]> = [
   // "Baixar" e ⓘ: a troca da conta fica na Situação (decisão 368).
   ["acao", 116],
 ];
+
+/** Um número da tabela, sem o "R$" (também quando oculto). */
+function Num({ v }: { v: number }) {
+  return <Valor texto={semCifrao(v)} mascara="••••••" />;
+}
 
 const SITUACAO: Record<SituacaoDaLinha, { rotulo: string; filtro: string; selo: string; linha: string }> = {
   conciliado: {
@@ -103,6 +109,7 @@ export function AbaMovimentacao({
   contas,
   erro,
   comoLivroCaixa = false,
+  aplicacao = null,
 }: {
   contaId: string;
   contaNome: string;
@@ -117,6 +124,9 @@ export function AbaMovimentacao({
   /** Os saldos vão para o rodapé, e a tabela abre com o saldo anterior e
    *  fecha cada dia com o saldo dele. */
   comoLivroCaixa?: boolean;
+  /** A aplicação automática desta corrente (decisão 370): as duas são uma
+   *  conta só, e o movimento entre elas só aparece a pedido. */
+  aplicacao?: string | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -203,7 +213,7 @@ export function AbaMovimentacao({
     router.refresh();
   }
 
-  function filtrar(patch: Partial<Record<"mov_sit" | "mov_tipo" | "q" | "pag" | "por", string | null>>) {
+  function filtrar(patch: Partial<Record<"mov_sit" | "mov_tipo" | "q" | "pag" | "por" | "internas", string | null>>) {
     const params = new URLSearchParams(searchParams.toString());
     // Trocar o filtro volta à primeira página.
     if (!("pag" in patch)) params.delete("pag");
@@ -300,6 +310,18 @@ export function AbaMovimentacao({
             {rotulo}
           </Chip>
         ))}
+        {aplicacao && resumo.internas > 0 && (
+          <button
+            type="button"
+            aria-pressed={filtros.internas}
+            onClick={() => filtrar({ internas: filtros.internas ? null : "1" })}
+            className="inline-flex h-8 items-center gap-1.5 rounded px-1.5 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            {filtros.internas ? "Esconder" : "Mostrar"} {resumo.internas}{" "}
+            {resumo.internas === 1 ? "movimento automático" : "movimentos automáticos"} com a {aplicacao}
+          </button>
+        )}
         <span className="ml-auto text-[11px] text-muted-foreground">
           Valores em reais · Duplo clique concilia ou desfaz
         </span>
@@ -412,6 +434,14 @@ export function AbaMovimentacao({
               />
             )}
             {linhas.map((l, i) => {
+              if (l.interna) {
+                return (
+                  <React.Fragment key={l.chave}>
+                    <LinhaInterna l={l} />
+                    {fechaODia(i) && <LinhaDeSaldo rotulo={`Saldo em ${formatDate(l.data).slice(0, 5)}`} saldo={l.saldoRealizado} previsto={l.saldo} />}
+                  </React.Fragment>
+                );
+              }
               const s = SITUACAO[l.situacao];
               const prevista = l.situacao === "previsto" || l.situacao === "atrasado";
               // Só o lançamento do sistema concilia na mão (a linha da
@@ -478,10 +508,10 @@ export function AbaMovimentacao({
                       l.credito > 0 ? "text-emerald-700" : "text-california-red",
                     )}
                   >
-                    {semCifrao(l.credito > 0 ? l.credito : -l.debito)}
+                    <Num v={l.credito > 0 ? l.credito : -l.debito} />
                   </td>
                   <td className={cn("whitespace-nowrap px-3 py-2 text-right font-mono text-xs font-semibold", l.saldoRealizado < 0 && "text-california-red")}>
-                    {semCifrao(l.saldoRealizado)}
+                    <Num v={l.saldoRealizado} />
                   </td>
                   <td
                     className={cn(
@@ -489,10 +519,11 @@ export function AbaMovimentacao({
                       l.saldo < 0 ? "text-california-red" : "text-violet-700",
                     )}
                   >
-                    {semCifrao(l.saldo)}
+                    <Num v={l.saldo} />
                   </td>
                   <td className="px-3 py-2 text-xs">
                     <TruncateTooltip text={l.descricao} linhas={2} />
+                    {l.naAplicacao && aplicacao && <span className="mt-0.5 block text-[10.5px] text-muted-foreground">na {aplicacao}</span>}
                   </td>
                   <td className="px-3 py-2 text-xs">
                     <TruncateTooltip text={l.contraparte ?? "—"} linhas={2} />
@@ -832,7 +863,7 @@ function Cartao({
   return (
     <div className={cn("rounded-xl border bg-card p-4", tom === "previsto" ? "border-violet-200" : "border-border")}>
       <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{rotulo}</p>
-      <p className={cn("mt-1 font-mono text-lg font-semibold", cor)}>{formatCurrency(valor)}</p>
+      <p className={cn("mt-1 font-mono text-lg font-semibold", cor)}><Valor texto={formatCurrency(valor)} /></p>
       {detalhe && (
         // A Dica é um botão: dentro dele, só texto (span), nunca <p>.
         <Dica conteudo={dica ?? null} largura={280} className="mt-0.5 block">
@@ -855,6 +886,29 @@ function dicaDaConta(l: LinhaDaMovimentacao, contaNome: string) {
   return `${contaNome}. Escolhida pelo Financeiro.${l.contaSugerida ? ` A sugestão do sistema era ${l.contaSugerida}.` : ""} Clique para trocar.`;
 }
 
+/** Da corrente para a aplicação, ou de volta: aparece, mas o saldo é o mesmo. */
+function LinhaInterna({ l }: { l: LinhaDaMovimentacao }) {
+  const celula = "whitespace-nowrap px-3 py-2 text-right font-mono text-xs";
+  return (
+    <tr className="border-b border-border/60 bg-muted/20 text-muted-foreground">
+      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{formatDate(l.data)}</td>
+      <td className="px-3 py-2 text-[11px]">Automático</td>
+      <td className={celula}>
+        <Num v={l.credito || l.debito} />
+      </td>
+      <td className={celula}>
+        <Num v={l.saldoRealizado} />
+      </td>
+      <td className={celula}>
+        <Num v={l.saldo} />
+      </td>
+      <td colSpan={8} className="truncate px-3 py-2 text-xs" title={l.descricao}>
+        {l.descricao} <span className="ml-2 text-[11px]">não muda o saldo da conta</span>
+      </td>
+    </tr>
+  );
+}
+
 /** O saldo anterior e o saldo de cada dia, no meio dos lançamentos. */
 function LinhaDeSaldo({ rotulo, saldo, previsto, nota }: { rotulo: string; saldo: number; previsto: number; nota?: string }) {
   const celula = "whitespace-nowrap px-3 py-2 text-right font-mono text-xs font-bold";
@@ -864,10 +918,10 @@ function LinhaDeSaldo({ rotulo, saldo, previsto, nota }: { rotulo: string; saldo
         {rotulo}
       </td>
       <td className={cn(celula, saldo < 0 && "text-california-red")}>
-        {semCifrao(saldo)}
+        <Num v={saldo} />
       </td>
       <td className={cn(celula, previsto < 0 ? "text-california-red" : "text-violet-700")}>
-        {semCifrao(previsto)}
+        <Num v={previsto} />
       </td>
       <td colSpan={8} className="truncate px-3 py-2 text-[11px] text-muted-foreground">
         {nota}

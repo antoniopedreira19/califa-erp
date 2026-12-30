@@ -10628,3 +10628,12 @@ da mudança em diante (`movimentacao_contas_da_empresa`, uma linha por vigência
 Movimentação, com o "Novo lançamento" nela. Extrato, Títulos e Conciliação automática ficaram ocultos, não
 apagados: abrem pelo endereço, com `&aba=extrato`, `&aba=titulos` ou `&aba=banco`. A Remessa Santander está
 na aba Títulos, também oculta. Link novo para a conta não leva `aba`: sem ela, é a Movimentação.
+
+⚠️ **A Conciliação em duas telas, e a corrente com a aplicação numa conta só (2026-12-29), decisão 370.** A
+entrada é Contas (por empresa, com pendências, saldo do sistema, do banco e diferença), e "Conciliar" abre a
+Movimentação. Os valores abrem ocultos. A corrente com aplicação automática (`conta_corrente_id`: ContaMax e
+Rende Fácil) aparece somada, e o movimento entre as duas fica recolhido. "Informar saldo" pede os dois saldos:
+se a soma bate ou sobra até 2%, o banco lança a transferência automática e o rendimento (ou o "Complemento do
+rendimento", do segundo em diante no mês); acima disso só registra, e a conta não fecha. Fechar e reabrir valem
+para as duas. Migration `20261229130001`, só funções. `hub.tsx`, `hub-tabela.tsx` e `hub-resumo.tsx` ficaram
+sem uso. **A conferir em produção:** a soma da California Santander com a ContaMax está negativa no sistema.

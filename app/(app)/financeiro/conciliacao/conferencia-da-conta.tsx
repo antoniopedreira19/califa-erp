@@ -24,7 +24,7 @@ import { Label } from "@/components/ui/label";
 import { MoedaInput } from "@/components/ui/moeda-input";
 import { createClient } from "@/lib/supabase/client";
 import { cn, formatCurrency } from "@/lib/utils";
-import { fecharPeloSaldo, informarSaldoDaConta } from "./actions-conferencia";
+import { fecharPeloSaldo, informarSaldoDaConta, informarSaldosDoPar, previaDosSaldosDoPar, type LeituraDoPar } from "./actions-conferencia";
 import { previaDoSaldoInformado, urlDoComprovanteDoSaldo } from "./actions-saldo-informado";
 import { RodapeSistemaBanco, type SaldosDoRodape } from "./rodape-sistema-banco";
 import { motivoParaNaoFechar, type ConferenciaDaConta } from "./conferencia-dados";
@@ -50,14 +50,17 @@ export function FaixaDaConferencia({
   tenantId,
   conferencia,
   rodape,
+  informarAoAbrir = false,
 }: {
   conta: { id: string; nome: string; banco: string };
   tenantId: string;
   conferencia: ConferenciaDaConta | null;
   rodape: SaldosDoRodape;
+  /** Chegou pelo "Informar saldo" da lista de contas. */
+  informarAoAbrir?: boolean;
 }) {
   const router = useRouter();
-  const [informando, setInformando] = React.useState(false);
+  const [informando, setInformando] = React.useState(informarAoAbrir);
   const [confirmandoFechar, setConfirmandoFechar] = React.useState(false);
   const [fechando, setFechando] = React.useState(false);
   const [aviso, setAviso] = React.useState<{ tom: "ok" | "alerta" | "erro"; texto: string } | null>(null);
@@ -130,6 +133,7 @@ export function FaixaDaConferencia({
       {informando && (
         <InformarSaldoDialog
           conta={conta}
+          aplicacao={c.aplicacao}
           tenantId={tenantId}
           hoje={c.hoje}
           onFechar={() => setInformando(false)}
@@ -145,7 +149,7 @@ export function FaixaDaConferencia({
         open={confirmandoFechar}
         onOpenChange={(o) => !fechando && setConfirmandoFechar(o)}
         title={dia ? `Fechar a ${conta.nome} até ${ddmm(dia)}?` : "Fechar a conta?"}
-        description="O saldo do banco bate com o do sistema e tudo está conciliado até o dia. Depois de fechar, baixa, cancelamento e conciliação até esse dia só mudam reabrindo o mês."
+        description={`O saldo do banco bate com o do sistema e tudo está conciliado até o dia.${c.aplicacao ? ` A ${c.aplicacao.nome} fecha junto.` : ""} Depois de fechar, baixa, cancelamento e conciliação até esse dia só mudam reabrindo o mês.`}
         confirmLabel={fechando ? "Fechando…" : "Fechar"}
         onConfirm={fechar}
       />
@@ -153,7 +157,100 @@ export function FaixaDaConferencia({
   );
 }
 
+/** O que os dois saldos dizem, e o que entra sozinho ao gravar. */
+function LeituraDosDoisSaldos({
+  par,
+  erro,
+  data,
+  nome,
+  corrente,
+  aplicacao,
+}: {
+  par: LeituraDoPar | null;
+  erro: boolean;
+  data: string;
+  nome: string;
+  corrente: number;
+  aplicacao: number;
+}) {
+  if (!par) {
+    if (erro) return null;
+    return (
+      <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
+        <p className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> Calculando…
+        </p>
+      </div>
+    );
+  }
+  const linhas = [
+    ["Corrente", par.sistemaCorrente, corrente],
+    [nome, par.sistemaAplicacao, aplicacao],
+    ["Conta inteira", par.sistemaCorrente + par.sistemaAplicacao, corrente + aplicacao],
+  ] as const;
+  const falta = par.situacao === "diferenca";
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
+      <table className="w-full tabular-nums [&_td+td]:whitespace-nowrap [&_td+td]:pl-3">
+        <thead className="text-xs text-muted-foreground">
+          <tr>
+            <th className="text-left font-normal">Em {ddmm(data)}</th>
+            <th className="text-right font-normal">Sistema</th>
+            <th className="text-right font-normal">Banco</th>
+            <th className="text-right font-normal">Diferença</th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map(([rotuloDaLinha, sistema, banco], i) => {
+            const dif = Math.round((banco - sistema) * 100) / 100;
+            return (
+              <tr key={rotuloDaLinha} className={i === 2 ? "border-t border-border font-semibold" : undefined}>
+                <td className="py-1">{rotuloDaLinha}</td>
+                <td className="text-right">{formatCurrency(sistema)}</td>
+                <td className="text-right">{formatCurrency(banco)}</td>
+                <td className={cn("text-right", bate(dif) ? "text-emerald-700" : falta && i === 2 ? "text-california-red" : "text-muted-foreground")}>
+                  {bate(dif) ? "Bate" : formatCurrency(dif)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {falta ? (
+        <p className="border-t border-border pt-2 text-[12.5px] text-california-red">
+          A soma das duas não bate: falta ou sobra lançamento de {formatCurrency(Math.abs(par.diferenca))}. O saldo grava, mas nada é lançado e a conta não fecha.
+        </p>
+      ) : (
+        (!bate(par.transferencia) || par.rendimento > 0) && (
+          <div className="border-t border-border pt-2 text-[12.5px]">
+            <p className="font-semibold">Ao gravar, entra já conciliado:</p>
+            <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+              {!bate(par.transferencia) && (
+                <li>
+                  {par.transferencia > 0 ? "Resgate automático" : "Aplicação automática"} de {formatCurrency(Math.abs(par.transferencia))},{" "}
+                  {par.transferencia > 0 ? `da ${nome} para a corrente` : `da corrente para a ${nome}`}
+                </li>
+              )}
+              {par.rendimento > 0 && (
+                <li>
+                  {par.complemento ? "Complemento do rendimento" : "Rendimento de aplicação"} de {formatCurrency(par.rendimento)} na {nome}
+                </li>
+              )}
+            </ul>
+          </div>
+        )
+      )}
+      {par.aConciliar.n > 0 && (
+        <p className="border-t border-border pt-2 text-[12.5px] text-muted-foreground">
+          {plural(par.aConciliar.n, "lançamento", "lançamentos")} a conciliar até {ddmm(data)}. O saldo grava assim mesmo; para fechar, concilie antes.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function InformarSaldoDialog({
+  aplicacao,
   conta,
   tenantId,
   hoje,
@@ -161,6 +258,8 @@ function InformarSaldoDialog({
   onGravou,
 }: {
   conta: { id: string; nome: string; banco: string };
+  /** Com aplicação automática, informam-se os dois saldos (decisão 370). */
+  aplicacao: { id: string; nome: string } | null;
   tenantId: string;
   hoje: string;
   onFechar: () => void;
@@ -168,7 +267,10 @@ function InformarSaldoDialog({
 }) {
   // O saldo do fim do dia é o de ontem: o de hoje ainda muda.
   const [data, setData] = React.useState(() => format(subDays(new Date(`${hoje}T12:00:00`), 1), "yyyy-MM-dd"));
-  const [centavos, setCentavos] = React.useState("");
+  // Com aplicação automática, a corrente costuma fechar o dia zerada.
+  const [centavos, setCentavos] = React.useState(aplicacao ? "0" : "");
+  const [centavosAp, setCentavosAp] = React.useState("");
+  const [par, setPar] = React.useState<LeituraDoPar | null>(null);
   const [comprovante, setComprovante] = React.useState<{ path: string; nome: string } | null>(null);
   const [subindo, setSubindo] = React.useState(false);
   const [gravando, setGravando] = React.useState(false);
@@ -177,10 +279,32 @@ function InformarSaldoDialog({
   const [calculando, setCalculando] = React.useState(false);
   const inputArquivo = React.useRef<HTMLInputElement>(null);
   const valor = centavos ? Number(centavos) / 100 : null;
+  const valorAp = centavosAp ? Number(centavosAp) / 100 : null;
+
+  React.useEffect(() => {
+    if (!aplicacao || valor === null || valorAp === null) return setPar(null);
+    let vivo = true;
+    setCalculando(true);
+    setErro(null);
+    const t = setTimeout(() => {
+      previaDosSaldosDoPar({ contaId: conta.id, data, corrente: valor, aplicacao: valorAp })
+        .then((r) => {
+          if (!vivo) return;
+          setPar(r.ok ? r.leitura : null);
+          if (!r.ok) setErro(r.message);
+        })
+        .catch(() => vivo && setErro("Não foi possível calcular a diferença. Tente de novo."))
+        .finally(() => vivo && setCalculando(false));
+    }, 350);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [aplicacao, conta.id, data, valor, valorAp]);
 
   // A prévia: o sistema no dia, a diferença e o que falta conciliar.
   React.useEffect(() => {
-    if (valor === null) {
+    if (valor === null || aplicacao) {
       setPrevia(null);
       return;
     }
@@ -199,7 +323,7 @@ function InformarSaldoDialog({
       vivo = false;
       clearTimeout(t);
     };
-  }, [conta.id, data, valor]);
+  }, [aplicacao, conta.id, data, valor]);
 
   async function anexar(file: File) {
     setErro(null);
@@ -227,9 +351,37 @@ function InformarSaldoDialog({
 
   async function confirmar() {
     if (valor === null) return setErro("Informe o saldo do aplicativo do banco.");
+    if (aplicacao && valorAp === null) return setErro(`Informe também o saldo da ${aplicacao.nome}.`);
     if (!comprovante) return setErro("Anexe o comprovante do saldo (print ou PDF do aplicativo).");
     setGravando(true);
     setErro(null);
+    if (aplicacao) {
+      const p = await informarSaldosDoPar({
+        contaId: conta.id,
+        aplicacaoId: aplicacao.id,
+        data,
+        corrente: valor,
+        aplicacao: valorAp,
+        comprovantePath: comprovante.path,
+        comprovanteNome: comprovante.nome,
+      }).catch(() => ({ ok: false as const, message: "Não foi possível gravar os saldos. Tente de novo." }));
+      setGravando(false);
+      if (!p.ok) return setErro(p.message);
+      if (!bate(p.diferenca)) {
+        return onGravou(
+          `Saldos de ${ddmm(data)} informados: diferença de ${formatCurrency(p.diferenca)} para o sistema. Lance o que falta e informe de novo.`,
+          false,
+        );
+      }
+      const lancados = [
+        !bate(p.transferencia) && `${p.transferencia > 0 ? "resgate automático" : "aplicação automática"} de ${formatCurrency(Math.abs(p.transferencia))}`,
+        p.rendimento > 0 && `rendimento de ${formatCurrency(p.rendimento)}`,
+      ].filter(Boolean);
+      return onGravou(
+        `Saldos de ${ddmm(data)} informados: batem com o sistema.${lancados.length ? ` Lançado e conciliado: ${lancados.join(" e ")}.` : ""}`,
+        true,
+      );
+    }
     const r = await informarSaldoDaConta({
       contaId: conta.id,
       data,
@@ -249,24 +401,31 @@ function InformarSaldoDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !gravando && fechar()}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className={aplicacao ? "max-w-2xl" : "max-w-xl"}>
         <DialogHeader>
           <DialogTitle>Informar saldo do banco</DialogTitle>
           <DialogDescription>
-            O saldo que o aplicativo do {conta.banco} mostra no fim do dia. A diferença para o sistema fica registrada e
-            impede o fechamento até ser resolvida.
+            {aplicacao
+              ? `Os dois saldos que o aplicativo do ${conta.banco} mostra no fim do dia. O que o banco moveu entre as duas e o rendimento entram sozinhos.`
+              : `O saldo que o aplicativo do ${conta.banco} mostra no fim do dia. A diferença para o sistema fica registrada e impede o fechamento até ser resolvida.`}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className={cn("grid gap-4", aplicacao ? "grid-cols-3 items-end" : "grid-cols-2")}>
           <div className="space-y-1.5">
             <Label>Data do saldo</Label>
             <DatePicker name="data_do_saldo" value={data} onDateChange={(d) => d && setData(format(d, "yyyy-MM-dd"))} />
           </div>
           <div className="space-y-1.5">
-            <Label>Saldo no aplicativo do banco</Label>
-            <MoedaInput onCentavosChange={setCentavos} placeholder="0,00" />
+            <Label>{aplicacao ? "Conta corrente" : "Saldo no aplicativo do banco"}</Label>
+            <MoedaInput onCentavosChange={setCentavos} placeholder="0,00" defaultValue={aplicacao ? "0.00" : undefined} />
           </div>
+          {aplicacao && (
+            <div className="space-y-1.5">
+              <Label>{aplicacao.nome}</Label>
+              <MoedaInput onCentavosChange={setCentavosAp} placeholder="0,00" />
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">
@@ -307,7 +466,11 @@ function InformarSaldoDialog({
           )}
         </div>
 
-        {valor !== null && (
+        {aplicacao && valor !== null && valorAp !== null && (
+          <LeituraDosDoisSaldos par={calculando ? null : par} erro={!!erro} data={data} nome={aplicacao.nome} corrente={valor} aplicacao={valorAp} />
+        )}
+
+        {!aplicacao && valor !== null && (
           <div className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
             {!previa || calculando ? (
               <p className="flex items-center gap-2 text-muted-foreground">
@@ -351,7 +514,7 @@ function InformarSaldoDialog({
           <Button variant="outline" onClick={fechar} disabled={gravando}>
             Cancelar
           </Button>
-          <Button onClick={confirmar} disabled={gravando || subindo || valor === null || !comprovante}>
+          <Button onClick={confirmar} disabled={gravando || subindo || valor === null || (!!aplicacao && valorAp === null) || !comprovante}>
             {gravando ? "Gravando…" : "Gravar o saldo"}
           </Button>
         </DialogFooter>

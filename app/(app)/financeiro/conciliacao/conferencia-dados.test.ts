@@ -4,6 +4,7 @@ import { motivoParaNaoFechar, type ConferenciaDaConta } from "./conferencia-dado
 
 const base: ConferenciaDaConta = {
   hoje: "2026-12-23",
+  aplicacao: null,
   fechadoAte: null,
   aConciliarHoje: { n: 0, soma: 0 },
   fechavel: null,
@@ -17,6 +18,7 @@ const base: ConferenciaDaConta = {
     comprovanteNome: "x.png",
     informadoEm: "2026-12-23T10:00:00Z",
     informadoPor: "Admin",
+    partes: null,
   },
 };
 

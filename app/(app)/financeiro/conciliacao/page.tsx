@@ -24,8 +24,14 @@ import {
 } from "@/lib/calculos/saldo-conta";
 import { FiltrosConta } from "./filtros-conta";
 import { ConciliacaoList } from "./conciliacao-list";
-import { HubConciliacao } from "./hub";
-import { lerPeriodo } from "./hub-periodo";
+import { hrefExtrato, lerPeriodo } from "./hub-periodo";
+import { EntradaDaConciliacao } from "./entrada";
+import { carregarEntrada, carregarPrincipais } from "./entrada-dados";
+import { aplicacaoDa } from "./entrada-regras";
+import { CabecalhoDaConciliacao } from "./cabecalho";
+import { TopoDaMovimentacao, type ContaDoTopo } from "./movimentacao-topo";
+import { COOKIE_DA_ULTIMA_CONTA } from "./ultima-conta";
+import { ProvedorValoresOcultos } from "@/components/valores-ocultos";
 import { BotaoVoltar } from "@/components/voltar/botao-voltar";
 import { AbasDaConta, type AbaDaConta } from "./abas-da-conta";
 import { AbaTitulos } from "./aba-titulos";
@@ -72,6 +78,10 @@ export default async function ConciliacaoPage({
     q?: string;
     pag?: string;
     por?: string;
+    /** `1`: mostra os movimentos automáticos com a aplicação (decisão 370). */
+    internas?: string;
+    /** `1`: chega com o "Informar saldo" aberto. */
+    informar?: string;
   };
 }) {
   const session = await requireSession();
@@ -102,12 +112,20 @@ export default async function ConciliacaoPage({
       : null;
 
   if (!contaId) {
+    const entrada = await carregarEntrada(supabase, session.activeTenant.id);
     return (
-      <HubConciliacao
-        supabase={supabase}
-        tenantId={session.activeTenant.id}
-        periodo={lerPeriodo(searchParams.periodo)}
-      />
+      <ProvedorValoresOcultos>
+        {entrada.erro && (
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-california-red" role="alert">
+            {entrada.erro}
+          </div>
+        )}
+        <EntradaDaConciliacao
+          contas={entrada.contas}
+          ultimaContaId={cookies().get(COOKIE_DA_ULTIMA_CONTA)?.value ?? null}
+          periodoInicial={lerPeriodo(searchParams.periodo)}
+        />
+      </ProvedorValoresOcultos>
     );
   }
 
@@ -150,7 +168,7 @@ export default async function ConciliacaoPage({
 
   const hojeForaDoPeriodo = dataAte < hojeBr || dataDe > hojeBr;
 
-  const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio, saldosDoBanco, movimentacao, conferencia] = await Promise.all([
+  const [{ data: contas }, dadosTitulos, saldoDeHoje, dadosBanco, fechamento, historico, antesDoInicio, saldosDoBanco, movimentacao, conferencia, contabeis, principais] = await Promise.all([
     supabase
       .from("contas_bancarias")
       .select("*")
@@ -225,6 +243,11 @@ export default async function ConciliacaoPage({
       : Promise.resolve(null),
     // A conferência sem extrato (decisão 358): a faixa da Movimentação.
     aba === "movimentacao" && contaId ? carregarConferencia(supabase, contaId) : Promise.resolve(null),
+    // O seletor de contas da Movimentação, por empresa (decisão 370).
+    aba === "movimentacao"
+      ? supabase.from("empresas_contabeis").select("id, razao_social, nome_fantasia").eq("tenant_id", session.activeTenant.id)
+      : Promise.resolve(null),
+    aba === "movimentacao" ? carregarPrincipais(supabase, session.activeTenant.id) : Promise.resolve(null),
   ]);
 
   // O período escolhido tem dias antes de a conta começar, e a conta começou
@@ -236,6 +259,17 @@ export default async function ConciliacaoPage({
   const historicoCortado = !!continuo && continuo.total > continuo.linhas.length;
 
   const listaContas = contas ?? [];
+
+  // Decisão 370: a corrente e a aplicação automática dela são uma conta só na
+  // Movimentação. Quem chega pela aplicação vai para a corrente.
+  const emPares = listaContas.map((c) => ({ id: c.id, nome: c.nome, tipo: c.tipo as string, correnteId: c.conta_corrente_id ?? null, ativa: c.ativo }));
+  const aplicacaoAutomatica = aplicacaoDa(contaId, emPares);
+  const eParte = (c: { id: string; conta_corrente_id: string | null }) =>
+    !!c.conta_corrente_id && listaContas.some((x) => x.id === c.conta_corrente_id) && aplicacaoDa(c.conta_corrente_id, emPares)?.id === c.id;
+  const pedida = listaContas.find((c) => c.id === contaId);
+  if (aba === "movimentacao" && pedida && eParte(pedida)) {
+    redirect(hrefExtrato(pedida.conta_corrente_id as string, dataDe, dataAte));
+  }
 
   let saldoAnterior = 0;
   let linhas: ReturnType<typeof derivarSaldo> = [];
@@ -361,6 +395,18 @@ export default async function ConciliacaoPage({
     debitos = linhas.reduce((acc, l) => acc + (eDoHistoricoAntes(l) ? 0 : l.debito), 0) + (continuo?.debitos ?? 0);
   }
 
+  // Fora do período de hoje, o saldo de hoje soma as duas partes da conta.
+  const saldoDeHojeDaAplicacao =
+    aba === "movimentacao" && hojeForaDoPeriodo && aplicacaoAutomatica
+      ? (
+          await calcularSaldoAnterior(supabase, {
+            tenantId: session.activeTenant.id,
+            contaId: aplicacaoAutomatica.id,
+            dataDe: somaDias(hojeBr, 1),
+          })
+        ).saldoAnterior
+      : 0;
+
   const saldoFinal = saldoAnterior + creditos - debitos;
   const contaAberta = listaContas.find((c) => c.id === contaId);
   const peDaConferencia =
@@ -385,8 +431,39 @@ export default async function ConciliacaoPage({
     ? (linhaDoLancamento.get(searchParams.highlight) ?? searchParams.highlight)
     : undefined;
 
+  const nomeDaEmpresa = new Map(
+    ((contabeis?.data ?? []) as Array<{ id: string; razao_social: string; nome_fantasia: string | null }>).map((e) => [e.id, e.nome_fantasia ?? e.razao_social]),
+  );
+  const contasDoTopo: ContaDoTopo[] =
+    aba === "movimentacao"
+      ? listaContas
+          .filter((c) => !eParte(c))
+          .map((c) => ({
+            id: c.id,
+            nome: c.nome,
+            banco: c.banco,
+            agenciaConta: [c.agencia?.trim(), c.numero_conta?.trim()].filter(Boolean).join(" / ") || null,
+            empresaContabil: nomeDaEmpresa.get(c.empresa_contabil_id) ?? "—",
+            principal: principais?.get(c.id) ?? null,
+          }))
+      : [];
+  const contaDoTopo = contasDoTopo.find((c) => c.id === contaId);
+
   return (
+    <ProvedorValoresOcultos>
     <div className="space-y-6">
+      {aba === "movimentacao" ? (
+        <>
+          <CabecalhoDaConciliacao
+            tela="movimentacao"
+            conta={contaAberta ?? null}
+            pendencias={conferencia?.aConciliarHoje.n ?? 0}
+            hrefDaMovimentacao={hrefExtrato(contaId, dataDe, dataAte)}
+          />
+          {contaDoTopo && <TopoDaMovimentacao key={`${contaId}|${dataDe}|${dataAte}`} contas={contasDoTopo} conta={contaDoTopo} de={dataDe} ate={dataAte} />}
+        </>
+      ) : (
+      <>
       <div>
         <BotaoVoltar reserva="/financeiro/conciliacao" />
       </div>
@@ -403,6 +480,8 @@ export default async function ConciliacaoPage({
         dataDe={dataDe}
         dataAte={dataAte}
       />
+      </>
+      )}
 
       {/* Decisão 290: o saldo do banco e o conciliado, iguais nas três abas. */}
       {/* Decisões 358 e 368: na Movimentação da conta corrente, a conferência
@@ -449,9 +528,10 @@ export default async function ConciliacaoPage({
                 filtros={filtrosDaMovimentacao}
                 dataAte={dataAte}
                 contas={listaContas
-                  .filter((c) => c.ativo && (c.tipo as string) !== "cartao_credito")
+                  .filter((c) => c.ativo && (c.tipo as string) !== "cartao_credito" && !eParte(c))
                   .map((c) => ({ id: c.id, nome: c.nome }))}
                 erro={movimentacao.erro}
+                aplicacao={aplicacaoAutomatica?.nome ?? null}
               />
               {/* Sem a leitura da movimentação, o pé diria zero: não aparece. */}
               {peDaConferencia && contaAberta && !movimentacao.erro && (
@@ -460,7 +540,8 @@ export default async function ConciliacaoPage({
                   conta={{ id: contaAberta.id, nome: contaAberta.nome, banco: contaAberta.banco }}
                   tenantId={session.activeTenant.id}
                   conferencia={conferencia}
-                  rodape={{ de: dataDe, ate: dataAte, resumo: movimentacao.resumo, saldoHoje: hojeForaDoPeriodo ? saldoDeHoje : null }}
+                  rodape={{ de: dataDe, ate: dataAte, resumo: movimentacao.resumo, saldoHoje: hojeForaDoPeriodo ? saldoDeHoje + saldoDeHojeDaAplicacao : null }}
+                  informarAoAbrir={searchParams.informar === "1"}
                 />
               )}
             </>
@@ -552,6 +633,7 @@ export default async function ConciliacaoPage({
       )}
 
     </div>
+    </ProvedorValoresOcultos>
   );
 }
 

@@ -27,7 +27,7 @@
 
 ## O que falta
 
-- A entrada por Contas e a corrente com a aplicação automática numa conta só (Santander e ContaMax, BB e Rende Fácil), aprovadas no protótipo.
+Nada. A entrada por Contas e a corrente com a aplicação automática numa conta só vieram na [370](370-entrada-por-contas-e-corrente-com-aplicacao.md).
 
 ## Onde está
 

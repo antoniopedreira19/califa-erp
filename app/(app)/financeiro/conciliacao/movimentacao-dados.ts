@@ -29,6 +29,7 @@ export function lerFiltrosDaMovimentacao(sp: {
   q?: string;
   pag?: string;
   por?: string;
+  internas?: string;
 }): FiltrosDaMovimentacao {
   const por = Number(sp.por);
   const pagina = Math.floor(Number(sp.pag));
@@ -38,6 +39,7 @@ export function lerFiltrosDaMovimentacao(sp: {
     busca: (sp.q ?? "").slice(0, 100),
     pagina: Number.isFinite(pagina) && pagina > 1 ? pagina : 1,
     porPagina: (OPCOES_POR_PAGINA as readonly number[]).includes(por) ? por : POR_PAGINA,
+    internas: sp.internas === "1",
   };
 }
 
@@ -65,6 +67,8 @@ type LinhaDoBanco = {
   conciliado_como: "extrato" | "manual" | null;
   conciliado_por: string | null;
   estornada: boolean;
+  interna: boolean;
+  na_aplicacao: boolean;
 };
 
 type Resposta = {
@@ -77,6 +81,7 @@ type Resposta = {
   saidas_previstas: number | string;
   contagem: Record<FiltroDeSituacao, number>;
   total: number;
+  internas: number;
   linhas: LinhaDoBanco[];
 };
 
@@ -100,6 +105,9 @@ export async function carregarMovimentacao(
     p_busca: filtros.busca || null,
     p_limite: filtros.porPagina,
     p_offset: (filtros.pagina - 1) * filtros.porPagina,
+    // Decisão 370: com aplicação automática, as duas são uma conta só.
+    p_conta_inteira: true,
+    p_internas: filtros.internas,
   });
 
   if (error || !data) {
@@ -125,6 +133,7 @@ export async function carregarMovimentacao(
       saidasPrevistas: Number(r.saidas_previstas),
       contagem: r.contagem,
       total: r.total,
+      internas: Number(r.internas ?? 0),
     },
     erro: null,
   };
@@ -137,7 +146,7 @@ export async function carregarMovimentacao(
  */
 async function baixasCancelaveis(supabase: SupabaseClient, linhas: LinhaDoBanco[]): Promise<Set<string>> {
   const ids = linhas
-    .filter((l) => l.situacao === "a_conciliar" && !l.estornada && l.chave.startsWith("lancamento:"))
+    .filter((l) => l.situacao === "a_conciliar" && !l.interna && !l.estornada && l.chave.startsWith("lancamento:"))
     .map((l) => l.chave.slice("lancamento:".length));
   if (ids.length === 0) return new Set();
   const { data, error } = await supabase.from("lancamentos_financeiros").select(SELECT_DO_CANCELAMENTO).in("id", ids);
@@ -184,6 +193,8 @@ function paraLinha(l: LinhaDoBanco, cancelaveis: Set<string>): LinhaDaMovimentac
     conciliadoComo: l.conciliado_como,
     conciliadoPor: l.conciliado_por,
     estornada: l.estornada,
+    interna: l.interna,
+    naAplicacao: l.na_aplicacao,
     cancelavel: cancelaveis.has(l.chave),
   };
 }
@@ -225,5 +236,6 @@ function resumoVazio(): ResumoDaMovimentacao {
     saidasPrevistas: 0,
     contagem: { todas: 0, conciliado: 0, a_conciliar: 0, previsto: 0, atrasado: 0 },
     total: 0,
+    internas: 0,
   };
 }

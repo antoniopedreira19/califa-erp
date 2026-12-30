@@ -9,6 +9,7 @@ import * as React from "react";
 import { Check, ChevronDown, ChevronUp, Landmark, Lock, Monitor, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Valor } from "@/components/valores-ocultos";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { ConferenciaDaConta } from "./conferencia-dados";
 import { bate, contaDoSistema, ddmm, lancamentos, lerComparacao, semCifrao } from "./leitura-da-comparacao";
@@ -23,6 +24,8 @@ export interface SaldosDoRodape {
   saldoHoje: number | null;
 }
 
+const r$ = (n: number) => <Valor texto={formatCurrency(n)} />;
+const num = (n: number) => <Valor texto={semCifrao(n)} mascara="••••••" />;
 const vespera = (d: string) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) - 1)).toISOString().slice(0, 10);
 
 function Selo({ lado }: { lado: "sistema" | "banco" }) {
@@ -58,8 +61,17 @@ function Conta({ rotulo, valor, total, sinal, nota }: { rotulo: string; valor: n
         {rotulo}
         {nota && <span className="ml-2 text-[11px] font-normal text-muted-foreground">{nota}</span>}
       </span>
-      <span className={cn("whitespace-nowrap tabular-nums", valor < 0 && "text-california-red")}>{semCifrao(valor)}</span>
+      <span className={cn("whitespace-nowrap tabular-nums", valor < 0 && "text-california-red")}>{num(valor)}</span>
     </div>
+  );
+}
+
+/** O texto da comparação, com o valor em R$ que ele traz também oculto. */
+function TextoComValor({ texto }: { texto: string }) {
+  return (
+    <span>
+      {texto.split(/(-?R\$\s?[\d.]+,\d{2})/).map((t, i) => (i % 2 ? <Valor key={i} texto={t} /> : t))}
+    </span>
   );
 }
 
@@ -92,6 +104,7 @@ export function RodapeSistemaBanco({
   const hoje = s.saldoHoje ?? realizado;
   const depois = u ? c.aConciliarHoje.n - u.aConciliar.n : 0;
   const l = lerComparacao(c);
+  const partes = c.aplicacao && u?.partes ? ([["Corrente", u.partes.corrente], [c.aplicacao.nome, u.partes.aplicacao]] as const) : [];
   const corDif = !u ? undefined : bate(u.diferenca) ? "text-emerald-700" : "text-red-700";
   const fonte = !u ? (
     "Nenhum saldo informado"
@@ -140,17 +153,25 @@ export function RodapeSistemaBanco({
                 </tr>
               </thead>
               <tbody className="tabular-nums">
+                {partes.map(([nome, p]) => (
+                  <tr key={nome}>
+                    <td className="truncate py-[3px]" title={nome}>{nome}</td>
+                    <td className="text-right">{num(p.sistema)}</td>
+                    <td className="text-right">{num(p.banco)}</td>
+                    <td className={cn("text-right", bate(p.banco - p.sistema) ? "text-emerald-700" : "text-red-700")}>{num(p.banco - p.sistema)}</td>
+                  </tr>
+                ))}
                 <tr className="border-t border-border font-semibold">
-                  <td className="py-1">Saldo da conta</td>
-                  <td className="text-right">{u ? semCifrao(u.sistema) : "—"}</td>
-                  <td className="text-right">{u ? semCifrao(u.valor) : "—"}</td>
-                  <td className={cn("text-right", corDif)}>{u ? semCifrao(u.diferenca) : "—"}</td>
+                  <td className="py-1">{partes.length ? "Total" : "Saldo da conta"}</td>
+                  <td className="text-right">{u ? num(u.sistema) : "—"}</td>
+                  <td className="text-right">{u ? num(u.valor) : "—"}</td>
+                  <td className={cn("text-right", corDif)}>{u ? num(u.diferenca) : "—"}</td>
                 </tr>
               </tbody>
             </table>
             <p className={cn("mt-2 flex items-start gap-1.5 rounded-md px-2.5 py-1.5 text-xs", l.tom === "ok" ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900")}>
               {l.tom === "ok" ? <Check className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden /> : <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />}
-              <span>{l.texto}</span>
+              <TextoComValor texto={l.texto} />
             </p>
             {u && depois > 0 && (
               <p className="mt-1.5 text-[11px] text-muted-foreground">
@@ -174,15 +195,15 @@ export function RodapeSistemaBanco({
           <Seta className="h-4 w-4 shrink-0" aria-hidden />
         </button>
         <div className="grid flex-[2] grid-cols-2 gap-4 border-l border-border pl-5">
-          <Numero rotulo={<><Selo lado="sistema" /> hoje</>} valor={formatCurrency(hoje)} cor={hoje < 0 ? "text-red-700" : undefined} sub={c.aConciliarHoje.n ? `${lancamentos(c.aConciliarHoje.n)} a conciliar` : "Tudo conciliado"} />
-          <Numero rotulo={<><Selo lado="sistema" /> previsto em {ddmm(s.ate)}</>} valor={formatCurrency(previsto)} cor={previsto < 0 ? "text-red-700" : "text-violet-700"} sub={comHoje ? "Hoje + o que está em aberto" : "O do dia + o que ficou em aberto"} />
+          <Numero rotulo={<><Selo lado="sistema" /> hoje</>} valor={r$(hoje)} cor={hoje < 0 ? "text-red-700" : undefined} sub={c.aConciliarHoje.n ? `${lancamentos(c.aConciliarHoje.n)} a conciliar` : "Tudo conciliado"} />
+          <Numero rotulo={<><Selo lado="sistema" /> previsto em {ddmm(s.ate)}</>} valor={r$(previsto)} cor={previsto < 0 ? "text-red-700" : "text-violet-700"} sub={comHoje ? "Hoje + o que está em aberto" : "O do dia + o que ficou em aberto"} />
         </div>
         <div className="grid flex-[3] grid-cols-3 gap-4 border-l border-border pl-5">
-          <Numero rotulo={<><Selo lado="sistema" />{u && ` em ${ddmm(u.data)}`}</>} valor={u ? formatCurrency(u.sistema) : "—"} sub="O que estava lançado" />
-          <Numero rotulo={<><Selo lado="banco" />{u && ` em ${ddmm(u.data)}`}</>} valor={u ? formatCurrency(u.valor) : "—"} sub={fonte} />
+          <Numero rotulo={<><Selo lado="sistema" />{u && ` em ${ddmm(u.data)}`}</>} valor={u ? r$(u.sistema) : "—"} sub="O que estava lançado" />
+          <Numero rotulo={<><Selo lado="banco" />{u && ` em ${ddmm(u.data)}`}</>} valor={u ? r$(u.valor) : "—"} sub={fonte} />
           <Numero
             rotulo={u ? `Diferença em ${ddmm(u.data)}` : "Diferença"}
-            valor={!u ? "—" : bate(u.diferenca) ? <span className="inline-flex items-center gap-1"><Check className="h-4 w-4" aria-hidden /> Bate</span> : formatCurrency(u.diferenca)}
+            valor={!u ? "—" : bate(u.diferenca) ? <span className="inline-flex items-center gap-1"><Check className="h-4 w-4" aria-hidden /> Bate</span> : r$(u.diferenca)}
             cor={corDif}
             sub={!u ? "Informe o saldo do banco" : bate(u.diferenca) ? "Os dois são iguais" : u.diferenca > 0 ? "O banco tem a mais" : "O banco tem a menos"}
           />

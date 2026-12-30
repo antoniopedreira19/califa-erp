@@ -51,6 +51,11 @@ export interface LinhaDaMovimentacao {
   conciliadoPor: string | null;
   /** A baixa foi estornada (o Extrato risca a linha). */
   estornada: boolean;
+  /** Na conta com aplicação automática (decisão 370): o dinheiro que só foi
+   *  da corrente para a aplicação, ou voltou. Não muda o saldo nem se concilia. */
+  interna: boolean;
+  /** O lançamento é da aplicação automática (o rendimento), não da corrente. */
+  naAplicacao: boolean;
   /** Só no "a conciliar": a baixa se cancela na própria linha (proposta
    *  B8). Falso no resto, e na baixa que só se cancela pela tela dela. */
   cancelavel: boolean;
@@ -70,6 +75,8 @@ export interface ResumoDaMovimentacao {
   entradasPrevistas: number;
   saidasPrevistas: number;
   contagem: Record<FiltroDeSituacao, number>;
+  /** Os movimentos automáticos com a aplicação no período, à parte. */
+  internas: number;
   /** Linhas com o filtro aplicado (todas as páginas). */
   total: number;
 }
@@ -79,6 +86,8 @@ export interface FiltrosDaMovimentacao {
   tipo: FiltroDeTipo;
   busca: string;
   pagina: number;
+  /** Mostra os movimentos automáticos com a aplicação. */
+  internas: boolean;
   /** Quantos lançamentos por página: 10, 25, 50 ou 100. */
   porPagina: number;
 }
