@@ -10664,3 +10664,8 @@ boleto; agora aparece também no PIX e na transferência, em PP, avulso e recorr
 mora em `lib/financeiro/juros-na-baixa.ts`, lida pela tela e pela action. Sem migration. Os juros seguem no centro do
 título (decisão 309). **Em aberto:** como entram na DRE, que o Gustavo valida com o Tiago; e a correção de baixa pela
 Conciliação, em que o banco ainda só transforma a diferença em juros no boleto (decisão 200).
+
+⚠️ **Saldo inicial da Santander ContaMax California corrigido (2026-12-30).** A conta começa em 03/11 com
+R$ 413.479,15 (era R$ 414.229,23, R$ 750,08 a menos), valor informado pelo Gustavo, com o acordo do Tiago. A corrente
+continua começando em R$ 0,00. O valor antigo batia com a Fin de 01/12, e não há no sistema movimento de R$ 750,08 que
+explique a diferença. Migration `20261230130001_contamax_saldo_inicial_corrigido.sql`.

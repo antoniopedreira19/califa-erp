@@ -963,6 +963,7 @@ Base: Fin. Conta Califórnia de 29/11/2026, aba Faturamento California, e o XML 
 - **Na Fin de 29/11:** o saldo da Santander California em 30/09 é R$ 27.017,74, mas o saldo de agosto (R$ 80.344,83) mais o movimento de setembro da mesma aba (−R$ 65.696,70) dá R$ 14.648,13, R$ 12.369,61 a menos. A causa são as linhas 54969 (R$ 1.906,60) e 54970 (R$ 10.463,01), de 08/09, tipo DC 3T 2026: têm débito e a célula de Saldo vazia, e o saldo corrido as pula. O erro segue em outubro (R$ 426.598,84 contra R$ 414.229,23).
 - **No banco:** a ContaMax California fecha exatamente no saldo pelo movimento, e a conta corrente começa a véspera do início zerada.
 - **Sistema:** soma as linhas, não a célula do saldo. Vale R$ 14.648,13 em 30/09 e R$ 414.229,23 em 02/11.
+- **Em 30/12/2026 (Gustavo, com o acordo do Tiago):** o saldo inicial de 03/11 passou a R$ 413.479,15 (migration `20261230130001`), R$ 750,08 abaixo da Fin de 01/12. A origem da diferença não foi achada no sistema.
 - **Na Fin de 01/12:** já corrigido. A coluna Saldo bate com a soma das linhas em setembro (R$ 14.648,13), outubro (R$ 414.229,23) e novembro (R$ 507.164,85). A linha 54970 ganhou a fórmula, e a 54969 mudou de conteúdo e valor, com o mesmo total no mês. Recarregar o 3T com a Fin de 01/12 é decisão do Tiago.
 
 ## NFs da Fin de 20/12 × nota real (21/12/2026)
